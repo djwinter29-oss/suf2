@@ -28,8 +28,8 @@ jobs:
 
       - name: Check and test dashboard
         run: |
-          npm --prefix host/dashboard run checks
-          npm --prefix host/dashboard test
+          npm --prefix host/direct run checks
+          npm --prefix host/direct test
 
       - name: Stage and verify public site
         run: |

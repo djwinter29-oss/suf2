@@ -1,5 +1,5 @@
-import { MAX_BYTES, parseAddress, parseFill, parseFirmware } from "./input.js";
-import { hex, packSigned } from "./packer.js";
+import { MAX_BYTES, parseAddress, parseFill, parseFirmware } from "../core/input.js";
+import { hex, packSigned } from "../core/packer.js";
 
 const element = id => document.getElementById(id);
 const form = element("pack-form");

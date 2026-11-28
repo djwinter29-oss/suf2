@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { MAX_BYTES, normalizeSegments, parseAddress, parseFill, parseFirmware, parseIntelHex, parseElf } from "../input.js";
-import { hex, lowSSignature, packSigned, parseProductId } from "../packer.js";
+import { MAX_BYTES, normalizeSegments, parseAddress, parseFill, parseFirmware, parseIntelHex, parseElf } from "../web/js/core/input.js";
+import { hex, lowSSignature, packSigned, parseProductId } from "../web/js/core/packer.js";
 
 const encoder = new TextEncoder();
 const productId = "00112233445566778899aabbccddeeff";

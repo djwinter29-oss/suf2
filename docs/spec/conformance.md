@@ -86,7 +86,7 @@ Send the manifest first for the named-stage checks unless stated otherwise. Expe
 | S7a / S7b | Sign using secp256k1 / SHA-384 while carrying A's ID | Sig |
 | S7c | Sign a SHA3-256 plaintext digest rather than SHA-256 | Plain |
 | S7d | Encrypt chunks using AES-128-GCM while carrying K1's ID | GCM |
-| S9a / S9b | Nonzero reserved byte at 72-95 / 128-191 | Struct |
+| S9a / S9b | Nonzero reserved byte at the first / last reserved offset, 80 / 191 | Struct |
 | S10 | Product P3 | Policy |
 | S11a | Execution base outside policy | Policy |
 | S11b | Image length 4,097 (18 blocks including manifest, within block limit) | Policy |
@@ -102,10 +102,10 @@ Send the manifest first for the named-stage checks unless stated otherwise. Expe
 | S18b | Double-hash signed message | Sig |
 | S18c | Little-endian signature integers | Sig |
 | S19 | Derive signing-key ID from compressed public key | SigKey |
-| S20 | Nonzero reserved byte at 8-11, including the previous version value 1 | Struct |
-| S21a / S21b | Nonzero reserved bytes at 12-15 / 56-71, formerly encryption flags/key ID | Struct |
 
-S8 (unsupported numeric format version) and S15a (unequal plaintext/stored digests) are retired: those fields no longer exist. S20 checks the reserved space formerly used for the version field.
+Repeat the reserved-byte check for every interior offset in 80-191. S9a/S9b cover the boundaries of the single manifest reserved range.
+
+S8, S15a, S20 and S21a/S21b are retired: their separate fields or reserved slots no longer exist.
 
 For S1 use otherwise valid changes to product ID, execution base, image length within the last chunk, signing-key ID and plaintext digest. Keep transport lengths consistent with changed L. Reserved bytes and magic are structure cases, not signature-only cases. AES-key IDs and encryption flags are transport fields, not signed fields.
 
@@ -228,7 +228,7 @@ These require platform fixtures and are not hardware evidence merely because sim
 | B20 | Production trust configuration with public test signing key | Reject test-key-authorized package |
 | B21 | Replace retained low-S with equivalent high-S | No boot |
 | B22 | Correctly signed zero-length manifest | No boot |
-| B24 | Correctly signed manifest with nonzero reserved byte, including offsets 8-11 | No boot |
+| B24 | Correctly signed manifest with a nonzero reserved byte; repeat for each offset in 80-191 | No boot |
 | B25 | Direct receive into inactive slot, then fail/reset | Old eligible slot preserved; candidate remains ineligible |
 | B26 | Direct destructive receive, fail/reset after first overwrite | Old application may be lost; independent trusted recovery accepts a fresh authorized transfer |
 | B27 | Interrupt between final verification and eligibility commit | No unverified boot; commit state cannot bypass boot verification |
@@ -236,7 +236,7 @@ These require platform fixtures and are not hardware evidence merely because sim
 | B29 | Installation recovery supported: reset during copy/commit after candidate verification, then repeat with candidate/manifest corruption or changed authorization policy | Re-authenticate stored candidate and manifest under current policy before resuming; transport blocks need not be retained or retransmitted; reject failed checks and never trust journal progress as authorization |
 | B30 | Stage at an address different from the signed execution base, then install and boot | Storage mapping does not relocate execution; verified bytes are made available at the signed base before handoff |
 
-B23 (numeric version check at boot) is retired; B24 covers the reserved space. Journal-specific parts apply only to integrations using a journal. Test every supported storage strategy, and mark unsupported strategies N/A with a reason.
+B23 (numeric version check at boot) is retired. Journal-specific parts apply only to integrations using a journal. Test every supported storage strategy, and mark unsupported strategies N/A with a reason.
 
 ## 7. Producer and signing-pipeline tests
 

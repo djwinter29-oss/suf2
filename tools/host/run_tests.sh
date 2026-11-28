@@ -15,7 +15,7 @@ else
 fi
 if command -v npm >/dev/null; then
     echo "==> dashboard"
-    npm --prefix "$here/dashboard" test --silent
+    npm --prefix "$here/direct" test --silent
 else
     echo "==> dashboard skipped (npm not found)"
 fi

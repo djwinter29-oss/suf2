@@ -102,14 +102,14 @@ Neither receiver may commit before the last row. Document the chosen strategy an
 - Report maximum image size, metadata cost and flash endurance limits per integration.
 - On RP2040/RP2350, erase/program run from RAM with XIP unavailable; account for interrupts and the second core.
 
-For a 1 MiB image, N = 4,096 image chunks:
+These examples show the image-dependent costs for a 64 KiB image (N = 256 chunks) and a 1 MiB image (N = 4,096 chunks):
 
-| Item | Size |
-| --- | --- |
-| Complete UF2 package, including manifest block | 2,097,664 bytes |
-| Plaintext candidate | 1,048,576 bytes |
-| One completeness bitmap for all 4,097 blocks | 513 bytes |
-| SHA-256 fingerprint for every original block, if this strategy is used | 131,104 bytes (128 KiB plus 32 bytes) |
+| Item | 64 KiB image | 1 MiB image |
+| --- | --- | --- |
+| Complete UF2 package, including manifest block | 131,584 bytes | 2,097,664 bytes |
+| Plaintext candidate | 65,536 bytes | 1,048,576 bytes |
+| One completeness bitmap for all blocks | 33 bytes | 513 bytes |
+| SHA-256 fingerprint for every original block, if this strategy is used | 8,224 bytes | 131,104 bytes (128 KiB plus 32 bytes) |
 
 These are separate costs, not a mandatory RAM allocation. Buffered receivers can compare retained original blocks instead of storing a second fingerprint array. Incremental receivers can keep conflict metadata in suitable storage rather than RAM. Account for separate processing progress if receipt and processing are deferred, and for storage alignment and endurance.
 

@@ -13,7 +13,7 @@ SUF2 has three host applications with the same signed-only package contract:
 | --- | --- |
 | [python/](python/) | Python CLI for build scripts and automation |
 | [dotnet/](dotnet/) | .NET CLI; no UI |
-| [dashboard/](dashboard/) | Static browser dashboard, deployable to GitHub Pages |
+| [direct/](direct/) | Static browser dashboard, deployable to GitHub Pages |
 | [shared/](shared/) | Cross-producer contract tests |
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
 | [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
@@ -93,7 +93,7 @@ to devices and GitHub release automation are not part of these packers.
 PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 dotnet build host/dotnet -c Release
 python host/dotnet/selfcheck.py
-npm --prefix host/dashboard test
+npm --prefix host/direct test
 PYTHONPATH=host/python/src python -m unittest discover -s host/shared/tests -v
 ```
 

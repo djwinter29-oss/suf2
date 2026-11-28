@@ -8,12 +8,22 @@ uploads, analytics, cookies, service workers, or local/session storage.
 deferred until a global, shared per-key invocation budget can be enforced across
 all producers, including discarded outputs and retries.
 
+## Folder layout
+
+- [web/](web/): browser HTML, CSS and JavaScript.
+  - [web/index.html](web/index.html): page entry point.
+  - [web/css/](web/css/): styles.
+  - [web/js/ui/](web/js/ui/): form interactions, local file selection and downloads.
+  - [web/js/core/](web/js/core/): firmware parsing and signed-package construction, independent of the page DOM.
+- [test/](test/): Node tests for the browser modules.
+- [package.json](package.json): check and test commands, run from this folder.
+
 ## Run locally
 
 From the repository root:
 
 ```sh
-python -m http.server 8000 --bind 127.0.0.1 --directory host/dashboard
+python -m http.server 8000 --bind 127.0.0.1 --directory host/direct/web
 ```
 
 Open `http://localhost:8000`. Use a current browser with WebCrypto and ES modules.
@@ -65,8 +75,8 @@ anchor and does not make a signing key trusted by a device.
 Node 20 or newer; no npm install required:
 
 ```sh
-npm --prefix host/dashboard run checks
-npm --prefix host/dashboard test
+npm --prefix host/direct run checks
+npm --prefix host/direct test
 ```
 
 Tests use Node's built-in runner and `crypto.webcrypto`, independently verify a
@@ -74,13 +84,13 @@ real signed package, inspect the wire layout, and reject malformed/sparse inputs
 
 ### Module API
 
-`input.js` exports `parseFirmware(input, { format, base, end, fill })`, where
+[input.js](web/js/core/input.js) exports `parseFirmware(input, { format, base, end, fill })`, where
 `input` is an `ArrayBuffer` or `Uint8Array`, `format` is `"bin"`, `"hex"`, or
 `"elf"`, and addresses/fill are numbers. Omit both `end` and `fill` for contiguous
 input. It returns a normalized `Uint8Array`; malformed input throws.
-`parseFirmware` is also re-exported by `packer.js`.
+`parseFirmware` is also re-exported by [packer.js](web/js/core/packer.js).
 
-`packer.js` exports
+[packer.js](web/js/core/packer.js) exports
 `await packSigned({ image, base, productId, privateKeyPem }, crypto)`, with a
 normalized `Uint8Array`, numeric base, 32-hex-character product ID, PEM string,
 and optional WebCrypto provider (defaults to browser `globalThis.crypto`).
@@ -93,13 +103,14 @@ write `bytes` with `node:fs`; no private key is returned.
 The public dashboard is at <https://djwinter29-oss.github.io/suf2/>.
 The site is updated on each release, not on every push.
 The [Pages workflow](../../.github/workflows/publish-dashboard.yml) checks out
-the release tag, runs the dashboard checks and tests, and deploys only the six
+the release tag, runs the dashboard checks and tests, and deploys only the five
 public static assets plus a `version.txt`. The host CLIs, local keys and test
-fixtures are never published. `tools/host/dashboard_site.py` stages that file
+fixtures are never published. The `css/` and `js/` subfolders are preserved in
+the published site and offline archive. `tools/host/dashboard_site.py` stages that file
 list and refuses to deploy if anything else is in it.
 
 The Pages source must be set to *GitHub Actions*; see
 [Releasing SUF2](../../docs/deployment/releasing.md#one-time-repository-setup).
 Each release also attaches the same files as `suf2-dashboard-vX.Y.Z.zip` for
 offline use. The dashboard is served at the repository's Pages root, not a
-`/host/dashboard` subpath.
+`/host/direct` subpath.

@@ -1,7 +1,7 @@
 import {readFile, writeFile} from "node:fs/promises";
 import path from "node:path";
 import {webcrypto} from "node:crypto";
-import {parseFirmware, packSigned} from "../../dashboard/packer.js";
+import {parseFirmware, packSigned} from "../../direct/web/js/core/packer.js";
 
 const args = process.argv.slice(2);
 if (args.shift() !== "pack" || args.length % 2 !== 0) {

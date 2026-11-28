@@ -27,7 +27,7 @@ behavior. Update related documents when behavior changes.
 
 - `host/python/`: Python CLI.
 - `host/dotnet/`: .NET CLI; no UI.
-- `host/dashboard/`: static browser dashboard.
+- `host/direct/`: static browser dashboard; browser sources in `web/`, Node tests in `test/`.
 - `host/shared/`: cross-producer contract tests.
 - `secret/`: intentionally published signing and AES test keys used by default
   development firmware builds; never use them for products.
@@ -115,8 +115,8 @@ dotnet build host/dotnet -c Release
 python3 host/dotnet/selfcheck.py
 
 # Dashboard
-npm --prefix host/dashboard run checks
-npm --prefix host/dashboard test
+npm --prefix host/direct run checks
+npm --prefix host/direct test
 
 # Cross-producer compatibility
 PYTHONPATH=host/python/src python3 -m unittest discover -s host/shared/tests -v

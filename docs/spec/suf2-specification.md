@@ -6,7 +6,7 @@ The manifest identifies the firmware and contains its SHA-256 hash. Before every
 
 **This specification defines a format and the checks a device must make. It does not define a secure bootloader.** Each integrator chooses the processing, storage and encryption policy that fits the product. The bootloader and platform enforce the checks and protect the trust chain.
 
-> **Draft:** this contract is not frozen. Prototype compatibility and remaining design work are listed in section 13.
+> **Draft:** this contract is not frozen. Prototype compatibility and remaining design work are listed in [section 13](#13-open-items).
 
 ```mermaid
 flowchart TB
@@ -23,13 +23,13 @@ flowchart TB
 
 ## 1. Scope
 
-This document defines the wire format, cryptographic construction and receiver requirements. Optional AES-256-GCM protects image chunks in transit; installed firmware is plaintext. Local encryption policy is defined in section 9.3. Key distribution, anti-rollback and resumed reception are outside its scope.
+This document defines the wire format, cryptographic construction and receiver requirements. Optional AES-256-GCM protects image chunks in transit; installed firmware is plaintext. Local encryption policy is defined in [section 9.3](#93-encryption-policy). Key distribution, anti-rollback and resumed reception are outside its scope.
 
 Receivers MAY buffer the complete package, stage encrypted blocks, process chunks incrementally, or combine these approaches. Arrival order does not require processing order. Destinations may be plaintext staging, an inactive application slot, or an application area overwritten under a local recovery policy.
 
 These choices do not change the mandatory checks: receivers MUST enforce local bounds, verify each encrypted chunk before releasing its plaintext, and verify the manifest, local policy and complete installed image before committing boot eligibility. Loaders MUST verify the retained manifest and installed image on every boot. No strategy may make incomplete or unverified firmware bootable.
 
-Platform responsibilities, including protection of the loader, keys and policy, are defined in [trust-chain.md](../reference/trust-chain.md). Storage and interruption requirements are in section 8.3.
+Platform responsibilities, including protection of the loader, keys and policy, are defined in [trust-chain.md](../reference/trust-chain.md). Storage and interruption requirements are in [section 8.3](#83-storage-and-recovery-choices).
 
 For the security rationale, see [security-design.md](../security/security-design.md). For choosing a receiver strategy, see [design-guidelines.md](../implementers/design-guidelines.md).
 
@@ -38,13 +38,13 @@ For the security rationale, see [security-design.md](../security/security-design
 Requirement words MUST, MUST NOT, SHOULD and MAY are used in the RFC 2119 sense.
 
 - `u32` is an unsigned 4-byte little-endian integer, as in UF2.
-- `bytes[n]` is a string of n bytes, stored and hashed in the order shown. Magic values, identifiers, nonces, digests and tags are byte strings. The signature holds two big-endian integers (section 7).
+- `bytes[n]` is a string of n bytes, stored and hashed in the order shown. Magic values, identifiers, nonces, digests and tags are byte strings. The signature holds two big-endian integers ([section 7](#7-cryptographic-construction)).
 - `x[a..b]` means bytes a to b of `x`, inclusive; `||` means concatenation. Quoted strings represent ASCII bytes without a terminator.
 - Reserved fields and flag bits MUST be zero and MUST be rejected if nonzero.
 - A receiver MUST reject values not defined by this contract. There is no metadata extension or algorithm-selection mechanism.
 - **Ignore:** discard input without an error or session change. This applies to unrelated sectors and identical duplicates after collection closes.
 - **Reject:** an applicable format, association, policy, cryptographic or storage check fails; report the cause and fail the uncommitted session.
-- **Drop and report:** discard incoming SUF2 input without changing a closed or failed session. Section 8.2 determines which action applies.
+- **Drop and report:** discard incoming SUF2 input without changing a closed or failed session. [Section 8.2](#82-sessions) determines which action applies.
 
 Terms:
 
@@ -92,9 +92,9 @@ Block 0 carries the complete signed manifest, with U = 256. Its transport flags 
 
 **Where block 0 is stored is a bootloader choice.** Local policy selects its reception buffer and retained manifest location; package addresses do not. The received manifest MUST remain separate from the installed manifest until verified commit. Boot verification retains only the exact 256-byte signed manifest, not the complete UF2 block.
 
-Producers MUST set `targetAddr` to zero in block 0; receivers MUST reject a nonzero manifest address under the session rules in section 8.2. Zero is not an instruction to write the manifest at address zero.
+Producers MUST set `targetAddr` to zero in block 0; receivers MUST reject a nonzero manifest address under the session rules in [section 8.2](#82-sessions). Zero is not an instruction to write the manifest at address zero.
 
-**Image blocks carry their intended addresses, as in UF2.** Producers MUST use the addresses in section 5, whether chunks are encrypted or not. `targetAddr` identifies the first useful plaintext byte, not the transport header or ciphertext storage. Receivers MUST validate it under sections 4 and 5 before using the storage mapping in section 8.3.
+**Image blocks carry their intended addresses, as in UF2.** Producers MUST use the addresses in [section 5](#5-package-layout), whether chunks are encrypted or not. `targetAddr` identifies the first useful plaintext byte, not the transport header or ciphertext storage. Receivers MUST validate it under [sections 4](#4-package-association) and [5](#5-package-layout) before using the storage mapping in [section 8.3](#83-storage-and-recovery-choices).
 
 Transport flags MUST be 0 or 1. Signed-only blocks MUST have a zero encryption-key identifier, nonce and tag. Encrypted packages MUST have a nonzero encryption-key identifier. None of these fields is signed.
 
@@ -142,7 +142,7 @@ For a 257-byte image with execution base `0x08000000`, the package has three blo
 | 1 | 256 image bytes | `0x08000000` | `0x20000000` |
 | 2 | 1 image byte | `0x08000100` | `0x20000100` |
 
-Block 2 has 255 content-padding zeros; every block has the reserved tail from section 3. Encryption changes neither the useful lengths nor the addresses. The staging addresses are examples, not package fields.
+Block 2 has 255 content-padding zeros; every block has the reserved tail from [section 3](#3-uf2-transport-profile). Encryption changes neither the useful lengths nor the addresses. The staging addresses are examples, not package fields.
 
 A package is 512 x (1 + ceil(L / 256)) bytes, about twice the image size for large images. The 256-byte chunk keeps offsets simple and lines up with common flash programming pages. UF2 does not require this size, and each platform still has to handle its own erase and program alignment.
 
@@ -157,21 +157,21 @@ Offsets are relative to the start of the manifest, carried at UF2 data[68..323] 
 | Group | Offset | Type | Field |
 | --- | --- | --- | --- |
 | Format | 0 | bytes[8] | Manifest magic, ASCII `SUF2MFST` (53 55 46 32 4D 46 53 54) |
-| Reserved | 8 | bytes[8] | Reserved |
-| Image identity | 16 | bytes[16] | Product identifier |
-| Image identity | 32 | u32 | Load address: intended execution base |
-| Image identity | 36 | u32 | Plaintext image length, L |
-| Keys | 40 | bytes[16] | Signing-key identifier |
-| Reserved | 56 | bytes[40] | Reserved |
-| Digest | 96 | bytes[32] | SHA-256 of the complete plaintext image |
-| Reserved | 128 | bytes[64] | Reserved |
+| Image identity | 8 | bytes[16] | Product identifier |
+| Image identity | 24 | u32 | Load address: intended execution base |
+| Image identity | 28 | u32 | Plaintext image length, L |
+| Keys | 32 | bytes[16] | Signing-key identifier |
+| Digest | 48 | bytes[32] | SHA-256 of the complete plaintext image |
+| Reserved | 80 | bytes[112] | Reserved |
 | Signature | 192 | bytes[64] | ECDSA signature, r followed by s |
+
+The authorization fields are contiguous. Unused space is collected in one reserved range before the signature, keeping the manifest at 256 bytes.
 
 Rules:
 
 - Producers MUST write zero to every reserved byte; receivers MUST reject nonzero values.
 - The load address is the intended execution base, not an entry point or physical staging/installation address. Producers MUST use the image's intended execution base.
-- The receiver MUST check the product identifier, execution base and length against local policy. Section 4 binds image addresses to this base; section 8.3 governs storage mapping.
+- The receiver MUST check the product identifier, execution base and length against local policy. [Section 4](#4-package-association) binds image addresses to this base; [section 8.3](#83-storage-and-recovery-choices) governs storage mapping.
 
 The manifest remains visible when encryption is used. Product identity, address, length, key identifiers and plaintext digest are public; the digest permits confirmation of a guessed image.
 
@@ -180,7 +180,7 @@ The manifest remains visible when encryption is used. Product identity, address,
 - **Product identifier:** vendor-chosen opaque 16-byte value, compared byte for byte with local policy.
 - **Signing-key identifier:** first 16 bytes of SHA-256 over the provisioned P-256 public key in uncompressed form, `0x04 || X || Y`, 65 bytes, with 32-byte big-endian coordinates. It selects only among provisioned keys; a package-carried key is never trusted.
 - **Encryption-key identifier (transport only):** opaque nonzero 16-byte label assigned during provisioning, not derived from the AES key. It MUST be unique among provisioned AES keys on a device. Devices sharing an AES key use the same label.
-- **Package identifier:** section 4.
+- **Package identifier:** [section 4](#4-package-association).
 
 ## 7. Cryptographic construction
 
@@ -206,9 +206,9 @@ For encrypted chunk k with useful length U:
 - Generate a fresh 12-byte nonce for this encryption invocation.
 - **AAD** = `"SUF2-CHUNK-AEAD"` || `0x00` || package identifier || `u32(transport flags)` || encryption-key identifier || `u32(numBlocks)` || `u32(k)` || `u32(targetAddr)` || `u32(U)`.
 - Encrypt exactly plaintext image[256 x k .. 256 x k + U - 1] using AES-256-GCM, the provisioned AES key, this nonce and AAD, producing U ciphertext bytes and a 16-byte tag.
-- Place nonce, tag and ciphertext at the offsets in section 3, then zero-pad the stored chunk.
+- Place nonce, tag and ciphertext at the offsets in [section 3](#3-uf2-transport-profile), then zero-pad the stored chunk.
 
-The receiver MUST derive k = blockNo - 1 from bounded numbering and validate the address and U under sections 4 and 5 before decryption. AAD binds the listed transport claims; manifest processing confirms them against the signed image. GCM authenticates the nonce through tag verification.
+The receiver MUST derive k = blockNo - 1 from bounded numbering and validate the address and U under [sections 4](#4-package-association) and [5](#5-package-layout) before decryption. AAD binds the listed transport claims; manifest processing confirms them against the signed image. GCM authenticates the nonce through tag verification.
 
 The receiver MUST verify the chunk's tag before writing its decrypted bytes to candidate storage or exposing them outside the bounded decryption buffer. Library output before tag verification is untrusted and MUST NOT be released.
 
@@ -238,7 +238,7 @@ For example, a 1 MiB image has 4,096 chunks. Encrypting it consumes 4,096 invoca
 
 1. If any UF2 magic is wrong, ignore the sector.
 2. If `familyID present` is clear or the family ID differs, ignore the block. It is not SUF2 input and MUST NOT start, change or fail a session.
-3. For a recognized SUF2 block, apply the session-state rules in section 8.2 first. Once collection is closed, incoming blocks MUST NOT change the retained package, candidate or verification result.
+3. For a recognized SUF2 block, apply the session-state rules in [section 8.2](#82-sessions) first. Once collection is closed, incoming blocks MUST NOT change the retained package, candidate or verification result.
 4. With no session or while collecting, check the transport structure, local bounds and session association. A failure enters Failed and reports its cause.
 
 A receiver MUST NOT fall back to accepting plain UF2 as authorized firmware.
@@ -248,13 +248,13 @@ A receiver MUST NOT fall back to accepting plain UF2 as authorized firmware.
 **Storing plaintext.** Before storing an image chunk's plaintext, the receiver MUST:
 
 1. Check its transport fields, implied execution base, useful address range and derived image offset against local execution-address policy and fixed image and storage limits, using checked arithmetic. Buffered input is checked again when processed; having been received earlier does not make it trusted.
-2. Apply the local encryption policy (section 9.3). For an encrypted chunk, select the provisioned AES key and verify and decrypt it as in section 7.2. For a signed-only chunk, require a zero key identifier, nonce and tag.
-3. Make sure the chosen destination is not boot-eligible while it is being modified (section 8.3).
+2. Apply the local encryption policy ([section 9.3](#93-encryption-policy)). For an encrypted chunk, select the provisioned AES key and verify and decrypt it as in [section 7.2](#72-independent-chunk-encryption). For a signed-only chunk, require a zero key identifier, nonce and tag.
+3. Make sure the chosen destination is not boot-eligible while it is being modified ([section 8.3](#83-storage-and-recovery-choices)).
 4. Write the useful plaintext bytes at the locally chosen candidate base plus 256 x k. For direct installation at the execution base, this is the validated `targetAddr`; for staging or an inactive slot, local policy supplies the mapping. Handle flash erase and program alignment without erasing or corrupting chunks already stored.
 
-**Timing.** Image blocks MAY be processed before block 0 arrives, after manifest verification, or after full collection. Acceptance in any arrival order (section 5) does not require immediate processing.
+**Timing.** Image blocks MAY be processed before block 0 arrives, after manifest verification, or after full collection. Acceptance in any arrival order ([section 5](#5-package-layout)) does not require immediate processing.
 
-**Manifest checks.** A receiver MAY defer manifest verification until section 9.1, but MUST complete it before copying a candidate as authorized firmware or committing eligibility. Earlier plaintext writes do not exempt it from any check.
+**Manifest checks.** A receiver MAY defer manifest verification until [section 9.1](#91-candidate-verification-and-commit), but MUST complete it before copying a candidate as authorized firmware or committing eligibility. Earlier plaintext writes do not exempt it from any check.
 
 ### 8.2 Sessions
 
@@ -271,24 +271,30 @@ The following are logical states, not required API or implementation names. Trac
 | Collecting | Identical duplicate | Accept without rewriting flash or changing completeness |
 | Collecting | Failed check, conflicting duplicate, different session fields, or storage failure | Enter Failed; never silently switch packages |
 | Collecting | Manifest and all image blocks received | Close collection and enter Collected; the package is not yet authorized |
-| Collected | Begin final processing | Enter Verifying; process buffered blocks and perform section 9.1 |
+| Collected | Begin final processing | Enter Verifying; process buffered blocks and perform [section 9.1](#91-candidate-verification-and-commit) |
 | Verifying | All required checks and durable commit succeed | Enter Committed |
 | Collected / Verifying | Retained-input, cryptographic, policy, storage or commit failure | Enter Failed; do not authorize the candidate |
 | Collected / Verifying / Committed | Identical incoming block | Ignore without changing retained input, candidate or completeness |
 | Collected / Verifying / Committed | Any other incoming SUF2 block, including malformed input | Report and drop without changing state or interrupting local processing |
 | Failed | Any incoming SUF2 block | Report and drop until local reset |
 
-Duplicate identity covers the complete original 512-byte block, including nonce, tag and padding, not just its decrypted content. A receiver MAY compare retained original blocks or use bounded conflict-detection metadata, such as a SHA-256 fingerprint per block. Discarding ciphertext does not remove this requirement. Storage/read failures MUST be reported, not treated as duplicates; during collection or verification they fail the session. After Committed they MUST NOT mutate the committed image or bypass its boot checks. Sizing examples are in [design guidelines section 9](../implementers/design-guidelines.md#9-resource-planning).
+Duplicate identity covers the complete original 512-byte block, including nonce, tag and padding, not just its decrypted content.
 
-Every transition to Failed MUST report its cause through documented status/error mechanisms. Preservation of the old application depends on section 8.3.
+A receiver MAY compare retained original blocks or use bounded conflict-detection metadata, such as a SHA-256 fingerprint per block. Discarding ciphertext does not remove this requirement.
+
+Storage or read failures MUST be reported, not treated as duplicates. During collection or verification, these failures fail the session. After Committed, they MUST NOT mutate the committed image or bypass its boot checks.
+
+For sizing examples, see [resource planning in the design guidelines](../implementers/design-guidelines.md#9-resource-planning).
+
+Every transition to Failed MUST report its cause through documented status/error mechanisms. Preservation of the old application depends on [section 8.3](#83-storage-and-recovery-choices).
 
 A local reset is disconnect, re-enumeration, reboot, timeout or a local command; no package field may trigger it. A close or timeout never proves completeness or authorizes boot.
 
-**No resumed reception.** A reset discards reception completeness and any in-memory authorization result. A new receiving session MUST receive the manifest and every chunk again; old bytes need not be erased immediately, but MUST NOT count as received. Recovery of an installation from a complete stored candidate is a separate operation governed by section 8.3, not resumed reception.
+**No resumed reception.** A reset discards reception completeness and any in-memory authorization result. A new receiving session MUST receive the manifest and every chunk again; old bytes need not be erased immediately, but MUST NOT count as received. Recovery of an installation from a complete stored candidate is a separate operation governed by [section 8.3](#83-storage-and-recovery-choices), not resumed reception.
 
 ### 8.3 Storage and recovery choices
 
-Processing time and destination layout are separate choices. Any processing strategy in section 1 can use the layouts below.
+Processing time and destination layout are separate choices. Any processing strategy in [section 1](#1-scope) can use the layouts below.
 
 Local policy MAY permit direct writes at validated image addresses or map them to candidate storage. Unchecked package addresses MUST NOT select write destinations. **Storage mapping is not executable relocation:** it does not change the signed execution base. Before starting the application, the platform MUST make the verified image available at that base, by copying or a platform address mapping that preserves the checked bytes.
 
@@ -302,7 +308,7 @@ No particular strategy, journal or preservation of the previous application is m
 
 Package metadata cannot select or weaken this policy. Retained eligibility records, manifests, journals and slot selection are platform state, not trusted merely because a transfer began.
 
-**Installation recovery.** Once reception and candidate verification (section 9.1, steps 1-3) have completed, the platform MAY recover an interrupted copy or commit without retransmission. After reset, it MUST repeat the manifest, policy, signature and complete stored-image checks in section 9.2 on the candidate, validate recovery-state fields and preserve the verified source through copying. Recovery need not reconstruct transport blocks or reception completeness; final destination verification and durable commit still follow section 9.1, steps 4-5. A journal can locate work, but cannot authorize firmware. If no complete candidate can be re-authenticated, recovery requires a fresh transfer.
+**Installation recovery.** Once reception and candidate verification ([section 9.1](#91-candidate-verification-and-commit), steps 1-3) have completed, the platform MAY recover an interrupted copy or commit without retransmission. After reset, it MUST repeat the manifest, policy, signature and complete stored-image checks in [section 9.2](#92-boot-verification) on the candidate, validate recovery-state fields and preserve the verified source through copying. Recovery need not reconstruct transport blocks or reception completeness; final destination verification and durable commit still follow [section 9.1](#91-candidate-verification-and-commit), steps 4-5. A journal can locate work, but cannot authorize firmware. If no complete candidate can be re-authenticated, recovery requires a fresh transfer.
 
 ## 9. Final and boot verification
 
@@ -311,7 +317,7 @@ Package metadata cannot select or weaken this policy. Retained eligibility recor
 After the manifest and all image blocks have been received, the receiver MUST finish any deferred processing and verification:
 
 1. Recheck the provisional manifest, package identifier, signature and local policy. Check that the block count and chunk lengths match the signed image length and every image address matches the signed execution base plus its chunk offset.
-2. Process any buffered image blocks under section 8.1.
+2. Process any buffered image blocks under [section 8.1](#81-sector-classification-and-block-processing).
 3. Once every chunk is processed, freeze the candidate. Read exactly L plaintext bytes from candidate storage in image order, compute SHA-256 and compare with the signed hash.
 4. If copying to another destination, re-verify the source immediately before destructive copying, preserve it through the copy and perform the same manifest, policy, signature and image-hash checks on the destination.
 5. Durably store the exact signed manifest and its association with the verified destination, then commit boot eligibility as the final durable step.
@@ -351,7 +357,7 @@ The signature authorizes the plaintext image, not how it was transported. Anyone
 
 ## 10. Installation (informative)
 
-For the required storage and recovery outcomes, see section 8.3. For practical flash-layout and resource choices, see [design-guidelines.md](../implementers/design-guidelines.md).
+For the required storage and recovery outcomes, see [section 8.3](#83-storage-and-recovery-choices). For practical flash-layout and resource choices, see [design-guidelines.md](../implementers/design-guidelines.md).
 
 ## 11. Releases and compatibility
 
@@ -359,7 +365,7 @@ The package has no independent numeric format-version field. The published SUF2 
 
 Before publication, release documentation MUST identify the matching producer and receiver implementations. After publication, an incompatible contract change MUST belong to a new release and define unambiguous on-wire discrimination, with matching domain separation where cryptographic constructions change.
 
-Future incompatible contracts MUST be distinguishable in every block before a receiver of this contract writes candidate plaintext. A different UF2 family ID is one way to do this: old receivers then ignore those blocks (section 8.1). Changing only the manifest magic is not enough, because image blocks may arrive first. A release name alone cannot distinguish incoming bytes.
+Future incompatible contracts MUST be distinguishable in every block before a receiver of this contract writes candidate plaintext. A different UF2 family ID is one way to do this: old receivers then ignore those blocks ([section 8.1](#81-sector-classification-and-block-processing)). Changing only the manifest magic is not enough, because image blocks may arrive first. A release name alone cannot distinguish incoming bytes.
 
 A block carrying this contract's family ID but a layout or value this contract does not define is rejected, not ignored. Receivers MUST NOT infer a release, negotiate weaker checks or silently reinterpret incompatible layouts. Reserved bytes are not a substitute version or extension mechanism.
 
