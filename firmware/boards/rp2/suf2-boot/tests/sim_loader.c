@@ -99,7 +99,7 @@ static int hex_bytes(const char *s, uint8_t *out, size_t n)
     return 0;
 }
 
-static void usage(void)
+static _Noreturn void usage(void)
 {
     fprintf(stderr, "bad arguments; see the comment at the top of sim_loader.c\n");
     exit(2);

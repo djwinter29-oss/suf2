@@ -4,10 +4,10 @@ These are preliminary notes for applying the generic [secure boot trust-chain re
 
 Reference integrations are in [firmware/](../../firmware/README.md). They show the update and boot checks; they do not provision chip security features.
 
-These integrations still use the previous separate-manifest, 256-byte-chunk
-contract and ciphertext staging. They have not migrated to the revised
-[single-manifest specification](../spec/suf2-specification.md); their
-existing flash layouts and simulations do not validate its direct-receive options.
+These integrations use the current [draft specification](../spec/suf2-specification.md)
+with incremental chunk processing into separate plaintext staging. They verify
+the candidate, copy it, verify the installed image and commit last. They do not
+demonstrate every processing or storage option permitted by the specification.
 
 ## RP2040
 

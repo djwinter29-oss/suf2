@@ -66,7 +66,8 @@ outputs belong in ignored `build/`.
 - Authentication is mandatory: do not introduce unsigned packaging, install,
   or boot bypasses. Use established cryptographic libraries, not custom crypto.
 - The draft specifies ECDSA P-256/SHA-256 and optional AES-256-GCM. Current
-  packers support signing only; the verifier has no decryption backend.
+  packers support signing only; the firmware can decrypt chunks through the
+  board's Mbed TLS port when AES keys are provisioned.
   Do not claim encrypted conformance or substitute a per-process/local counter
   for the required shared AES-key lifetime invocation budget.
 - Preserve low-S signatures, signed-manifest retention, and verification

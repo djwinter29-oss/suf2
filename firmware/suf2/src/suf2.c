@@ -459,13 +459,7 @@ static suf2_status_t check_digest(const suf2_reader_t *r, uint32_t length, const
 suf2_status_t suf2_verify_staged(const uint8_t m[SUF2_MANIFEST_SIZE], const suf2_policy_t *p,
                                  const suf2_reader_t *stored)
 {
-    suf2_manifest_t info;
-    if (!m || !p || !stored || !stored->read || (p->key_count && !p->keys)) return SUF2_E_ARGUMENT;
-    suf2_status_t st = suf2_manifest_parse(m, &info);
-    if (st == SUF2_OK) st = check_policy(&info, m, p);
-    if (st == SUF2_OK) st = check_signature(m, p);
-    if (st == SUF2_OK) st = check_digest(stored, info.image_length, m + SUF2_M_PLAINTEXT_DIGEST, SUF2_E_PLAINTEXT_DIGEST);
-    return st;
+    return suf2_verify_boot(m, p, stored);
 }
 
 static suf2_status_t verify_candidate(const suf2_session_t *s, const suf2_policy_t *p)

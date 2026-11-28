@@ -377,12 +377,14 @@ Anti-rollback or security counters, timestamps as authorization, extensible tags
 
 This remains a design proposal, not a security-reviewed or hardware-validated format. Review the changed layout and chunk construction independently before freezing a release.
 
-**Prototype compatibility:** existing host and firmware prototypes use an earlier contract. It also has a separate manifest and 256-byte image chunks, but uses a numeric format version, a stored-image digest and whole-image GCM rather than this revision's transport headers and per-chunk encryption. Existing tests apply to that earlier contract.
+**Prototype support:** the Python, .NET and browser packers emit signing-only packages using this contract. The portable firmware processes reordered chunks incrementally into plaintext staging, including per-chunk decryption when a supporting crypto port and AES key are provisioned. Tests cover selected producer, receiver and installation behaviors, not the complete conformance catalogue or hardware assurance.
+
+Earlier prototype packages and retained manifests are incompatible. Repackage images with the matching host tools; the migrated loader does not authorize earlier manifests or accept their transport layout.
 
 | Task | Notes |
 | --- | --- |
-| Prototype migration | Update all three packers, portable receiver/installer and board integrations; current code implements the previous contract |
-| Conformance migration | Implement the revised catalogue; existing test results apply only to the earlier layout |
+| Encrypted producers | Enforce the shared AES-key lifetime invocation budget before enabling host encryption |
+| Conformance coverage | Implement and report the remaining revised catalogue cases for each supported strategy |
 | Register the family ID | Add 0x1E0424ED to the upstream UF2 list |
 | Test vectors | Publish signed-only and per-chunk encrypted packages, intermediate values, reordered reception and buffer-first cases |
 | Resource costs | Measure provisional-receive bounds, duplicate fingerprints, per-boot SHA-256, flash alignment and package overhead |

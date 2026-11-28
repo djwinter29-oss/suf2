@@ -10,9 +10,9 @@ not a secure bootloader architecture. Integrators may buffer complete packages,
 stage encrypted blocks or process chunks incrementally. The bootloader and
 platform must enforce authentication, safe commit and per-boot verification.
 
-The current contract is a draft. Existing prototypes implement an earlier
-layout; see [specification section 13](spec/suf2-specification.md#13-open-items)
-for the compatibility distinction.
+The current contract is a draft. The host producers and portable firmware use
+this layout, but do not implement every optional feature or establish platform
+assurance; see [specification section 13](spec/suf2-specification.md#13-open-items).
 
 ## Reusable security references
 

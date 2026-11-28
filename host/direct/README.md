@@ -49,8 +49,11 @@ a `file:` URL is not supported. No build or dependency installation is needed.
 Output follows [`suf2-specification.md`](../../docs/spec/suf2-specification.md):
 256-byte manifest, domain-separated SHA-256/ECDSA signature in P1363 low-S form,
 point-derived signing-key ID, manifest-derived package ID, and ascending 512-byte
-UF2 blocks with 256-byte image chunks. Signed-only encryption fields are zero;
-plaintext and stored digests match. The dashboard supplies no signing trust:
+UF2 blocks with a 68-byte transport header and 256-byte image chunks. Block 0
+has address zero; image blocks carry their intended execution addresses.
+Transport flags, AES-key identifier, nonce and tag are zero in signed-only
+packages. The manifest contains one plaintext digest and no encryption fields.
+The dashboard supplies no signing trust:
 devices must already trust a provisioned signing key and enforce product/range
 policy. It does not add anti-rollback protection.
 

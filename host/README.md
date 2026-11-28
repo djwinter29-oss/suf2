@@ -2,12 +2,10 @@
 
 SUF2 has three host applications with the same signed-only package contract:
 
-> **Draft mismatch:** these prototypes implement the previous separate-manifest,
-> 256-byte-chunk layout, with an independent format-version field and two image
-> digests. They have not migrated to the revised
-> [single-manifest specification](../docs/spec/suf2-specification.md).
-> Their tests establish compatibility with each other, not conformance to that
-> revised design.
+These prototypes use the current [draft specification](../docs/spec/suf2-specification.md):
+one 256-byte manifest, a 68-byte transport header in every block, and addressed
+256-byte image chunks. Compatibility tests cover the signed-only producer
+contract, not the complete receiver and platform conformance catalogue.
 
 | Application | Use |
 | --- | --- |
@@ -18,7 +16,7 @@ SUF2 has three host applications with the same signed-only package contract:
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
 | [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
 
-All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into their previous
+All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into the current
 draft SUF2 layout. Authentication is mandatory.
 No tool offers an unsigned option.
 
@@ -59,7 +57,7 @@ tools/host/run_python.sh pack --input app.elf --output app.suf2 \
 - Inputs and the resulting image are limited to 16 MiB; the device can enforce a
   smaller local limit. The selected range must fit 32-bit addresses.
 - The output is contiguous firmware with an authenticated manifest, SHA-256
-  digests, a low-S P-256 signature and standard SUF2 block framing.
+  digest, a low-S P-256 signature and standard SUF2 block framing.
 
 Signatures are randomized, so independently packed files need not be byte-identical.
 Their image, signed fields and verification results must agree.

@@ -202,6 +202,23 @@ class Harness(unittest.TestCase):
         r = self.run_stream([bytes(bad)] + p)
         self.assert_failed(r, "POLICY_ADDRESS")
         self.assertEqual(r["results"], "R" * 6)
+        self.assertEqual(r["reception_mutations"], 0)
+
+    def test_address_underflow_overflow_and_image_limit_before_manifest(self):
+        package = self.package()
+        underflow = bytearray(package[2])
+        struct.pack_into("<I", underflow, 12, 1)
+        overflow = bytearray(package[1])
+        struct.pack_into("<I", overflow, 12, 0xFFFFFF80)
+        for sector, options, cause in (
+            (underflow, [], "BLOCK_BOUNDS"),
+            (overflow, [], "BLOCK_BOUNDS"),
+            (package[-1], ["--max-size", "999"], "POLICY_SIZE"),
+        ):
+            with self.subTest(cause=cause):
+                result = self.run_stream([bytes(sector)], extra=options)
+                self.assert_failed(result, cause)
+                self.assertEqual(result["reception_mutations"], 0)
 
     def test_block_header_rules(self):
         pid = bytes(16)
@@ -286,6 +303,13 @@ class Harness(unittest.TestCase):
         for name, manifest in cases.items():
             with self.subTest(name):
                 self.assert_rejected(self.run_stream(blocks(manifest, self.image)), "SIGNATURE")
+
+    def test_legacy_signature_domain_is_not_accepted(self):
+        manifest = make_manifest(self.key, self.image)
+        der = self.key.sign(b"SUF2-MANIFEST-V1\0" + bytes(manifest[:192]), ec.ECDSA(hashes.SHA256()))
+        r, s = utils.decode_dss_signature(der)
+        manifest[192:] = r.to_bytes(32, "big") + min(s, N - s).to_bytes(32, "big")
+        self.assert_rejected(self.run_stream(blocks(manifest, self.image)), "SIGNATURE")
 
     def test_plaintext_digest(self):
         m = make_manifest(self.key, self.image)

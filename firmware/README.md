@@ -3,12 +3,11 @@
 > **Status: prototype.** Built and tested on the host (unit tests and a flash
 > simulation) but not yet tried on real boards. Do not ship it in products.
 
-> **Draft mismatch:** this firmware implements the previous separate-manifest,
-> 256-byte-chunk layout, numeric format version, stored-image digest and
-> whole-image GCM. It does not implement the revised
-> [single-manifest specification](../docs/spec/suf2-specification.md).
-> The APIs, build instructions and test results below describe the existing
-> prototype, not conformance to that revision.
+The receiver uses the current [draft wire contract](../docs/spec/suf2-specification.md):
+one manifest, 68-byte transport headers, addressed 256-byte chunks and optional
+per-chunk GCM. It processes chunks incrementally into plaintext staging, then
+verifies and copies the candidate. These checks are not evidence of complete
+conformance or hardware security.
 
 This folder holds the device side of SUF2: a portable verifier library, and a
 USB loaders for Raspberry Pi RP2040/RP2350 and an experimental ESP32-S3 integration.
@@ -47,13 +46,18 @@ the RP2 boards. ESP32-S3 setup is described below. Ceedling unit tests also need
 
 `suf2.h` defines the receiver/verifier API. You give it a staging backend (write a
 256-byte chunk, read bytes back) and a policy (product ID, the one load
-address the device accepts, the largest image, the trusted keys). Then:
+address the device accepts, the largest image, the trusted keys). Session
+configuration also supplies a completeness bitmap and 32 bytes of caller-owned
+fingerprint storage per block, including the manifest. This prototype keeps
+those fingerprints in RAM to detect changes to any original block field after
+decryption. A 1 MiB image needs 131,104 fingerprint bytes; it does not need an
+image-sized RAM cache. Account for this metadata when sizing a board integration.
+Then:
 
 1. Feed every 512-byte sector the host writes to `suf2_session_write`. It
    ignores anything that is not a SUF2 block.
 2. When the session is `SUF2_STATE_COMPLETE`, call `suf2_verify_candidate`.
-   It runs the checks from the previous draft contract implemented by this
-   prototype, not the revised specification.
+   It rechecks the manifest, signature, policy and complete stored plaintext.
 3. Just before installing, call `suf2_verify_staged` again, and after
    installing, `suf2_verify_boot` on the installed copy. Run
    `suf2_verify_boot` on every boot too.
@@ -83,12 +87,15 @@ provides the crypto functions and the storage callbacks in its own
 integration. Native tests reuse the RP2 example's crypto port.
 
 The library requires signatures for all packages. With a provisioned AES-256 key,
-it also accepts encrypted packages: signature, stored digest, GCM tag and plaintext
-digest must all pass before installation changes flash. Missing keys return
+it also accepts encrypted packages. Each chunk's GCM tag must pass before its
+plaintext is written to staging; the manifest signature and complete plaintext
+digest must pass before installation changes the application. Local address,
+size and encryption policy apply even when the manifest arrives last. Missing keys return
 `SUF2_E_NO_DECRYPTION_KEY`; an invalid tag returns `SUF2_E_GCM_TAG`.
-The installer keeps ciphertext staging unchanged and decrypts in a second pass
-into the application slot, then boot-verifies and commits. Interrupted installs
-recheck staging before resuming. Every boot checks the signature and installed
+The installer keeps plaintext staging unchanged, re-authenticates it immediately
+before copying into the application slot, then boot-verifies and commits.
+Interrupted installs recheck the stored candidate before resuming; interrupted
+reception still requires every transport block again. Every boot checks the signature and installed
 plaintext digest without requiring an AES key. This is transport encryption,
 not encryption at rest; the host packers remain signing-only.
 
@@ -135,6 +142,19 @@ cmake -S firmware/suf2 -B build/suf2-native -G Ninja
 cmake --build build/suf2-native
 ctest --test-dir build/suf2-native --output-on-failure
 ```
+
+### Loader simulation
+
+```sh
+cmake -S firmware/boards/rp2/suf2-boot/tests -B build/rp2-sim
+cmake --build build/rp2-sim
+ctest --test-dir build/rp2-sim --output-on-failure
+```
+
+AddressSanitizer and UndefinedBehaviorSanitizer are enabled by default. If the
+host cannot initialize AddressSanitizer's address-space mapping, configure with
+`-DSUF2_SIM_SANITIZERS=undefined` to run with UBSan only. Report that limitation;
+a UBSan-only pass is not an AddressSanitizer result.
 
 ## The RP2 loader
 

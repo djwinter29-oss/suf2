@@ -11,7 +11,8 @@ transport-only encryption metadata. A bootloader can buffer the whole package,
 stage encrypted blocks or process chunks as they arrive, and decides whether
 encryption is required. The format supports these choices; the bootloader and
 platform must enforce the required checks.
-Existing prototypes implement an earlier contract; see
+The prototypes now use this draft contract, with signing-only host producers;
+see
 [specification section 13](docs/spec/suf2-specification.md#13-open-items).
 
 ## Host tools
