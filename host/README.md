@@ -2,6 +2,13 @@
 
 SUF2 has three host applications with the same signed-only package contract:
 
+> **Draft mismatch:** these prototypes implement the previous separate-manifest,
+> 256-byte-chunk layout, with an independent format-version field and two image
+> digests. They have not migrated to the revised
+> [single-manifest specification](../docs/spec/suf2-specification.md).
+> Their tests establish compatibility with each other, not conformance to that
+> revised design.
+
 | Application | Use |
 | --- | --- |
 | [python/](python/) | Python CLI for build scripts and automation |
@@ -11,8 +18,8 @@ SUF2 has three host applications with the same signed-only package contract:
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
 | [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
 
-All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into the current
-[draft SUF2 format](../docs/spec/suf2-specification.md). Authentication is mandatory.
+All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into their previous
+draft SUF2 layout. Authentication is mandatory.
 No tool offers an unsigned option.
 
 Open the [public dashboard](https://djwinter29-oss.github.io/suf2/) to try

@@ -1,6 +1,8 @@
 # SUF2 security design
 
-This page maps each threat in the [threat model](../reference/threat-model.md) to SUF2 v0.1's design, including what it deliberately leaves to the platform, integrator or a future version. The generic boot trust model is in [trust-chain.md](../reference/trust-chain.md); preliminary board notes are in [platform-integration.md](../implementers/platform-integration.md). The wire format is in [suf2-specification.md](../spec/suf2-specification.md), implementation guidance is in [design-guidelines.md](../implementers/design-guidelines.md), and planned tests are in [conformance.md](../spec/conformance.md).
+SUF2 separates three decisions: whether a transport block is well formed, whether its image was authorized by a trusted signing key, and whether the platform can safely run that image. Passing the first check does not imply either of the others.
+
+The tables below map the [threat model](../reference/threat-model.md) to the [specification](../spec/suf2-specification.md). They describe design intent, not demonstrated protection. Platform assumptions are in [trust-chain.md](../reference/trust-chain.md), practical receiver choices in [design-guidelines.md](../implementers/design-guidelines.md), and planned checks in [conformance.md](../spec/conformance.md).
 
 ## Host packer boundary
 
@@ -26,8 +28,8 @@ point-derived identifier.
 
 SUF2 is a firmware package format and bootloader verification profile. Version 0.1:
 
-- **Mandatory authentication:** every package carries an ECDSA P-256 / SHA-256 signature over a manifest, which holds the image digests and product identity. There is no unsigned mode.
-- **Optional transit encryption:** AES-256-GCM protects image contents on the way to the device. Installed firmware is stored in plaintext.
+- **Mandatory authentication:** the ECDSA P-256 signature authorizes the image identity and SHA-256 hash. The complete installed image must match that hash before it becomes bootable.
+- **Optional transit encryption:** each chunk uses independent AES-256-GCM. Its tag is checked before plaintext is released, whether processing happens during reception or later. Installed firmware is plaintext. The format supports both modes; whether a device requires encryption is set by its bootloader's protected policy.
 - **UF2-block transport:** packages are carried as UF2 blocks. An integration may deliver those blocks over USB mass storage, serial, network or radio; the delivery protocol itself is not specified.
 - **Per-boot verification:** the bootloader keeps the signed manifest and re-verifies the installed image against it at every boot.
 - **Root of trust from the platform:** SUF2 does not protect the bootloader or trust anchor itself; the platform must satisfy the generic requirements in [trust-chain.md](../reference/trust-chain.md).
@@ -36,15 +38,14 @@ Not in v0.1: anti-rollback, key revocation and rotation, encryption at rest, mul
 
 ## Update lifecycle in SUF2 v0.1
 
-The generic [secure boot lifecycle](../reference/secure-boot-lifecycle.md) separates authorization, installation and boot eligibility, then follows the boot decision through handoff. SUF2 uses the staged approach described in [design guidelines sections 2-4](../implementers/design-guidelines.md#2-stage-verify-then-install):
+The generic [secure boot lifecycle](../reference/secure-boot-lifecycle.md) separates authorization, installation and boot eligibility. SUF2 requires the same outcomes under every processing strategy:
 
-- Receive the complete candidate into staging, then check its signature, digests, local policy and, when encrypted, its GCM tag.
-- Re-verify staging before destructive writes. Install under a journal, treating journal fields as untrusted resumption input.
-- Before overwriting an eligible image, invalidate its eligibility or ensure trusted boot-time verification rejects changed bytes; recovery must remain independent of an image being overwritten.
-- Check the installed bytes before marking the image bootable, then verify the retained manifest and installed image again on every boot.
-- On failure, do not run an invalid application. Recovery accepts another authorized package; it does not bypass authorization.
+- **Receipt is provisional.** Check transport structure and local bounds before retaining input. Recheck cached blocks when processing them; a full package buffer is not an authorized image.
+- **Plaintext writes are controlled.** Enforce encryption policy and chunk tags before releasing decrypted bytes. Keep modified destinations ineligible.
+- **Authorization covers the stored image.** Verify the manifest and policy, then compare the actual plaintext image with the signed hash. Verify the final destination after any copy.
+- **Commit is durable.** Store the verified image, its exact signed manifest and their association before making eligibility durable. Verify again on every boot.
 
-SUF2 does not promise to preserve the previous application through every interruption. Recovery is the fallback when no eligible image remains; a verified-boot claim additionally depends on the platform protections in [trust-chain.md](../reference/trust-chain.md).
+Processing and storage trade-offs are described in [design guidelines section 2](../implementers/design-guidelines.md#2-receive-verify-then-commit).
 
 ## Objectives
 
@@ -59,11 +60,11 @@ How SUF2 v0.1 answers the [security objectives](../reference/threat-model.md#sec
 | O5 Key lifecycle | **Not provided:** several keys may be provisioned, but none can be revoked |
 | O6 Confidentiality in transit | **Optional:** image contents only; metadata stays visible |
 | O7 Confidentiality at rest | **Not provided** |
-| O8 Safe installation | **Provided** for rejected packages; for interruption, recovery mode is the guarantee, not the old image |
+| O8 Safe installation | **Designed:** no incomplete/unverified candidate boots; old-image preservation depends on storage policy, with independent recovery when it can be lost |
 | O9 Robustness | **Designed:** fixed layout and bounded state; needs fuzzing evidence |
 | O10 Root-of-trust protection | **Platform** responsibility |
 | O11 Runtime containment | **Not provided** |
-| O12 Availability | **Partial:** the device can always be recovered through update mode, but an attacker on the update interface can deny service |
+| O12 Availability | **Partial:** independent trusted recovery permits replacement without relying on the application. Availability still depends on power, functioning hardware and access to recovery; update-interface access can be used to deny service |
 | O13 Device-secret confidentiality | **Partial:** the loader does not export protected secrets, but key extraction and side-channel resistance depend on the platform |
 | O14 Host-tool robustness | **External:** host-tool package parsing and hardening are outside the device profile |
 
@@ -71,7 +72,7 @@ How SUF2 v0.1 answers the [security objectives](../reference/threat-model.md#sec
 
 Treatment values:
 
-- **Mitigated:** SUF2 requires a mechanism intended to defeat the threat. Nothing has been tested yet.
+- **Mitigated:** SUF2 requires a mechanism intended to defeat the threat.
 - **Partial:** SUF2 reduces the risk or detects the attack, but cannot prevent it alone.
 - **Platform:** depends on the platform guarantees in [trust-chain.md](../reference/trust-chain.md).
 - **Accepted:** known and not addressed in v0.1.
@@ -84,18 +85,18 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | ID | Treatment | How | Reference | Test |
 | --- | --- | --- | --- | --- |
 | U1 | Mitigated | Mandatory signature check against a provisioned key; no unsigned mode | spec 7, 9 | S1–S6, S18a–S18c |
-| U2 | Mitigated | Manifest signature, image digests and, when encrypted, the GCM tag. UF2 headers and package identifiers are checked against the fixed layout and signed manifest; they have no separate signature | spec 3–7, 9 | S1, I1, I4, E1–E4 |
-| U3 | Mitigated | Package identifier recomputed from the manifest, canonical block numbering and a final digest over the assembled image. Blocks of other UF2 families never enter a session | spec 4, 5, 8 | T2, T3, T13a–T13b, T15, T17 |
-| U4 | Mitigated | Assembly is order-independent: valid reordering and identical duplicates are **accepted**, because the assembled package must still verify. Truncation, conflicting duplicates and inconsistent block counts are rejected. A failed session stays failed until a local reset, and blocks arriving after completion cannot change the candidate | spec 8 | V5–V7, T1, T8–T10, T14, T16–T21, T22, I2, I3 |
-| U5 | Partial | Fixed layout, checked arithmetic, bounded caller-owned state. Evidence depends on fuzzing, which is not yet planned in detail | DG 1 | T4, T5a–T5c, T6a–T6d, T11a–T11b; fuzzing plan (gap) |
-| U6 | Mitigated | The signed load address identifies the intended execution base. Local policy checks that base and image length and selects the physical installation destination; UF2 `targetAddr` must be zero | spec 3, 6; TC 2 | T5a–T5c, T11b, S11a, B17 |
+| U2 | Mitigated | Manifest signature, final plaintext digest and, when encrypted, each chunk's GCM tag. AAD binds package ID, transport flags/key/count, index, target address and useful length; addresses/counts/lengths must match the signed manifest before authorization | spec 3–7, 9 | S1, I1, I5–I8, E1–E4, E11–E13, E18 |
+| U3 | Mitigated | Package identifier recomputed during manifest processing, canonical numbering and a final hash over the assembled image. Buffered and pre-manifest input remains provisional. Other UF2 families never enter a session | spec 4, 5, 8 | T2, T3, T13a–T13b, T15, T17, T40 |
+| U4 | Mitigated | Valid reordering and identical duplicates are accepted under buffered and incremental strategies. Conflicting duplicates and counts fail collection; missing blocks prevent authorization. After collection closes, incoming blocks cannot change the package or candidate | spec 8 | V5–V7, V16–V17, T1, T8–T10, T14, T16–T22, T38–T39, I2, I3 |
+| U5 | Partial | Fixed layout, checked arithmetic, bounded caller-owned state. Evidence depends on fuzzing, which is not yet planned in detail | DG 1 | T4, T5a–T5c, T6a, T6c–T6d, T11a–T11b, T24–T27; fuzzing plan (gap) |
+| U6 | Mitigated | Block 0 has address zero and bootloader-selected manifest storage. Image blocks carry UF2 target addresses equal to signed execution base plus chunk offset. Checked arithmetic and local address policy precede plaintext writes; direct writes or staging mappings require validated addresses | spec 3–6, 8; TC 2 | T5c, T11b, T42–T45, E18, S11a, B17 |
 | U7 | Partial | Fixed limits and session reset on link disconnect bound resource use. Someone with access to the update interface can still keep the device in update mode | spec 8; DG 5 | T9, T10, T12 |
-| U8 | Partial | Staged data is re-verified immediately before destructive writes, then installed bytes are checked before being marked bootable. On each boot, the image must stay unchanged from verification to handoff | spec 9; DG 2; TC 2 (item 5) | B9 |
+| U8 | Partial | Candidate and final destination are verified. The image and matching manifest must be durable before eligibility, and verified bytes must stay unchanged through commit/use and boot handoff | spec 9; DG 2; TC 2 (item 5) | I8, B9, B27–B28 |
 | U9 | Partial | The loader does not export keys or protected plaintext; protection against extraction through physical access or side channels is not guaranteed by the package profile | DG 8; TC 2 | B10; platform review |
 | U10 | Platform | Security configuration must be stored and protected as part of the platform policy; package metadata cannot change it | spec 6, 9; TC 2 | B12; platform review |
 | U11 | Partial | Generic error handling must not disclose secrets; timing and side-channel behavior require cryptographic-library and platform review | DG 7, 8 | side-channel review (gap) |
 | U12 | Platform | Normal update-mode requests and update-interface commands must not bypass package authorization or grant privileges | DG 5; TC 2 | B14; platform review |
-| U13 | Mitigated | Parsing is bounded, but package metadata remains untrusted. Local policy controls destinations; signature and image checks precede installation, and encrypted plaintext is authenticated before install | spec 6, 8, 9 | S1, T5a–T5c, E1–E4 |
+| U13 | Mitigated | Parsing and provisional writes are bounded by local storage policy even before the manifest. Chunk tags precede encrypted plaintext writes; manifest signature/image policy and final signed digest precede authorization and boot eligibility. Unauthenticated input may cause flash wear or loss of the old application under destructive recovery | spec 6, 8, 9 | S1, T5a–T5c, E1–E4, E13, I7, T28–T31 |
 
 ### Distribution and host
 
@@ -116,9 +117,9 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | K2 | External | Build and signing pipeline security | none | none |
 | K3 | Partial | Test keys are labelled, and production configurations must reject them | DG 6; TC 6 | B20 (planned; not yet run) |
 | K4 | Accepted | A key per product or fleet segment limits the blast radius compared with one fleet-wide key, but extraction exposes packages protected by that key across its devices. Hardware resistance to key extraction is a platform concern | DG 6 | platform key-extraction review |
-| K5 | Partial | Producers must use a fresh CSPRNG nonce per AES-GCM invocation with no user override. The provisioning and signing pipeline must enforce at most 2^32 invocations per key over its lifetime, across all producers combined, including discarded or retried encryptions. A device cannot detect reuse or enforce that shared budget | spec 7; DG 6 | PR1–PR3 (planned; not yet run) |
+| K5 | Partial | Each chunk encryption needs a fresh CSPRNG nonce, no user override. Each SUF2 AES key is dedicated to SUF2. Enforce at most 2^32 chunk invocations per key lifetime across all producers, including discarded/re-encrypted chunks; retransmission costs nothing. A device cannot enforce the shared budget | spec 7; DG 6 | PR1–PR3 (planned; not yet run) |
 | K6 | Mitigated | Only provisioned keys are trusted; key IDs only select among them | spec 6.1, 9 | S4–S6, S19 |
-| K7 | Mitigated | Algorithms are fixed by the format version; unsupported versions are rejected; no fallback from encrypted to signed-only | spec 7, 9, 11 | S7a–S7d, S8, E7, E8 |
+| K7 | Partial | Future incompatible contracts need per-block discrimination before candidate writes. Failed GCM never falls back to plaintext. Encryption mode is not signed: a plaintext holder can repackage a signed image, so local policy must enforce any encryption requirement | spec 7, 9, 11 | S7a–S7d, S17, S20, E6–E8, E15, E17, T41 |
 | K8 | Accepted | v0.1 has no key-revocation or retirement mechanism; a provisioned key remains trusted | spec 12 | none |
 | K9 | Out of scope | v0.1 does not define authorized key transitions or recovery from a transition that removes all usable keys | spec 1, 12 | none |
 
@@ -138,10 +139,10 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | P2 | Platform | Requires a root of trust established by trusted provisioning, plus a trust anchor and boot policy protected against the stated attacker; the verifier may be immutable or authenticated by an earlier trusted stage | TC 2 (items 1, 2) | platform walkthrough |
 | P3 | Platform | Checked code must stay unchanged until handoff (TC 2 item 5). Keeping it unchanged while it runs is a separate runtime protection the platform must provide (TC 4) | TC 2 (item 5); TC 4 | platform walkthrough |
 | P4 | Accepted | Encryption is transit-only | spec 12 | none |
-| P5 | Partial | Staging, journal and recovery mode. The old image may be lost; recovery mode is the guarantee | DG 3 | B1, B2, B5 |
+| P5 | Partial | Staging, inactive slots or destructive recovery are platform choices. The old image may be lost; incomplete candidates remain ineligible and independent trusted recovery is required when needed | spec 8.3; DG 3 | B1, B2, B5, B25–B27 |
 | P6 | Accepted | Verification failure enters recovery; watchdogs and health checks are the integrator's job | DG 3, 5 | none |
 | P7 | Accepted | Hardware attacks are outside the v0.1 profile | none | none |
-| P8 | Mitigated | The journal is treated as untrusted recovery input: its fields are validated, staging is re-authenticated before resuming, and journal state never marks an image bootable or skips boot verification | DG 3 | B2, B11 |
+| P8 | Mitigated | Reception completeness is discarded on reset. Installation recovery may reuse a complete stored candidate only after re-authenticating it and its manifest under current policy; journals never authorize firmware | spec 8.2–8.3; DG 3 | B2, B11, B29, T10, T21 |
 | P9 | Platform | Debug and alternate boot paths must provide equivalent authorization and integrity guarantees under protected local policy, or be disabled against the stated attacker; a reachable bypass prevents a verified-boot claim | TC 2 (item 3); TC 3 | platform walkthrough |
 | P10 | External | Correct trust-anchor and policy provisioning is outside SUF2 and must be established by the manufacturing process | TC 2; TC 6 | manufacturing/provisioning review |
 | P11 | Out of scope | v0.1 defines application packages, not bootloader-update authorization or rollback policy | spec 1, 12 | none |
@@ -156,7 +157,7 @@ SUF2 does not provide a hardware root of trust, so the outcome depends on the pl
 - **Authenticated update:** the update path accepts packages authorized by a trusted key and local policy. This does not promise per-boot image checks or equivalent guarantees across other boot paths.
 - **Verified boot:** every boot path reachable to the stated attacker ends at a trusted verifier, which checks the installed image against protected local policy on each boot and ensures the checked bytes are the bytes executed.
 
-"Holds" means the objective is intended to hold if the platform requirements are met. Nothing has been tested yet.
+"Holds" means the objective is intended to hold if the platform requirements are met; it is not an assurance claim for a particular device.
 
 | Attacker | Authenticated update | Verified boot |
 | --- | --- | --- |
@@ -177,6 +178,7 @@ SUF2 does not provide a hardware root of trust, so the outcome depends on the pl
 - The cryptographic library is correct.
 - The bootloader is installed by a means outside SUF2.
 - The package producer generates nonces as required (K5).
+- Each AES key provisioned for SUF2 is used for nothing else (K5).
 - Device security configuration and provisioning are protected by the platform and manufacturing process (U10, P10).
 
 ## Claims that need evidence
@@ -184,12 +186,12 @@ SUF2 does not provide a hardware root of trust, so the outcome depends on the pl
 | Claim | How it will be checked |
 | --- | --- |
 | A rejected or interrupted update never leaves a bootable partial image | Fault-injection tests (B2) |
-| Re-verifying staging reduces the check/use window to what the platform guarantees | Test B9 and a hardware review of TC 2 item 5 |
+| Candidate verification and any source re-verification preserve checked bytes through commit/use | Tests I8, B9, B27 and a hardware review of TC 2 item 5 |
 | A forged or corrupted journal cannot cause an unverified boot | Test B11 |
 | Device security policy cannot be changed through package or recovery input | Test B12 and platform review |
 | Recovery paths do not bypass authorization or protected-state checks | Test B13 and platform walkthrough |
 | Normal update-mode requests do not grant privileges beyond selecting the update path | Test B14 |
-| The parser handles hostile input safely | A fuzzing plan (to be written) and tests T1–T20 |
+| The parser and out-of-order flash writes handle hostile input safely | A fuzzing plan (to be written) and applicable tests T1–T27 |
 | Hardware boot protection gives the integrity described above | Each platform's documentation and a hardware walkthrough |
 | Per-boot verification of large images is fast enough | Measurement on each target |
 | Device secrets resist physical extraction and secret-dependent timing | Platform and cryptographic-library review |
@@ -211,7 +213,7 @@ Candidates for a later revision:
 - A key revocation, retirement or rotation mechanism (K1, K8), with a recoverable key-transition protocol (K9).
 - A verified-boot profile in which the loader restricts application flash access on hardware that supports it (X2).
 
-Encryption is required only when protected device policy says so (spec 9.3). A package cannot weaken that policy.
+Whether to require encryption is the bootloader's decision, held in protected device policy (spec 9.3). The package format supports both modes, and a package cannot change that policy.
 
 ## Keeping this current
 

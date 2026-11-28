@@ -3,6 +3,13 @@
 > **Status: prototype.** Built and tested on the host (unit tests and a flash
 > simulation) but not yet tried on real boards. Do not ship it in products.
 
+> **Draft mismatch:** this firmware implements the previous separate-manifest,
+> 256-byte-chunk layout, numeric format version, stored-image digest and
+> whole-image GCM. It does not implement the revised
+> [single-manifest specification](../docs/spec/suf2-specification.md).
+> The APIs, build instructions and test results below describe the existing
+> prototype, not conformance to that revision.
+
 This folder holds the device side of SUF2: a portable verifier library, and a
 USB loaders for Raspberry Pi RP2040/RP2350 and an experimental ESP32-S3 integration.
 
@@ -45,8 +52,8 @@ address the device accepts, the largest image, the trusted keys). Then:
 1. Feed every 512-byte sector the host writes to `suf2_session_write`. It
    ignores anything that is not a SUF2 block.
 2. When the session is `SUF2_STATE_COMPLETE`, call `suf2_verify_candidate`.
-   It runs the checks in the order the [specification](../docs/spec/suf2-specification.md)
-   requires.
+   It runs the checks from the previous draft contract implemented by this
+   prototype, not the revised specification.
 3. Just before installing, call `suf2_verify_staged` again, and after
    installing, `suf2_verify_boot` on the installed copy. Run
    `suf2_verify_boot` on every boot too.

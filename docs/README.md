@@ -5,6 +5,15 @@ For runnable host prototypes, see [host tools](../host/README.md): Python and
 device side, a C verifier library with RP2040/RP2350 and experimental ESP32-S3 integrations, is in
 [firmware](../firmware/README.md).
 
+The specification defines a package format and mandatory verification checks,
+not a secure bootloader architecture. Integrators may buffer complete packages,
+stage encrypted blocks or process chunks incrementally. The bootloader and
+platform must enforce authentication, safe commit and per-boot verification.
+
+The current contract is a draft. Existing prototypes implement an earlier
+layout; see [specification section 13](spec/suf2-specification.md#13-open-items)
+for the compatibility distinction.
+
 ## Reusable security references
 
 These documents describe general security considerations. They are intended as stable references, independent of the SUF2 format.

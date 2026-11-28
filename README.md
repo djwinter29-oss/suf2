@@ -6,6 +6,14 @@ SUF2 is a profile of [UF2](https://github.com/microsoft/uf2) that makes authenti
 
 Draft documents are in [docs/](docs/README.md): threat model, trust chain, specification, design guidelines, conformance catalogue and [why SUF2](docs/why-suf2.md).
 
+The revised draft uses one signed manifest block, 256-byte image chunks and
+transport-only encryption metadata. A bootloader can buffer the whole package,
+stage encrypted blocks or process chunks as they arrive, and decides whether
+encryption is required. The format supports these choices; the bootloader and
+platform must enforce the required checks.
+Existing prototypes implement an earlier contract; see
+[specification section 13](docs/spec/suf2-specification.md#13-open-items).
+
 ## Host tools
 
 [host/](host/README.md) contains Python and .NET command-line packers and a
@@ -35,7 +43,7 @@ installed firmware remains plaintext.
 
 - UF2 block framing is preserved. A SUF2-aware receiver is required; legacy UF2 bootloaders cannot enforce SUF2.
 - Signing is mandatory, using ECDSA P-256 / SHA-256. Encryption is optional (AES-256-GCM, pre-provisioned keys). Only established crypto libraries are used.
-- Encryption in v0.1 is **transport-only**: the update is decrypted on install and the signed plaintext image is stored. Encryption at rest needs platform support (on-the-fly decryption) and is deferred.
+- Encryption in v0.1 is **transport-only**: the revised design decrypts and authenticates each chunk before candidate writes, then verifies the complete plaintext before boot eligibility. Encryption at rest needs platform support and is deferred.
 - The signed manifest is kept with the installed image so that it can be verified on every boot, not only at update time.
 - No anti-rollback in v0.1: an older, correctly signed image is accepted.
 

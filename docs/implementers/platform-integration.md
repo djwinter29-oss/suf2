@@ -4,6 +4,11 @@ These are preliminary notes for applying the generic [secure boot trust-chain re
 
 Reference integrations are in [firmware/](../../firmware/README.md). They show the update and boot checks; they do not provision chip security features.
 
+These integrations still use the previous separate-manifest, 256-byte-chunk
+contract and ciphertext staging. They have not migrated to the revised
+[single-manifest specification](../spec/suf2-specification.md); their
+existing flash layouts and simulations do not validate its direct-receive options.
+
 ## RP2040
 
 - The RP2040 has no ROM secure-boot mechanism. BOOTSEL, SWD and external-flash access can allow replacement of the loader or its trust material.
