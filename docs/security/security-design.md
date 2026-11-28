@@ -15,9 +15,12 @@ page, browser and extensions are part of the signing boundary. A compromised
 page could steal a selected key or sign different firmware. Production signing
 belongs in a protected offline pipeline or hardware signer.
 
-Shared examples contain public keys and self-signed certificates only; private
-test keys are generated locally. Certificates are containers, not a new trust
-model: SUF2 still selects a provisioned P-256 key by its point-derived identifier.
+The repository includes intentionally published test signing and AES keys in
+[`secret/`](../../secret/README.md) for development builds. They are public
+credentials and provide no security; products must provision their own keys.
+Other generated private test keys remain local. Certificates are containers,
+not a new trust model: SUF2 still selects a provisioned P-256 key by its
+point-derived identifier.
 
 ## What SUF2 v0.1 covers
 

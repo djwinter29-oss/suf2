@@ -2,7 +2,7 @@
 
 The [tests/](tests/) check compatibility between Python, .NET and dashboard
 producers. Key-format examples, the generator and ignored local test keys now
-live in root-level [test-keys/](../../test-keys/README.md).
+live in [tools/keys/](../../tools/keys/README.md).
 
 The packers accept P-256 PKCS#8 PEM private keys, not certificates as signing
 inputs. Firmware trusts provisioned public keys, not certificate issuers. Its

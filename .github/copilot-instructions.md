@@ -29,8 +29,10 @@ behavior. Update related documents when behavior changes.
 - `host/dotnet/`: .NET CLI; no UI.
 - `host/dashboard/`: static browser dashboard.
 - `host/shared/`: cross-producer contract tests.
-- `test-keys/`: public signing examples, local test-key generator, and ignored
-  signing/AES secrets in `local/`.
+- `secret/`: intentionally published signing and AES test keys used by default
+  development firmware builds; never use them for products.
+- `tools/keys/`: optional local test-key generator and ignored generated keys in
+  `local/`.
 - `firmware/suf2/`: portable C verifier, staged installer/journal, virtual FAT16
   drive, and tests. `include/suf2/` defines their APIs, storage callbacks, and
   crypto-port contract. Keep the
@@ -81,11 +83,12 @@ outputs belong in ignored `build/`.
   check and single-authorized-partition IDF fallback list.
 - Keep firmware and private-key processing local in the dashboard. Do not add
   remote scripts, analytics, key persistence, or server uploads.
-- Generate development keys into ignored `test-keys/local/`. Never commit
-  private signing keys, AES keys, or generated secret headers, or ship
-  test-key-trusting loaders. Do not publish binaries containing AES secrets;
-  CI artifact builds explicitly disable `SUF2_DECRYPTION_KEYS`. Certificates are example
-  containers, not an implemented CA authorization mechanism.
+- The committed keys in `secret/` are intentionally public test fixtures only.
+  Never commit user or production signing/AES keys or generated secret headers,
+  or ship test-key-trusting loaders. Do not publish binaries containing AES
+  secrets; CI artifact builds explicitly disable `SUF2_DECRYPTION_KEYS`.
+  Certificates are example containers, not an implemented CA authorization
+  mechanism.
 - Platform enforcement is separate from package authentication. RP2040 lacks
   hardware secure boot. Do not automate irreversible RP2350 OTP/security
   provisioning, ESP32-S3 eFuse/flash-encryption provisioning, or flash attached

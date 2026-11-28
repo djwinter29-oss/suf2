@@ -141,13 +141,12 @@ tools/firmware/build.sh rp2350 --test   # also run the library and simulation te
 tools/firmware/build.sh --help
 ```
 
-It fetches missing submodules, creates local test keys if there are none,
-and signs the example app with them. By hand, the same build is:
+It fetches missing submodules and signs the example app with the published
+development key set in [secret/](../secret/README.md). By hand, the same build is:
 
 ```sh
-python3 test-keys/generate-test-keys.py        # once: local test keys
 cmake -S firmware/boards/rp2 -B build/rp2040 -G Ninja -DSUF2_BOARD=rp2040 \
-      -DSUF2_SIGNING_KEY=$PWD/test-keys/local/signing-private.pem
+   -DSUF2_SIGNING_KEY=$PWD/secret/signing-private.pem
 cmake --build build/rp2040
 ```
 
@@ -196,14 +195,14 @@ about a second. `STATUS.TXT` says why.
 
 ### Keys and product ID
 
-Development builds trust `test-keys/local/signing-public.pem` if you have
-generated one. Otherwise they trust the example key in `test-keys/examples`,
-whose private key is not published, so nothing will install.
+Development builds trust `secret/signing-public.pem` by default, matching the
+published signing private key used by the build script. These public test
+credentials are intentionally disclosed and are not suitable for products.
 
 | CMake option | Default | Meaning |
 | --- | --- | --- |
-| `SUF2_TRUSTED_KEYS` | local test key | `;`-separated PEM public keys or X.509 certificates |
-| `SUF2_DECRYPTION_KEYS` | local AES JWK if present, otherwise empty | `;`-separated AES-256 octet JWKs; explicit empty value provisions no AES keys |
+| `SUF2_TRUSTED_KEYS` | `secret/signing-public.pem` | `;`-separated PEM public keys or X.509 certificates |
+| `SUF2_DECRYPTION_KEYS` | `secret/encryption-key.jwk` | `;`-separated AES-256 octet JWKs; explicit empty value provisions no AES keys |
 | `SUF2_PRODUCT_ID` | ASCII `SUF2RP2040` / `SUF2RP2350` | 32 hex digits; must match the packer's `--product-id` |
 | `SUF2_SIGNING_KEY` | unset | private key used to pack the example app at build time |
 | `SUF2_PRODUCTION` | `OFF` | refuse test keys and the default product ID |
@@ -211,7 +210,7 @@ whose private key is not published, so nothing will install.
 | `SUF2_FLASH_SIZE` | 2 MB / 4 MB | flash size of your board |
 | `SUF2_USB_VID`, `SUF2_USB_PID` | `0x1209`, `0x0001` | the pid.codes test IDs; use your own for products |
 
-With `SUF2_PRODUCTION=ON` the build stops if a key comes from `test-keys` or legacy `host/shared`,
+With `SUF2_PRODUCTION=ON` the build stops if a key comes from `secret`, `tools/keys` or legacy `host/shared`,
 if a certificate says "TEST ONLY", if the product ID is the default, or if
 `SUF2_SIGNING_KEY` is set. Sign releases offline with the host tools.
 
@@ -228,7 +227,7 @@ tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.j
 tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.jwk
 ```
 
-Use [test-keys/](../test-keys/README.md) only for development. Production defaults
+Use [tools/keys/](../tools/keys/README.md) only to generate local test keys. Production defaults
 never pick up test AES keys. Generated headers and loader/recovery binaries with
 AES keys contain secrets: do not commit or publish them. CI published artifacts
 explicitly use `-DSUF2_DECRYPTION_KEYS=`. Embedded AES keys require platform readout

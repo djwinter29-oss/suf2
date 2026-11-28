@@ -5,7 +5,7 @@ Requires Python 3.10+ and the `cryptography` library. From this folder:
 ```sh
 python -m pip install .
 suf2 pack --input firmware.bin --output firmware.suf2 \
-  --key ../../test-keys/local/signing-private.pem \
+  --key ../../secret/signing-private.pem \
   --product-id 00112233445566778899aabbccddeeff --base 0x10010000
 ```
 
@@ -23,16 +23,17 @@ Gaps are rejected unless both `--end` (exclusive) and `--fill` (0..255) are expl
 
 ```sh
 suf2 pack --input firmware.hex --output firmware.suf2 \
-  --key ../../test-keys/local/signing-private.pem \
+  --key ../../secret/signing-private.pem \
   --product-id 00112233445566778899aabbccddeeff \
   --base 0x10010000 --end 0x10011000 --fill 0xff
 ```
 
 Fill bytes become part of the signed image and are installed. Check the range
 against your loader's flash policy before packing.
-Signing accepts unencrypted PKCS#8 PEM P-256 private keys only.
+Signing accepts unencrypted PKCS#8 PEM P-256 private keys only. The key shown
+above is a published development fixture; use your own key for any project.
 This prototype is **signed-only**, not a complete producer for the draft's optional encryption mode.
-See the [shared host contract](../README.md) and [test-key instructions](../../test-keys/README.md).
+See the [shared host contract](../README.md) and [test-key instructions](../../tools/keys/README.md).
 
 Tests without installing the package:
 

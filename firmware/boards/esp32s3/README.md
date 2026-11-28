@@ -22,8 +22,8 @@ firmware/lib/esp-idf/install.sh esp32s3
 tools/firmware/build.sh esp32s3
 ```
 
-The runner exports ESP-IDF for its process, generates local development keys if
-needed, builds both projects and signs `build/esp32s3/blink/blink.bin` into
+The runner exports ESP-IDF for its process, uses the published development keys
+in `secret/`, builds both projects and signs `build/esp32s3/blink/blink.bin` into
 `blink.suf2`. Build output, generated key/configuration headers and `sdkconfig`
 remain in ignored `build/esp32s3/{suf2-boot,blink}/`. An existing `IDF_PATH` is
 honored; the repository pins ESP-IDF v5.5.6 and standalone TinyUSB 0.19.0.
@@ -34,11 +34,11 @@ For a custom signing key, also pass the matching public key with
 `-- -DSUF2_TRUSTED_KEYS=/absolute/path/public.pem`. `SUF2_PRODUCT_ID` is exactly
 32 hex digits; the development value represents `SUF2ESP32S3` with zero padding.
 `SUF2_PRODUCTION=ON` requires a non-default product ID, provisioned public keys
-outside `test-keys` and legacy `host/shared`, and `--no-sign`; sign releases offline. This build guard
+outside `secret`, `tools/keys` and legacy `host/shared`, and `--no-sign`; sign releases offline. This build guard
 does not make the device secure or provision hardware security.
 
 `SUF2_DECRYPTION_KEYS` selects AES-256 octet JWKs for the recovery application,
-defaulting to the local development AES key if present. An explicit empty value
+defaulting to the published development AES key. An explicit empty value
 disables provisioning; production never defaults to test keys. The custom
 second-stage bootloader embeds only public signing keys and verifies installed
 plaintext without AES access. See [key provisioning](../../README.md#keys-and-product-id).
@@ -69,7 +69,7 @@ native application BIN as input:
 
 ```sh
 tools/host/run_python.sh pack --input build/esp32s3/blink/blink.bin \
-  --output my-blink.suf2 --key test-keys/local/signing-private.pem \
+  --output my-blink.suf2 --key secret/signing-private.pem \
   --product-id 53554632455350333253330000000000 --base 0x42000000
 ```
 

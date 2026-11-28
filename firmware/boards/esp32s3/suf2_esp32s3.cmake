@@ -29,14 +29,14 @@ if (SUF2_PRODUCTION)
     if (NOT _keys)
         message(FATAL_ERROR "SUF2_PRODUCTION requires SUF2_TRUSTED_KEYS")
     endif()
-    list(APPEND _key_args --production --forbid-dir "${SUF2_REPO_DIR}/test-keys"
+    list(APPEND _key_args --production --forbid-dir "${SUF2_REPO_DIR}/tools/keys"
+        --forbid-dir "${SUF2_REPO_DIR}/secret"
         --forbid-dir "${SUF2_REPO_DIR}/host/shared")
 elseif (NOT _keys)
-    if (EXISTS "${SUF2_REPO_DIR}/test-keys/local/signing-public.pem")
-        set(_keys "${SUF2_REPO_DIR}/test-keys/local/signing-public.pem")
+    if (EXISTS "${SUF2_REPO_DIR}/secret/signing-public.pem")
+        set(_keys "${SUF2_REPO_DIR}/secret/signing-public.pem")
     else()
-        set(_keys "${SUF2_REPO_DIR}/test-keys/examples/signing-public.pem")
-        message(WARNING "Using the example public key; generate local test keys to sign updates")
+        message(FATAL_ERROR "Published development keys are missing from ${SUF2_REPO_DIR}/secret")
     endif()
 endif()
 execute_process(

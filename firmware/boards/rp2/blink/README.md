@@ -13,6 +13,6 @@ The ELF is `build/<board>/blink/blink.elf`. When `SUF2_SIGNING_KEY` is set,
 the build also produces `build/<board>/blink/blink.suf2`.
 
 The [build script](../../../../tools/firmware/build.sh) selects the chip and
-signs the example with local test keys by default. See the
+signs the example with the published development test key by default. See the
 [firmware guide](../../../README.md#writing-your-own-application) for your
 own application's integration.

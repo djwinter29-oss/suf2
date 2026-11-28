@@ -62,9 +62,10 @@ node_modules/
 host/dotnet/**/bin/
 host/dotnet/**/obj/
 host/python/build/
-test-keys/local/
+tools/keys/local/
 host/shared/local/
 *-private.pem
+!secret/signing-private.pem
 *.pfx
 *.p12
 .tsupgrader/

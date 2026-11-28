@@ -12,8 +12,9 @@ Draft documents are in [docs/](docs/README.md): threat model, trust chain, speci
 browser dashboard deployable to GitHub Pages. Each converts BIN, HEX or ELF
 firmware into a signed SUF2 package. Browser processing is local; firmware and
 keys are not sent to a server. These first prototypes support signing only,
-not optional encryption. [Test keys](test-keys/README.md) document
-PEM public keys and certificates and generate private test keys locally.
+not optional encryption. The published development signing and AES keys are
+documented in [secret/](secret/README.md); they are only for exercising this
+repository and must never be used for a product.
 
 ## Firmware
 

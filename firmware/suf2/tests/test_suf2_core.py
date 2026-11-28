@@ -388,7 +388,7 @@ class Harness(unittest.TestCase):
 
 class KeyProvisioning(unittest.TestCase):
     tools = Path(__file__).resolve().parents[3] / "tools" / "firmware"
-    generator = Path(__file__).resolve().parents[3] / "test-keys" / "generate-test-keys.py"
+    generator = Path(__file__).resolve().parents[3] / "tools" / "keys" / "generate-keys.py"
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

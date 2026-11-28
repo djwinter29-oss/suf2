@@ -1,13 +1,14 @@
 # Optional AES provisioning shared by the board recovery examples.
 set(_aes_default "")
-if (NOT SUF2_PRODUCTION AND EXISTS "${SUF2_REPO_DIR}/test-keys/local/encryption-key.jwk")
-    set(_aes_default "${SUF2_REPO_DIR}/test-keys/local/encryption-key.jwk")
+if (NOT SUF2_PRODUCTION AND EXISTS "${SUF2_REPO_DIR}/secret/encryption-key.jwk")
+    set(_aes_default "${SUF2_REPO_DIR}/secret/encryption-key.jwk")
 endif()
 set(SUF2_DECRYPTION_KEYS "${_aes_default}" CACHE STRING "Semicolon-separated AES-256 octet JWK files (empty disables decryption keys)")
 set(_aes_args)
 if (SUF2_PRODUCTION)
     list(APPEND _aes_args --production
-        --forbid-dir "${SUF2_REPO_DIR}/test-keys" --forbid-dir "${SUF2_REPO_DIR}/host/shared")
+        --forbid-dir "${SUF2_REPO_DIR}/secret" --forbid-dir "${SUF2_REPO_DIR}/tools/keys"
+        --forbid-dir "${SUF2_REPO_DIR}/host/shared")
 endif()
 execute_process(
     COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/tools/firmware/suf2_aes_keys_header.py"

@@ -82,7 +82,8 @@ set(SUF2_PRODUCT_ID_C "{${SUF2_PRODUCT_ID_C}}")
 
 # ---- Trusted keys ----------------------------------------------------------
 
-set(_shared "${SUF2_REPO_DIR}/test-keys")
+set(_shared "${SUF2_REPO_DIR}/tools/keys")
+set(_dev_keys "${SUF2_REPO_DIR}/secret")
 set(_keys ${SUF2_TRUSTED_KEYS})
 if (SUF2_PRODUCTION)
     if (NOT _keys)
@@ -92,20 +93,19 @@ if (SUF2_PRODUCTION)
         message(FATAL_ERROR "SUF2_PRODUCTION needs your own SUF2_PRODUCT_ID, not the development default")
     endif()
 elseif (NOT _keys)
-    if (EXISTS "${_shared}/local/signing-public.pem")
-        set(_keys "${_shared}/local/signing-public.pem")
-        message(STATUS "SUF2: trusting the local test key ${_keys}")
+    if (EXISTS "${_dev_keys}/signing-public.pem")
+        set(_keys "${_dev_keys}/signing-public.pem")
+        message(STATUS "SUF2: trusting the published development test key ${_keys}")
     else()
-        set(_keys "${_shared}/examples/signing-public.pem")
-        message(WARNING "SUF2: trusting the example public key, whose private key is not published. "
-            "Nothing can be signed for this loader. Run test-keys/generate-test-keys.py and reconfigure.")
+        message(FATAL_ERROR "SUF2: published development keys are missing from ${_dev_keys}")
     endif()
 endif()
 
 set(SUF2_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 set(_keys_args)
 if (SUF2_PRODUCTION)
-    list(APPEND _keys_args --production --forbid-dir "${_shared}" --forbid-dir "${SUF2_REPO_DIR}/host/shared")
+    list(APPEND _keys_args --production --forbid-dir "${_dev_keys}"
+        --forbid-dir "${_shared}" --forbid-dir "${SUF2_REPO_DIR}/host/shared")
 endif()
 execute_process(
     COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/tools/firmware/suf2_keys_header.py"

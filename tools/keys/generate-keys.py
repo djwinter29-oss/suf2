@@ -31,7 +31,7 @@ def signing_material():
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate TEST-ONLY P-256 and AES-256 keys locally.")
+    parser = argparse.ArgumentParser(description="Generate local P-256 and AES-256 keys.")
     parser.add_argument("--output", type=Path, default=Path(__file__).parent / "local")
     parser.add_argument("--aes-only", action="store_true", help="Add an AES key without changing signing keys")
     args = parser.parse_args()
@@ -56,7 +56,7 @@ def main() -> None:
         with path.open("xb") as file:
             path.chmod(0o600)
             file.write(value)
-    print("Created local TEST-ONLY key material. Never use it in production.")
+    print("Created local key material. Never use it in production.")
 
 
 if __name__ == "__main__":

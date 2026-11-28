@@ -1,0 +1,32 @@
+# Local Test-Key Tools
+
+The repository's published development keys used by default builds are in
+[`secret/`](../../secret/README.md). Never use those public credentials in
+production.
+
+This directory contains a generator for unique, machine-local test keys. The
+generated files are ignored, created with owner-only permissions, and must not
+be committed. Existing files are never overwritten.
+
+```sh
+python3 tools/keys/generate-keys.py
+```
+
+To add an AES key to existing signing material:
+
+```sh
+python3 tools/keys/generate-keys.py --aes-only
+```
+
+The JWK contains a 32-byte key in unpadded base64url `k`; `kid` is a nonzero
+opaque 16-byte label, not a hash of the key. Both producer and device must use
+the same label.
+
+AES provisioning does not enable encryption in the three host packers: those
+remain signing-only. An external encryption/signing pipeline must implement the
+specification's nonce generation and shared per-key invocation budget.
+
+Generated headers and binaries belong in ignored `build/`. Do not publish
+headers or firmware binaries containing AES keys. CI artifact builds disable
+AES provisioning explicitly. Select JWKs with the board CMake option
+`SUF2_DECRYPTION_KEYS`; an explicit empty value provisions none.

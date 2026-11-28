@@ -11,7 +11,7 @@ all includes RP2040, RP2350 and ESP32-S3. ESP32-S3 requires installed ESP-IDF to
 
 Options:
   --key FILE      private key used to sign blink.suf2
-                  (default: test-keys/local/signing-private.pem, created if missing)
+                                    (default: secret/signing-private.pem, development only)
   --no-sign       do not pack blink.suf2
   --test          also run Ceedling, native library and loader simulation tests
   --test-only     run the tests and build no board
@@ -70,16 +70,11 @@ need_submodules() {
 
 prepare_signing_key() {
     if [[ -z $key ]]; then
-        key=$repo/test-keys/local/signing-private.pem
+        key=$repo/secret/signing-private.pem
     fi
-    if [[ $key == "$repo/test-keys/local/signing-private.pem" ]]; then
-        if [[ ! -f $key ]]; then
-            echo "==> generating local test keys"
-            python3 "$repo/test-keys/generate-test-keys.py"
-        elif [[ ! -f $repo/test-keys/local/encryption-key.jwk ]]; then
-            echo "==> adding a local test AES key"
-            python3 "$repo/test-keys/generate-test-keys.py" --aes-only
-        fi
+    if [[ ! -f $key ]]; then
+        echo "error: signing key not found: $key" >&2
+        exit 1
     fi
 }
 
