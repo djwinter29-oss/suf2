@@ -7,6 +7,7 @@ host Python packer to make sure the firmware accepts its output.
 
 import hashlib
 import base64
+import importlib.util
 import json
 import os
 import struct
@@ -123,6 +124,33 @@ class Harness(unittest.TestCase):
     def assert_rejected(self, result, cause):
         self.assert_failed(result, cause)
         self.assertIn(result["verify"], ("-", cause), result)
+
+    def test_esp32_release_check_preserves_bin_bytes_and_length(self):
+        script = Path(__file__).resolve().parents[3] / "tools/release/verify-build.py"
+        spec = importlib.util.spec_from_file_location("verify_build", script)
+        verifier = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(verifier)
+        build = Path(self.tmp.name) / "esp32-build"
+        blink = build / "blink"
+        blink.mkdir(parents=True)
+        public_key = build / "public.pem"
+        public_key.write_bytes(self.key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+        values = {"SUF2_SLOT_SIZE": 4096, "product": PRODUCT, "base": 0x42000000}
+        for length in (256, 257):
+            image = bytes(range(255)) + bytes(length - 255)
+            sectors = blocks(make_manifest(self.key, image, base=values["base"]), image)
+            (blink / "blink.bin").write_bytes(image)
+            for reverse in (False, True):
+                with self.subTest(length=length, reverse=reverse):
+                    ordered = list(reversed(sectors)) if reverse else sectors
+                    (blink / "blink.suf2").write_bytes(b"".join(ordered))
+                    verifier.check_app(build, values, Path(HARNESS), public_key, "esp32s3")
+            for changed in (image[:-1], image + b"\0", b"\x01" + image[1:]):
+                with self.subTest(length=length, changed_length=len(changed)):
+                    (blink / "blink.bin").write_bytes(changed)
+                    with self.assertRaisesRegex(SystemExit, "does not contain the complete"):
+                        verifier.check_app(build, values, Path(HARNESS), public_key, "esp32s3")
 
     # ---- Acceptance ---------------------------------------------------
 

@@ -19,5 +19,3 @@ if command -v npm >/dev/null; then
 else
     echo "==> dashboard skipped (npm not found)"
 fi
-echo "==> cross-producer"
-"$python" -m unittest discover -s "$here/shared/tests"

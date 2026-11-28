@@ -17,7 +17,8 @@ reusable workflows.
 - Builds the RP2040 and RP2350 loaders with the published development test keys.
 - Cross-builds the ESP32-S3 custom bootloader, USB recovery app and signed native
   blink example with the pinned ESP-IDF/TinyUSB libraries. Checks flash arguments,
-  partition bounds, shared keys, native image metadata and signed BIN preservation.
+  partition bounds, shared keys, native image metadata and exact signed BIN
+  preservation, including its length and trailing zero bytes.
 - Runs `tools/release/verify-build.py` on each loader. It checks:
   - the loader fits in its flash region;
   - every RP2 loader UF2 block has the right family ID;

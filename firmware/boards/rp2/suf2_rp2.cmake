@@ -148,8 +148,10 @@ function(suf2_rp2_add_loader TARGET)
     add_executable(${TARGET}
         ${src}/loader_main.c ${src}/flash_store.c ${src}/boot_jump.c
         ${src}/msc_disk.c ${src}/usb_descriptors.c)
-    # Keep loader artifacts at build/<board>/ for the build/flash tools.
-    set_target_properties(${TARGET} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+    # The SDK uses the archive directory for UF2 and the runtime directory for ELF/BIN.
+    set_target_properties(${TARGET} PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
     target_include_directories(${TARGET} PRIVATE ${src} "${SUF2_RP2_DIR}/suf2-boot/app" "${SUF2_GENERATED_DIR}")
     target_link_libraries(${TARGET} PRIVATE
         pico_stdlib pico_unique_id hardware_flash hardware_watchdog tinyusb_device suf2)

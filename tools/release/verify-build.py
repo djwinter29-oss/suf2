@@ -135,9 +135,9 @@ def check_app(build: Path, values: dict[str, object], harness: Path, public_key:
     if board == "esp32s3":
         raw = package.read_bytes()
         image = (build / "blink/blink.bin").read_bytes()
-        chunks = {struct.unpack_from("<I", raw, off + 20)[0]: raw[off + 48:off + 304]
+        chunks = {struct.unpack_from("<I", raw, off + 20)[0]: raw[off + 100:off + 356]
                   for off in range(0, len(raw), 512)}
-        length = struct.unpack_from("<I", chunks[0], 36)[0]
+        length = struct.unpack_from("<I", chunks[0], 28)[0]
         stored = b"".join(chunks[i] for i in range(1, len(chunks)))[:length]
         if stored != image or length != len(image):
             raise SystemExit("blink.suf2 does not contain the complete native ESP-IDF blink.bin")

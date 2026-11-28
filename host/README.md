@@ -12,7 +12,6 @@ contract, not the complete receiver and platform conformance catalogue.
 | [python/](python/) | Python CLI for build scripts and automation |
 | [dotnet/](dotnet/) | .NET CLI; no UI |
 | [direct/](direct/) | Static browser dashboard, deployable to GitHub Pages |
-| [shared/](shared/) | Cross-producer contract tests |
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
 | [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
 
@@ -92,7 +91,6 @@ PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 dotnet build host/dotnet -c Release
 python host/dotnet/selfcheck.py
 npm --prefix host/direct test
-PYTHONPATH=host/python/src python -m unittest discover -s host/shared/tests -v
 ```
 
 Run these from the repository root, or run `tools/host/run_tests.sh`, which skips

@@ -182,7 +182,8 @@ For RP2350, use the same source folder with `-DSUF2_BOARD=rp2350` and
 The script accepts `rp2040`, `rp2350`, `esp32s3`, or `all`; `all` includes
 ESP32-S3 and requires its installed SDK tools. After upgrading from the old RP2
 source folders, use `--clean` on each selected board to recreate its build cache.
-The build produces:
+Loader artifacts are written directly to `build/<board>/`; the signed example
+stays in `blink/`. The build produces:
 
 | File | What it is |
 | --- | --- |
