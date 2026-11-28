@@ -49,6 +49,7 @@ static const suf2_policy_t policy = {
 
 static suf2_session_t session;
 static uint8_t bitmap[(MAX_BLOCKS + 7u) / 8u];
+static uint8_t fingerprints[MAX_BLOCKS * SUF2_DIGEST_SIZE];
 static phase_t phase = PHASE_WAITING;
 static suf2_status_t last_error = SUF2_OK;
 static const char *last_error_where = "";
@@ -239,6 +240,9 @@ static void update_mode(void)
         .staging_capacity = SUF2_SLOT_SIZE,
         .bitmap = bitmap,
         .bitmap_size = sizeof bitmap,
+        .policy = &policy,
+        .fingerprints = fingerprints,
+        .fingerprints_size = sizeof fingerprints,
     };
     suf2_status_t st = suf2_session_init(&session, &cfg);
     if (st == SUF2_OK) st = msc_disk_init();

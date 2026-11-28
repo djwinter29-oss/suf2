@@ -3,11 +3,11 @@
  *
  * Portable C99, no heap, no platform headers. The caller owns all memory and
  * provides storage callbacks. Implements sections 3-9 of
- * docs/spec/suf2-specification.md for format version 1.
+ * docs/spec/suf2-specification.md.
  *
  * Encrypted packages require a provisioned AES-256 key and an AES-GCM port.
- * Candidate verification authenticates ciphertext and checks the decrypted
- * digest without exposing plaintext.
+ * Each encrypted chunk is authenticated before plaintext reaches staging.
+ * Candidate and boot verification check the complete stored plaintext.
  */
 #ifndef SUF2_SUF2_H
 #define SUF2_SUF2_H
@@ -35,25 +35,27 @@ extern "C" {
 #define SUF2_UF2_FLAG_FAMILY_ID 0x00002000u
 #define SUF2_BLOCK_FLAGS 0x00002001u
 #define SUF2_FAMILY_ID 0x1E0424EDu
-#define SUF2_PAYLOAD_SIZE 272u
-#define SUF2_FORMAT_VERSION 1u
-#define SUF2_MANIFEST_FLAG_ENCRYPTED 0x00000001u
+#define SUF2_PAYLOAD_SIZE 476u
+#define SUF2_TRANSPORT_SIZE 68u
+#define SUF2_CONTENT_OFFSET (32u + SUF2_TRANSPORT_SIZE)
+#define SUF2_TRANSPORT_FLAG_ENCRYPTED 0x00000001u
+
+/* Transport offsets relative to UF2 data (section 3). */
+#define SUF2_T_PACKAGE_ID 0u
+#define SUF2_T_FLAGS 16u
+#define SUF2_T_ENCRYPTION_KEY_ID 20u
+#define SUF2_T_USEFUL_LENGTH 36u
+#define SUF2_T_NONCE 40u
+#define SUF2_T_TAG 52u
 
 /* Manifest field offsets (section 6). */
 #define SUF2_M_MAGIC 0u
-#define SUF2_M_VERSION 8u
-#define SUF2_M_FLAGS 12u
-#define SUF2_M_PRODUCT_ID 16u
-#define SUF2_M_LOAD_ADDRESS 32u
-#define SUF2_M_IMAGE_LENGTH 36u
-#define SUF2_M_SIGNING_KEY_ID 40u
-#define SUF2_M_ENCRYPTION_KEY_ID 56u
-#define SUF2_M_NONCE 72u
-#define SUF2_M_RESERVED1 84u
-#define SUF2_M_PLAINTEXT_DIGEST 96u
-#define SUF2_M_STORED_DIGEST 128u
-#define SUF2_M_TAG 160u
-#define SUF2_M_RESERVED2 176u
+#define SUF2_M_PRODUCT_ID 8u
+#define SUF2_M_LOAD_ADDRESS 24u
+#define SUF2_M_IMAGE_LENGTH 28u
+#define SUF2_M_SIGNING_KEY_ID 32u
+#define SUF2_M_PLAINTEXT_DIGEST 48u
+#define SUF2_M_RESERVED 80u
 #define SUF2_M_SIGNATURE 192u
 
 /*
@@ -75,7 +77,6 @@ typedef enum {
 
     /* Manifest (section 6) */
     SUF2_E_MANIFEST_FORMAT = 30,  /* magic, flags, length, reserved or zero fields */
-    SUF2_E_VERSION,               /* unsupported format version */
     SUF2_E_PACKAGE_ID,            /* identifier does not match the manifest */
 
     /* Local policy (section 9.1 step 2) */
@@ -87,7 +88,6 @@ typedef enum {
     /* Cryptography (section 9.1 steps 3-5, 9.2) */
     SUF2_E_UNKNOWN_KEY = 70,      /* no provisioned key with this identifier */
     SUF2_E_SIGNATURE,             /* range check or ECDSA verification failed */
-    SUF2_E_STORED_DIGEST,
     SUF2_E_NO_DECRYPTION_KEY,
     SUF2_E_PLAINTEXT_DIGEST,
     SUF2_E_CRYPTO_BACKEND,        /* library failure or invalid provisioned key */
@@ -103,8 +103,6 @@ const char *suf2_status_name(suf2_status_t status);
 /* ---- Manifest ---------------------------------------------------------- */
 
 typedef struct {
-    uint32_t version;
-    uint32_t flags;
     uint32_t load_address;
     uint32_t image_length;
 } suf2_manifest_t;
@@ -118,7 +116,7 @@ suf2_status_t suf2_package_id(const uint8_t manifest[SUF2_MANIFEST_SIZE], uint8_
 /* ---- Storage ----------------------------------------------------------- */
 
 /*
- * Staging storage for one candidate's stored image, provided by the platform.
+ * Staging storage for one candidate's plaintext image, provided by the platform.
  * write_chunk stores 256 bytes at offset 256 * index and must not return
  * SUF2_OK unless the bytes were stored. read returns previously stored bytes.
  */
@@ -156,15 +154,6 @@ typedef struct {
     size_t decryption_key_count;
 } suf2_policy_t;
 
-/* Select a provisioned AES key and construct the exact SUF2 AAD. The context
- * is defined in suf2_crypto.h. Verify staging before installing any plaintext;
- * keep ciphertext immutable and prevent boot until installation is committed.
- */
-struct suf2_gcm;
-suf2_status_t suf2_decrypt_start(struct suf2_gcm *ctx,
-                                 const uint8_t manifest[SUF2_MANIFEST_SIZE],
-                                 const suf2_policy_t *policy);
-
 /* ---- Receiver session (section 8) -------------------------------------- */
 
 typedef enum {
@@ -186,6 +175,9 @@ typedef struct {
     uint32_t staging_capacity;  /* bytes */
     uint8_t *bitmap;            /* caller-owned, one bit per block */
     uint32_t bitmap_size;       /* bytes */
+    const suf2_policy_t *policy; /* protected local reception policy */
+    uint8_t *fingerprints;      /* SHA-256 of each complete original block */
+    uint32_t fingerprints_size; /* bytes, caller-owned */
 } suf2_session_config_t;
 
 typedef struct {
@@ -196,6 +188,9 @@ typedef struct {
     uint8_t package_id[SUF2_ID_SIZE];
     uint32_t num_blocks;
     uint32_t received;
+    uint32_t transport_flags;
+    uint8_t encryption_key_id[SUF2_ID_SIZE];
+    uint32_t final_useful;      /* zero until the last image block is received */
     bool have_manifest;
     uint32_t image_length;      /* valid once have_manifest */
     uint8_t manifest[SUF2_MANIFEST_SIZE];
@@ -214,7 +209,7 @@ void suf2_session_reset(suf2_session_t *s);
 suf2_sector_result_t suf2_session_write(suf2_session_t *s, const uint8_t sector[SUF2_BLOCK_SIZE],
                                         suf2_status_t *status);
 
-/* Reader over the session's staged stored image. */
+/* Reader over the session's staged plaintext image. */
 suf2_reader_t suf2_session_staged_image(const suf2_session_t *s);
 
 /* ---- Verification (section 9) ------------------------------------------ */
@@ -226,11 +221,11 @@ suf2_reader_t suf2_session_staged_image(const suf2_session_t *s);
 suf2_status_t suf2_verify_candidate(suf2_session_t *s, const suf2_policy_t *policy);
 
 /*
- * Section 9.1 on a manifest and staged stored image held elsewhere, such as
+ * Manifest, policy, signature and plaintext checks on a stored candidate, such as
  * an install journal. The manifest is untrusted and fully re-checked.
  */
 suf2_status_t suf2_verify_staged(const uint8_t manifest[SUF2_MANIFEST_SIZE], const suf2_policy_t *policy,
-                                 const suf2_reader_t *stored_image);
+                                 const suf2_reader_t *plaintext_image);
 
 /*
  * Section 9.2: retained manifest plus installed plaintext image. Hashes

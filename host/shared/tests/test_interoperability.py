@@ -67,34 +67,37 @@ class InteroperabilityTests(unittest.TestCase):
     def verify(self, package, image):
         count = (len(image) + 255) // 256 + 1
         self.assertEqual(len(package), count * 512)
-        manifest = package[48:304]
+        manifest = package[100:356]
         self.assertEqual(manifest[:8], b"SUF2MFST")
-        self.assertEqual(struct.unpack_from("<II", manifest, 8), (1, 0))
-        self.assertEqual(manifest[16:32], PRODUCT)
-        self.assertEqual(struct.unpack_from("<II", manifest, 32), (BASE, len(image)))
-        self.assertEqual(manifest[56:96], bytes(40))
-        self.assertEqual(manifest[160:192], bytes(32))
+        self.assertEqual(manifest[8:24], PRODUCT)
+        self.assertEqual(struct.unpack_from("<II", manifest, 24), (BASE, len(image)))
+        self.assertEqual(manifest[80:192], bytes(112))
         digest = hashlib.sha256(image).digest()
-        self.assertEqual(manifest[96:128], digest)
-        self.assertEqual(manifest[128:160], digest)
+        self.assertEqual(manifest[48:80], digest)
         point = self.key.public_key().public_bytes(serialization.Encoding.X962,
                                                   serialization.PublicFormat.UncompressedPoint)
-        self.assertEqual(manifest[40:56], hashlib.sha256(point).digest()[:16])
+        self.assertEqual(manifest[32:48], hashlib.sha256(point).digest()[:16])
         r, s = int.from_bytes(manifest[192:224], "big"), int.from_bytes(manifest[224:], "big")
         self.assertTrue(1 <= r < ORDER and 1 <= s <= (ORDER - 1) // 2)
         self.key.public_key().verify(utils.encode_dss_signature(r, s),
-                                    b"SUF2-MANIFEST-V1\0" + manifest[:192],
+                                    b"SUF2-MANIFEST\0" + manifest[:192],
                                     ec.ECDSA(hashes.SHA256()))
         assembled = bytearray()
         for index in range(count):
             block = package[index * 512:(index + 1) * 512]
+            target = 0 if index == 0 else BASE + (index - 1) * 256
             self.assertEqual(struct.unpack_from("<8I", block),
-                             (0x0A324655, 0x9E5D5157, 0x2001, 0, 272, index, count, 0x1E0424ED))
+                             (0x0A324655, 0x9E5D5157, 0x2001, target, 476, index, count, 0x1E0424ED))
             self.assertEqual(block[32:48], hashlib.sha256(manifest).digest()[:16])
-            self.assertEqual(block[304:508], bytes(204))
+            self.assertEqual(block[48:68], bytes(20))
+            useful = 256 if index == 0 else min(256, len(image) - (index - 1) * 256)
+            self.assertEqual(struct.unpack_from("<I", block, 68)[0], useful)
+            self.assertEqual(block[72:100], bytes(28))
+            self.assertEqual(block[100 + useful:356], bytes(256 - useful))
+            self.assertEqual(block[356:508], bytes(152))
             self.assertEqual(struct.unpack_from("<I", block, 508)[0], 0x0AB16F30)
             if index:
-                assembled.extend(block[48:304])
+                assembled.extend(block[100:356])
         self.assertEqual(assembled[:len(image)], image)
         self.assertEqual(assembled[len(image):], bytes(len(assembled) - len(image)))
 

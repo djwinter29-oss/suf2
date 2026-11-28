@@ -6,8 +6,8 @@
 #include "suf2/suf2_crypto.h"
 
 static const uint8_t k_manifest_magic[8] = {'S', 'U', 'F', '2', 'M', 'F', 'S', 'T'};
-static const char k_sign_prefix[] = "SUF2-MANIFEST-V1"; /* followed by 0x00 */
-static const char k_aad_prefix[] = "SUF2-AEAD-V1"; /* followed by 0x00 */
+static const char k_sign_prefix[] = "SUF2-MANIFEST"; /* followed by 0x00 */
+static const char k_aad_prefix[] = "SUF2-CHUNK-AEAD"; /* followed by 0x00 */
 
 /* P-256 group order minus one, and (n - 1) / 2, big-endian. */
 static const uint8_t k_n_minus_1[32] = {
@@ -20,6 +20,11 @@ static const uint8_t k_half_n[32] = {
 static uint32_t rd32(const uint8_t *p)
 {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static void wr32(uint8_t *p, uint32_t value)
+{
+    for (unsigned i = 0; i < 4; i++) p[i] = (uint8_t)(value >> (8 * i));
 }
 
 static bool all_zero(const uint8_t *p, size_t n)
@@ -63,7 +68,6 @@ const char *suf2_status_name(suf2_status_t status)
     case SUF2_E_SESSION_FAILED: return "SESSION_FAILED";
     case SUF2_E_SESSION_COMPLETE: return "SESSION_COMPLETE";
     case SUF2_E_MANIFEST_FORMAT: return "MANIFEST_FORMAT";
-    case SUF2_E_VERSION: return "VERSION";
     case SUF2_E_PACKAGE_ID: return "PACKAGE_ID";
     case SUF2_E_POLICY_PRODUCT: return "POLICY_PRODUCT";
     case SUF2_E_POLICY_ADDRESS: return "POLICY_ADDRESS";
@@ -71,7 +75,6 @@ const char *suf2_status_name(suf2_status_t status)
     case SUF2_E_POLICY_ENCRYPTION_REQUIRED: return "POLICY_ENCRYPTION_REQUIRED";
     case SUF2_E_UNKNOWN_KEY: return "UNKNOWN_KEY";
     case SUF2_E_SIGNATURE: return "SIGNATURE";
-    case SUF2_E_STORED_DIGEST: return "STORED_DIGEST";
     case SUF2_E_NO_DECRYPTION_KEY: return "NO_DECRYPTION_KEY";
     case SUF2_E_PLAINTEXT_DIGEST: return "PLAINTEXT_DIGEST";
     case SUF2_E_CRYPTO_BACKEND: return "CRYPTO_BACKEND";
@@ -138,25 +141,10 @@ suf2_status_t suf2_manifest_parse(const uint8_t m[SUF2_MANIFEST_SIZE], suf2_mani
 {
     if (!m) return SUF2_E_ARGUMENT;
     if (memcmp(m + SUF2_M_MAGIC, k_manifest_magic, sizeof k_manifest_magic) != 0) return SUF2_E_MANIFEST_FORMAT;
-    uint32_t version = rd32(m + SUF2_M_VERSION);
-    if (version != SUF2_FORMAT_VERSION) return SUF2_E_VERSION;
-    uint32_t flags = rd32(m + SUF2_M_FLAGS);
     uint32_t length = rd32(m + SUF2_M_IMAGE_LENGTH);
-    if (flags & ~SUF2_MANIFEST_FLAG_ENCRYPTED) return SUF2_E_MANIFEST_FORMAT;
     if (length == 0) return SUF2_E_MANIFEST_FORMAT;
-    if (!all_zero(m + SUF2_M_RESERVED1, 12) || !all_zero(m + SUF2_M_RESERVED2, 16)) return SUF2_E_MANIFEST_FORMAT;
-    if (flags & SUF2_MANIFEST_FLAG_ENCRYPTED) {
-        if (all_zero(m + SUF2_M_ENCRYPTION_KEY_ID, SUF2_ID_SIZE)) return SUF2_E_MANIFEST_FORMAT;
-    } else {
-        if (!all_zero(m + SUF2_M_ENCRYPTION_KEY_ID, SUF2_ID_SIZE) || !all_zero(m + SUF2_M_NONCE, 12) ||
-            !all_zero(m + SUF2_M_TAG, 16))
-            return SUF2_E_MANIFEST_FORMAT;
-        if (!equal_ct(m + SUF2_M_PLAINTEXT_DIGEST, m + SUF2_M_STORED_DIGEST, SUF2_DIGEST_SIZE))
-            return SUF2_E_MANIFEST_FORMAT;
-    }
+    if (!all_zero(m + SUF2_M_RESERVED, SUF2_M_SIGNATURE - SUF2_M_RESERVED)) return SUF2_E_MANIFEST_FORMAT;
     if (out) {
-        out->version = version;
-        out->flags = flags;
         out->load_address = rd32(m + SUF2_M_LOAD_ADDRESS);
         out->image_length = length;
     }
@@ -178,13 +166,18 @@ static void bit_set(suf2_session_t *s, uint32_t i)
 suf2_status_t suf2_session_init(suf2_session_t *s, const suf2_session_config_t *cfg)
 {
     if (!s || !cfg || !cfg->staging || !cfg->staging->write_chunk || !cfg->staging->read || !cfg->bitmap ||
-        cfg->bitmap_size == 0 || cfg->staging_capacity < SUF2_CHUNK_SIZE)
+        cfg->bitmap_size == 0 || cfg->staging_capacity < SUF2_CHUNK_SIZE || !cfg->policy ||
+        !cfg->fingerprints || cfg->fingerprints_size < 2u * SUF2_DIGEST_SIZE ||
+        !cfg->policy->max_image_size || (cfg->policy->key_count && !cfg->policy->keys) ||
+        (cfg->policy->decryption_key_count && !cfg->policy->decryption_keys))
         return SUF2_E_ARGUMENT;
     memset(s, 0, sizeof *s);
     s->cfg = *cfg;
     uint32_t by_capacity = cfg->staging_capacity / SUF2_CHUNK_SIZE + 1u;
     uint32_t by_bitmap = cfg->bitmap_size > UINT32_MAX / 8u ? UINT32_MAX : cfg->bitmap_size * 8u;
     s->max_blocks = by_capacity < by_bitmap ? by_capacity : by_bitmap;
+    uint32_t by_fingerprints = cfg->fingerprints_size / SUF2_DIGEST_SIZE;
+    if (s->max_blocks > by_fingerprints) s->max_blocks = by_fingerprints;
     suf2_session_reset(s);
     return SUF2_OK;
 }
@@ -216,25 +209,85 @@ static uint32_t last_chunk_useful(uint32_t length)
 /* Checks that need no manifest (sections 3 and 8.2). */
 static suf2_status_t check_block(const suf2_session_t *s, const uint8_t *b)
 {
-    if (rd32(b + 8) != SUF2_BLOCK_FLAGS || rd32(b + 12) != 0 || rd32(b + 16) != SUF2_PAYLOAD_SIZE)
+    if (rd32(b + 8) != SUF2_BLOCK_FLAGS || rd32(b + 16) != SUF2_PAYLOAD_SIZE)
         return SUF2_E_BLOCK_FORMAT;
-    if (!all_zero(b + 32 + SUF2_PAYLOAD_SIZE, 476u - SUF2_PAYLOAD_SIZE)) return SUF2_E_BLOCK_FORMAT;
     uint32_t block_no = rd32(b + 20), num_blocks = rd32(b + 24);
     if (num_blocks < 2 || num_blocks > s->max_blocks || block_no >= num_blocks) return SUF2_E_BLOCK_BOUNDS;
+    const uint8_t *t = b + 32;
+    uint32_t flags = rd32(t + SUF2_T_FLAGS), useful = rd32(t + SUF2_T_USEFUL_LENGTH);
+    if (flags > SUF2_TRANSPORT_FLAG_ENCRYPTED ||
+        !all_zero(b + SUF2_CONTENT_OFFSET + SUF2_CHUNK_SIZE, 152u))
+        return SUF2_E_BLOCK_FORMAT;
+    if (flags == 0) {
+        if (!all_zero(t + SUF2_T_ENCRYPTION_KEY_ID, SUF2_ID_SIZE) ||
+            !all_zero(t + SUF2_T_NONCE, 12) || !all_zero(t + SUF2_T_TAG, 16))
+            return SUF2_E_BLOCK_FORMAT;
+        if (s->cfg.policy->require_encryption) return SUF2_E_POLICY_ENCRYPTION_REQUIRED;
+    } else if (all_zero(t + SUF2_T_ENCRYPTION_KEY_ID, SUF2_ID_SIZE)) {
+        return SUF2_E_BLOCK_FORMAT;
+    }
+    uint64_t minimum = (uint64_t)(num_blocks - 2u) * SUF2_CHUNK_SIZE + 1u;
+    if (minimum > s->cfg.policy->max_image_size || minimum > s->cfg.staging_capacity)
+        return SUF2_E_POLICY_SIZE;
+    if (block_no == 0) {
+        if (rd32(b + 12) != 0 || useful != SUF2_MANIFEST_SIZE ||
+            !all_zero(t + SUF2_T_NONCE, 12) || !all_zero(t + SUF2_T_TAG, 16))
+            return SUF2_E_BLOCK_FORMAT;
+    } else {
+        if (!useful || useful > SUF2_CHUNK_SIZE ||
+            (block_no != num_blocks - 1u && useful != SUF2_CHUNK_SIZE))
+            return SUF2_E_BLOCK_FORMAT;
+        uint64_t offset = (uint64_t)(block_no - 1u) * SUF2_CHUNK_SIZE;
+        uint32_t address = rd32(b + 12);
+        if (offset > address || (uint64_t)address + useful > 0x100000000ull)
+            return SUF2_E_BLOCK_BOUNDS;
+        if (address - offset != s->cfg.policy->execution_base) return SUF2_E_POLICY_ADDRESS;
+        if (offset + useful > s->cfg.policy->max_image_size || offset + useful > s->cfg.staging_capacity)
+            return SUF2_E_POLICY_SIZE;
+        if (!all_zero(b + SUF2_CONTENT_OFFSET + useful, SUF2_CHUNK_SIZE - useful)) return SUF2_E_PADDING;
+    }
     return SUF2_OK;
 }
 
-static suf2_status_t staged_equals(const suf2_session_t *s, uint32_t block_no, const uint8_t *content, bool *equal)
+static suf2_status_t decrypt_chunk(const suf2_session_t *s, const uint8_t *b, uint8_t *plaintext)
 {
-    uint8_t buf[SUF2_CHUNK_SIZE];
-    if (block_no == 0) {
-        *equal = s->have_manifest && memcmp(s->manifest, content, SUF2_MANIFEST_SIZE) == 0;
-        return SUF2_OK;
+    const uint8_t *t = b + 32;
+    const suf2_decryption_key_t *key = NULL;
+    for (size_t i = 0; i < s->cfg.policy->decryption_key_count; i++) {
+        if (equal_ct(s->cfg.policy->decryption_keys[i].key_id, t + SUF2_T_ENCRYPTION_KEY_ID, SUF2_ID_SIZE)) {
+            key = &s->cfg.policy->decryption_keys[i];
+            break;
+        }
     }
-    if (s->cfg.staging->read(s->cfg.staging->ctx, (block_no - 1u) * SUF2_CHUNK_SIZE, buf, sizeof buf) != SUF2_OK)
-        return SUF2_E_STORAGE;
-    *equal = memcmp(buf, content, SUF2_CHUNK_SIZE) == 0;
-    return SUF2_OK;
+    if (!key) return SUF2_E_NO_DECRYPTION_KEY;
+    uint8_t aad[68], output[SUF2_CHUNK_SIZE + 16], tail[16];
+    memcpy(aad, k_aad_prefix, sizeof k_aad_prefix);
+    memcpy(aad + 16, t + SUF2_T_PACKAGE_ID, SUF2_ID_SIZE);
+    wr32(aad + 32, rd32(t + SUF2_T_FLAGS));
+    memcpy(aad + 36, t + SUF2_T_ENCRYPTION_KEY_ID, SUF2_ID_SIZE);
+    wr32(aad + 52, rd32(b + 24));
+    wr32(aad + 56, rd32(b + 20) - 1u);
+    wr32(aad + 60, rd32(b + 12));
+    uint32_t useful = rd32(t + SUF2_T_USEFUL_LENGTH);
+    wr32(aad + 64, useful);
+    suf2_gcm_t gcm;
+    suf2_status_t st = suf2_gcm_start(&gcm, key->key, t + SUF2_T_NONCE, aad, sizeof aad);
+    if (st != SUF2_OK) return st;
+    uint32_t written = 0, final_written = 0;
+    st = suf2_gcm_update(&gcm, b + SUF2_CONTENT_OFFSET, useful, output, sizeof output, &written);
+    if (st == SUF2_OK && written > useful) st = SUF2_E_CRYPTO_BACKEND;
+    suf2_status_t finish = suf2_gcm_finish(&gcm, t + SUF2_T_TAG, tail, &final_written);
+    if (st == SUF2_OK) st = finish;
+    if (st == SUF2_OK && (final_written > sizeof tail || final_written > useful - written ||
+                         written + final_written != useful))
+        st = SUF2_E_CRYPTO_BACKEND;
+    if (st == SUF2_OK) {
+        memcpy(plaintext, output, written);
+        memcpy(plaintext + written, tail, final_written);
+    }
+    memset(output, 0, sizeof output);
+    memset(tail, 0, sizeof tail);
+    return st;
 }
 
 static suf2_status_t accept_manifest(suf2_session_t *s, const uint8_t *m)
@@ -248,13 +301,11 @@ static suf2_status_t accept_manifest(suf2_session_t *s, const uint8_t *m)
     if (memcmp(id, s->package_id, SUF2_ID_SIZE) != 0) return SUF2_E_PACKAGE_ID;
     uint32_t chunks = chunk_count(info.image_length);
     if (chunks + 1u != s->num_blocks) return SUF2_E_BLOCK_COUNT;
-    if (bit_get(s, s->num_blocks - 1u)) {
-        uint8_t buf[SUF2_CHUNK_SIZE];
-        if (s->cfg.staging->read(s->cfg.staging->ctx, (chunks - 1u) * SUF2_CHUNK_SIZE, buf, sizeof buf) != SUF2_OK)
-            return SUF2_E_STORAGE;
-        uint32_t useful = last_chunk_useful(info.image_length);
-        if (!all_zero(buf + useful, SUF2_CHUNK_SIZE - useful)) return SUF2_E_PADDING;
-    }
+    if (info.load_address != s->cfg.policy->execution_base) return SUF2_E_POLICY_ADDRESS;
+    if (info.image_length > s->cfg.policy->max_image_size ||
+        (uint64_t)info.load_address + info.image_length > 0x100000000ull)
+        return SUF2_E_POLICY_SIZE;
+    if (s->final_useful && s->final_useful != last_chunk_useful(info.image_length)) return SUF2_E_BLOCK_COUNT;
     memcpy(s->manifest, m, SUF2_MANIFEST_SIZE);
     s->image_length = info.image_length;
     s->have_manifest = true;
@@ -279,36 +330,46 @@ suf2_sector_result_t suf2_session_write(suf2_session_t *s, const uint8_t b[SUF2_
         return SUF2_SECTOR_REJECTED;
     }
 
-    suf2_status_t st = check_block(s, b);
     uint32_t block_no = rd32(b + 20), num_blocks = rd32(b + 24);
-    const uint8_t *id = b + 32, *content = b + 48;
+    const uint8_t *id = b + 32, *content = b + SUF2_CONTENT_OFFSET;
+    uint8_t fingerprint[SUF2_DIGEST_SIZE];
 
     if (s->state == SUF2_STATE_COMPLETE) {
-        bool equal = false;
-        if (st == SUF2_OK && num_blocks == s->num_blocks && memcmp(id, s->package_id, SUF2_ID_SIZE) == 0 &&
-            staged_equals(s, block_no, content, &equal) == SUF2_OK && equal)
-            return SUF2_SECTOR_DUPLICATE;
+        if (num_blocks == s->num_blocks && block_no < s->num_blocks) {
+            suf2_status_t hash = sha256(b, SUF2_BLOCK_SIZE, NULL, 0, fingerprint);
+            if (hash != SUF2_OK) {
+                if (status) *status = hash;
+                return SUF2_SECTOR_REJECTED;
+            }
+            if (equal_ct(fingerprint, s->cfg.fingerprints + block_no * SUF2_DIGEST_SIZE, SUF2_DIGEST_SIZE))
+                return SUF2_SECTOR_DUPLICATE;
+        }
         if (status) *status = SUF2_E_SESSION_COMPLETE;
         return SUF2_SECTOR_REJECTED;
     }
 
+    suf2_status_t st = check_block(s, b);
     if (st != SUF2_OK) return fail(s, st, status);
 
     if (s->state == SUF2_STATE_IDLE) {
         memcpy(s->package_id, id, SUF2_ID_SIZE);
         s->num_blocks = num_blocks;
         s->received = 0;
+        s->transport_flags = rd32(b + 32 + SUF2_T_FLAGS);
+        memcpy(s->encryption_key_id, b + 32 + SUF2_T_ENCRYPTION_KEY_ID, SUF2_ID_SIZE);
         memset(s->cfg.bitmap, 0, (num_blocks + 7u) / 8u);
         s->state = SUF2_STATE_COLLECTING;
-    } else if (num_blocks != s->num_blocks || memcmp(id, s->package_id, SUF2_ID_SIZE) != 0) {
+    } else if (num_blocks != s->num_blocks || memcmp(id, s->package_id, SUF2_ID_SIZE) != 0 ||
+               rd32(b + 32 + SUF2_T_FLAGS) != s->transport_flags ||
+               memcmp(b + 32 + SUF2_T_ENCRYPTION_KEY_ID, s->encryption_key_id, SUF2_ID_SIZE) != 0) {
         return fail(s, SUF2_E_PACKAGE_MISMATCH, status);
     }
 
+    st = sha256(b, SUF2_BLOCK_SIZE, NULL, 0, fingerprint);
+    if (st != SUF2_OK) return fail(s, st, status);
     if (bit_get(s, block_no)) {
-        bool equal = false;
-        st = staged_equals(s, block_no, content, &equal);
-        if (st != SUF2_OK) return fail(s, st, status);
-        if (!equal) return fail(s, SUF2_E_CONFLICTING_DUPLICATE, status);
+        if (!equal_ct(fingerprint, s->cfg.fingerprints + block_no * SUF2_DIGEST_SIZE, SUF2_DIGEST_SIZE))
+            return fail(s, SUF2_E_CONFLICTING_DUPLICATE, status);
         return SUF2_SECTOR_DUPLICATE;
     }
 
@@ -317,14 +378,22 @@ suf2_sector_result_t suf2_session_write(suf2_session_t *s, const uint8_t b[SUF2_
     } else {
         if (s->have_manifest && block_no == s->num_blocks - 1u) {
             uint32_t useful = last_chunk_useful(s->image_length);
-            if (!all_zero(content + useful, SUF2_CHUNK_SIZE - useful)) st = SUF2_E_PADDING;
+            if (rd32(b + 32 + SUF2_T_USEFUL_LENGTH) != useful) st = SUF2_E_BLOCK_COUNT;
         }
-        if (st == SUF2_OK &&
-            s->cfg.staging->write_chunk(s->cfg.staging->ctx, block_no - 1u, content) != SUF2_OK)
-            st = SUF2_E_STORAGE;
+        uint8_t plaintext[SUF2_CHUNK_SIZE] = {0};
+        if (st == SUF2_OK && s->transport_flags) st = decrypt_chunk(s, b, plaintext);
+        if (st == SUF2_OK) {
+            const uint8_t *data = s->transport_flags ? plaintext : content;
+            if (s->cfg.staging->write_chunk(s->cfg.staging->ctx, block_no - 1u, data) != SUF2_OK)
+                st = SUF2_E_STORAGE;
+        }
+        memset(plaintext, 0, sizeof plaintext);
+        if (st == SUF2_OK && block_no == s->num_blocks - 1u)
+            s->final_useful = rd32(b + 32 + SUF2_T_USEFUL_LENGTH);
     }
     if (st != SUF2_OK) return fail(s, st, status);
 
+    memcpy(s->cfg.fingerprints + block_no * SUF2_DIGEST_SIZE, fingerprint, SUF2_DIGEST_SIZE);
     bit_set(s, block_no);
     s->received++;
     if (s->received == s->num_blocks) s->state = SUF2_STATE_COMPLETE;
@@ -345,16 +414,13 @@ suf2_reader_t suf2_session_staged_image(const suf2_session_t *s)
 
 /* ---- Verification ------------------------------------------------------ */
 
-static suf2_status_t check_policy(const suf2_manifest_t *info, const uint8_t *m, const suf2_policy_t *p,
-                                  bool at_acceptance)
+static suf2_status_t check_policy(const suf2_manifest_t *info, const uint8_t *m, const suf2_policy_t *p)
 {
     if (memcmp(m + SUF2_M_PRODUCT_ID, p->product_id, SUF2_ID_SIZE) != 0) return SUF2_E_POLICY_PRODUCT;
     if (info->load_address != p->execution_base) return SUF2_E_POLICY_ADDRESS;
     if (info->image_length > p->max_image_size ||
         (uint64_t)info->load_address + info->image_length > 0x100000000ull)
         return SUF2_E_POLICY_SIZE;
-    if (at_acceptance && p->require_encryption && !(info->flags & SUF2_MANIFEST_FLAG_ENCRYPTED))
-        return SUF2_E_POLICY_ENCRYPTION_REQUIRED;
     return SUF2_OK;
 }
 
@@ -390,75 +456,15 @@ static suf2_status_t check_digest(const suf2_reader_t *r, uint32_t length, const
     return equal_ct(digest, expected, SUF2_DIGEST_SIZE) ? SUF2_OK : mismatch;
 }
 
-suf2_status_t suf2_decrypt_start(suf2_gcm_t *ctx, const uint8_t m[SUF2_MANIFEST_SIZE],
-                                 const suf2_policy_t *p)
-{
-    if (!ctx || !m || !p || (p->decryption_key_count && !p->decryption_keys)) return SUF2_E_ARGUMENT;
-    for (size_t i = 0; i < p->decryption_key_count; i++) {
-        const suf2_decryption_key_t *key = &p->decryption_keys[i];
-        if (all_zero(key->key_id, SUF2_ID_SIZE) ||
-            memcmp(key->key_id, m + SUF2_M_ENCRYPTION_KEY_ID, SUF2_ID_SIZE) != 0) continue;
-        uint8_t aad[sizeof k_aad_prefix + 128];
-        memcpy(aad, k_aad_prefix, sizeof k_aad_prefix);
-        memcpy(aad + sizeof k_aad_prefix, m, 128);
-        return suf2_gcm_start(ctx, key->key, m + SUF2_M_NONCE, aad, sizeof aad);
-    }
-    return SUF2_E_NO_DECRYPTION_KEY;
-}
-
-static suf2_status_t check_plaintext(const uint8_t *m, const suf2_policy_t *p,
-                                     const suf2_reader_t *stored, uint32_t length)
-{
-    suf2_gcm_t gcm;
-    suf2_sha256_t sha;
-    uint8_t input[SUF2_CHUNK_SIZE], output[SUF2_CHUNK_SIZE + 16], tail[16], digest[SUF2_DIGEST_SIZE];
-    suf2_status_t st = suf2_decrypt_start(&gcm, m, p);
-    if (st != SUF2_OK) return st;
-    st = suf2_sha256_start(&sha);
-    bool hashing = st == SUF2_OK;
-    uint32_t total = 0, written = 0;
-    for (uint32_t off = 0; st == SUF2_OK && off < length;) {
-        uint32_t n = length - off < sizeof input ? length - off : (uint32_t)sizeof input;
-        st = stored->read(stored->ctx, off, input, n);
-        if (st != SUF2_OK) st = SUF2_E_STORAGE;
-        if (st == SUF2_OK) st = suf2_gcm_update(&gcm, input, n, output, sizeof output, &written);
-        if (st == SUF2_OK && (written > sizeof output || written > length - total)) st = SUF2_E_CRYPTO_BACKEND;
-        if (st == SUF2_OK) {
-            total += written;
-            st = suf2_sha256_update(&sha, output, written);
-        }
-        memset(output, 0, sizeof output);
-        off += n;
-    }
-    suf2_status_t finish = suf2_gcm_finish(&gcm, m + SUF2_M_TAG, tail, &written);
-    if (st == SUF2_OK) st = finish;
-    if (st == SUF2_OK && (written > sizeof tail || written > length - total)) st = SUF2_E_CRYPTO_BACKEND;
-    if (st == SUF2_OK) {
-        total += written;
-        st = suf2_sha256_update(&sha, tail, written);
-    }
-    if (hashing) {
-        finish = suf2_sha256_finish(&sha, digest);
-        if (st == SUF2_OK) st = finish;
-    }
-    memset(tail, 0, sizeof tail);
-    if (st == SUF2_OK && total != length) st = SUF2_E_CRYPTO_BACKEND;
-    if (st == SUF2_OK && !equal_ct(digest, m + SUF2_M_PLAINTEXT_DIGEST, sizeof digest))
-        st = SUF2_E_PLAINTEXT_DIGEST;
-    return st;
-}
-
 suf2_status_t suf2_verify_staged(const uint8_t m[SUF2_MANIFEST_SIZE], const suf2_policy_t *p,
                                  const suf2_reader_t *stored)
 {
     suf2_manifest_t info;
-    if (!m || !p || !stored) return SUF2_E_ARGUMENT;
+    if (!m || !p || !stored || !stored->read || (p->key_count && !p->keys)) return SUF2_E_ARGUMENT;
     suf2_status_t st = suf2_manifest_parse(m, &info);
-    if (st == SUF2_OK) st = check_policy(&info, m, p, true);
+    if (st == SUF2_OK) st = check_policy(&info, m, p);
     if (st == SUF2_OK) st = check_signature(m, p);
-    if (st == SUF2_OK) st = check_digest(stored, info.image_length, m + SUF2_M_STORED_DIGEST, SUF2_E_STORED_DIGEST);
-    if (st == SUF2_OK && (info.flags & SUF2_MANIFEST_FLAG_ENCRYPTED))
-        st = check_plaintext(m, p, stored, info.image_length);
+    if (st == SUF2_OK) st = check_digest(stored, info.image_length, m + SUF2_M_PLAINTEXT_DIGEST, SUF2_E_PLAINTEXT_DIGEST);
     return st;
 }
 
@@ -473,6 +479,8 @@ static suf2_status_t verify_candidate(const suf2_session_t *s, const suf2_policy
     if (st != SUF2_OK) return st;
     if (memcmp(id, s->package_id, SUF2_ID_SIZE) != 0) return SUF2_E_PACKAGE_ID;
     if (chunk_count(info.image_length) + 1u != s->num_blocks) return SUF2_E_BLOCK_COUNT;
+    if (s->final_useful != last_chunk_useful(info.image_length)) return SUF2_E_BLOCK_COUNT;
+    if (p->require_encryption && !s->transport_flags) return SUF2_E_POLICY_ENCRYPTION_REQUIRED;
     suf2_reader_t staged = suf2_session_staged_image(s);
     return suf2_verify_staged(s->manifest, p, &staged);
 }
@@ -491,9 +499,9 @@ suf2_status_t suf2_verify_candidate(suf2_session_t *s, const suf2_policy_t *p)
 suf2_status_t suf2_verify_boot(const uint8_t m[SUF2_MANIFEST_SIZE], const suf2_policy_t *p, const suf2_reader_t *image)
 {
     suf2_manifest_t info;
-    if (!m || !p || !image) return SUF2_E_ARGUMENT;
+    if (!m || !p || !image || !image->read || (p->key_count && !p->keys)) return SUF2_E_ARGUMENT;
     suf2_status_t st = suf2_manifest_parse(m, &info);
-    if (st == SUF2_OK) st = check_policy(&info, m, p, false);
+    if (st == SUF2_OK) st = check_policy(&info, m, p);
     if (st == SUF2_OK) st = check_signature(m, p);
     if (st == SUF2_OK)
         st = check_digest(image, info.image_length, m + SUF2_M_PLAINTEXT_DIGEST, SUF2_E_PLAINTEXT_DIGEST);

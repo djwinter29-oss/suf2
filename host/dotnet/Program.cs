@@ -12,7 +12,7 @@ internal static class Program
     internal const ulong AddressLimit = 1UL << 32;
 
     private const string Help = """
-        SUF2 signed-only packer (draft format version 1)
+        SUF2 signed-only packer (revised draft contract)
         Usage:
           suf2 pack --input firmware.{bin,hex,elf} --output firmware.suf2
             --key signing-private.pem --product-id <32 hex> --base <0x...>
@@ -98,6 +98,7 @@ internal static class Program
             CryptographicOperations.ZeroMemory(der);
         }
     }
+
 }
 
 internal sealed record Options(string Input, string Output, string Key, byte[] ProductId,
@@ -369,10 +370,9 @@ internal static class PackageWriter
     {
         var manifest = new byte[256];
         Encoding.ASCII.GetBytes("SUF2MFST").CopyTo(manifest, 0);
-        Put(manifest, 8, 1);
-        options.ProductId.CopyTo(manifest, 16);
-        Put(manifest, 32, options.Base);
-        Put(manifest, 36, (uint)image.Length);
+        options.ProductId.CopyTo(manifest, 8);
+        Put(manifest, 24, options.Base);
+        Put(manifest, 28, (uint)image.Length);
         var point = new byte[65];
         point[0] = 4;
         var publicKey = key.ExportParameters(false);
@@ -380,13 +380,12 @@ internal static class PackageWriter
             throw new CryptographicException();
         publicKey.Q.X.CopyTo(point, 1);
         publicKey.Q.Y.CopyTo(point, 33);
-        SHA256.HashData(point).AsSpan(0, 16).CopyTo(manifest.AsSpan(40, 16));
+        SHA256.HashData(point).AsSpan(0, 16).CopyTo(manifest.AsSpan(32, 16));
         var digest = SHA256.HashData(image);
-        digest.CopyTo(manifest, 96);
-        digest.CopyTo(manifest, 128);
-        var signed = new byte[209];
-        Encoding.ASCII.GetBytes("SUF2-MANIFEST-V1\0").CopyTo(signed, 0);
-        manifest.AsSpan(0, 192).CopyTo(signed.AsSpan(17));
+        digest.CopyTo(manifest, 48);
+        var signed = new byte[206];
+        Encoding.ASCII.GetBytes("SUF2-MANIFEST\0").CopyTo(signed, 0);
+        manifest.AsSpan(0, 192).CopyTo(signed.AsSpan(14));
         var signature = key.SignData(signed, HashAlgorithmName.SHA256,
             DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         if (signature.Length != 64)
@@ -419,17 +418,25 @@ internal static class PackageWriter
                 Put(block, 0, 0x0A324655);
                 Put(block, 4, 0x9E5D5157);
                 Put(block, 8, 0x00002001);
-                Put(block, 16, 272);
+                var useful = number == 0 ? 256 : Math.Min(256, image.Length - (int)(number - 1) * 256);
+                var target = number == 0 ? 0UL : (ulong)ReadU32(manifest, 24) + (ulong)(number - 1) * 256;
+                if (target >= Program.AddressLimit ||
+                    number != 0 && target + (uint)useful > Program.AddressLimit)
+                    throw new ArgumentException("Image address range overflows 32 bits.");
+                Put(block, 12, (uint)target);
+                Put(block, 16, 476);
                 Put(block, 20, number);
                 Put(block, 24, count);
                 Put(block, 28, 0x1E0424ED);
                 packageId.CopyTo(block, 32);
+                Put(block, 48, 0);
+                Put(block, 68, (uint)useful);
                 if (number == 0)
-                    manifest.CopyTo(block, 48);
+                    manifest.CopyTo(block, 100);
                 else
                 {
                     var offset = (int)(number - 1) * 256;
-                    image.AsSpan(offset, Math.Min(256, image.Length - offset)).CopyTo(block.AsSpan(48));
+                    image.AsSpan(offset, useful).CopyTo(block.AsSpan(100));
                 }
                 Put(block, 508, 0x0AB16F30);
                 output.Write(block);
@@ -447,4 +454,7 @@ internal static class PackageWriter
 
     private static void Put(byte[] bytes, int offset, uint value) =>
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, 4), value);
+
+    private static uint ReadU32(byte[] bytes, int offset) =>
+        BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset, 4));
 }

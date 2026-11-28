@@ -38,6 +38,7 @@ static bool armed; /* count only the install's flash operations */
 static jmp_buf power_lost;
 static suf2_session_t session;
 static uint8_t bitmap[(MAX_BLOCKS + 7u) / 8u];
+static uint8_t fingerprints[MAX_BLOCKS * SUF2_DIGEST_SIZE];
 static suf2_signing_key_t keys[MAX_KEYS];
 static suf2_policy_t policy = {.max_image_size = SUF2_SLOT_SIZE, .keys = keys};
 
@@ -124,7 +125,11 @@ static int cmd_copy(const char *path)
     size_t len = fread(file, 1, sizeof file, f);
     fclose(f);
 
-    const suf2_session_config_t cfg = {&flash_staging, SUF2_SLOT_SIZE, bitmap, sizeof bitmap};
+    const suf2_session_config_t cfg = {
+        .staging = &flash_staging, .staging_capacity = SUF2_SLOT_SIZE,
+        .bitmap = bitmap, .bitmap_size = sizeof bitmap, .policy = &policy,
+        .fingerprints = fingerprints, .fingerprints_size = sizeof fingerprints,
+    };
     if (suf2_session_init(&session, &cfg) != SUF2_OK) return 3;
     flash_store_session_reset();
 

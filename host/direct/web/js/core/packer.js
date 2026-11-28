@@ -2,7 +2,7 @@ import { MAX_BYTES } from "./input.js";
 export { parseFirmware } from "./input.js";
 
 export const P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
-const DOMAIN = new TextEncoder().encode("SUF2-MANIFEST-V1\0");
+const DOMAIN = new TextEncoder().encode("SUF2-MANIFEST\0");
 
 export function hex(bytes) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
@@ -81,14 +81,12 @@ export async function packSigned({ image, base, productId, privateKeyPem }, cryp
       const manifest = new Uint8Array(256);
       const view = new DataView(manifest.buffer);
       manifest.set(new TextEncoder().encode("SUF2MFST"));
-      view.setUint32(8, 1, true);
-      manifest.set(product, 16);
-      view.setUint32(32, base, true);
-      view.setUint32(36, image.length, true);
-      manifest.set(signingKeyId, 40);
+      manifest.set(product, 8);
+      view.setUint32(24, base, true);
+      view.setUint32(28, image.length, true);
+      manifest.set(signingKeyId, 32);
       const imageDigest = new Uint8Array(await crypto.subtle.digest("SHA-256", image));
-      manifest.set(imageDigest, 96);
-      manifest.set(imageDigest, 128);
+      manifest.set(imageDigest, 48);
       const message = new Uint8Array(DOMAIN.length + 192);
       message.set(DOMAIN);
       message.set(manifest.subarray(0, 192), DOMAIN.length);
@@ -108,12 +106,15 @@ export async function packSigned({ image, base, productId, privateKeyPem }, cryp
         transport.setUint32(offset, 0x0a324655, true);
         transport.setUint32(offset + 4, 0x9e5d5157, true);
         transport.setUint32(offset + 8, 0x2001, true);
-        transport.setUint32(offset + 16, 272, true);
+        transport.setUint32(offset + 12, block === 0 ? 0 : base + (block - 1) * 256, true);
+        transport.setUint32(offset + 16, 476, true);
         transport.setUint32(offset + 20, block, true);
         transport.setUint32(offset + 24, blocks, true);
         transport.setUint32(offset + 28, 0x1e0424ed, true);
         bytes.set(packageId, offset + 32);
-        bytes.set(block === 0 ? manifest : image.subarray((block - 1) * 256, block * 256), offset + 48);
+        const content = block === 0 ? manifest : image.subarray((block - 1) * 256, block * 256);
+        transport.setUint32(offset + 68, content.length, true);
+        bytes.set(content, offset + 100);
         transport.setUint32(offset + 508, 0x0ab16f30, true);
       }
       return { bytes, manifest, packageId, signingKeyId, imageDigest };

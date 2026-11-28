@@ -1,8 +1,10 @@
-# .NET signed-only SUF2 packer
+# .NET SUF2 signed-only host tool
 
-Independent implementation of the draft SUF2 format version 1 in
+Independent .NET implementation of the revised draft wire contract in
 [`docs/spec/suf2-specification.md`](../../docs/spec/suf2-specification.md).
-Requires .NET SDK 10; uses only the .NET standard libraries, with no NuGet packages.
+Requires .NET SDK 10 and uses only standard libraries, with no NuGet packages.
+This prototype supports signed-only packages; it does not implement AES-GCM,
+device policy, or product signing-key management.
 
 ```sh
 dotnet build host/dotnet/Suf2.csproj -c Release
@@ -18,17 +20,17 @@ Focused checks (Python 3 and OpenSSL required only for these checks):
 python3 host/dotnet/selfcheck.py
 ```
 
-Checks exercise BIN/HEX/ELF, sparse and malformed inputs, exact package bytes,
-low-S ranges, independent OpenSSL signature verification and overwrite refusal.
-Ephemeral private keys live in an ignored, private `host/dotnet/.checks/`
-directory and are removed after the run.
+The selfcheck covers BIN/HEX/ELF conversion, malformed inputs, exact revised
+wire fields, low-S signatures and independent OpenSSL signature verification.
+Temporary test keys and packages are kept in the ignored
+`host/dotnet/.checks/` directory and removed after the run.
 
 Generate an **unencrypted PKCS#8 P-256 private PEM** in a private signing
 environment, for example with `openssl genpkey -algorithm EC -pkeyopt
 ec_paramgen_curve:P-256 -out signing-private.pem`. Do not commit private keys.
 SEC1 `EC PRIVATE KEY`, encrypted PEM, other curves and public-only PEM are rejected.
 
-## Options and input rules
+## Commands and input rules
 
 `pack` requires `--input`, `--output`, `--key`, `--product-id` (exactly 32 hex
 characters), and `--base`. Addresses accept decimal or `0x` hexadecimal. Base
@@ -60,14 +62,25 @@ Gaps, including an explicitly extended tail, are rejected unless **both**
 without an end is always rejected; an end alone is allowed only if it exactly
 matches an already contiguous image's natural end.
 
-The output uses exclusive creation and refuses overwrite. Failures go to stderr
+Output uses exclusive creation and refuses overwrite. Failures go to stderr
 with a nonzero exit code, without stack dumps or key contents.
 
-## Draft signed-only limits
+## Revised signed-only package
 
-Output uses 512-byte UF2 blocks, a 256-byte signed manifest and 256-byte image
-chunks. ECDSA P-256/SHA-256 signatures are fixed-width P1363 with low-S
-normalization. Key and package IDs follow the specification's SHA-256 rules.
-All encryption and reserved fields are zero. There are no encryption options,
-receiver, device-policy checks, anti-rollback guarantees, or production signing
-key management. This packer does not make legacy UF2 loaders safe for SUF2.
+The manifest is exactly 256 bytes: `SUF2MFST`, product ID, execution base,
+plaintext length, signing-key ID, plaintext SHA-256, 112 zero reserved bytes,
+and a fixed-width P1363 ECDSA P-256 signature. The signature is over
+`SUF2-MANIFEST\\0` followed by manifest bytes 0–191, hashed once with SHA-256;
+the signer normalizes `s` to low-S. The package ID is the first 16 bytes of
+SHA-256 over the complete manifest.
+
+Each UF2 block has flags `0x2001`, payload size 476 and the existing SUF2 family
+ID. Its 68-byte transport header carries the package ID, signed-only flags
+zero, zero encryption-key ID, useful length, and zero nonce/tag. Block 0
+carries the manifest at target address 0 with useful length 256. Image chunks
+carry plaintext at the signed execution base plus their 256-byte image offset;
+unused content and the 152-byte reserved tail are zero. The selfcheck validates
+block count, addresses, lengths, padding, manifest reserved bytes, signature,
+package ID and complete plaintext hash. It also checks the signature
+independently with OpenSSL. This packer does not parse packages or replace
+receiver, bootloader or platform enforcement.

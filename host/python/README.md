@@ -32,7 +32,12 @@ Fill bytes become part of the signed image and are installed. Check the range
 against your loader's flash policy before packing.
 Signing accepts unencrypted PKCS#8 PEM P-256 private keys only. The key shown
 above is a published development fixture; use your own key for any project.
-This prototype is **signed-only**, not a complete producer for the draft's optional encryption mode.
+Packages use the revised SUF2 manifest and transport layout: the manifest signs
+the product ID, execution base, plaintext length, signing-key ID and plaintext
+SHA-256 digest. Each 512-byte UF2 block carries a 68-byte transport header and
+up to 256 content bytes; image chunks retain their execution addresses and
+unused content and reserved bytes are zero-filled. This producer emits
+**signed-only** packages and does not implement optional AES-GCM encryption.
 See the [shared host contract](../README.md) and [test-key instructions](../../tools/keys/README.md).
 
 Tests without installing the package:

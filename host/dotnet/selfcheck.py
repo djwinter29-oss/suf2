@@ -77,25 +77,33 @@ def main():
             package = output.read_bytes()
             count = (len(expected) + 255) // 256 + 1
             assert len(package) == count * 512
-            manifest = package[48:304]
+            manifest = package[100:356]
             package_id = hashlib.sha256(manifest).digest()[:16]
             stored = bytearray()
             for index in range(count):
                 block = package[index * 512:(index + 1) * 512]
                 assert struct.unpack_from("<8I", block) == (
-                    0x0A324655, 0x9E5D5157, 0x2001, 0, 272, index, count, 0x1E0424ED)
-                assert block[32:48] == package_id and block[304:508] == bytes(204)
+                    0x0A324655, 0x9E5D5157, 0x2001,
+                    0 if index == 0 else int(base, 0) + (index - 1) * 256,
+                    476, index, count, 0x1E0424ED)
+                useful = 256 if index == 0 else min(256, len(expected) - (index - 1) * 256)
+                assert block[32:48] == package_id
+                assert struct.unpack_from("<I", block, 48)[0] == 0
+                assert block[52:68] == bytes(16)
+                assert struct.unpack_from("<I", block, 68)[0] == useful
+                assert block[72:100] == bytes(28)
+                assert block[100 + useful:356] == bytes(256 - useful)
+                assert block[356:508] == bytes(152)
                 assert struct.unpack_from("<I", block, 508)[0] == 0x0AB16F30
                 if index:
-                    stored.extend(block[48:304])
+                    stored.extend(block[100:356])
             assert stored[:len(expected)] == expected and not any(stored[len(expected):])
             assert manifest[:8] == b"SUF2MFST"
-            assert struct.unpack_from("<II", manifest, 8) == (1, 0)
-            assert manifest[16:32] == product
-            assert struct.unpack_from("<II", manifest, 32) == (int(base, 0), len(expected))
-            assert manifest[40:56] == hashlib.sha256(point).digest()[:16]
-            assert manifest[56:96] == bytes(40) and manifest[160:192] == bytes(32)
-            assert manifest[96:128] == manifest[128:160] == hashlib.sha256(expected).digest()
+            assert manifest[8:24] == product
+            assert struct.unpack_from("<II", manifest, 24) == (int(base, 0), len(expected))
+            assert manifest[32:48] == hashlib.sha256(point).digest()[:16]
+            assert manifest[48:80] == hashlib.sha256(expected).digest()
+            assert manifest[80:192] == bytes(112)
             r, s = (int.from_bytes(manifest[start:start + 32], "big") for start in (192, 224))
             assert 1 <= r < ORDER and 1 <= s <= ORDER // 2
 
@@ -108,9 +116,10 @@ def main():
             integers = der_integer(r) + der_integer(s)
             signature, signed = work / "signature.der", work / "signed.bin"
             signature.write_bytes(b"\x30" + bytes([len(integers)]) + integers)
-            signed.write_bytes(b"SUF2-MANIFEST-V1\0" + manifest[:192])
+            signed.write_bytes(b"SUF2-MANIFEST\0" + manifest[:192])
             command("openssl", "dgst", "-sha256", "-verify", str(public),
                     "-signature", str(signature), str(signed))
+
             # Existing outputs must remain byte-for-byte unchanged.
             again = subprocess.run(args, capture_output=True)
             assert again.returncode != 0 and output.read_bytes() == package

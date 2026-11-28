@@ -17,7 +17,6 @@ void setUp(void)
 {
     memset(manifest, 0, sizeof manifest);
     memcpy(manifest, "SUF2MFST", 8);
-    put32(manifest + SUF2_M_VERSION, SUF2_FORMAT_VERSION);
     put32(manifest + SUF2_M_LOAD_ADDRESS, 0x10011000);
     put32(manifest + SUF2_M_IMAGE_LENGTH, 257);
 }
@@ -32,13 +31,13 @@ void test_manifest_retains_address_and_length(void)
     TEST_ASSERT_EQUAL_UINT32(257, parsed.image_length);
 }
 
-void test_manifest_rejects_reserved_bytes_and_unsigned_encryption_fields(void)
+void test_manifest_rejects_nonzero_bytes_anywhere_in_reserved_range(void)
 {
-    manifest[SUF2_M_RESERVED1] = 1;
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, NULL));
-    manifest[SUF2_M_RESERVED1] = 0;
-    manifest[SUF2_M_NONCE] = 1;
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, NULL));
+    for (unsigned offset = SUF2_M_RESERVED; offset < SUF2_M_SIGNATURE; offset++) {
+        manifest[offset] = 1;
+        TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, NULL));
+        manifest[offset] = 0;
+    }
 }
 
 void test_package_id_returns_first_sixteen_digest_bytes(void)

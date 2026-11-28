@@ -85,7 +85,7 @@ class LoaderSim(unittest.TestCase):
     def test_install_preserves_journal_and_commit_layout(self):
         self.install(self.new)
         with open(self.new, "rb") as f:
-            manifest = f.read(512)[48:304]
+            manifest = f.read(512)[100:356]
         journal = self.flash_bytes(META_OFFSET, 268)
         magic, version, retained, check = struct.unpack("<II256sI", journal)
         self.assertEqual((magic, version, check), (0x4C4A3253, 1, 0xB3B5CDAC))

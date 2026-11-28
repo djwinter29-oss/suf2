@@ -19,6 +19,7 @@ static suf2_disk_t disk;
 static suf2_staging_t staging;
 static uint8_t erased[(SUF2_SLOT_SIZE / SUF2_STORE_SECTOR_SIZE + 7u) / 8u];
 static uint8_t blocks[(SUF2_SLOT_SIZE / SUF2_CHUNK_SIZE + 8u) / 8u];
+static uint8_t fingerprints[(SUF2_SLOT_SIZE / SUF2_CHUNK_SIZE + 1u) * SUF2_DIGEST_SIZE];
 static SemaphoreHandle_t lock;
 static bool installing;
 static suf2_status_t last_error;
@@ -99,7 +100,11 @@ void app_main(void)
         ESP_LOGE(TAG, "recovery: %s", suf2_status_name(status));
     }
     staging = suf2_store_staging(&store);
-    const suf2_session_config_t config = {&staging, SUF2_SLOT_SIZE, blocks, sizeof blocks};
+    const suf2_session_config_t config = {
+        .staging = &staging, .staging_capacity = SUF2_SLOT_SIZE,
+        .bitmap = blocks, .bitmap_size = sizeof blocks, .policy = &policy,
+        .fingerprints = fingerprints, .fingerprints_size = sizeof fingerprints,
+    };
     check(suf2_session_init(&session, &config));
     const suf2_disk_config_t disk_config = {.info_text = info_text, .status_text = status_text, .on_sector = on_sector};
     check(suf2_disk_init(&disk, &disk_config));

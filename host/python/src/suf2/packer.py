@@ -29,13 +29,11 @@ def pack(image: bytes, base: int, product_id: bytes, pem: bytes) -> bytes:
         serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
     manifest = bytearray(256)
     manifest[:8] = b"SUF2MFST"
-    struct.pack_into("<II", manifest, 8, 1, 0)
-    manifest[16:32] = product_id
-    struct.pack_into("<II", manifest, 32, base, len(image))
-    manifest[40:56] = hashlib.sha256(point).digest()[:16]
-    digest = hashlib.sha256(image).digest()
-    manifest[96:128] = manifest[128:160] = digest
-    signature = key.sign(b"SUF2-MANIFEST-V1\0" + manifest[:192], ec.ECDSA(hashes.SHA256()))
+    manifest[8:24] = product_id
+    struct.pack_into("<II", manifest, 24, base, len(image))
+    manifest[32:48] = hashlib.sha256(point).digest()[:16]
+    manifest[48:80] = hashlib.sha256(image).digest()
+    signature = key.sign(b"SUF2-MANIFEST\0" + manifest[:192], ec.ECDSA(hashes.SHA256()))
     r, s = utils.decode_dss_signature(signature)
     s = min(s, ORDER - s)
     manifest[192:224] = r.to_bytes(32, "big")
@@ -44,12 +42,21 @@ def pack(image: bytes, base: int, product_id: bytes, pem: bytes) -> bytes:
     count = (len(image) + 255) // 256 + 1
     result = bytearray()
     for number in range(count):
-        content = bytes(manifest) if number == 0 else image[(number - 1) * 256:number * 256]
+        if number == 0:
+            target = 0
+            useful = 256
+            content = bytes(manifest)
+        else:
+            offset = (number - 1) * 256
+            target = base + offset
+            content = image[offset:offset + 256]
+            useful = len(content)
         block = bytearray(512)
         struct.pack_into("<8I", block, 0, 0x0A324655, 0x9E5D5157, 0x2001,
-                         0, 272, number, count, 0x1E0424ED)
+                         target, 476, number, count, 0x1E0424ED)
         block[32:48] = package_id
-        block[48:48 + len(content)] = content
+        struct.pack_into("<I", block, 68, useful)
+        block[32 + 68:32 + 68 + len(content)] = content
         struct.pack_into("<I", block, 508, 0x0AB16F30)
         result.extend(block)
     return bytes(result)

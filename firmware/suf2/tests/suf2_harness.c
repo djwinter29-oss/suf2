@@ -129,9 +129,11 @@ int main(int argc, char **argv)
     if (capacity % 4096 || capacity > (UINT32_MAX - 4096) / 2) usage();
     ram_t flash = {malloc(4096 + 2 * capacity), 4096 + 2 * capacity};
     uint8_t *bitmap = calloc(1, bitmap_bytes);
+    uint32_t fingerprints_size = (capacity / SUF2_CHUNK_SIZE + 1u) * SUF2_DIGEST_SIZE;
+    uint8_t *fingerprints = calloc(1, fingerprints_size);
     uint32_t erased_bytes = (capacity / 4096 + 7) / 8;
     uint8_t *erased = calloc(1, erased_bytes);
-    if (!flash.data || !bitmap || !erased) { fprintf(stderr, "allocation failed\n"); return 2; }
+    if (!flash.data || !bitmap || !erased || !fingerprints) { fprintf(stderr, "allocation failed\n"); return 2; }
     memset(flash.data, 0xff, flash.size);
     suf2_store_t store;
     const suf2_store_config_t store_cfg = {
@@ -142,7 +144,10 @@ int main(int argc, char **argv)
     };
     if (suf2_store_init(&store, &store_cfg) != SUF2_OK) return 2;
     suf2_staging_t port = suf2_store_staging(&store);
-    suf2_session_config_t cfg = {&port, capacity, bitmap, bitmap_bytes};
+    suf2_session_config_t cfg = {
+        .staging = &port, .staging_capacity = capacity, .bitmap = bitmap, .bitmap_size = bitmap_bytes,
+        .policy = &policy, .fingerprints = fingerprints, .fingerprints_size = fingerprints_size,
+    };
     suf2_session_t session;
     if (suf2_session_init(&session, &cfg) != SUF2_OK) return 2;
 
@@ -163,6 +168,7 @@ int main(int argc, char **argv)
         }
     }
     fclose(f);
+    unsigned reception_mutations = mutations;
 
     static const char *states[] = {"IDLE", "COLLECTING", "COMPLETE", "FAILED"};
     const char *verify = "-", *boot = "-", *install = "-", *retry = "-";
@@ -210,11 +216,12 @@ int main(int argc, char **argv)
     }
     printf("{\"results\":\"%s\",\"reports\":[%s],\"state\":\"%s\",\"error\":\"%s\","
            "\"verify\":\"%s\",\"boot\":\"%s\",\"install\":\"%s\",\"retry\":\"%s\","
-           "\"meta\":\"%s\",\"mutations\":%u,\"staging_unchanged\":%s}\n",
+           "\"meta\":\"%s\",\"mutations\":%u,\"reception_mutations\":%u,\"staging_unchanged\":%s}\n",
            results, reports, states[session.state], suf2_status_name(session.error), verify, boot,
-           install, retry, meta_name, install_mutations, unchanged ? "true" : "false");
+           install, retry, meta_name, install_mutations, reception_mutations, unchanged ? "true" : "false");
     free(flash.data);
     free(bitmap);
+    free(fingerprints);
     free(erased);
     return 0;
 }

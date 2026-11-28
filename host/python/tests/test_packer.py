@@ -91,38 +91,59 @@ class PackageTests(unittest.TestCase):
         image = bytes(range(256)) + b"short"
         package = pack(image, 0x10010000, bytes(range(16)), self.pem)
         self.assertEqual(len(package), 1536)
-        manifest = package[48:304]
+        manifest = package[100:356]
         self.assertEqual(manifest[:8], b"SUF2MFST")
-        self.assertEqual(struct.unpack_from("<II", manifest, 8), (1, 0))
-        self.assertEqual(struct.unpack_from("<II", manifest, 32), (0x10010000, 261))
-        self.assertEqual(manifest[96:128], hashlib.sha256(image).digest())
-        self.assertEqual(manifest[128:160], manifest[96:128])
+        self.assertEqual(manifest[8:24], bytes(range(16)))
+        self.assertEqual(struct.unpack_from("<II", manifest, 24), (0x10010000, 261))
         point = self.key.public_key().public_bytes(serialization.Encoding.X962,
                                                    serialization.PublicFormat.UncompressedPoint)
-        self.assertEqual(manifest[40:56], hashlib.sha256(point).digest()[:16])
-        self.assertEqual(manifest[56:96], bytes(40))
-        self.assertEqual(manifest[160:192], bytes(32))
+        self.assertEqual(manifest[32:48], hashlib.sha256(point).digest()[:16])
+        self.assertEqual(manifest[48:80], hashlib.sha256(image).digest())
+        self.assertEqual(manifest[80:192], bytes(112))
         r = int.from_bytes(manifest[192:224], "big")
         s = int.from_bytes(manifest[224:256], "big")
         self.assertTrue(1 <= r < ORDER and 1 <= s <= (ORDER - 1) // 2)
         self.key.public_key().verify(utils.encode_dss_signature(r, s),
-                                     b"SUF2-MANIFEST-V1\0" + manifest[:192],
+                                     b"SUF2-MANIFEST\0" + manifest[:192],
                                      ec.ECDSA(hashes.SHA256()))
         for number in range(3):
             block = package[number * 512:(number + 1) * 512]
+            target = 0 if number == 0 else 0x10010000 + (number - 1) * 256
             self.assertEqual(struct.unpack_from("<8I", block),
-                             (0x0A324655, 0x9E5D5157, 0x2001, 0, 272, number, 3, 0x1E0424ED))
+                             (0x0A324655, 0x9E5D5157, 0x2001, target, 476, number, 3, 0x1E0424ED))
             self.assertEqual(block[32:48], hashlib.sha256(manifest).digest()[:16])
-            self.assertEqual(block[304:508], bytes(204))
+            useful = 256 if number == 0 else (256 if number == 1 else 5)
+            self.assertEqual(struct.unpack_from("<I", block, 48)[0], 0)
+            self.assertEqual(block[52:68], bytes(16))
+            self.assertEqual(struct.unpack_from("<I", block, 68)[0], useful)
+            self.assertEqual(block[72:100], bytes(28))
+            self.assertEqual(block[100:100 + useful],
+                             manifest if number == 0 else image[(number - 1) * 256:number * 256])
+            self.assertEqual(block[100 + useful:356], bytes(256 - useful))
+            self.assertEqual(block[356:508], bytes(152))
             self.assertEqual(struct.unpack_from("<I", block, 508)[0], 0x0AB16F30)
-        self.assertEqual(package[1072:1077], b"short")
-        self.assertEqual(package[1077:1328], bytes(251))
         mutated = bytearray(manifest[:192])
         mutated[16] ^= 1
         with self.assertRaises(InvalidSignature):
             self.key.public_key().verify(utils.encode_dss_signature(r, s),
-                                         b"SUF2-MANIFEST-V1\0" + mutated,
+                                         b"SUF2-MANIFEST\0" + mutated,
                                          ec.ECDSA(hashes.SHA256()))
+
+    def test_signed_only_transport_and_chunk_lengths_at_boundaries(self):
+        for size, expected_lengths in ((1, [256, 1]), (256, [256, 256]), (257, [256, 256, 1])):
+            with self.subTest(size=size):
+                image = bytes((index % 251 for index in range(size)))
+                package = pack(image, 0x1000, bytes(16), self.pem)
+                self.assertEqual(len(package), len(expected_lengths) * 512)
+                count = len(expected_lengths)
+                for block_number, expected_useful in enumerate(expected_lengths):
+                    block = package[block_number * 512:(block_number + 1) * 512]
+                    self.assertEqual(struct.unpack_from("<I", block, 20)[0], block_number)
+                    self.assertEqual(struct.unpack_from("<I", block, 24)[0], count)
+                    self.assertEqual(struct.unpack_from("<I", block, 68)[0], expected_useful)
+                    self.assertEqual(struct.unpack_from("<I", block, 12)[0],
+                                     0 if block_number == 0 else 0x1000 + (block_number - 1) * 256)
+                    self.assertEqual(block[356:508], bytes(152))
 
     def test_rejects_wrong_curve_and_invalid_parameters(self):
         other = ec.generate_private_key(ec.SECP384R1()).private_bytes(
