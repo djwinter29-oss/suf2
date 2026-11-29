@@ -84,6 +84,12 @@ A recommended chunk size is not a security bound: validate the
 [profile limits](../spec/suf2-specification.md#5-package-layout), payload coverage
 and protected local capacity before using bounded storage or decryption buffers.
 
+Manifest fragmentation removes a universal small region cap, not resource
+limits. Each system preconfigures its protected maximum region count and
+manifest capacity before reception and boot. File metadata cannot enlarge
+them. Fragment offsets are bounded local assembly positions; exact coverage
+and successful signature verification of the complete manifest remain required.
+
 The first magic identifies SUF2, while the outer family ID filters the target
 MCU. The same familyID is signed in the manifest, must equal every collected
 block and protected target configuration before authorization, and is rechecked
@@ -98,13 +104,17 @@ authorization: signed-only mixing and deliberately matching-salt content can
 still pass early checks.
 Conflicting duplicates fail early; otherwise exact coverage and signed region
 digests must reject unauthorized ranges or substituted bytes before commit or boot.
-Conflict detection covers the complete original block. GCM tags alone are unsuitable:
-altered ciphertext can retain a tag, payloadSize is not authenticated, and a
-master-key holder can construct different valid ciphertext with the same tag.
+During collection, conflict detection covers the complete original block.
+GCM tags alone are unsuitable: altered ciphertext can retain a tag, and a
+master-key holder can construct different valid ciphertexts with the same tag.
+Canonical payload sizing follows the useful length; it does not make tags
+full-block fingerprints.
 Retained originals, full-block SHA-256 fingerprints or the conditional
 [authenticated readback method](../spec/suf2-specification.md#82-sessions)
 preserve this rule. Readback relies on the unchanged original plaintext and
 context, not merely whatever bytes currently occupy candidate storage.
+Closed-state incoming input is ignored without cryptography or readback.
+Required local processing/storage failures still fail an uncommitted session.
 This permits later failure after provisional writes, including destructive
 recovery, rather than guaranteeing early detection of every mixed transfer.
 
@@ -202,18 +212,18 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | ID | Treatment | How | Reference | Test |
 | --- | --- | --- | --- | --- |
 | U1 | Mitigated | Mandatory signature check against a provisioned key; no unsigned mode | spec 7, 9 | S1–S6, S18a–S18c, S24 |
-| U2 | Mitigated | Manifest signature, signed target matching, exact region coverage, all stored region digests and encrypted-block GCM tags. AAD binds the specified block context, not a unique signed manifest. Transport chunking is not signed authorization; complete transport and signed-region coverage remain required | spec 3–7, 9 | S1, S28–S31, S33, T74, I1, I5–I9, I11–I12, E1, E3–E4, E11–E13, E18–E23, E25–E27, E29–E33, T58, T62, T66–T69 |
+| U2 | Mitigated | Complete manifest signature, signed target matching, exact manifest/region coverage, stored region digests and encrypted-block tags. Transport chunking is not signed authorization | spec 3–7, 9 | S1, S28–S31, S33, T74, I1, I5–I9, I11–I12, E1, E3–E4, E11–E13, E18–E23, E25–E27, E29–E33, T58, T62, T68, T79–T84 |
 | U3 | Mitigated | One-update collection, address ordering, count/duplicate and encrypted salt/key checks, exact coverage and signed region digests. Matching-salt or signed-only mixed content may pass early checks but cannot authorize different region content or missing/extra ranges. Pre-manifest input remains provisional; other families are filtered | spec 4, 5, 8 | T3, T13a–T13b, T17, T23, T40, T58–T59, T62, T65 |
-| U4 | Mitigated | Valid reordering and identical full-block duplicates are accepted under buffered and incremental strategies. Original-byte comparison, fingerprints or conditional authenticated readback detect conflicts; tags alone do not. Readback preserves original plaintext/context and evidence lifetime. Conflicting duplicates/counts fail collection; missing blocks prevent authorization. Closed sessions cannot be changed by input | spec 8 | V5–V7, V16–V17, V44–V45, T1, T8–T10, T14, T16–T22, T38–T39, T71–T72, T75–T77, I2, I3 |
-| U5 | Partial | Fixed layout, checked arithmetic, bounded caller-owned state. Evidence depends on fuzzing, which is not yet planned in detail | DG 1 | T4, T5a–T5c, T6a, T6c–T6d, T11a–T11b, T24–T27; fuzzing plan (gap) |
-| U6 | Mitigated | Type/index agreement separates local manifest storage from image addresses. Checked local staging bounds apply before manifest arrival; signed ranges and exact coverage govern authorization. Sparse headers cannot authorize gap or protected-region writes | spec 3–6, 8; TC 2 | T5c, T11b, T45, T49–T51, T53–T55, T57, T62, T66–T70, I9, I11–I12, E18, S11a, S29, B17, B32, B34–B37 |
-| U7 | Partial | Fixed limits and session reset on link disconnect bound resource use. Someone with access to the update interface can still keep the device in update mode | spec 8; DG 5 | T9, T10, T12 |
+| U4 | Mitigated | Originals, fingerprints or qualifying authenticated readback preserve duplicate identity during collection. Closed input is ignored without comparison; required local failures still prevent commit. Missing global indices or manifest/image bytes cannot authorize firmware | spec 8 | V5–V7, V16–V17, V44–V50, T1, T8–T10, T14, T16–T22, T38–T39, T71, T75–T84, I2, I3 |
+| U5 | Partial | Fixed encodings, checked arithmetic and protected resource limits; allocation is an implementation choice. Evidence depends on fuzzing, not the format alone | DG 1 | T4, T5a–T5b, T6a, T6c–T6d, T11a–T11b, T24–T27, T79–T84; fuzzing plan (gap) |
+| U6 | Mitigated | Explicit types separate manifest offsets from image addresses at any global index. Preconfigured limits bound assembly/staging; signed ranges and exact coverage govern authorization. Sparse headers cannot authorize protected or gap writes | spec 3–6, 8; TC 2 | T11b, T45, T49–T51, T53–T55, T57, T62, T68, T70, T79–T84, I9, I11–I12, E18, S11a, S29, B17, B32, B34–B37 |
+| U7 | Partial | Protected limits and documented local reset events bound resource use. Someone with access to the update interface can still keep the device in update mode | spec 8; DG 5 | T9, T10, T12 |
 | U8 | Partial | Every candidate/final region is verified against the signed table. All included bytes and exact signed region manifest must be durable before eligibility and unchanged through commit/use and handoff; needed staging maps are separately bounded and validated | spec 9; DG 2; TC 2 (item 5) | I8, I11, B9, B27–B30, B32, B34, B37 |
 | U9 | Partial | The loader does not export keys or protected plaintext; protection against extraction through physical access or side channels is not guaranteed by the package profile | DG 8; TC 2 | B10; platform review |
 | U10 | Platform | Security configuration must be stored and protected as part of the platform policy; package metadata cannot change it | spec 6, 9; TC 2 | B12; platform review |
 | U11 | Partial | Generic error handling must not disclose secrets; timing and side-channel behavior require cryptographic-library and platform review | DG 7, 8 | side-channel review (gap) |
 | U12 | Platform | Normal update-mode requests and update-interface commands must not bypass package authorization or grant privileges | DG 5; TC 2 | B14; platform review |
-| U13 | Mitigated | Parsing and provisional writes are bounded by local storage policy even before the manifest. Block tags precede encrypted plaintext writes and decrypted manifest parsing; manifest signature/image policy and final signed digest precede authorization and boot eligibility. Unauthenticated input may cause flash wear or loss of the old application under destructive recovery | spec 6, 8, 9 | S1, T5a–T5c, E1, E3–E4, E13, E19, E29–E32, I7, T28–T31 |
+| U13 | Mitigated | Protected bounds and block tags precede provisional plaintext use. Complete manifest signature, policy, coverage and region digests precede eligibility. Unauthenticated input may still cause flash wear or old-image loss under destructive recovery | spec 6, 8, 9 | S1, T5a–T5b, E1, E3–E4, E13, E19, E29–E32, I7, T28–T31, T79–T84 |
 
 ### Distribution and host
 
@@ -234,7 +244,7 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | K2 | External | Build and signing pipeline security | none | none |
 | K3 | Partial | Test keys are labelled, and production configurations must reject them | DG 6; TC 6 | B20 (planned; not yet run) |
 | K4 | Accepted | A key per product or fleet segment limits the blast radius compared with one fleet-wide key, but extraction exposes packages protected by that key across its devices. Hardware resistance to key extraction is a platform concern | DG 6 | platform key-extraction review |
-| K5 | Partial | Dedicated master keys use HKDF-SHA-256 with a fresh CSPRNG salt per run. Receivers bind nonzero ID/exact salt and cache one derivation per encrypted session; mismatches fail without rekeying. Global blockNo nonces never use zero-based image slots. Failed/changed runs require new salts. No overrides/shared block-invocation ledger; salt-collision/GCM limits remain and receivers cannot prove salt freshness | spec 7; DG 6 | PR14–PR19, E29–E33, T65, T68, T73, V42 (planned; not yet run) |
+| K5 | Partial | Dedicated masters, fresh salts and actual global-index nonces separate runs and types. One session derivation binds exact ID/salt; cleanup waits for closed collection and completed encrypted work. No silent rederivation or fallback. Salt-collision/GCM limits remain; receivers cannot prove salt freshness | spec 7; DG 6 | PR14–PR18, PR24–PR25, E29–E33, T65, T68, T73, V42, V47, V49 (planned; not yet run) |
 | K6 | Mitigated | Only provisioned keys are trusted. Separate protected signing/encryption mappings and rejection of invalid, unknown or duplicate assignments prevent default-key fallback; plaintext placeholders never select keys | spec 6.1, 9 | S4–S6, S25, E5, V30, T60, PR9–PR10 |
 | K7 | Partial | Published incompatible contracts need per-block discrimination before writes; unreleased draft revisions are not compatibility guarantees. Failed GCM never falls back to plaintext. Local policy enforces encryption independently of signed region authorization | spec 7, 9, 11 | S7a–S7d, S17, S28, E6–E8, E15, E17, T41 |
 | K8 | Accepted | v0.1 has no key-revocation or retirement mechanism; a provisioned key remains trusted | spec 12 | none |

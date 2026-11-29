@@ -63,19 +63,20 @@ These projects solve related but different parts of firmware delivery and boot s
 | [wolfBoot](https://github.com/wolfSSL/wolfBoot) | A secure-boot and firmware-update solution for supported platforms. | wolfBoot supplies a bootloader and update framework; SUF2 defines the UF2-derived package and required checks, leaving bootloader implementation and recovery to the platform. |
 | [Raspberry Pi Pico encrypted-bootloader example](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/encrypted) | A signed and encrypted UF2 example for RP2350 using the chip's ROM secure-boot facilities. | It demonstrates a platform-specific approach. SUF2 aims to describe a package profile that can be used across platforms, with boot enforcement still supplied by each platform. |
 
-## Why a bounded single-block manifest?
+<a id="why-a-bounded-single-block-manifest"></a>
+
+## Why a separate manifest?
 
 SUF2 uses a dedicated manifest rather than wrapping an existing signed-image format such as MCUboot's. That keeps its structure bounded, at the cost of dedicated tooling rather than reuse of an existing image ecosystem.
 
-Only used region entries are serialized, and the bounded manifest fits in one transport block. Layouts exceeding the profile's region limit are rejected, not hidden by filling gaps or discarding data. The [manifest definition](spec/suf2-specification.md#6-manifest) owns the layout, lengths and limits.
+Only used region entries are serialized. Larger manifests may span several transport blocks, so the file format does not impose a small universal region cap. The [manifest definition](spec/suf2-specification.md#6-manifest) owns the layout, encoding bounds and fragment rules.
 
-A bootloader knows its protected maximum region count, not an exact incoming
-count. It allocates fixed manifest capacity from that maximum and can accept
-fewer regions without changing its allocation. This avoids
-rejecting a changed toolchain layout merely because its maximal region count
-decreases. It does not permit merging across gaps, discarding bytes or resizing
-from untrusted input. Board-specific starts and size constraints may further
-restrict accepted regions; range, signature and content checks remain mandatory.
+For a given system, the bootloader knows its protected maximum region count
+before receiving anything. That fixes its maximum manifest capacity; incoming
+or retained metadata cannot enlarge it. Packages may use fewer regions without
+changing the system's maximum. Board-specific starts and sizes may restrict
+acceptance further. None of these limits permits merging across gaps or
+discarding loaded bytes.
 
 The signed security_version reserves a product security counter now,
 so an integrator can add separately specified rollback policy later without
@@ -88,29 +89,29 @@ The signed region table is retained within the manifest and directly supplies bo
 
 Encryption settings live in transport, not signing authorization. The same signed regions may use different master keys, encryption coverage or valid chunking, subject to device policy. Fresh-salt rebuilds avoid nonce reuse without a shared block-invocation ledger. A per-block discriminator rejects incompatible contracts before writes; the [compatibility rules](spec/suf2-specification.md#11-releases-and-compatibility) define that boundary.
 
-Future multi-block manifests need bounded, exact fragment coverage,
-verification after full assembly and a new per-block revision discriminator
-with its own numbering rules. That future requirement does not justify
-arbitrary manifest positions or extra staging metadata in this single-block
-profile.
+Manifest offsets support exact assembly without making type depend on a
+block's index. Every fragment must fit the system's protected capacity, and
+signature verification waits for the complete serialized manifest. Both types
+share global numbering to keep deterministic nonces unique. This flexibility
+costs coverage and storage-mapping metadata; it does not require one RAM buffer
+or a particular staging layout.
 
 A session-bound package-key cache avoids repeated HKDF work without making
 decryption depend on manifest arrival. Separating collection from processing
 also lets buffered receivers defer derivation. Cache and selection lifecycle
 rules belong to [receiver behavior](spec/suf2-specification.md#8-receiver-behavior).
 
-GCM tags alone are not substitutes for full-block duplicate detection. Changed
-ciphertext may retain a tag, and even a valid tag does not authenticate
-payloadSize. A master-key holder can also construct different authenticated
-ciphertexts with the same tag. Tag-only comparison would silently weaken the
-conflicting-original-block rule. Retained originals or full-block fingerprints
-preserve it, including headers and padding. Conditional authenticated readback
-can instead reverify a processed block and compare its plaintext with the
-unchanged original storage view, while matching all original context. This
-trades metadata space for authentication/read costs and stricter evidence
-lifetime requirements; it cannot use changed candidate bytes as proof of the
-original. The [session rules](spec/suf2-specification.md#82-sessions) define the
-conditions, and the [resource estimates](spec/suf2-specification.md#84-resource-estimates-informative)
+GCM tags alone cannot identify duplicates: changed ciphertext may retain a tag,
+and a master-key holder can construct different valid ciphertexts with equal
+tags. Canonical payload declarations remove needless header variation, not
+that problem. Originals and full-block fingerprints preserve identity.
+
+Conditional readback can instead reauthenticate a processed block and compare
+its exact original context/plaintext. This trades metadata for authentication
+and stable reads during collection. After collection closes, input is ignored
+without comparison; duplicate-only evidence is no longer needed. The
+[session rules](spec/suf2-specification.md#82-sessions) define the conditions,
+and the [resource estimates](spec/suf2-specification.md#84-resource-estimates-informative)
 show the costs.
 
 ## Limits
