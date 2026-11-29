@@ -101,7 +101,10 @@ digests must reject unauthorized ranges or substituted bytes before commit or bo
 Conflict detection covers the complete original block. GCM tags alone are unsuitable:
 altered ciphertext can retain a tag, payloadSize is not authenticated, and a
 master-key holder can construct different valid ciphertext with the same tag.
-Retained originals or full-block SHA-256 fingerprints preserve this rule.
+Retained originals, full-block SHA-256 fingerprints or the conditional
+[authenticated readback method](../spec/suf2-specification.md#82-sessions)
+preserve this rule. Readback relies on the unchanged original plaintext and
+context, not merely whatever bytes currently occupy candidate storage.
 This permits later failure after provisional writes, including destructive
 recovery, rather than guaranteeing early detection of every mixed transfer.
 
@@ -201,7 +204,7 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | U1 | Mitigated | Mandatory signature check against a provisioned key; no unsigned mode | spec 7, 9 | S1–S6, S18a–S18c, S24 |
 | U2 | Mitigated | Manifest signature, signed target matching, exact region coverage, all stored region digests and encrypted-block GCM tags. AAD binds the specified block context, not a unique signed manifest. Transport chunking is not signed authorization; complete transport and signed-region coverage remain required | spec 3–7, 9 | S1, S28–S31, S33, T74, I1, I5–I9, I11–I12, E1, E3–E4, E11–E13, E18–E23, E25–E27, E29–E33, T58, T62, T66–T69 |
 | U3 | Mitigated | One-update collection, address ordering, count/duplicate and encrypted salt/key checks, exact coverage and signed region digests. Matching-salt or signed-only mixed content may pass early checks but cannot authorize different region content or missing/extra ranges. Pre-manifest input remains provisional; other families are filtered | spec 4, 5, 8 | T3, T13a–T13b, T17, T23, T40, T58–T59, T62, T65 |
-| U4 | Mitigated | Valid reordering and identical full-block duplicates are accepted under buffered and incremental strategies. Original-byte comparison or SHA-256 fingerprints, not GCM tags alone, detect conflicts. Conflicting duplicates/counts fail collection; missing blocks prevent authorization. Closed sessions cannot be changed by input | spec 8 | V5–V7, V16–V17, T1, T8–T10, T14, T16–T22, T38–T39, T71–T72, I2, I3 |
+| U4 | Mitigated | Valid reordering and identical full-block duplicates are accepted under buffered and incremental strategies. Original-byte comparison, fingerprints or conditional authenticated readback detect conflicts; tags alone do not. Readback preserves original plaintext/context and evidence lifetime. Conflicting duplicates/counts fail collection; missing blocks prevent authorization. Closed sessions cannot be changed by input | spec 8 | V5–V7, V16–V17, V44–V45, T1, T8–T10, T14, T16–T22, T38–T39, T71–T72, T75–T77, I2, I3 |
 | U5 | Partial | Fixed layout, checked arithmetic, bounded caller-owned state. Evidence depends on fuzzing, which is not yet planned in detail | DG 1 | T4, T5a–T5c, T6a, T6c–T6d, T11a–T11b, T24–T27; fuzzing plan (gap) |
 | U6 | Mitigated | Type/index agreement separates local manifest storage from image addresses. Checked local staging bounds apply before manifest arrival; signed ranges and exact coverage govern authorization. Sparse headers cannot authorize gap or protected-region writes | spec 3–6, 8; TC 2 | T5c, T11b, T45, T49–T51, T53–T55, T57, T62, T66–T70, I9, I11–I12, E18, S11a, S29, B17, B32, B34–B37 |
 | U7 | Partial | Fixed limits and session reset on link disconnect bound resource use. Someone with access to the update interface can still keep the device in update mode | spec 8; DG 5 | T9, T10, T12 |

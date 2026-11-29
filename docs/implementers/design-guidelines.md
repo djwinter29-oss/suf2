@@ -14,7 +14,7 @@ between the proposed contract and runnable implementations.
 - Keep early family filtering separate from signed target authorization. Apply the [association rules](../spec/suf2-specification.md#4-package-association) before using collected blocks or a cached key; do not infer selection presence from a salt sentinel or plaintext placeholder.
 - Collect one update per session. Different salts detect mixed encrypted runs early, but salt matching is not signing authorization; signed-only packages have no package identifier. Exact coverage and final region digests remain mandatory, and all plaintext writes remain provisional until authorization and durable commit.
 - Use checked arithmetic for offsets, lengths, counts and flash alignment. Never allocate from an unchecked count.
-- Use bounded caller-owned memory and a completeness bitmap. Retain enough metadata to detect conflicting duplicates even after ciphertext is discarded; a SHA-256 fingerprint of each complete original block is one option. Do not replace it with the GCM tag: changed ciphertext or payloadSize can retain a tag, and tags are not collision-resistant full-block fingerprints.
+- Use bounded caller-owned memory and a completeness bitmap. Choose original-byte comparison, full-block fingerprints or conditional authenticated readback under the [session rules](../spec/suf2-specification.md#82-sessions). Readback trades fingerprint storage for repeated authentication and stable plaintext reads; it needs preserved original descriptors/context and cannot replace evidence for unprocessed blocks. A GCM tag alone is never enough.
 - Accept blocks in any order. Choose whether to buffer them or process them early; validate the manifest and its association before authorization. Reject conflicting duplicates during collection.
 - Interpret addresses and indices under [package layout](../spec/suf2-specification.md#5-package-layout), not one common address rule for both block types. Check non-overlap, exact coverage, completeness and every region digest before authorization; transport chunking is not signing authorization.
 - Local policy may permit direct writes at individually validated addresses or map chunks to candidate slots. Never allocate, erase or fill an address span merely because regions are far apart. Special configuration regions require explicit local authorization and stable readback.
@@ -136,9 +136,12 @@ chunks cannot be sized from included-byte length alone.
 | Working manifest/decryption buffers | Protected manifest and image-chunk capacities, including crypto-port needs |
 | Completeness bitmap | One bit per tracked block, rounded up to whole bytes |
 | Full-block fingerprints, if used | Fingerprint size times total block count |
+| Additional readback duplicate context, if used | Packed original declaration/mode metadata times tracked block count; existing descriptors and stable plaintext remain necessary |
 
 The specification's [resource estimates](../spec/suf2-specification.md#84-resource-estimates-informative)
 contain the wire-derived numerical examples. These are separate costs, not a mandatory RAM allocation. Buffered receivers can compare retained original blocks instead of storing a second fingerprint array. Incremental receivers can keep conflict metadata in suitable storage rather than RAM. Account for separate processing progress if receipt and processing are deferred, and for storage alignment and endurance.
+
+Use authenticated readback only while the original plaintext view and key/context remain usable, including closed-state duplicate handling. If staging is reused or decryption state is released, preserve original/fingerprint evidence first. Platform-encrypted storage needs the original decrypted view, not ciphertext comparisons or a new view that happens to match incoming bytes.
 
 ## 10. Reviewer checklist
 

@@ -455,13 +455,26 @@ The following are logical states, not required API or implementation names. Trac
 
 Duplicate identity covers the complete original 512-byte block, including package salt, tag and padding, not just its decrypted content.
 
-A receiver MAY compare retained original blocks or use bounded conflict-detection metadata, such as a SHA-256 fingerprint per block. Discarding ciphertext does not remove this requirement.
+A receiver MAY compare retained original blocks, use a SHA-256 fingerprint per block, or use the conditional authenticated plaintext-readback method below. It MAY combine these methods, but each comparison MUST preserve complete original-block identity. Discarding ciphertext does not remove this requirement.
 
-A GCM tag alone MUST NOT replace full-block conflict detection. An altered ciphertext can retain the original tag and must not be accepted as an identical duplicate without checking the changed block. Even successful GCM verification does not bind `payloadSize`, so distinct valid original blocks may have the same tag. A master-key holder can also construct different authenticated ciphertext with equal tags; GCM tags are not collision-resistant full-block fingerprints. Use original-byte comparison or a cryptographic fingerprint covering all 512 bytes for encrypted and plaintext blocks alike.
+A GCM tag alone MUST NOT replace full-block conflict detection. An altered ciphertext can retain the original tag and must not be accepted as an identical duplicate without checking the changed block. Even successful GCM verification does not bind `payloadSize`, so distinct valid original blocks may have the same tag. A master-key holder can also construct different authenticated ciphertext with equal tags; GCM tags are not collision-resistant full-block fingerprints.
+
+**Authenticated plaintext readback (optional).** A receiver MAY avoid retaining original bytes or fingerprints for an already-processed block only when it preserves that block's exact original plaintext, original descriptors and comparison context unchanged and readable. The original block MUST have passed transport and association checks and successful content processing, including GCM verification if encrypted. This does not authorize the image before final manifest, coverage and region-digest checks.
+
+For a repeated index, the receiver MUST:
+
+1. Validate the complete framing and canonical placeholders/padding under [section 3](#3-uf2-derived-transport-profile). Match the original family, count, index, address/offset, useful length, full transport flags, `payloadSize`, master-key ID and salt using retained original descriptors and session context, with canonical zero placeholders for an originally plaintext block rather than the session's encrypted selection. Fixed magic and outer flags must also remain valid. Matching useful plaintext alone is insufficient.
+2. For an encrypted duplicate, verify its GCM tag again with the session's cached K_pkg and the matching original nonce/AAD context before comparing plaintext. Do not derive another package key, release unverified plaintext or rewrite candidate storage. For a plaintext duplicate, enforce the canonical zero key/salt/tag without lookup or derivation.
+3. Compare exactly the original U useful bytes against the unchanged original plaintext read through the validated candidate mapping, never a destination selected by the repeated header. For manifest zero, compare the exact retained serialized manifest, including its signature, not parsed or re-encoded fields. If platform storage is encrypted, read its unchanged decrypted view under [section 8.3](#83-storage-and-recovery-choices).
+4. Classify the input as identical only when all context and useful bytes match; otherwise apply the session-state rules for failed checks or non-identical input. Duplicate handling MUST NOT rewrite bytes, replace descriptors or advance receipt/processing completeness.
+
+For fixed K_pkg, nonce, AAD and plaintext, both GCM ciphertext and its full tag are uniquely determined. Successful verification of both the original and repeated encrypted block, equal context and equal plaintext therefore establish equal ciphertext/tag. Canonical framing and zero padding complete equality of all 512 original bytes. Different authenticated ciphertexts with equal tags decrypt to different plaintext and fail readback comparison; a changed valid `payloadSize` fails the original-context comparison.
+
+This method MUST NOT force processing of an unprocessed buffered block. Until successful processing, compare retained originals or fingerprints. Preserve usable original comparison evidence for as long as the session classifies duplicates, including after collection closes. If storage reuse, changed decryption views or discarded key/context would break readback's conditions, retain originals or fingerprints before losing that evidence, or refuse the change. Do not silently accept a duplicate or create replacement evidence from already-changed candidate bytes. A receiver unable to maintain these conditions MUST use original-byte comparison or fingerprints instead.
 
 Storage or read failures MUST be reported, not treated as duplicates. During collection or verification, these failures fail the session. After Committed, they MUST NOT mutate the committed image or bypass its boot checks.
 
-For sizing examples, see [resource planning in the design guidelines](../implementers/design-guidelines.md#9-resource-planning).
+For sizing examples, see [section 8.4](#84-resource-estimates-informative).
 
 Every transition to Failed MUST report its cause through documented status/error mechanisms. Preservation of the old application depends on [section 8.3](#83-storage-and-recovery-choices).
 
@@ -512,6 +525,9 @@ These examples use recommended 256-byte splitting for contiguous 64 KiB (N = 256
 | Retained one-region signed manifest, excluding platform record overhead | 160 bytes | 160 bytes |
 | One completeness bitmap for all blocks | 33 bytes | 513 bytes |
 | SHA-256 fingerprint for every original block, if this strategy is used | 8,224 bytes | 131,104 bytes (128 KiB plus 32 bytes) |
+| Additional packed duplicate context for every processed block, if authenticated readback is used | 257 bytes | 4,097 bytes |
+
+For the current profile, a readback receiver can pack `payloadSize / 4` into seven bits (at most 119) and the encryption bit into the eighth bit; block type follows the fixed index. This is one additional byte per global block when original image address/length descriptors, exact manifest length and session family/count/key/salt context are already retained. It is an implementation example, not another wire field. Completeness/processing tracking, stable readable plaintext, crypto contexts and any evidence needed for unprocessed blocks remain separate costs.
 
 These are separate costs, not a mandatory RAM allocation. Plaintext lengths do not include platform-specific storage-encryption overhead or decryption state; integrations must account for those separately. Buffered receivers can compare retained original blocks instead of storing a second fingerprint array. Incremental receivers can keep conflict metadata in suitable storage rather than RAM. Account for separate processing progress if receipt and processing are deferred, and for storage alignment and endurance. Implementation sizing guidance is in [design guidelines section 9](../implementers/design-guidelines.md#9-resource-planning).
 

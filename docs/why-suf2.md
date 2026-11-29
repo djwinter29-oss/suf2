@@ -99,14 +99,19 @@ decryption depend on manifest arrival. Separating collection from processing
 also lets buffered receivers defer derivation. Cache and selection lifecycle
 rules belong to [receiver behavior](spec/suf2-specification.md#8-receiver-behavior).
 
-GCM tags are not substitutes for full-block duplicate fingerprints. Changed
+GCM tags alone are not substitutes for full-block duplicate detection. Changed
 ciphertext may retain a tag, and even a valid tag does not authenticate
 payloadSize. A master-key holder can also construct different authenticated
 ciphertexts with the same tag. Tag-only comparison would silently weaken the
 conflicting-original-block rule. Retained originals or full-block fingerprints
-preserve it, including headers and padding. The [session rules](spec/suf2-specification.md#82-sessions)
-define duplicate identity, and the [resource estimates](spec/suf2-specification.md#84-resource-estimates-informative)
-show its storage cost.
+preserve it, including headers and padding. Conditional authenticated readback
+can instead reverify a processed block and compare its plaintext with the
+unchanged original storage view, while matching all original context. This
+trades metadata space for authentication/read costs and stricter evidence
+lifetime requirements; it cannot use changed candidate bytes as proof of the
+original. The [session rules](spec/suf2-specification.md#82-sessions) define the
+conditions, and the [resource estimates](spec/suf2-specification.md#84-resource-estimates-informative)
+show the costs.
 
 ## Limits
 

@@ -14,6 +14,8 @@ Record each case as **Pass**, **Fail**, **N/A** with a reason, or **Not run**. R
 
 Run common cases under every supported strategy. Buffer-first reception is conformant: general cases must not require decryption or plaintext writes before the receiver chooses to process blocks. Mark strategy-specific cases N/A only when that strategy is not supported.
 
+Run duplicate cases under every declared comparison method. Authenticated readback applies only after successful original-block processing and with its stable original view/context; use originals or fingerprints for unprocessed buffered blocks. Record the selected method and any method-specific N/A reason.
+
 - **Accept:** the manifest signature, local policy, chunk checks and final image hash all pass; boot eligibility may be committed.
 - **Reject:** fail the session, report the cause and never commit the candidate. The old application is unchanged if destructive writes have not begun; otherwise the documented recovery policy applies.
 - **Ignore:** no session change or error, for unrelated sectors or identical blocks after collection closes.
@@ -111,6 +113,8 @@ Transport bounds and session association precede buffering. Local image bounds, 
 | V41 | Valid signed security_version 0, 1 and 0xFFFFFFFF, then an older/lower value, with no separately configured rollback policy | Accept; encode/retain exact u32 and verify signature; the field alone does not enforce freshness |
 | V42 | Mixed plaintext/encrypted blocks, manifest last, buffered/deferred processing, duplicates and local reset; repeat signed-only | Exactly one HKDF derivation per session processing encrypted content, none for signed-only; exact ID/salt checks precede cache use, plaintext leaves it unchanged and a new session derives anew |
 | V43 | Independently sign for F1 and F2, each matching its protected target and every outer header; repeat each signed manifest across encryption modes and shuffled delivery | Accept only on its configured family; signing authorization and retained familyID stay unchanged across encryption choices and boot checks |
+| V44 | Authenticated readback supported: identically repeat processed plaintext/encrypted image and manifest blocks with minimal/padded declarations; repeat with plaintext and platform-encrypted storage | Accept without fingerprints for qualifying processed blocks; reverify encrypted duplicates using the cached key, compare exact original context/plaintext, and never rewrite or advance completeness |
+| V45 | Buffer-first receiver combines original/fingerprint comparison before processing with authenticated readback afterward; repeat blocks while processing is deferred and after collection closes | No forced early decryption; original evidence remains available until readback qualifies and through closed-state duplicate handling; one cached derivation per encrypted session, with unchanged state on identical closed-state input |
 
 V31, V38 and V39 are retired: encrypted key ID zero and arbitrary manifest positions are no longer valid. V36 retains all-zero-salt acceptance with a nonzero key ID; T60 and T67–T69 cover the now-invalid inputs.
 
@@ -250,10 +254,13 @@ I4 (stored-digest check preceding AES-key selection) is retired. I10 is retired:
 | T68 | Manifest and image numbering restart separately and both claim zero | Reject image-zero type/index mismatch before retention/decryption or writes; no per-type namespace |
 | T69 | Image type at index zero, including a complete all-image package | Reject before retention/decryption or slot subtraction; image receipt never substitutes for manifest zero |
 | T70 | Images 1 and N arrive before manifest zero; use exactly N staging slots | Offset S x (i - 1) fits S x N capacity, with first/last slots correct and no manifest slot or extra index-to-slot mapping |
-| T71 | Repeat an accepted encrypted block's index/tag but change ciphertext, without producing a valid new tag | Reject conflicting original bytes/fingerprint; never treat matching tag as an identical duplicate or rewrite flash |
+| T71 | Repeat an accepted encrypted block's index/tag but change ciphertext, without producing a valid new tag | Reject by original-byte/fingerprint conflict or duplicate GCM verification; never treat matching tag as an identical duplicate or rewrite flash |
 | T72 | Repeat an accepted encrypted block with another valid payloadSize and unchanged ciphertext/tag/AAD; both variants independently pass GCM | Reject full-block conflict despite equal valid tags; payloadSize belongs to original-block identity |
 | T73 | First HKDF derivation fails, or cached selection is unavailable/corrupt when needed | Report cryptographic/state failure; no plaintext release, fallback key, successful output or silent rederivation |
 | T74 | Relabel every signed-only outer header F1 to F2 but keep the valid F1-signed manifest unchanged; configure target F2 with the same product, key and ranges; test manifest-first/last and buffered/incremental processing | Reject signed-family policy mismatch before authorization, despite a valid signature and matching outer labels; prior provisional writes remain ineligible |
+| T75 | Authenticated readback selected during collection: a master-key holder crafts different ciphertext with the same valid tag, key, nonce and AAD as an already-processed block, but different plaintext | Reject conflicting duplicate by plaintext readback despite successful GCM and equal tags; no candidate rewrite or completeness change |
+| T76 | Authenticated readback selected: attempt to overwrite/reuse its comparison storage, change its decrypted view, or discard required key/context while the session still classifies duplicates | Preserve original/fingerprint evidence before loss or refuse the change; missing/failed comparison evidence is reported, never treated as an identical duplicate or silently reconstructed from changed bytes |
+| T77 | Authenticated readback selected during collection: reauthenticate a repeated image index with another permitted address holding equal bytes, or a different valid U carrying an equal plaintext prefix | Reject original descriptor/context mismatch; never choose the comparison destination or length from the repeated header |
 
 T2 and T15 are retired: there is no package identifier for early update discrimination or manifest-ID reconciliation. T58 covers late detection of mixed updates; T23 retains conflicting-manifest rejection.
 
