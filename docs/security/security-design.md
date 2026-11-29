@@ -112,7 +112,7 @@ master-key holder can construct different valid ciphertexts with the same tag.
 Canonical payload sizing follows the useful length; it does not make tags
 full-block fingerprints.
 Retained originals, full-block SHA-256 fingerprints or the conditional
-[authenticated readback method](../spec/suf2-specification.md#82-sessions)
+[authenticated readback method](../spec/suf2-specification.md#authenticated-readback)
 preserve this rule. Readback relies on the unchanged original plaintext and
 context, not merely whatever bytes currently occupy candidate storage.
 Closed-state incoming input is ignored without cryptography or readback.

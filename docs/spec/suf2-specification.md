@@ -478,7 +478,7 @@ Master-key holders can produce tags, not signing authorization. Individual image
 
 Exact copies/retransmissions need no new salt or encryption. Changed content, signature, coverage, chunking, key label or authenticated header requires fresh salt and rebuilding every encrypted block, even when signing is reusable.
 
-**Residual risk.** A repeated salt under the same master key repeats K_pkg and the whole nonce sequence. Random generation cannot rule this out completely. For q independent runs under one master key, the collision probability is approximately `q x (q - 1) / 2^129` while it is small; 2^32 runs give about 2^-65. Deployments must assess this at fleet scale and depend on CSPRNG quality and master-key protection. A per-process or local counter does not replace the shared requirement. Receivers cannot prove freshness, and a salt provides neither replay protection nor a unique image identity.
+**Residual risk.** A repeated salt under the same master key repeats K_pkg and the whole nonce sequence. Random generation cannot rule this out completely. For q independent runs under one master key, the collision probability is approximately `q x (q - 1) / 2^129` while it is small; 2^32 runs give about 2^-65. In this estimate, q counts all encryption runs under the same actual master key across all producers, not a separate count for each process. Deployments must assess the risk at fleet scale and depend on CSPRNG quality and master-key protection. Receivers cannot prove freshness, and a salt provides neither replay protection nor a unique image identity.
 
 **Limits.** SUF2 needs no shared invocation ledger. Each derived key uses deterministic 96-bit nonces with distinct 32-bit indices bounded by numBlocks; counters MUST NOT wrap. [NIST SP 800-38D sections 8.2.1/8.3](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf) distinguish this construction. Key/nonce uniqueness, GCM data/forgery limits and aggregate salt risk still apply; usage is not unlimited.
 
@@ -580,7 +580,9 @@ A receiver MUST NOT fall back to accepting plain UF2 as authorized firmware.
 1. Recheck the transport fields, address range, ordering and coverage known so far, and the candidate storage mapping. Check all of them against protected address, byte, chunk, metadata and storage limits using checked arithmetic. If the manifest has been verified, the chunk MUST fit inside one of its signed regions. Buffered input remains untrusted.
 2. Apply the [encryption policy](#93-encryption-policy), check canonical placeholders, and follow the [key-cache and GCM rules](#72-independent-block-encryption) before releasing plaintext. An encrypted block with key ID zero MUST be rejected without a key lookup. Plaintext blocks MUST NOT derive or change keys.
 3. Keep the destination ineligible while modifying it, as required by [section 8.3](#83-storage-and-recovery-choices).
-4. Store only the U_i useful bytes and record their association `(b_i, A_i, U_i)` with the validated storage location. A direct write resolves A_i through protected platform policy. For fixed slots, S is the locally chosen slot stride in bytes. A global-slot mapping MAY reserve S x T bytes and place block b_i at offset S x b_i, leaving manifest slots unused. A compact mapping MAY instead assign stable slots to image blocks only. The receiver MUST check every offset and capacity and preserve other stored ranges. When using slots, each chunk MUST fit its allocated slot. During aligned flash operations, the receiver MUST preserve earlier chunks, gaps and protected state. Storage indices MUST NOT be used as nonce indices.
+4. Store only the U_i useful bytes and record their association `(b_i, A_i, U_i)` with the validated storage location. The receiver MUST check every destination offset and capacity, and preserve earlier chunks, excluded gaps and protected state during aligned flash operations. Storage indices MUST NOT be used as nonce indices.
+
+**Storage mapping choices.** A direct write resolves A_i through protected platform policy. Alternatively, an implementation MAY use fixed slots. In that case, S is the locally chosen slot stride in bytes, and each chunk MUST fit its slot. A global-slot mapping MAY reserve S x T bytes and place block b_i at offset S x b_i, leaving manifest slots unused. A compact mapping MAY instead assign stable slots to image blocks only. These are examples, not required layouts.
 
 **Timing:** processing MAY precede manifest arrival or wait for manifest/full collection.
 
@@ -611,11 +613,15 @@ States are logical, not API names. Track receipt separately from processing; buf
 
 **Collection duplicates.** A duplicate is identical only when all 512 original bytes match, including salt, tag and padding. Comparing plaintext alone is not enough. Closed states do not classify duplicates.
 
-Receivers MAY combine retained original blocks, per-block SHA-256 fingerprints and the qualifying readback procedure below. Whichever method is used, it MUST preserve enough evidence to establish full original-block identity after ciphertext is discarded.
+Receivers MAY combine retained original blocks, per-block SHA-256 fingerprints and [authenticated readback](#authenticated-readback). Whichever method is used, it MUST preserve enough evidence to establish full original-block identity after ciphertext is discarded.
 
 GCM tags MUST NOT serve as sole duplicate fingerprints: changed ciphertext can carry the old tag, and master-key holders can construct different valid ciphertexts with equal tags. Canonical sizing does not remove these conflicts.
 
-**Authenticated readback (optional).** A receiver MAY replace an original block or its fingerprint with authenticated readback, but only after successfully processing that original. This includes transport and association checks and GCM verification when the block is encrypted. The receiver MUST preserve the exact original plaintext, descriptors and context in a form that remains unchanged and readable. Readback proves that a repeated block is identical; it does not authorize the image.
+<a id="authenticated-readback"></a>
+
+#### Authenticated readback (optional)
+
+A receiver MAY replace an original block or its fingerprint with authenticated readback, but only after successfully processing that original. This includes transport and association checks and GCM verification when the block is encrypted. The receiver MUST preserve the exact original plaintext, descriptors and context in a form that remains unchanged and readable. Readback proves that a repeated block is identical; it does not authorize the image.
 
 For a repeated index, the receiver MUST:
 
@@ -654,7 +660,7 @@ Several storage strategies can satisfy these requirements:
 - **Inactive slot.** Receive into a slot that is not eligible to boot, then verify the slot before committing.
 - **Destructive recovery.** Before overwriting the application, durably invalidate its boot eligibility or ensure trusted boot rejects every incomplete state. A failure or reset may destroy the old application, so an independent trusted recovery path MUST remain available.
 
-Once destructive writes begin, even a validly signed but wrong or incomplete package may cost the old application. The device remains in trusted recovery until a complete authorized image is installed. No particular storage strategy, journal or old-image preservation method is required. Platforms MUST document their strategy, flash limits and failure behavior. Before destructive writes, a rejected update MUST leave the installed application unchanged. After destructive writes, independent recovery may be the only guarantee.
+Once destructive writes begin, even a validly signed but wrong or incomplete package may cost the old application. The device remains in trusted recovery until a complete authorized image is installed. No particular storage strategy, journal or old-image preservation method is required. Platforms MUST document their strategy, flash limits and failure behavior. If an update is rejected before destructive writes, the installed application bytes MUST remain unchanged. This byte-preservation rule does not guarantee that the application remains eligible to boot: a platform may invalidate eligibility before writing, and MUST document how recovery works in that case. After destructive writes, independent recovery may be the only guarantee.
 
 **At-rest encryption.** Platforms MAY encrypt candidate images, installed images and manifests using their own mechanisms, such as inline or execute-in-place decryption and device-encrypted flash. This does not change the signed addresses, lengths, plaintext digests or manifest bytes.
 
@@ -685,7 +691,7 @@ Examples use contiguous 64 KiB and 1 MiB images, 256-byte splitting (N = 256 and
 | SHA-256 fingerprint for every original block, if this strategy is used | 8,224 bytes | 131,104 bytes (128 KiB plus 32 bytes) |
 | Packed original type/encryption mode, if not already retained in descriptors | 65 bytes | 1,025 bytes |
 
-Given original range/U descriptors and session context, two bits/block store type/encryption; `payloadSize` follows U. If type is already retained, readback adds one bit/block: 33/513 bytes here. Packing is optional, not a wire field or universal minimum.
+Given the original range and useful-length descriptors and the session context, two bits per block can record its type and encryption mode; `payloadSize` follows from U. If the receiver already records each block's type, it needs one additional bit per block to remember whether the original content was encrypted. For the two example packages, that takes 33 and 513 bytes, respectively. Packing is optional; these counts are examples, not format fields or universal minimums.
 
 These are separate costs, not required RAM allocations. Account additionally for processing progress, mappings, stable plaintext, crypto/decryption state, storage encryption, alignment and endurance. Unprocessed collection needs originals/fingerprints; buffered receivers need no redundant fingerprint array. Incremental metadata may reside outside RAM. See [sizing guidance](../implementers/design-guidelines.md#9-resource-planning).
 

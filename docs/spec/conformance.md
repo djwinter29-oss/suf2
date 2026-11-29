@@ -17,7 +17,7 @@ Run common cases under every supported strategy. Buffer-first reception is confo
 Run duplicate cases under every declared comparison method. Authenticated readback applies only after successful original-block processing and with its stable original view/context; use originals or fingerprints for unprocessed buffered blocks. Record the selected method and any method-specific N/A reason.
 
 - **Accept:** the manifest signature, local policy, chunk checks and final image hash all pass; boot eligibility may be committed.
-- **Reject:** fail the session, report the cause and never commit the candidate. The old application is unchanged if destructive writes have not begun; otherwise the documented recovery policy applies.
+- **Reject:** fail the session, report the cause and never commit the candidate. Installed application bytes remain unchanged if destructive writes have not begun; this does not guarantee boot eligibility if the platform invalidated it earlier. Otherwise the documented recovery policy applies.
 - **Ignore:** no session change or error, for unrelated sectors or any incoming block while Collected, Verifying or Committed; no incoming-triggered authentication or stored-data readback.
 - **Drop and report:** discard incoming SUF2 input while reporting the existing Failed state, without further processing.
 - **Incomplete:** the manifest or chunks are missing; no candidate commit. A reset discards reception completeness.
