@@ -4,43 +4,123 @@
 """Stage and verify the public dashboard site.
 
 Only the listed static files are published. Tests, package metadata, host
-CLIs and keys never leave the repository.
+CLIs and user keys never leave the repository. The intentionally public
+development signing and master keys are the only permitted key fixtures in the
+site.
 
   dashboard_site.py build  --output DIR --version VERSION
   dashboard_site.py verify --output DIR --version VERSION
+  dashboard_site.py serve  [--port PORT]
 """
 
 from __future__ import annotations
 
 import argparse
+from functools import partial
+import html
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "host/direct/web"
 PUBLIC = (
     "index.html",
+    "favicon.svg",
     "css/styles.css",
     "js/ui/app.js",
+    "js/ui/demo-key.js",
     "js/core/input.js",
     "js/core/packer.js",
 )
 GENERATED = ("version.txt",)
-# A real PEM key has base64 body lines; the dashboard only mentions the header.
-PEM_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s*\n[A-Za-z0-9+/]{40,}")
+VERSION = re.compile(
+    r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
+    r"(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+)
+TAG_DESCRIPTION = re.compile(r"v(\d+)\.(\d+)\.(\d+)-(\d+)-g([0-9a-f]+)")
+VERSION_MARKER = '<small class="app-version">App v0.0.0-debug</small>'
+PEM_KEY = re.compile(
+    r"-----BEGIN (?:[A-Z ]*PRIVATE KEY|SUF2 AES-256 (?:MASTER )?KEY)-----\s*\n[A-Za-z0-9+/]{40,}"
+)
 REFERENCE = re.compile(r'(?:src|href)="(\.{1,2}/[^"]+)"|from "(\.{1,2}/[^"]+)"')
 
 
+def rendered_index(version: str) -> str:
+    text = (SOURCE / "index.html").read_text(encoding="utf-8")
+    if text.count(VERSION_MARKER) != 1:
+        raise SystemExit("index.html must contain one development version marker")
+    full_version = html.escape(version, quote=True)
+    display_version = html.escape(version.partition("+")[0])
+    marker = (
+        f'<small class="app-version" title="Build identity: {full_version}" '
+        f'aria-label="Application version {full_version}">App v{display_version}</small>'
+    )
+    return text.replace(VERSION_MARKER, marker)
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), *args],
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    ).stdout.strip()
+
+
+def identity(root: Path = ROOT) -> tuple[str, str, bool]:
+    """Derive a display version from the latest stable tag and current Git state."""
+    try:
+        commit = git(root, "rev-parse", "HEAD")
+    except (FileNotFoundError, subprocess.CalledProcessError) as error:
+        print(f"Git identity unavailable; using debug version: {error}", file=sys.stderr)
+        return "0.0.0-debug", "unknown", False
+
+    dirty = bool(git(root, "status", "--porcelain", "--untracked-files=normal"))
+    try:
+        description = git(
+            root,
+            "describe",
+            "--tags",
+            "--long",
+            "--match",
+            "v[0-9]*.[0-9]*.[0-9]*",
+            "--exclude",
+            "v*-*",
+            "--exclude",
+            "v*+*",
+        )
+    except subprocess.CalledProcessError:
+        version = f"0.0.0-dev.{git(root, 'rev-list', '--count', 'HEAD')}"
+    else:
+        match = TAG_DESCRIPTION.fullmatch(description)
+        if match is None:
+            raise RuntimeError(f"Unsupported version tag in Git description: {description}")
+        major, minor, patch, height = map(int, match.groups()[:4])
+        version = f"{major}.{minor}.{patch}" if height == 0 else f"{major}.{minor}.{patch + 1}-dev.{height}"
+
+    return f"{version}+g{commit[:12]}" + (".dirty" if dirty else ""), commit, dirty
+
+
 def build(output: Path, version: str) -> None:
+    if VERSION.fullmatch(version) is None:
+        raise ValueError(f"Invalid dashboard version: {version}")
     if output.exists():
         shutil.rmtree(output)
     output.mkdir(parents=True)
     for name in PUBLIC:
         destination = output / name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(SOURCE / name, destination)
+        if name == "index.html":
+            destination.write_text(rendered_index(version), encoding="utf-8")
+        else:
+            shutil.copyfile(SOURCE / name, destination)
     (output / "version.txt").write_text(f"{version}\n", encoding="utf-8")
     print(f"staged {len(PUBLIC) + len(GENERATED)} files in {output}")
 
@@ -51,15 +131,25 @@ def verify(output: Path, version: str) -> None:
     if files != expected:
         raise SystemExit(f"unexpected site contents: {files}, expected {expected}")
     for name in PUBLIC:
-        if (output / name).read_bytes() != (SOURCE / name).read_bytes():
+        expected_content = (rendered_index(version).encode("utf-8") if name == "index.html"
+                            else (SOURCE / name).read_bytes())
+        if (output / name).read_bytes() != expected_content:
             raise SystemExit(f"{name} differs from host/direct/web/{name}")
     for name in files:
         text = (output / name).read_text(encoding="utf-8")
-        if PEM_KEY.search(text):
-            raise SystemExit(f"{name} contains a PEM private key")
+        if name == "js/ui/demo-key.js":
+            fixture = (ROOT / "secret/signing-private.pem").read_text(encoding="utf-8").strip()
+            master_fixture = (ROOT / "secret/master-key.pem").read_text(encoding="utf-8").strip()
+            expected_demo = ("// Intentionally public development fixture. Never use this key for a product.\n"
+                             f"export const DEMO_PRIVATE_KEY_PEM = `{fixture}\n`;\n"
+                             f"export const DEMO_MASTER_KEY_PEM = `{master_fixture}\n`;\n")
+            if text != expected_demo:
+                raise SystemExit("demo-key.js must contain only the published development signing and master-key fixtures")
+        elif PEM_KEY.search(text):
+            raise SystemExit(f"{name} contains a PEM secret key")
         for match in REFERENCE.finditer(text):
             reference = match.group(1) or match.group(2)
-            target = ((output / name).parent / reference).resolve()
+            target = ((output / name).parent / urlsplit(reference).path).resolve()
             if not target.is_relative_to(output.resolve()) or not target.is_file():
                 raise SystemExit(f"{name} refers to missing or non-public {reference}")
     if (output / "version.txt").read_text(encoding="utf-8").strip() != version:
@@ -67,13 +157,44 @@ def verify(output: Path, version: str) -> None:
     print(f"verified {len(files)} files, version {version}")
 
 
+def serve(port: int) -> None:
+    version, _, _ = identity()
+    with TemporaryDirectory(prefix="suf2-dashboard-") as directory:
+        output = Path(directory) / "site"
+        build(output, version)
+        server = ThreadingHTTPServer(
+            ("127.0.0.1", port),
+            partial(SimpleHTTPRequestHandler, directory=str(output)),
+        )
+        print(f"SUF2 Dashboard {version} at http://127.0.0.1:{server.server_port}/", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=("build", "verify"))
-    parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--version", required=True)
+    commands = parser.add_subparsers(dest="command", required=True)
+    build_parser = commands.add_parser("build", help="stage the dashboard with an explicit version")
+    build_parser.add_argument("--output", type=Path, required=True)
+    build_parser.add_argument("--version", required=True)
+    verify_parser = commands.add_parser("verify", help="verify a staged dashboard version")
+    verify_parser.add_argument("--output", type=Path, required=True)
+    verify_parser.add_argument("--version", required=True)
+    serve_parser = commands.add_parser("serve", help="serve a temporary Git-versioned dashboard")
+    serve_parser.add_argument("--port", type=int, default=8000)
     arguments = parser.parse_args()
-    (build if arguments.command == "build" else verify)(arguments.output, arguments.version)
+    if arguments.command == "build":
+        build(arguments.output, arguments.version)
+    elif arguments.command == "verify":
+        verify(arguments.output, arguments.version)
+    else:
+        if not 1 <= arguments.port <= 65535:
+            parser.error("port must be from 1 to 65535")
+        serve(arguments.port)
     return 0
 
 

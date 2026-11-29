@@ -44,8 +44,37 @@ class ImageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "follows"):
             intel_hex((record(0, 1) + "\n" + record(0, 0, b"x")).encode())
 
-    def test_hex_rejects_cross_window_and_unknown_record(self):
-        for text in (record(0xFFFF, 0, b"ab"), record(0, 6)):
+    def test_hex_linear_records_carry_across_64k_without_changing_the_base(self):
+        for prefix, base in (("", 0xFFFF), (record(0, 4, b"\x08\x00") + "\n", 0x0800FFFF)):
+            text = prefix + record(0xFFFF, 0, b"ab") + "\n" + record(0, 1)
+            self.assertEqual(assemble(intel_hex(text.encode()), base), b"ab")
+        text = "\n".join([
+            record(0, 4, b"\x08\x00"), record(0xFFFF, 0, b"ab"),
+            record(0, 0, b"c"), record(0, 1)
+        ])
+        self.assertEqual(intel_hex(text.encode()), [(0x0800FFFF, b"ab"), (0x08000000, b"c")])
+
+    def test_hex_segment_records_wrap_offsets_and_address_modes_can_switch(self):
+        text = "\n".join([record(0, 2, b"\x01\x00"), record(0xFFFF, 0, b"ab"), record(0, 1)])
+        segments = intel_hex(text.encode())
+        self.assertEqual(segments, [(0x10FFF, b"a"), (0x1000, b"b")])
+        with self.assertRaisesRegex(ValueError, "gaps"):
+            assemble(segments, 0x1000)
+        self.assertEqual(assemble(segments, 0x1000, 0x11000, 0xEE), b"b" + b"\xee" * 65534 + b"a")
+        mixed = "\n".join([
+            record(0, 2, b"\x01\x00"), record(0xFFFF, 0, b"ab"),
+            record(0, 4, b"\x08\x00"), record(0xFFFF, 0, b"cd"),
+            record(0, 2, b"\x02\x00"), record(0xFFFF, 0, b"ef"), record(0, 1)
+        ])
+        self.assertEqual(intel_hex(mixed.encode()), [
+            (0x10FFF, b"a"), (0x1000, b"b"), (0x0800FFFF, b"cd"), (0x11FFF, b"e"), (0x2000, b"f")
+        ])
+        with self.assertRaisesRegex(ValueError, "Overlapping"):
+            assemble(segments + [(0x1000, b"b")], 0x1000, 0x11000, 0)
+
+    def test_hex_rejects_32bit_overflow_and_unknown_record(self):
+        overflow = record(0, 4, b"\xff\xff") + "\n" + record(0xFFFF, 0, b"ab")
+        for text in (overflow, record(0, 6)):
             with self.assertRaises(ValueError):
                 intel_hex((text + "\n" + record(0, 1)).encode())
 

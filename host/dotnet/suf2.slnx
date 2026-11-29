@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="suf2/suf2.csproj" />
+  <Project Path="tests/suf2.tests.csproj" />
+</Solution>

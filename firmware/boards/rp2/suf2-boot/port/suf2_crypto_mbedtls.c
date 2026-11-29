@@ -121,3 +121,43 @@ suf2_status_t suf2_gcm_finish(suf2_gcm_t *ctx, const uint8_t expected[16], uint8
     *written = (uint32_t)n;
     return SUF2_OK;
 }
+
+/* HMAC-SHA-256 built on the SHA-256 primitive so no generic MD layer is linked. */
+static int hmac_sha256(const uint8_t *key, size_t key_len, const uint8_t *a, size_t a_len, const uint8_t *b,
+                       size_t b_len, uint8_t out[32])
+{
+    uint8_t pad[64], inner[32];
+    mbedtls_sha256_context ctx;
+    int rc = 0;
+    if (key_len > sizeof pad) return -1;
+    for (int round = 0; round < 2 && rc == 0; round++) {
+        memset(pad, round ? 0x5c : 0x36, sizeof pad);
+        for (size_t i = 0; i < key_len; i++) pad[i] ^= key[i];
+        mbedtls_sha256_init(&ctx);
+        rc = mbedtls_sha256_starts(&ctx, 0);
+        if (rc == 0) rc = mbedtls_sha256_update(&ctx, pad, sizeof pad);
+        if (rc == 0 && round == 0) {
+            if (a_len) rc = mbedtls_sha256_update(&ctx, a, a_len);
+            if (rc == 0 && b_len) rc = mbedtls_sha256_update(&ctx, b, b_len);
+            if (rc == 0) rc = mbedtls_sha256_finish(&ctx, inner);
+        } else if (rc == 0) {
+            rc = mbedtls_sha256_update(&ctx, inner, sizeof inner);
+            if (rc == 0) rc = mbedtls_sha256_finish(&ctx, out);
+        }
+        mbedtls_sha256_free(&ctx);
+    }
+    mbedtls_platform_zeroize(pad, sizeof pad);
+    mbedtls_platform_zeroize(inner, sizeof inner);
+    return rc;
+}
+
+/* RFC 5869 with one 32-byte output block: T(1) = HMAC(PRK, info || 0x01). */
+suf2_status_t suf2_hkdf_sha256(const uint8_t salt[SUF2_SALT_SIZE], const uint8_t ikm[SUF2_AES_KEY_SIZE],
+                               const uint8_t *info, uint32_t info_len, uint8_t out[SUF2_AES_KEY_SIZE])
+{
+    uint8_t prk[32], block_one = 1;
+    int rc = hmac_sha256(salt, SUF2_SALT_SIZE, ikm, SUF2_AES_KEY_SIZE, NULL, 0, prk);
+    if (rc == 0) rc = hmac_sha256(prk, sizeof prk, info, info_len, &block_one, 1, out);
+    mbedtls_platform_zeroize(prk, sizeof prk);
+    return rc == 0 ? SUF2_OK : SUF2_E_CRYPTO_BACKEND;
+}

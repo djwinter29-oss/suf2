@@ -21,12 +21,32 @@ Keep reusable material in `docs/reference/` platform- and format-independent.
 Put SUF2-specific requirements in `docs/spec/` or `docs/security/`, integration
 guidance in `docs/implementers/`, and release instructions in `docs/deployment/`.
 Write clear, direct prose; distinguish requirements, design intent, and verified
-behavior. Update related documents when behavior changes.
+behavior. Update a related document only when the behavior or guidance it owns
+changes, not just because a linked wire-format detail changed.
+
+## Documentation ownership
+
+Follow the [documentation ownership rules](../docs/README.md#documentation-ownership).
+The specification owns exact wire fields, offsets, sizes, flags, identifiers,
+cryptographic construction and wire-derived resource examples. The conformance
+catalogue owns fixtures, cases and expected results; it references the
+specification rather than redefining the format.
+
+Keep READMEs, rationale and integration guides free of copied wire tables,
+numeric draft-format summaries and exhaustive lists of fields not yet
+implemented. Link to the owning section instead. These documents may explain
+security meaning, trade-offs and actual tool/board behavior; clearly label
+implementation-specific or historical values.
+
+For a format-only change, normally update the specification and affected
+conformance cases. Change other documents only if their own meaning, usage,
+implementation status or integration guidance changes. Do not add generated
+copies or another format-summary file.
 
 ## Repository layout
 
 - `host/python/`: Python CLI.
-- `host/dotnet/`: .NET CLI; no UI.
+- `host/dotnet/`: `suf2/` is one Avalonia desktop/CLI executable; no arguments open the Direct Dashboard UI and CLI arguments run the existing signed-only packer. `tests/` contains focused .NET tests.
 - `host/direct/`: static browser dashboard; browser sources in `web/`, Node tests in `test/`.
 - `secret/`: intentionally published signing and AES test keys used by default
   development firmware builds; never use them for products.
@@ -64,11 +84,12 @@ outputs belong in ignored `build/`.
 
 - Authentication is mandatory: do not introduce unsigned packaging, install,
   or boot bypasses. Use established cryptographic libraries, not custom crypto.
-- The draft specifies ECDSA P-256/SHA-256 and optional AES-256-GCM. Current
-  packers support signing only; the firmware can decrypt chunks through the
-  board's Mbed TLS port when AES keys are provisioned.
-  Do not claim encrypted conformance or substitute a per-process/local counter
-  for the required shared AES-key lifetime invocation budget.
+- Use the [specification's cryptographic construction](../docs/spec/suf2-specification.md#7-cryptographic-construction)
+  and [prototype support status](../docs/status.md)
+  rather than copying a draft algorithm or capability summary here.
+  Do not claim encrypted conformance without evidence. For the older direct-key,
+  random-nonce prototype, a per-process/local counter does not replace its
+  required shared AES-key lifetime invocation budget.
 - Preserve low-S signatures, signed-manifest retention, and verification
   before install, after install, and on every boot.
 - The three packers must agree on image conversion and signed fields.
@@ -110,8 +131,8 @@ root:
 # Python packer
 PYTHONPATH=host/python/src python3 -m unittest discover -s host/python/tests -v
 
-# .NET packer and its independent checks
-dotnet build host/dotnet -c Release
+# .NET app, tests and independent CLI checks
+dotnet test host/dotnet/suf2.slnx -c Release
 python3 host/dotnet/selfcheck.py
 
 # Dashboard

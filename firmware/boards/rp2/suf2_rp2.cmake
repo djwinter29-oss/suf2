@@ -5,7 +5,8 @@
 #   SUF2_BOARD_NAME             e.g. rp2040
 #   SUF2_DEFAULT_FLASH_SIZE     flash size of the default board, in bytes
 #   SUF2_APP_VECTOR_OFFSET      vector table offset inside the app slot
-#   SUF2_DEFAULT_PRODUCT_NAME   ASCII product ID used for development builds
+#   SUF2_DEFAULT_PRODUCT_NAME   product name used for development builds
+#   SUF2_DEFAULT_FAMILY_ID      UF2 family ID the loader accepts by default
 #
 # It provides:
 #   suf2_rp2_add_loader(TARGET)  the loader executable
@@ -23,9 +24,11 @@ set(SUF2_LOADER_VERSION "0.1.0")
 
 set(SUF2_FLASH_SIZE ${SUF2_DEFAULT_FLASH_SIZE} CACHE STRING "Flash size in bytes")
 set(SUF2_LOADER_SIZE 0x10000 CACHE STRING "Flash reserved for the loader, in bytes (multiple of 4096)")
-option(SUF2_PRODUCTION "Refuse test keys and the default product ID" OFF)
-set(SUF2_PRODUCT_ID "" CACHE STRING "Product ID as 32 hex digits (default: ASCII ${SUF2_DEFAULT_PRODUCT_NAME})")
-set(SUF2_TRUSTED_KEYS "" CACHE STRING "Semicolon-separated PEM public keys or certificates the loader trusts")
+option(SUF2_PRODUCTION "Refuse test keys and the default product name" OFF)
+set(SUF2_PRODUCT_NAME "" CACHE STRING "Product name, 1 to 12 printable ASCII characters (default: ${SUF2_DEFAULT_PRODUCT_NAME})")
+set(SUF2_FAMILY_ID "" CACHE STRING "UF2 family ID the loader accepts (default: ${SUF2_DEFAULT_FAMILY_ID})")
+set(SUF2_MAX_IMAGE_SIZE 0x100000 CACHE STRING "Largest accepted image in bytes; sizes the receiver RAM tables")
+set(SUF2_TRUSTED_KEYS "" CACHE STRING "Semicolon-separated ID:PATH entries: a nonzero signing-key ID and a PEM public key or certificate")
 set(SUF2_SIGNING_KEY "" CACHE FILEPATH "Private key used to pack example apps at build time (development only)")
 set(SUF2_USB_VID 0x1209 CACHE STRING "USB vendor ID (default: pid.codes test VID)")
 set(SUF2_USB_PID 0x0001 CACHE STRING "USB product ID (default: pid.codes test PID)")
@@ -39,8 +42,9 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 #
 #   [0, L)            loader
 #   [L, L+4K)         META: install journal and commit record
-#   [L+4K, L+4K+S)    application slot
-#   [end-S, end)      staging, the same size as the slot
+#   [L+4K, end)      application slot
+#
+# Blocks are programmed into the slot as they arrive; there is no staging area.
 
 math(EXPR _rem "${SUF2_LOADER_SIZE} % 4096")
 if (NOT _rem EQUAL 0)
@@ -48,37 +52,32 @@ if (NOT _rem EQUAL 0)
 endif()
 math(EXPR SUF2_META_OFFSET "${SUF2_LOADER_SIZE}" OUTPUT_FORMAT HEXADECIMAL)
 math(EXPR SUF2_APP_OFFSET "${SUF2_LOADER_SIZE} + 4096" OUTPUT_FORMAT HEXADECIMAL)
-math(EXPR SUF2_SLOT_SIZE "(${SUF2_FLASH_SIZE} - ${SUF2_APP_OFFSET}) / 2 / 4096 * 4096" OUTPUT_FORMAT HEXADECIMAL)
-math(EXPR SUF2_STAGING_OFFSET "${SUF2_FLASH_SIZE} - ${SUF2_SLOT_SIZE}" OUTPUT_FORMAT HEXADECIMAL)
+math(EXPR SUF2_SLOT_SIZE "(${SUF2_FLASH_SIZE} - ${SUF2_APP_OFFSET}) / 4096 * 4096" OUTPUT_FORMAT HEXADECIMAL)
+if (SUF2_MAX_IMAGE_SIZE GREATER SUF2_SLOT_SIZE)
+    set(SUF2_MAX_IMAGE_SIZE ${SUF2_SLOT_SIZE})
+endif()
+math(EXPR SUF2_MAX_IMAGE_SIZE "${SUF2_MAX_IMAGE_SIZE} / 4096 * 4096" OUTPUT_FORMAT HEXADECIMAL)
 math(EXPR SUF2_APP_BASE "0x10000000 + ${SUF2_APP_OFFSET}" OUTPUT_FORMAT HEXADECIMAL)
 math(EXPR SUF2_SLOT_KB "${SUF2_SLOT_SIZE} / 1024")
-message(STATUS "SUF2 ${SUF2_BOARD_NAME}: loader ${SUF2_LOADER_SIZE}, app ${SUF2_APP_BASE} (${SUF2_SLOT_KB} KB), "
-    "staging at flash offset ${SUF2_STAGING_OFFSET}")
+message(STATUS "SUF2 ${SUF2_BOARD_NAME}: loader ${SUF2_LOADER_SIZE}, app ${SUF2_APP_BASE} (${SUF2_SLOT_KB} KB slot)")
 
-# ---- Product ID ------------------------------------------------------------
+# ---- Product name and family -----------------------------------------------
 
-string(HEX "${SUF2_DEFAULT_PRODUCT_NAME}" _default_pid)
-string(LENGTH "${_default_pid}" _len)
-while (_len LESS 32)
-    string(APPEND _default_pid "0")
-    string(LENGTH "${_default_pid}" _len)
-endwhile()
-if (SUF2_PRODUCT_ID)
-    set(_pid "${SUF2_PRODUCT_ID}")
+if (SUF2_PRODUCT_NAME)
+    set(_name "${SUF2_PRODUCT_NAME}")
 else()
-    set(_pid "${_default_pid}")
+    set(_name "${SUF2_DEFAULT_PRODUCT_NAME}")
 endif()
-string(TOLOWER "${_pid}" _pid)
-if (NOT _pid MATCHES "^[0-9a-f]+$")
-    message(FATAL_ERROR "SUF2_PRODUCT_ID must be exactly 32 hex digits")
+string(LENGTH "${_name}" _len)
+if (_len LESS 1 OR _len GREATER 12 OR NOT _name MATCHES "^[ -~]+$" OR _name MATCHES "[\\\"]")
+    message(FATAL_ERROR "SUF2_PRODUCT_NAME must be 1 to 12 printable ASCII characters without quotes or backslashes")
 endif()
-string(LENGTH "${_pid}" _len)
-if (NOT _len EQUAL 32)
-    message(FATAL_ERROR "SUF2_PRODUCT_ID must be exactly 32 hex digits")
+set(SUF2_PRODUCT_NAME_C "\"${_name}\"")
+if (SUF2_FAMILY_ID)
+    set(SUF2_FAMILY_ID_VALUE "${SUF2_FAMILY_ID}")
+else()
+    set(SUF2_FAMILY_ID_VALUE "${SUF2_DEFAULT_FAMILY_ID}")
 endif()
-set(SUF2_PRODUCT_ID_HEX "${_pid}")
-string(REGEX REPLACE "(..)" "0x\\1, " SUF2_PRODUCT_ID_C "${_pid}")
-set(SUF2_PRODUCT_ID_C "{${SUF2_PRODUCT_ID_C}}")
 
 # ---- Trusted keys ----------------------------------------------------------
 
@@ -89,12 +88,12 @@ if (SUF2_PRODUCTION)
     if (NOT _keys)
         message(FATAL_ERROR "SUF2_PRODUCTION needs SUF2_TRUSTED_KEYS (your release public keys)")
     endif()
-    if (_pid STREQUAL _default_pid)
-        message(FATAL_ERROR "SUF2_PRODUCTION needs your own SUF2_PRODUCT_ID, not the development default")
+    if (_name STREQUAL SUF2_DEFAULT_PRODUCT_NAME)
+        message(FATAL_ERROR "SUF2_PRODUCTION needs your own SUF2_PRODUCT_NAME, not the development default")
     endif()
 elseif (NOT _keys)
     if (EXISTS "${_dev_keys}/signing-public.pem")
-        set(_keys "${_dev_keys}/signing-public.pem")
+        set(_keys "1:${_dev_keys}/signing-public.pem")
         message(STATUS "SUF2: trusting the published development test key ${_keys}")
     else()
         message(FATAL_ERROR "SUF2: published development keys are missing from ${_dev_keys}")
@@ -115,7 +114,11 @@ if (NOT _rc EQUAL 0)
     message(FATAL_ERROR "SUF2: could not build the trusted key table:\n${_err}")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${SUF2_REPO_DIR}/tools/firmware/suf2_keys_header.py" ${_keys})
+    "${SUF2_REPO_DIR}/tools/firmware/suf2_keys_header.py")
+foreach (_entry ${_keys})
+    string(REGEX REPLACE "^[0-9]+:" "" _entry_path "${_entry}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_entry_path}")
+endforeach()
 include("${SUF2_REPO_DIR}/tools/firmware/suf2_decryption_keys.cmake")
 
 configure_file("${SUF2_RP2_DIR}/suf2-boot/suf2_board_config.h.in" "${SUF2_GENERATED_DIR}/suf2_board_config.h")
@@ -177,6 +180,7 @@ endfunction()
 function(suf2_rp2_add_app TARGET)
     target_link_libraries(${TARGET} PRIVATE suf2_app)
     suf2_rp2_flash_region(${TARGET} ${SUF2_APP_BASE} ${SUF2_SLOT_SIZE})
+    pico_add_bin_output(${TARGET})
     pico_add_dis_output(${TARGET})
     pico_add_map_output(${TARGET})
     if (SUF2_SIGNING_KEY)
@@ -186,10 +190,10 @@ function(suf2_rp2_add_app TARGET)
         set(out "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.suf2")
         add_custom_command(TARGET ${TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E rm -f "${out}"
-            COMMAND ${CMAKE_COMMAND} -E env "PYTHONPATH=${SUF2_REPO_DIR}/host/python/src"
-                ${Python3_EXECUTABLE} -m suf2 pack
-                --input "$<TARGET_FILE:${TARGET}>" --output "${out}" --key "${SUF2_SIGNING_KEY}"
-                --product-id ${SUF2_PRODUCT_ID_HEX} --base ${SUF2_APP_BASE}
+            COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/tools/firmware/suf2_region_pack.py"
+                --region "${SUF2_APP_BASE}:${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.bin"
+                --output "${out}" --key "${SUF2_SIGNING_KEY}" --key-id 1
+                --product "${_name}" --family ${SUF2_FAMILY_ID_VALUE}
             COMMENT "Packing ${TARGET}.suf2"
             VERBATIM)
     endif()

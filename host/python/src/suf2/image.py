@@ -7,6 +7,7 @@ MAX_SIZE = 16 * 1024 * 1024
 def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
     segments = []
     offset = 0
+    segmented = False
     ended = False
     for line in data.decode("ascii").splitlines():
         if not line.strip():
@@ -23,10 +24,13 @@ def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
         count, address, kind = raw[0], int.from_bytes(raw[1:3], "big"), raw[3]
         payload = raw[4:-1]
         if kind == 0:
-            if address + count > 0x10000:
-                raise ValueError("Intel HEX record crosses its address window")
-            if count:
-                segments.append((offset + address, payload))
+            leading = min(count, 0x10000 - address) if segmented else count
+            if offset + address + leading > 0x100000000:
+                raise ValueError("Intel HEX data overflows the 32-bit address range")
+            if leading:
+                segments.append((offset + address, payload[:leading]))
+            if leading < count:
+                segments.append((offset, payload[leading:]))
         elif kind == 1:
             if count != 0 or address != 0:
                 raise ValueError("Invalid Intel HEX end-of-file record")
@@ -35,6 +39,7 @@ def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
             if count != 2 or address != 0:
                 raise ValueError("Invalid Intel HEX extended-address record")
             offset = int.from_bytes(payload, "big") << (4 if kind == 2 else 16)
+            segmented = kind == 2
         elif kind in (3, 5):
             if count != 4 or address != 0:
                 raise ValueError("Invalid Intel HEX entry-point record")

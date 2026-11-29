@@ -1,15 +1,14 @@
 """Behaviour tests for the SUF2 firmware core, driven through suf2_harness.
 
-Packages are built here with full control over every field so that both
-valid and deliberately broken packages can be produced. One test also uses the
-host Python packer to make sure the firmware accepts its output.
+Packages come from tools/firmware/suf2_region_pack.py. Individual tests then
+corrupt fields in the 512-byte blocks to exercise the receiver's rules. Every
+test that installs runs under both board strategies: "flash" (RP2: program as
+blocks arrive) and "ram" (ESP32-S3: buffer, verify, then install).
 """
 
-import hashlib
-import base64
-import importlib.util
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -17,15 +16,21 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, utils
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "tools" / "firmware"))
+import suf2_region_pack as pack  # noqa: E402
 
 HARNESS = sys.argv.pop(1) if len(sys.argv) > 1 else os.environ.get("SUF2_HARNESS", "")
-N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
-PRODUCT = bytes(range(16))
 BASE = 0x10020000
-FAMILY = 0x1E0424ED
+FAMILY = 0x12345678
+PRODUCT = "suf2 test"
+KEY_ID = 7
+MASTER_ID = 9
+MASTER = bytes(range(32))
+N = pack.ORDER
 
 
 def public_point(key):
@@ -33,495 +38,426 @@ def public_point(key):
                                          serialization.PublicFormat.UncompressedPoint)
 
 
-def key_id(key):
-    return hashlib.sha256(public_point(key)).digest()[:16]
+def split(package):
+    return [package[i:i + 512] for i in range(0, len(package), 512)]
 
 
-def sign(key, manifest, high_s=False):
-    der = key.sign(b"SUF2-MANIFEST\0" + bytes(manifest[:192]), ec.ECDSA(hashes.SHA256()))
-    r, s = utils.decode_dss_signature(der)
-    s = min(s, N - s)
-    if high_s:
-        s = N - s
-    manifest[192:256] = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+def patch(block, offset, value):
+    return block[:offset] + value + block[offset + len(value):]
 
 
-def make_manifest(key, image, **kw):
-    m = bytearray(256)
-    m[0:8] = b"SUF2MFST"
-    m[8:24] = kw.get("product", PRODUCT)
-    struct.pack_into("<II", m, 24, kw.get("base", BASE), kw.get("length", len(image)))
-    m[32:48] = kw.get("key_id", key_id(key))
-    digest = hashlib.sha256(image).digest()
-    m[48:80] = kw.get("plaintext_digest", digest)
-    for offset, value in kw.get("patch", {}).items():
-        m[offset:offset + len(value)] = value
-    if kw.get("sign", True):
-        sign(key, m, kw.get("high_s", False))
-    return m
-
-
-def blocks(manifest, image, package_id=None, num_blocks=None):
-    pid = package_id or hashlib.sha256(bytes(manifest)).digest()[:16]
-    chunks = [image[i:i + 256] for i in range(0, len(image), 256)]
-    total = num_blocks or len(chunks) + 1
-    out = []
-    for no, content in enumerate([bytes(manifest)] + chunks):
-        base = struct.unpack_from("<I", manifest, 24)[0]
-        out.append(block(no, total, pid, content, target=0 if no == 0 else base + (no - 1) * 256,
-                         useful=len(content)))
-    return out
-
-
-def block(no, total, pid, content, flags=0x2001, target=None, payload=476, family=FAMILY, tail=b"",
-          useful=256, transport_flags=0, aes_id=bytes(16), nonce=bytes(12), tag=bytes(16)):
-    target = (0 if no == 0 else BASE + (no - 1) * 256) if target is None else target
-    header = struct.pack("<8I", 0x0A324655, 0x9E5D5157, flags, target, payload, no, total, family)
-    transport = pid + struct.pack("<I", transport_flags) + aes_id + struct.pack("<I", useful) + nonce + tag
-    data = (transport + content.ljust(256, b"\0") + tail).ljust(476, b"\0")
-    return header + data + struct.pack("<I", 0x0AB16F30)
+def u32(value):
+    return struct.pack("<I", value)
 
 
 class Harness(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.key = ec.generate_private_key(ec.SECP256R1())
-        cls.other = ec.generate_private_key(ec.SECP256R1())
+        cls.pem = cls.key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                        serialization.NoEncryption())
         cls.image = bytes((i * 31 + 7) & 0xFF for i in range(1000))
         cls.tmp = tempfile.TemporaryDirectory()
+        cls.master_file = os.path.join(cls.tmp.name, "master.bin")
+        with open(cls.master_file, "wb") as f:
+            f.write(MASTER)
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def run_stream(self, sectors, keys=None, extra=(), aes_keys=()):
+    def build(self, regions=None, **kw):
+        kw.setdefault("product", PRODUCT)
+        kw.setdefault("key_id", KEY_ID)
+        kw.setdefault("family", FAMILY)
+        if kw.get("encrypt", "none") != "none":
+            kw.setdefault("master_key", MASTER)
+            kw.setdefault("master_key_id", MASTER_ID)
+        regions = regions or [(BASE, self.image)]
+        return split(pack.build_package(regions, self.pem, **kw)[0])
+
+    def run_stream(self, sectors, strategy="flash", extra=(), master=True, key_id=KEY_ID, key=None):
         path = os.path.join(self.tmp.name, "stream.bin")
         with open(path, "wb") as f:
             f.write(b"".join(sectors))
-        keys = keys if keys is not None else [self.key]
-        args = [HARNESS, "--stream", path, "--product", PRODUCT.hex(), "--base", hex(BASE)]
-        for k in keys:
-            args += ["--key", public_point(k).hex()]
-        for i, (label, key) in enumerate(aes_keys):
-            key_path = os.path.join(self.tmp.name, f"aes-{i}.bin")
-            fd = os.open(key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(label + key)
-            args += ["--aes-key-file", key_path]
+        args = [HARNESS, "--stream", path, "--product", PRODUCT, "--family", hex(FAMILY), "--base", hex(BASE),
+                "--key", f"{key_id}:{public_point(key or self.key).hex()}", "--strategy", strategy]
+        if master:
+            args += ["--master-file", f"{MASTER_ID}:{self.master_file}"]
         out = subprocess.run(args + list(extra), check=True, capture_output=True, text=True).stdout
         return json.loads(out)
 
-    def package(self, image=None, **kw):
-        image = self.image if image is None else image
-        return blocks(make_manifest(self.key, image, **kw), image)
+    def each_strategy(self, check):
+        for strategy in ("flash", "ram"):
+            with self.subTest(strategy=strategy):
+                check(strategy)
 
     def assert_ok(self, result):
-        self.assertEqual((result["state"], result["verify"], result["boot"]), ("COMPLETE", "OK", "OK"), result)
+        self.assertEqual((result["state"], result["verify"], result["install"], result["boot"], result["meta"]),
+                         ("COMPLETE", "OK", "OK", "OK", "COMMITTED"), result)
 
     def assert_failed(self, result, cause):
         self.assertEqual((result["state"], result["error"]), ("FAILED", cause), result)
+        self.assertEqual(result["install"], "-", result)
 
-    def assert_rejected(self, result, cause):
-        self.assert_failed(result, cause)
-        self.assertIn(result["verify"], ("-", cause), result)
+    # ---- Acceptance ------------------------------------------------------
 
-    def test_esp32_release_check_preserves_bin_bytes_and_length(self):
-        script = Path(__file__).resolve().parents[3] / "tools/release/verify-build.py"
-        spec = importlib.util.spec_from_file_location("verify_build", script)
-        verifier = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(verifier)
-        build = Path(self.tmp.name) / "esp32-build"
-        blink = build / "blink"
-        blink.mkdir(parents=True)
-        public_key = build / "public.pem"
-        public_key.write_bytes(self.key.public_key().public_bytes(
-            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
-        values = {"SUF2_SLOT_SIZE": 4096, "product": PRODUCT, "base": 0x42000000}
-        for length in (256, 257):
-            image = bytes(range(255)) + bytes(length - 255)
-            sectors = blocks(make_manifest(self.key, image, base=values["base"]), image)
-            (blink / "blink.bin").write_bytes(image)
-            for reverse in (False, True):
-                with self.subTest(length=length, reverse=reverse):
-                    ordered = list(reversed(sectors)) if reverse else sectors
-                    (blink / "blink.suf2").write_bytes(b"".join(ordered))
-                    verifier.check_app(build, values, Path(HARNESS), public_key, "esp32s3")
-            for changed in (image[:-1], image + b"\0", b"\x01" + image[1:]):
-                with self.subTest(length=length, changed_length=len(changed)):
-                    (blink / "blink.bin").write_bytes(changed)
-                    with self.assertRaisesRegex(SystemExit, "does not contain the complete"):
-                        verifier.check_app(build, values, Path(HARNESS), public_key, "esp32s3")
-
-    # ---- Acceptance ---------------------------------------------------
-
-    def test_in_order(self):
-        r = self.run_stream(self.package())
-        self.assert_ok(r)
-        self.assertEqual(r["results"], "SSSSS")
-
-    def test_any_order_and_image_before_manifest(self):
-        p = self.package()
-        self.assert_ok(self.run_stream([p[3], p[1], p[4], p[2], p[0]]))
+    def test_in_order_and_reverse_order(self):
+        def check(strategy):
+            blocks = self.build()
+            self.assert_ok(self.run_stream(blocks, strategy))
+            r = self.run_stream(list(reversed(blocks)), strategy)
+            self.assert_ok(r)
+            self.assertEqual(r["results"], "SSSSS")
+        self.each_strategy(check)
 
     def test_sizes_at_chunk_boundaries(self):
-        for size in (1, 255, 256, 257, 512):
-            with self.subTest(size=size):
-                self.assert_ok(self.run_stream(self.package(self.image[:size])))
+        def check(strategy):
+            for size in (1, 255, 256, 257, 512, 4097):
+                image = bytes((i * 7) & 0xFF for i in range(size))
+                with self.subTest(size=size):
+                    self.assert_ok(self.run_stream(self.build([(BASE, image)]), strategy))
+        self.each_strategy(check)
 
-    def test_identical_duplicates_and_foreign_sectors(self):
-        p = self.package()
-        other_family = block(0, 2, bytes(16), bytes(256), family=0xE48BFF56)
-        no_family_flag = block(0, 2, bytes(16), bytes(256), flags=0x1)
-        stream = [b"\0" * 512, p[0], other_family, p[1], p[1], p[0], no_family_flag, p[2], p[3], p[4]]
-        r = self.run_stream(stream)
+    def test_multiple_regions_and_gap_left_untouched(self):
+        regions = [(BASE, self.image), (BASE + 0x3000, bytes(range(200))), (BASE + 0x8000, b"\xAA" * 4096)]
+        def check(strategy):
+            r = self.run_stream(self.build(regions), strategy, extra=["--installed-out", os.path.join(self.tmp.name, "i.bin")])
+            self.assert_ok(r)
+            installed = Path(self.tmp.name, "i.bin").read_bytes()
+            for start, data in regions:
+                self.assertEqual(installed[start - BASE:start - BASE + len(data)], data)
+        self.each_strategy(check)
+
+    def test_identical_duplicates_and_foreign_traffic_are_harmless(self):
+        blocks = self.build()
+        standard_uf2 = patch(blocks[1], 0, u32(0x0A324655))
+        other_family = patch(blocks[1], 28, u32(0xDEADBEEF))
+        noise = b"\x00" * 512
+        stream = [noise, standard_uf2, other_family, blocks[1], blocks[1]] + blocks[:1] + blocks[2:]
+        r = self.run_stream(stream, "flash")
         self.assert_ok(r)
-        self.assertEqual(r["results"], "ISISDDISSS")
+        self.assertEqual(r["results"], "IIISDSSSS")
 
-    def test_ignored_sectors_never_start_a_session(self):
-        r = self.run_stream([b"\xff" * 512, block(0, 2, bytes(16), bytes(256), family=0x12345678)])
-        self.assertEqual((r["state"], r["results"]), ("IDLE", "II"))
-
-    def test_python_host_packer_output(self):
-        from suf2.packer import pack
-        pem = self.key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                     serialization.NoEncryption())
-        data = pack(self.image, BASE, PRODUCT, pem)
-        self.assert_ok(self.run_stream([data[i:i + 512] for i in range(0, len(data), 512)]))
-
-    def test_second_provisioned_key(self):
-        self.assert_ok(self.run_stream(self.package(), keys=[self.other, self.key]))
-
-    # ---- Session rules (section 8.2) ---------------------------------
-
-    def test_complete_session_ignores_repeat_and_drops_others(self):
-        p = self.package()
-        foreign = self.package(self.image[:300])[0]
-        r = self.run_stream(p + [p[2], foreign])
+    def test_complete_session_ignores_later_blocks_without_authenticating(self):
+        blocks = self.build()
+        junk = patch(blocks[1], 8, u32(0x1234))
+        r = self.run_stream(blocks + [junk, self.build(encrypt="all")[0]], "ram")
         self.assert_ok(r)
-        self.assertEqual(r["results"], "SSSSSDR")
-        self.assertEqual(r["reports"], ["SESSION_COMPLETE"])
+        self.assertEqual(r["results"], "SSSSSII")
 
-    def test_conflicting_duplicate_fails_then_drops(self):
-        p = self.package()
-        changed = bytearray(p[1]); changed[150] ^= 1
-        r = self.run_stream([p[0], p[1], bytes(changed), p[2]])
-        self.assert_failed(r, "CONFLICTING_DUPLICATE")
-        self.assertEqual(r["reports"], ["CONFLICTING_DUPLICATE", "SESSION_FAILED"])
+    def test_second_trusted_key_id(self):
+        r = self.run_stream(self.build(key_id=2), key_id=2)
+        self.assert_ok(r)
 
-    def test_conflicting_manifest_duplicate(self):
-        p = self.package()
-        other = self.package(patch={8: b"\x55"})
-        changed = bytearray(other[0]); changed[32:48] = p[0][32:48]
-        self.assert_failed(self.run_stream([p[0], bytes(changed)]), "CONFLICTING_DUPLICATE")
+    def test_dashboard_packer_output_is_accepted(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        script = f"""
+import {{ packSigned }} from {json.dumps((ROOT / 'host/direct/web/js/core/packer.js').as_uri())};
+import fs from 'node:fs';
+const image = new Uint8Array({list(self.image)!r});
+const r = await packSigned({{ regions: [{{ address: {BASE}, bytes: image }}], productName: {PRODUCT!r},
+  signingKeyId: {KEY_ID}, familyId: {FAMILY}, privateKeyPem: {self.pem.decode()!r},
+  encryptionMode: 'all', masterKeyPem: fs.readFileSync({str(ROOT / 'secret/master-key.pem')!r}, 'utf8'),
+  masterKeyId: 1 }});
+fs.writeFileSync(process.argv[1], r.bytes);
+"""
+        out = os.path.join(self.tmp.name, "dash.suf2")
+        subprocess.run([node, "--input-type=module", "-e", script, out], check=True)
+        master = ROOT / "secret/master-key.pem"
+        sys.path.insert(0, str(ROOT / "tools" / "firmware"))
+        from suf2_master_keys_header import load_key
+        key_file = os.path.join(self.tmp.name, "dash-master.bin")
+        Path(key_file).write_bytes(load_key(master)[0])
+        args = [HARNESS, "--stream", out, "--product", PRODUCT, "--family", hex(FAMILY), "--base", hex(BASE),
+                "--key", f"{KEY_ID}:{public_point(self.key).hex()}", "--master-file", f"1:{key_file}"]
+        for strategy in ("flash", "ram"):
+            with self.subTest(strategy=strategy):
+                result = json.loads(subprocess.run(args + ["--strategy", strategy], check=True,
+                                                   capture_output=True, text=True).stdout)
+                self.assert_ok(result)
 
-    def test_mixed_packages(self):
-        p = self.package()
-        q = self.package(self.image[::-1])
-        self.assert_failed(self.run_stream([p[0], p[1], q[2]]), "PACKAGE_MISMATCH")
-
-    def test_different_num_blocks(self):
-        p = self.package()
-        m = bytearray(p[2]); struct.pack_into("<I", m, 24, 6)
-        self.assert_failed(self.run_stream([p[1], bytes(m)]), "PACKAGE_MISMATCH")
-
-    def test_malformed_first_block_fails_without_staging(self):
-        p = self.package()
-        bad = bytearray(p[1]); struct.pack_into("<I", bad, 12, 0x10000000)
-        r = self.run_stream([bytes(bad)] + p)
-        self.assert_failed(r, "POLICY_ADDRESS")
-        self.assertEqual(r["results"], "R" * 6)
-        self.assertEqual(r["reception_mutations"], 0)
-
-    def test_address_underflow_overflow_and_image_limit_before_manifest(self):
-        package = self.package()
-        underflow = bytearray(package[2])
-        struct.pack_into("<I", underflow, 12, 1)
-        overflow = bytearray(package[1])
-        struct.pack_into("<I", overflow, 12, 0xFFFFFF80)
-        for sector, options, cause in (
-            (underflow, [], "BLOCK_BOUNDS"),
-            (overflow, [], "BLOCK_BOUNDS"),
-            (package[-1], ["--max-size", "999"], "POLICY_SIZE"),
-        ):
-            with self.subTest(cause=cause):
-                result = self.run_stream([bytes(sector)], extra=options)
-                self.assert_failed(result, cause)
-                self.assertEqual(result["reception_mutations"], 0)
+    # ---- Block and session rules ---------------------------------------------
 
     def test_block_header_rules(self):
-        pid = bytes(16)
-        cases = {
-            "flags": block(1, 3, pid, bytes(256), flags=0x2000),
-            "extra flag": block(1, 3, pid, bytes(256), flags=0x2001 | 0x4000),
-            "manifest targetAddr": block(0, 3, pid, bytes(256), target=BASE),
-            "payloadSize": block(1, 3, pid, bytes(256), payload=272),
-            "tail": block(1, 3, pid, bytes(256), tail=b"\x01"),
+        blocks = self.build()
+        bad = {
+            "outer flags": patch(blocks[1], 8, u32(0x2000)),
+            "payload size": patch(blocks[1], 16, u32(100)),
+            "useful zero": patch(blocks[1], 32, u32(0)),
+            "useful too large": patch(blocks[1], 32, u32(433)),
+            "transport flags": patch(blocks[1], 36, u32(12)),
+            "plaintext with key id": patch(blocks[1], 40, u32(1)),
+            "plaintext with salt": patch(blocks[1], 44, b"\x01"),
+            "plaintext with tag": patch(blocks[1], 60, b"\x01"),
+            "encrypted without key id": patch(blocks[1], 36, u32(9)),
+            "nonzero padding": patch(blocks[1], 500, b"\x01"),
+            "block number": patch(blocks[1], 20, u32(99)),
+            "num blocks one": patch(blocks[1], 24, u32(1)),
         }
-        for name, sector in cases.items():
-            with self.subTest(name):
-                self.assert_failed(self.run_stream([sector]), "BLOCK_FORMAT")
+        for name, block in bad.items():
+            with self.subTest(name=name):
+                r = self.run_stream([block] + blocks[:1] + blocks[2:])
+                self.assertEqual(r["state"], "FAILED", r)
+                self.assertEqual(r["install"], "-", r)
+                self.assertEqual(r["meta"], "EMPTY", r)
 
-    def test_block_bounds(self):
-        pid = bytes(16)
-        for name, sector in {"one block": block(0, 1, pid, bytes(256)),
-                             "blockNo too large": block(3, 3, pid, bytes(256)),
-                             "beyond capacity": block(1, 300, pid, bytes(256))}.items():
-            with self.subTest(name):
-                self.assert_failed(self.run_stream([sector]), "BLOCK_BOUNDS")
+    def test_changed_num_blocks_fails_the_session(self):
+        blocks = self.build()
+        self.assert_failed(self.run_stream([blocks[0], patch(blocks[1], 24, u32(6))]), "PACKAGE_MISMATCH")
 
-    def test_bitmap_limit(self):
-        r = self.run_stream(self.package(bytes(2048)), extra=["--bitmap-bytes", "1"])
+    def test_conflicting_duplicate_fails_and_later_blocks_are_dropped(self):
+        blocks = self.build()
+        changed = patch(blocks[1], 76, b"\xFF")
+        r = self.run_stream([blocks[0], blocks[1], changed] + blocks[2:])
+        self.assert_failed(r, "CONFLICTING_DUPLICATE")
+        self.assertEqual(r["results"], "SSRRRR")
+        self.assertIn("SESSION_FAILED", r["reports"])
+
+    def test_nonoverlapping_manifest_fragments_are_required(self):
+        image = bytes(1000)
+        regions = [(BASE + 0x2000 * i, image[:64]) for i in range(4)]
+        blocks = self.build(regions)
+        # M is 280; a fragment moved to offset 200 would extend past it.
+        r = self.run_stream([patch(blocks[0], 12, u32(200))] + blocks[1:])
+        self.assertEqual(r["state"], "FAILED", r)
+
+    def test_bitmap_limit_rejects_oversized_packages(self):
+        blocks = self.build([(BASE, bytes(256 * 20))])
+        r = self.run_stream(blocks, extra=["--bitmap-bytes", "2"])
         self.assert_failed(r, "BLOCK_BOUNDS")
 
-    # ---- Block 0 checks ----------------------------------------------
+    # ---- Coverage and structure --------------------------------------------
 
-    def test_wrong_package_identifier(self):
-        m = make_manifest(self.key, self.image)
-        self.assert_failed(self.run_stream(blocks(m, self.image, package_id=b"\x11" * 16)), "PACKAGE_ID")
+    def test_image_order_must_follow_block_number(self):
+        blocks = self.build()
+        swapped = list(blocks)
+        swapped[1] = patch(blocks[1], 20, u32(2))
+        swapped[2] = patch(blocks[2], 20, u32(1))
+        for strategy in ("flash", "ram"):
+            with self.subTest(strategy=strategy):
+                r = self.run_stream(swapped, strategy)
+                self.assertEqual((r["state"], r["error"], r["verify"]), ("FAILED", "COVERAGE", "COVERAGE"), r)
+                self.assertEqual(r["meta"], "EMPTY", r)
 
-    def test_block_count_disagrees_with_length(self):
-        m = make_manifest(self.key, self.image)
-        p = blocks(m, self.image, num_blocks=6)
-        pid = p[0][32:48]
-        self.assert_failed(self.run_stream(p + [block(5, 6, pid, bytes(256))]), "BLOCK_COUNT")
+    def test_overlapping_or_misaddressed_chunk_fails_coverage(self):
+        blocks = self.build()
+        stream = [blocks[0], blocks[1], patch(blocks[2], 12, u32(BASE + 128))] + blocks[3:]
+        r = self.run_stream(stream, "ram")
+        self.assertEqual((r["verify"], r["meta"]), ("COVERAGE", "EMPTY"), r)
+        # Flash cannot program over written bytes, so the streaming receiver fails earlier.
+        r = self.run_stream(stream, "flash")
+        self.assertEqual((r["state"], r["meta"]), ("FAILED", "EMPTY"), r)
 
-    def test_nonzero_padding(self):
-        m = make_manifest(self.key, self.image)
-        p = blocks(m, self.image)
-        last = bytearray(p[4]); last[100 + 255] = 1
-        self.assert_failed(self.run_stream([p[0], bytes(last)]), "PADDING")
-        self.assert_failed(self.run_stream([bytes(last), p[0]]), "PADDING")
+    def test_missing_trailing_data_is_never_accepted(self):
+        blocks = self.build()
+        r = self.run_stream(blocks[:-1])
+        self.assertEqual((r["state"], r["install"], r["meta"]), ("COLLECTING", "-", "EMPTY"), r)
 
-    def test_manifest_structure(self):
+    # ---- Policy --------------------------------------------------------------
+
+    def test_policy_rejections(self):
+        r = self.run_stream(self.build(product="other"))
+        self.assertEqual((r["verify"], r["state"]), ("POLICY_PRODUCT", "FAILED"), r)
+        r = self.run_stream(self.build([(BASE + 0x100, self.image)]))
+        self.assertEqual(r["verify"], "POLICY_ADDRESS", r)
+        r = self.run_stream(self.build([(BASE - 0x1000, self.image)]))
+        self.assertEqual(r["state"], "FAILED", r)
+        self.assertEqual(r["error"], "POLICY_ADDRESS", r)
+        r = self.run_stream(self.build([(BASE, self.image)]), extra=["--max-regions", "1", "--alignment", "4096"])
+        self.assert_ok(r)
+        two = [(BASE, self.image), (BASE + 0x3000, self.image)]
+        r = self.run_stream(self.build(two), extra=["--max-regions", "1"])
+        self.assertEqual((r["state"], r["error"]), ("FAILED", "BLOCK_BOUNDS"), r)
+        r = self.run_stream(self.build([(BASE, bytes(0x10001))]), extra=["--max-size", "65536"])
+        self.assertEqual(r["state"], "FAILED", r)
+
+    def test_unknown_key_and_wrong_key(self):
+        r = self.run_stream(self.build(key_id=8))
+        self.assertEqual((r["verify"], r["meta"]), ("UNKNOWN_KEY", "EMPTY"), r)
+        other = ec.generate_private_key(ec.SECP256R1())
+        r = self.run_stream(self.build(), key=other)
+        self.assertEqual(r["verify"], "SIGNATURE", r)
+
+    def test_signature_range_and_malleability(self):
+        blocks = self.build()
+        manifest = bytearray(blocks[0][76:76 + 160])
+        s_value = int.from_bytes(manifest[-32:], "big")
+        high_s = (N - s_value).to_bytes(32, "big")
         cases = {
-            "magic": ({"patch": {0: b"SUF2MFSX"}}, "MANIFEST_FORMAT"),
-            "reserved first": ({"patch": {80: b"\x01"}}, "MANIFEST_FORMAT"),
-            "reserved middle": ({"patch": {120: b"\x01"}}, "MANIFEST_FORMAT"),
-            "reserved last": ({"patch": {191: b"\x01"}}, "MANIFEST_FORMAT"),
+            "high S": manifest[:-32] + high_s,
+            "zero S": manifest[:-32] + bytes(32),
+            "zero R": bytes(manifest[:-64]) + bytes(32) + manifest[-32:],
+            "R equals n": bytes(manifest[:-64]) + N.to_bytes(32, "big") + manifest[-32:],
         }
-        for name, (kw, cause) in cases.items():
-            with self.subTest(name):
-                self.assert_failed(self.run_stream(self.package(**kw)), cause)
+        for name, changed in cases.items():
+            with self.subTest(name=name):
+                block = patch(blocks[0], 76, bytes(changed))
+                r = self.run_stream([block] + blocks[1:])
+                self.assertEqual(r["verify"], "SIGNATURE", r)
 
-    # ---- Candidate verification (section 9.1) ------------------------
+    def test_signed_manifest_covers_every_field(self):
+        blocks = self.build()
+        for offset in (4, 16, 24, 32, 48, 52, 56, 60, 64):
+            with self.subTest(offset=offset):
+                block = patch(blocks[0], 76 + offset, bytes([blocks[0][76 + offset] ^ 1]))
+                r = self.run_stream([block] + blocks[1:])
+                self.assertNotEqual(r["install"], "OK", r)
+                self.assertEqual(r["meta"], "EMPTY", r)
 
-    def test_policy(self):
-        self.assert_rejected(self.run_stream(self.package(product=b"\xaa" * 16)), "POLICY_PRODUCT")
-        self.assert_rejected(self.run_stream(self.package(base=BASE + 0x100)), "POLICY_ADDRESS")
-        self.assert_rejected(self.run_stream(self.package(), extra=["--max-size", "999"]), "POLICY_SIZE")
-        self.assert_rejected(self.run_stream(self.package(), extra=["--require-encryption"]),
-                             "POLICY_ENCRYPTION_REQUIRED")
+    def test_plaintext_digest_mismatch_blocks_installation(self):
+        blocks = self.build()
+        r = self.run_stream(blocks[:1] + [patch(blocks[1], 76, b"\x00")] + blocks[2:])
+        self.assertEqual((r["state"], r["verify"], r["meta"]), ("FAILED", "PLAINTEXT_DIGEST", "EMPTY"), r)
 
-    def test_policy_is_checked_before_signature(self):
-        m = make_manifest(self.key, self.image, product=b"\xaa" * 16)
-        m[200] ^= 1
-        self.assert_rejected(self.run_stream(blocks(m, self.image)), "POLICY_PRODUCT")
+    # ---- Encryption ----------------------------------------------------------
 
-    def test_unknown_key(self):
-        self.assert_rejected(self.run_stream(self.package(), keys=[self.other]), "UNKNOWN_KEY")
+    def test_encrypted_modes_install_and_boot_without_master_keys(self):
+        def check(strategy):
+            for mode in ("firmware", "all"):
+                with self.subTest(mode=mode):
+                    self.assert_ok(self.run_stream(self.build(encrypt=mode), strategy))
+        self.each_strategy(check)
 
-    def test_signature_failures(self):
-        m = make_manifest(self.key, self.image)
-        m[48] ^= 1
-        cases = {"altered": m, "high S": make_manifest(self.key, self.image, high_s=True)}
-        zero_r = make_manifest(self.key, self.image); zero_r[192:224] = bytes(32)
-        big_r = make_manifest(self.key, self.image); big_r[192:224] = N.to_bytes(32, "big")
-        other_signer = make_manifest(self.other, self.image, key_id=key_id(self.key))
-        cases.update({"r = 0": zero_r, "r = n": big_r, "wrong signer": other_signer})
-        for name, manifest in cases.items():
-            with self.subTest(name):
-                self.assert_rejected(self.run_stream(blocks(manifest, self.image)), "SIGNATURE")
-
-    def test_legacy_signature_domain_is_not_accepted(self):
-        manifest = make_manifest(self.key, self.image)
-        der = self.key.sign(b"SUF2-MANIFEST-V1\0" + bytes(manifest[:192]), ec.ECDSA(hashes.SHA256()))
-        r, s = utils.decode_dss_signature(der)
-        manifest[192:] = r.to_bytes(32, "big") + min(s, N - s).to_bytes(32, "big")
-        self.assert_rejected(self.run_stream(blocks(manifest, self.image)), "SIGNATURE")
-
-    def test_plaintext_digest(self):
-        m = make_manifest(self.key, self.image)
-        tampered = bytearray(self.image); tampered[700] ^= 1
-        self.assert_rejected(self.run_stream(blocks(m, bytes(tampered))), "PLAINTEXT_DIGEST")
-
-    def test_encrypted_package_without_decryption_key(self):
-        key, label = AESGCM.generate_key(bit_length=256), os.urandom(16)
-        p = self.encrypted_package(self.image, key, label)
-        self.assert_rejected(self.run_stream(p), "NO_DECRYPTION_KEY")
-
-    def encrypted_package(self, image, key, label, plaintext_digest=None, manifest=None):
-        m = manifest if manifest is not None else make_manifest(
-            self.key, image, plaintext_digest=plaintext_digest or hashlib.sha256(image).digest())
-        pid = hashlib.sha256(m).digest()[:16]
-        count = 1 + (len(image) + 255) // 256
-        out = [block(0, count, pid, m, transport_flags=1, aes_id=label)]
-        for index, offset in enumerate(range(0, len(image), 256)):
-            plain = image[offset:offset + 256]
-            nonce = os.urandom(12)
-            address = BASE + offset
-            aad = (b"SUF2-CHUNK-AEAD\0" + pid + struct.pack("<I", 1) + label +
-                   struct.pack("<IIII", count, index, address, len(plain)))
-            encrypted = AESGCM(key).encrypt(nonce, plain, aad)
-            out.append(block(index + 1, count, pid, encrypted[:-16], target=address,
-                             useful=len(plain), transport_flags=1, aes_id=label,
-                             nonce=nonce, tag=encrypted[-16:]))
-        return out
-
-    def test_encrypted_install_at_block_and_sector_boundaries(self):
-        key, label = AESGCM.generate_key(bit_length=256), os.urandom(16)
-        output = os.path.join(self.tmp.name, "installed.bin")
-        for size in (1, 15, 16, 17, 255, 256, 257, 4095, 4096, 4097, 8193):
+    def test_encrypted_block_boundaries(self):
+        for size in (1, 431, 432, 433, 4097):
+            image = bytes((i * 11) & 0xFF for i in range(size))
             with self.subTest(size=size):
-                image = os.urandom(size)
-                package = self.encrypted_package(image, key, label)
-                r = self.run_stream(list(reversed(package)), aes_keys=[(label, key)],
-                                    extra=["--require-encryption", "--installed-out", output])
-                self.assert_ok(r)
-                self.assertEqual((r["install"], r["meta"]), ("OK", "COMMITTED"))
-                self.assertTrue(r["staging_unchanged"])
-                self.assertEqual(Path(output).read_bytes(), image)
+                self.assert_ok(self.run_stream(self.build([(BASE, image)], encrypt="all")))
 
-    def test_encrypted_failures_never_modify_metadata_or_application(self):
-        key, label = AESGCM.generate_key(bit_length=256), os.urandom(16)
-        package = self.encrypted_package(self.image, key, label)
-        cases = [
-            (package, [], "NO_DECRYPTION_KEY"),
-            (package, [(os.urandom(16), key)], "NO_DECRYPTION_KEY"),
-            (package, [(label, AESGCM.generate_key(bit_length=256))], "GCM_TAG"),
-        ]
-        for offset in (84, 100):
-            bad = bytearray(package[1])
-            bad[offset] ^= 1
-            cases.append(([package[0], bytes(bad), *package[2:]], [(label, key)], "GCM_TAG"))
-        wrong_digest = self.encrypted_package(self.image, key, label, bytes(32))
-        cases.append((wrong_digest, [(label, key)], "PLAINTEXT_DIGEST"))
-        for sectors, keys, cause in cases:
-            with self.subTest(cause=cause):
-                r = self.run_stream(sectors, aes_keys=keys)
-                self.assert_rejected(r, cause)
-                self.assertEqual(r["mutations"], 0)
-                self.assertNotEqual(r["meta"], "COMMITTED")
-                self.assertTrue(r["staging_unchanged"])
+    def test_encrypted_without_master_key_or_with_wrong_id(self):
+        blocks = self.build(encrypt="all")
+        self.assert_failed(self.run_stream(blocks, master=False), "NO_DECRYPTION_KEY")
+        wrong = self.build(encrypt="all", master_key_id=10)
+        self.assert_failed(self.run_stream(wrong), "UNKNOWN_KEY")
 
-    def test_encrypted_target_address_is_bound_before_manifest_arrival(self):
-        key, label = AESGCM.generate_key(bit_length=256), os.urandom(16)
-        package = self.encrypted_package(self.image, key, label)
-        bad = bytearray(package[1])
-        struct.pack_into("<I", bad, 12, BASE + 256)
-        result = self.run_stream([bytes(bad)], aes_keys=[(label, key)], extra=["--base", hex(BASE + 256)])
-        self.assert_failed(result, "GCM_TAG")
+    def test_wrong_master_key_value_fails_authentication(self):
+        blocks = self.build(encrypt="all", master_key=bytes(32 * [1]))
+        self.assert_failed(self.run_stream(blocks), "GCM_TAG")
 
-    def test_reencrypted_duplicate_conflicts_even_when_plaintext_matches(self):
-        key, label = AESGCM.generate_key(bit_length=256), os.urandom(16)
-        package = self.encrypted_package(self.image, key, label)
-        repeated = self.encrypted_package(self.image, key, label, manifest=package[0][100:356])
-        self.assert_failed(self.run_stream([package[0], package[1], repeated[1]],
-                                         aes_keys=[(label, key)]), "CONFLICTING_DUPLICATE")
-        self.assert_ok(self.run_stream(package + [package[1]], aes_keys=[(label, key)]))
+    def test_authentication_covers_every_bound_field(self):
+        blocks = self.build(encrypt="all")
+        for name, offset in (("tag", 60), ("ciphertext", 76), ("target", 12)):
+            with self.subTest(name=name):
+                changed = patch(blocks[1], offset, bytes([blocks[1][offset] ^ 1]))
+                r = self.run_stream(blocks[:1] + [changed] + blocks[2:])
+                self.assertEqual(r["state"], "FAILED", r)
+                self.assertEqual(r["meta"], "EMPTY", r)
+                self.assertIn(r["error"], ("GCM_TAG", "POLICY_ADDRESS"), r)
 
-    def test_transport_encryption_policy_is_enforced_before_manifest_arrives(self):
-        signed = self.package()
-        result = self.run_stream([signed[1]], extra=["--require-encryption"])
-        self.assert_failed(result, "POLICY_ENCRYPTION_REQUIRED")
-        self.assertEqual(result["reception_mutations"], 0)
+    def test_package_salt_and_key_id_are_fixed_by_the_first_encrypted_block(self):
+        blocks = self.build(encrypt="all")
+        r = self.run_stream([blocks[0], patch(blocks[1], 44, b"\x55")])
+        self.assert_failed(r, "PACKAGE_MISMATCH")
+        r = self.run_stream([blocks[0], patch(blocks[1], 40, u32(MASTER_ID + 1))])
+        self.assert_failed(r, "PACKAGE_MISMATCH")
 
-    def test_bad_chunk_tag_never_writes_its_plaintext(self):
-        key, label = AESGCM.generate_key(bit_length=256), os.urandom(16)
-        package = self.encrypted_package(self.image, key, label)
-        bad = bytearray(package[1])
-        bad[84] ^= 1
-        result = self.run_stream([package[0], bytes(bad)], aes_keys=[(label, key)])
-        self.assert_failed(result, "GCM_TAG")
-        self.assertEqual(result["reception_mutations"], 0)
+    def test_require_encryption_rejects_plaintext_image_blocks_early(self):
+        r = self.run_stream(self.build(), extra=["--require-encryption"])
+        self.assert_failed(r, "POLICY_ENCRYPTION_REQUIRED")
+        r = self.run_stream(self.build(encrypt="firmware"), extra=["--require-encryption"])
+        self.assert_ok(r)
 
-    def test_encrypted_install_recovers_from_interrupted_flash_operations(self):
-        key, label = AESGCM.generate_key(bit_length=256), os.urandom(16)
-        image = os.urandom(5001)
-        package = self.encrypted_package(image, key, label)
-        output = os.path.join(self.tmp.name, "recovered.bin")
-        for successful_operations in (2, 3, 4, 5, 6):
-            with self.subTest(successful_operations=successful_operations):
-                r = self.run_stream(package, aes_keys=[(label, key)],
-                    extra=["--fail-install-after", str(successful_operations), "--installed-out", output])
-                self.assertEqual((r["verify"], r["install"], r["meta"], r["retry"], r["boot"]),
-                                 ("OK", "STORAGE", "PENDING", "OK", "OK"), r)
-                self.assertTrue(r["staging_unchanged"])
-                self.assertEqual(Path(output).read_bytes(), image)
+    def test_reencrypted_duplicate_conflicts_even_with_same_plaintext(self):
+        first = self.build(encrypt="all")
+        second = self.build(encrypt="all")
+        r = self.run_stream([first[0], second[0]])
+        self.assert_failed(r, "PACKAGE_MISMATCH")
 
-    # ---- Boot verification (section 9.2) -----------------------------
+    # ---- Storage -------------------------------------------------------------
 
-    def test_boot_detects_modified_image(self):
-        r = self.run_stream(self.package(), extra=["--tamper-installed", "999"])
-        self.assertEqual((r["verify"], r["boot"]), ("OK", "PLAINTEXT_DIGEST"))
+    def test_streaming_makes_the_old_image_ineligible_at_once(self):
+        r = self.run_stream(self.build()[:2], "flash")
+        self.assertEqual((r["state"], r["meta"]), ("COLLECTING", "EMPTY"), r)
+        self.assertGreater(r["reception_mutations"], 0, r)
 
-    def test_encrypted_boot_checks_installed_plaintext_without_aes_keys(self):
-        key, label = AESGCM.generate_key(bit_length=256), os.urandom(16)
-        package = self.encrypted_package(self.image, key, label)
-        r = self.run_stream(package, aes_keys=[(label, key)], extra=["--tamper-installed", "999"])
-        self.assertEqual((r["verify"], r["install"], r["boot"]), ("OK", "OK", "PLAINTEXT_DIGEST"))
+    def test_ram_strategy_does_not_touch_flash_until_verified(self):
+        blocks = self.build()
+        r = self.run_stream(blocks[:-1], "ram")
+        self.assertEqual(r["reception_mutations"], 0, r)
+        r = self.run_stream(blocks[:1] + [patch(blocks[1], 76, b"\x00")] + blocks[2:], "ram")
+        self.assertEqual((r["verify"], r["reception_mutations"], r["mutations"]), ("PLAINTEXT_DIGEST", 0, 0), r)
+
+    def test_interrupted_commit_leaves_pending_and_recovers(self):
+        r = self.run_stream(self.build(), "flash", extra=["--fail-after", "2"])
+        self.assertEqual((r["install"], r["meta"], r["retry"]), ("STORAGE", "PENDING", "OK"), r)
+        self.assertEqual(r["boot"], "OK", r)
+
+    def test_interrupted_ram_install_never_commits(self):
+        for point in range(6):
+            with self.subTest(point=point):
+                r = self.run_stream(self.build(), "ram", extra=["--fail-after", str(point)])
+                self.assertEqual(r["install"], "STORAGE", r)
+                self.assertNotEqual(r["meta"], "COMMITTED", r)
+
+    def test_boot_detects_modified_installed_image(self):
+        for strategy in ("flash", "ram"):
+            with self.subTest(strategy=strategy):
+                r = self.run_stream(self.build(), strategy, extra=["--tamper-installed", "999"])
+                self.assertEqual((r["install"], r["boot"]), ("OK", "PLAINTEXT_DIGEST"), r)
 
 
 class KeyProvisioning(unittest.TestCase):
-    tools = Path(__file__).resolve().parents[3] / "tools" / "firmware"
-    generator = Path(__file__).resolve().parents[3] / "tools" / "keys" / "generate-keys.py"
+    tools = ROOT / "tools" / "firmware"
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.folder = Path(self.tmp.name)
 
-    def generate(self, *args):
-        return subprocess.run([sys.executable, str(self.generator), "--output", str(self.folder / "local"),
-                               *args], capture_output=True, text=True)
+    def master_header(self, specs, *args):
+        return subprocess.run([sys.executable, str(self.tools / "suf2_master_keys_header.py"),
+                               "--output", str(self.folder / "keys.h"), *args, *specs],
+                              capture_output=True, text=True)
 
-    def header(self, keys, *args):
-        return subprocess.run([sys.executable, str(self.tools / "suf2_aes_keys_header.py"),
-            "--output", str(self.folder / "keys.h"), *args, *(str(k) for k in keys)],
-            capture_output=True, text=True)
+    def signing_header(self, specs):
+        return subprocess.run([sys.executable, str(self.tools / "suf2_keys_header.py"),
+                               "--output", str(self.folder / "signing.h"), *specs],
+                              capture_output=True, text=True)
 
-    def test_generated_keys_are_private_and_refuse_overwrite(self):
-        self.assertEqual(self.generate().returncode, 0)
-        local = self.folder / "local"
-        self.assertEqual(local.stat().st_mode & 0o777, 0o700)
-        originals = {p.name: p.read_bytes() for p in local.iterdir()}
-        self.assertEqual(len(originals), 4)
-        for p in local.iterdir():
-            self.assertEqual(p.stat().st_mode & 0o777, 0o600)
-        self.assertNotEqual(self.generate().returncode, 0)
-        self.assertEqual(originals, {p.name: p.read_bytes() for p in local.iterdir()})
-        key = local / "encryption-key.jwk"
-        self.assertEqual(self.header([key]).returncode, 0)
+    def write_key(self, path, key, test_only, prefix=b"SUF2KMR1"):
+        import base64
+        payload = prefix + bytes([int(test_only)]) + key
+        path.write_text("-----BEGIN SUF2 AES-256 MASTER KEY-----\n" + base64.b64encode(payload).decode()
+                        + "\n-----END SUF2 AES-256 MASTER KEY-----\n")
+
+    def test_master_header_uses_numeric_ids_and_private_permissions(self):
+        key = self.folder / "k.pem"
+        self.write_key(key, os.urandom(32), False)
+        self.assertEqual(self.master_header([f"5:{key}"]).returncode, 0)
+        text = (self.folder / "keys.h").read_text()
+        self.assertIn("{5u,", text)
         self.assertEqual((self.folder / "keys.h").stat().st_mode & 0o777, 0o600)
-        key.unlink()
-        self.assertEqual(self.generate("--aes-only").returncode, 0)
-        for name in ("signing-private.pem", "signing-public.pem", "signing-test-cert.pem"):
-            self.assertEqual((local / name).read_bytes(), originals[name])
+        for bad in (str(key), f"0:{key}", f"4294967296:{key}"):
+            self.assertNotEqual(self.master_header([bad]).returncode, 0, bad)
 
-    def test_header_rejects_invalid_duplicate_and_production_test_keys(self):
-        valid = {"kty": "oct", "alg": "A256GCM", "kid": os.urandom(16).hex(),
-                 "k": base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode("ascii"),
-                 "key_ops": ["decrypt"], "test_only": True}
-        key = self.folder / "key.jwk"
-        key.write_text(json.dumps(valid))
-        self.assertNotEqual(self.header([key], "--production").returncode, 0)
-        external = dict(valid, test_only=False)
-        key.write_text(json.dumps(external))
-        self.assertEqual(self.header([key], "--production").returncode, 0)
-        self.assertNotEqual(self.header([key], "--production", "--forbid-dir", str(self.folder)).returncode, 0)
-        self.assertNotEqual(self.header([key, key]).returncode, 0)
-        other = self.folder / "other.jwk"
-        other.write_text(json.dumps(dict(external, kid=os.urandom(16).hex())))
-        self.assertNotEqual(self.header([key, other]).returncode, 0)
-        invalid = [
-            dict(valid, kid="0" * 32), dict(valid, k="short"),
-            dict(valid, k=valid["k"] + "="), dict(valid, alg="A128GCM"),
-            dict(valid, key_ops=["encrypt"]), dict(valid, k=valid["k"][:-1] + "/"),
-        ]
-        for jwk in invalid:
-            key.write_text(json.dumps(jwk))
-            self.assertNotEqual(self.header([key]).returncode, 0)
-        key.write_text('{"kty":"oct","kty":"oct"}')
-        self.assertNotEqual(self.header([key]).returncode, 0)
+    def test_master_header_rejects_invalid_duplicate_and_production_test_keys(self):
+        secret = os.urandom(32)
+        key = self.folder / "k.pem"
+        self.write_key(key, secret, True)
+        self.assertNotEqual(self.master_header([f"1:{key}"], "--production").returncode, 0)
+        self.write_key(key, secret, False)
+        self.assertEqual(self.master_header([f"1:{key}"], "--production").returncode, 0)
+        self.assertNotEqual(self.master_header([f"1:{key}"], "--production", "--forbid-dir",
+                                               str(self.folder)).returncode, 0)
+        other = self.folder / "o.pem"
+        self.write_key(other, os.urandom(32), False)
+        self.assertNotEqual(self.master_header([f"1:{key}", f"1:{other}"]).returncode, 0)
+        self.assertNotEqual(self.master_header([f"1:{key}", f"2:{key}"]).returncode, 0)
+        for payload in ((bytes(32), False, b"SUF2KMR1"), (secret, False, b"SUF2KMR0"), (secret[:-1], False, b"SUF2KMR1")):
+            self.write_key(key, payload[0], payload[1], payload[2])
+            self.assertNotEqual(self.master_header([f"1:{key}"]).returncode, 0)
+
+    def test_signing_header_uses_numeric_ids(self):
+        public = ROOT / "secret" / "signing-public.pem"
+        self.assertEqual(self.signing_header([f"3:{public}"]).returncode, 0)
+        self.assertIn("{ 3u,", (self.folder / "signing.h").read_text())
+        for bad in (str(public), f"0:{public}", f"1:{public}:x"):
+            self.assertNotEqual(self.signing_header([bad]).returncode, 0, bad)
+        self.assertNotEqual(self.signing_header([f"1:{public}", f"1:{public}"]).returncode, 0)
+
 
 if __name__ == "__main__":
     if not HARNESS:

@@ -1,28 +1,48 @@
-# .NET SUF2 signed-only host tool
+# .NET SUF2 desktop app and CLI
 
-Independent .NET implementation of the revised draft wire contract in
-[`docs/spec/suf2-specification.md`](../../docs/spec/suf2-specification.md).
-Requires .NET SDK 10 and uses only standard libraries, with no NuGet packages.
-This prototype supports signed-only packages; it does not implement AES-GCM,
-device policy, or product signing-key management.
+The `suf2/` project is one executable with two launch modes. With no arguments,
+it opens an Avalonia desktop window containing the existing Direct Dashboard.
+The dashboard assets are bundled with the app and served from a loopback-only
+local server; it does not load scripts or assets from the network. Any
+arguments select the existing .NET CLI, and `--cli` can be used as an explicit
+prefix.
+
+The Avalonia UI uses the Direct Dashboard package builder. The CLI remains the
+independent signed-only .NET packer described below; its 256-byte manifest
+format and feature set are not the same as the dashboard's region-based format.
+The CLI does not implement AES-GCM, device policy, or product signing-key
+management.
+
+Requires .NET SDK 10. On Linux, Avalonia WebView needs WPE WebKit or WebKitGTK.
+For Debian 13, install `libwpewebkit-2.0-1`; alternatively WebKitGTK can be
+installed with `libgtk-3-0 libwebkit2gtk-4.1-0 libsoup-3.0-0`. Windows uses
+WebView2, and macOS uses the system WKWebView.
 
 ```sh
-dotnet build host/dotnet/Suf2.csproj -c Release
-dotnet run --project host/dotnet/Suf2.csproj -c Release --no-build -- --help
-dotnet run --project host/dotnet/Suf2.csproj -c Release --no-build -- pack \
+dotnet build host/dotnet/suf2.slnx -c Release
+dotnet run --project host/dotnet/suf2/suf2.csproj -c Release
+dotnet run --project host/dotnet/suf2/suf2.csproj -c Release -- --help
+dotnet run --project host/dotnet/suf2/suf2.csproj -c Release -- --cli pack \
   --input firmware.bin --output firmware.suf2 --key signing-private.pem \
   --product-id 00112233445566778899aabbccddeeff --base 0x08004000
 ```
 
-Focused checks (Python 3 and OpenSSL required only for these checks):
+The solution contains the app under `suf2/` and focused tests under `tests/`.
+Run both with:
+
+```sh
+dotnet test host/dotnet/suf2.slnx -c Release
+```
+
+Independent wire-format checks (Python 3 and OpenSSL required):
 
 ```sh
 python3 host/dotnet/selfcheck.py
 ```
 
-The selfcheck covers BIN/HEX/ELF conversion, malformed inputs, exact revised
-wire fields, low-S signatures and independent OpenSSL signature verification.
-Temporary test keys and packages are kept in the ignored
+The selfcheck covers CLI BIN/HEX/ELF conversion, malformed inputs, exact
+signed-only wire fields, low-S signatures and independent OpenSSL signature
+verification. Temporary test keys and packages are kept in the ignored
 `host/dotnet/.checks/` directory and removed after the run.
 
 Generate an **unencrypted PKCS#8 P-256 private PEM** in a private signing

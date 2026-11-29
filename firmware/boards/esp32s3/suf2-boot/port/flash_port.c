@@ -17,8 +17,7 @@ static bool within(uint32_t offset, uint32_t len, uint32_t start, uint32_t size)
 static bool writable(uint32_t offset, uint32_t len)
 {
     return within(offset, len, SUF2_META_OFFSET, SUF2_STORE_SECTOR_SIZE) ||
-           within(offset, len, SUF2_APP_OFFSET, SUF2_SLOT_SIZE) ||
-           within(offset, len, SUF2_STAGING_OFFSET, SUF2_SLOT_SIZE);
+           within(offset, len, SUF2_APP_OFFSET, SUF2_SLOT_SIZE);
 }
 
 static suf2_status_t read_flash(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
@@ -77,7 +76,7 @@ suf2_status_t suf2_esp32_store_init(suf2_store_t *store, uint8_t *bitmap, uint32
 {
     const suf2_store_config_t cfg = {
         .flash_size = SUF2_FLASH_SIZE, .meta_offset = SUF2_META_OFFSET,
-        .app_offset = SUF2_APP_OFFSET, .staging_offset = SUF2_STAGING_OFFSET,
+        .app_offset = SUF2_APP_OFFSET,
         .slot_size = SUF2_SLOT_SIZE,
         .read = read_flash, .erase = erase_flash, .program = program_flash,
         .erased_bitmap = bitmap, .erased_bitmap_size = bitmap_size,

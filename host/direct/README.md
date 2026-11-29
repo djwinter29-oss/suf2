@@ -1,12 +1,21 @@
 # SUF2 dashboard
 
-A dependency-free, static, signed-only firmware packer. HTML, CSS and ES modules
-run entirely in the browser using WebCrypto. There are no remote scripts, fonts,
-uploads, analytics, cookies, service workers, or local/session storage.
+A dependency-free static firmware packer. HTML, CSS and JavaScript modules use
+WebCrypto in the browser; firmware parsing, signing and optional encryption
+stay local. The page makes no network requests and uses no remote scripts,
+analytics, cookies, service workers or browser storage.
 
-**Encryption is not supported.** Firmware remains readable. AES-GCM support is
-deferred until a global, shared per-key invocation budget can be enforced across
-all producers, including discarded outputs and retries.
+The dashboard now emits the current draft's signed region manifest and
+UF2-derived SUF2 transport. Its output has not been validated against a
+receiver or hardware, and the dashboard is not a production release tool.
+Python and .NET packers and the portable firmware receiver still use earlier
+formats; see [implementation status](../../docs/status.md).
+
+The default signing and encryption choices use intentionally public test
+fixtures. They are for demonstrations only and provide no production trust or
+confidentiality. User-provided private keys stay in browser memory, but hosted
+scripts can read any key entered into the page. Review and serve an offline
+copy in a trusted environment before using private material.
 
 ## Folder layout
 
@@ -14,8 +23,8 @@ all producers, including discarded outputs and retries.
   - [web/index.html](web/index.html): page entry point.
   - [web/css/](web/css/): styles.
   - [web/js/ui/](web/js/ui/): form interactions, local file selection and downloads.
-  - [web/js/core/](web/js/core/): firmware parsing and signed-package construction, independent of the page DOM.
-- [test/](test/): Node tests for the browser modules.
+  - [web/js/core/](web/js/core/): firmware parsing and package construction, independent of the page DOM.
+- [test/](test/): Node tests for input parsing, package construction and the page flow.
 - [package.json](package.json): check and test commands, run from this folder.
 
 ## Run locally
@@ -23,55 +32,102 @@ all producers, including discarded outputs and retries.
 From the repository root:
 
 ```sh
-python -m http.server 8000 --bind 127.0.0.1 --directory host/direct/web
+tools/host/run_dashboard.sh
 ```
 
-Open `http://localhost:8000`. Use a current browser with WebCrypto and ES modules.
-HTTPS or a localhost secure context is required; opening `index.html` directly as
-a `file:` URL is not supported. No build or dependency installation is needed.
+Open the URL printed by the launcher in a current browser with WebCrypto and
+ES-module support. The launcher stages a temporary copy and stamps its
+top-left app version from Git tags, commit height and working-tree state. The
+version line shows the semantic version; its tooltip contains the full Git
+identity. In VS Code, run **SUF2: Run versioned dashboard** from Tasks to use
+the same launcher. A generic static server displays the source's debug marker.
+HTTPS or localhost is required; opening `index.html` directly as a `file:`
+URL is not supported. No dependency installation is needed.
 
-1. Select BIN, Intel HEX, or little-endian ELF32/64 ET_EXEC firmware. Check the
-   detected format. Both the input and the normalized image are limited to 16 MiB.
-2. Enter the vendor's 32-hex-digit product ID and required execution base. BIN is
-   mapped at this base. For HEX/ELF it must be the lowest included byte address.
-3. If the image has gaps, provide **both** an exclusive end address and a fill byte.
-   The same pair can explicitly add trailing fill. All file-backed bytes must fit;
-   no out-of-range segments are discarded. Overlaps, including identical overlaps,
-   are rejected. ELF uses PT_LOAD `p_filesz` at `p_paddr`, requires
-   `p_filesz <= p_memsz`, and ignores BSS. HEX start-address records and ELF entry
-   points do not override the base.
-4. Supply one unencrypted ECDSA P-256 PKCS#8 PEM (`BEGIN PRIVATE KEY`) file or paste
-   its contents. SEC1 (`BEGIN EC PRIVATE KEY`), encrypted PEM, other curves, and
-   certificates are not accepted.
-5. Sign and download `.suf2`. Key fields and application references are cleared
-   after each packing attempt. Clear all also revokes the current download.
+## Build a package
 
-Output follows [`suf2-specification.md`](../../docs/spec/suf2-specification.md):
-256-byte manifest, domain-separated SHA-256/ECDSA signature in P1363 low-S form,
-point-derived signing-key ID, manifest-derived package ID, and ascending 512-byte
-UF2 blocks with a 68-byte transport header and 256-byte image chunks. Block 0
-has address zero; image blocks carry their intended execution addresses.
-Transport flags, AES-key identifier, nonce and tag are zero in signed-only
-packages. The manifest contains one plaintext digest and no encryption fields.
-The dashboard supplies no signing trust:
-devices must already trust a provisioned signing key and enforce product/range
-policy. It does not add anti-rollback protection.
+1. Select one `.bin`, `.hex`, `.ihex`, `.elf`, `.axf` or ordinary `.uf2` input.
+   The extension selects the parser; file contents are still validated.
+   Little-endian ELF32/64 `ET_EXEC` uses file-backed `PT_LOAD` bytes at
+   `p_paddr`; BSS is excluded. Ordinary UF2 blocks retain their target
+   addresses. BIN has no embedded address, so enter its target address.
+2. The dashboard preserves every included byte at its source address. Adjacent
+   data is merged into regions; gaps remain gaps and overlapping ranges fail.
+   For HEX only, gap filling is an explicit option. Any selected fill bytes
+   become part of the signed region. Input and included firmware are limited
+   to 16 MiB.
+3. Set the product name and target family ID. They default to `suf2 demo` and
+   `0x12345678`. The family ID is signed in the manifest and repeated in every
+   outer block. The security version defaults to `0`, and the creator defaults
+   to `demo user`. The dashboard adds a timestamp from your device clock when
+   you build. These values do not grant trust or enforce rollback.
+4. Enter the signing-key ID configured on the receiver. This numeric ID is a
+   label, not a hash of the public key. The selected private key must match the
+   public key provisioned for that ID. Signing is mandatory.
+5. Choose **None**, **Firmware only** or **All blocks**. For encryption, enter
+   the nonzero numeric master-key ID configured on the receiver and select
+   either the public demo K_master or a local SUF2 AES-256 MASTER KEY PEM bundle.
+   The dashboard creates a fresh 16-byte salt, derives one package key with
+   HKDF-SHA-256 and uses the global block number for each AES-GCM nonce.
+   Package headers and image addresses remain visible.
+6. Build and download `.suf2`. Key inputs are cleared after each attempt.
+   **Reset form** also revokes the current download.
+
+The dashboard currently limits packages to 1,024 regions, 65,536 blocks and
+16 MiB of included image bytes. These are local prototype limits, not format
+limits.
+
+### Input validation
+
+Intel HEX checks record checksums and EOF, supports the standard address and
+start-address records, and retains the data-record addresses. ELF must be
+little-endian ELF32/64 `ET_EXEC`; file-backed load segments retain physical
+addresses and BSS is excluded. UF2 input must contain complete ordinary
+main-flash blocks with supported flags, consistent metadata, unique indices,
+valid lengths and addresses, and zero padding. SUF2 input, overlaps, unsupported
+extensions and malformed records are rejected. Entry-point records do not
+change the target address ranges.
+
+## SUF2 package layout emitted
+
+The manifest uses the specified 56-byte header, one 40-byte entry per maximal
+included region, and a 64-byte low-S ECDSA P-256/SHA-256 signature. Its signed
+message is `SUF2-REGION-MANIFEST` followed by a zero byte and the manifest
+through the final region entry. Product name, signing-key ID, timestamp,
+creator, security version and family ID use the specified encodings.
+
+Each package has `T = F + N` blocks. Manifest fragments use up to 432 useful
+bytes and image chunks use up to 256 bytes. This prototype numbers manifest
+fragments first, then image chunks in increasing address order. Manifest blocks
+use flags 10/11; image blocks use flags 8/9. Outer flags are exactly `0x2001`,
+the family ID is present in each outer header, and the payload contains the
+44-byte SUF2 envelope followed by useful content and zero padding.
+
+For encrypted output, a dedicated `SUF2KMR1` PEM bundle supplies a 32-byte
+K_master and test-only marker. It is intentionally distinct from the legacy
+`SUF2AES1` direct-AES key bundle, which the dashboard rejects. A nonzero
+numeric master-key ID is entered separately; device provisioning must map that
+ID to the same K_master. A fresh salt is generated for each build; failed
+encryption runs produce no download. Do not treat successful
+cryptographic tests as evidence of receiver or hardware conformance.
+
+The target address in the signed region table is in the target's address
+namespace. A receiver's protected platform policy resolves that address to a
+storage or execution destination. The dashboard does not supply signing trust,
+target policy, rollback enforcement or a secure key-provisioning process.
 
 ## Security boundary
 
-**Hosted scripts can read any private key you provide.** HTTPS protects transport,
-not against compromised hosting, altered scripts, browser extensions, or a
-compromised browser/OS. The restrictive page CSP is defense in depth, not a trust
-anchor. Review the source and serve an offline copy in a trusted environment.
-For production signing, prefer a reviewed offline CLI or an HSM-backed signing
-pipeline. Never use production keys on an untrusted hosted dashboard.
+**Hosted scripts can read any private key you provide.** HTTPS protects
+transport, not against compromised hosting, altered scripts, browser
+extensions, or a compromised browser/OS. The page CSP is defense in depth, not
+a trust anchor. Prefer a reviewed offline workflow for sensitive signing.
 
-Private keys are used in memory only. A temporary extractable WebCrypto import
-derives public coordinates, then signing uses a non-extractable import. DER bytes
-are overwritten and key references released. JavaScript strings, browser-managed
-file data, and cryptographic objects cannot be reliably zeroized; clearing inputs
-does not guarantee secure memory erasure. A self-signed certificate is not a trust
-anchor and does not make a signing key trusted by a device.
+The dashboard does not upload or persist user keys. JavaScript strings,
+browser-managed file data and cryptographic objects cannot be reliably
+zeroized; clearing fields cannot guarantee secure memory erasure. A
+self-signed certificate is not a trust anchor and does not make a signing key
+trusted by a device.
 
 ## Tests
 
@@ -82,38 +138,36 @@ npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
 
-Tests use Node's built-in runner and `crypto.webcrypto`, independently verify a
-real signed package, inspect the wire layout, and reject malformed/sparse inputs.
+Tests independently verify a signed manifest, region digests, transport
+headers, sparse input preservation and decryption of both encryption modes.
+They are producer unit tests, not receiver, conformance or hardware evidence.
 
 ### Module API
 
-[input.js](web/js/core/input.js) exports `parseFirmware(input, { format, base, end, fill })`, where
-`input` is an `ArrayBuffer` or `Uint8Array`, `format` is `"bin"`, `"hex"`, or
-`"elf"`, and addresses/fill are numbers. Omit both `end` and `fill` for contiguous
-input. It returns a normalized `Uint8Array`; malformed input throws.
-`parseFirmware` is also re-exported by [packer.js](web/js/core/packer.js).
+[input.js](web/js/core/input.js) exports
+`parseFirmwareSegments(input, { format, base, fillGaps, fill })`, which returns
+`{ regions, base, totalBytes, filledGaps }`. Each region is
+`{ address, bytes }`; addressed input infers its lowest included address, and
+BIN requires `base`. Sparse regions are retained and adjacent segments merge.
+`fillGaps` is available only for explicit HEX gap filling. Malformed input
+throws.
 
 [packer.js](web/js/core/packer.js) exports
-`await packSigned({ image, base, productId, privateKeyPem }, crypto)`, with a
-normalized `Uint8Array`, numeric base, 32-hex-character product ID, PEM string,
-and optional WebCrypto provider (defaults to browser `globalThis.crypto`).
-It returns `{ bytes, manifest, packageId, signingKeyId, imageDigest }`, all
-`Uint8Array` values. Node callers can pass `webcrypto` from `node:crypto` and
-write `bytes` with `node:fs`; no private key is returned.
+`await packSigned({ regions, productName, signingKeyId, familyId, securityVersion,
+timestamp, creator, privateKeyPem, encryptionMode, masterKeyId, masterKeyPem },
+crypto)`. `regions` is a nonempty array of `{ address, bytes }`; `encryptionMode`
+is `"none"`, `"firmware"` or `"all"`. It returns the package bytes, manifest,
+region and block counts, and encryption summary. The optional `crypto` argument
+defaults to browser `globalThis.crypto`.
+
+`parseMasterKey(pem)` reads the dedicated `SUF2KMR1` PEM bundle and returns
+`{ key, testOnly }`. The current draft's u32 master-key ID is entered
+separately. Callers must clear returned key bytes.
 
 ## GitHub Pages
 
-The public dashboard is at <https://djwinter29-oss.github.io/suf2/>.
-The site is updated on each release, not on every push.
-The [Pages workflow](../../.github/workflows/publish-dashboard.yml) checks out
-the release tag, runs the dashboard checks and tests, and deploys only the five
-public static assets plus a `version.txt`. The host CLIs, local keys and test
-fixtures are never published. The `css/` and `js/` subfolders are preserved in
-the published site and offline archive. `tools/host/dashboard_site.py` stages that file
-list and refuses to deploy if anything else is in it.
-
-The Pages source must be set to *GitHub Actions*; see
-[Releasing SUF2](../../docs/deployment/releasing.md#one-time-repository-setup).
-Each release also attaches the same files as `suf2-dashboard-vX.Y.Z.zip` for
-offline use. The dashboard is served at the repository's Pages root, not a
-`/host/direct` subpath.
+The dashboard is published at <https://djwinter29-oss.github.io/suf2/>.
+The Pages workflow checks out a release tag, runs the dashboard checks and
+tests, and deploys a fixed list of public static assets. Demo keys are public
+test fixtures only. Publishing or passing tests does not establish receiver
+compatibility or hardware validation.

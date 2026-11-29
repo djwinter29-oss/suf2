@@ -116,8 +116,8 @@ jobs:
           if cmake -S firmware/boards/rp2 -B build/production-guard -G Ninja \
               -DSUF2_BOARD="$BOARD" \
               -DSUF2_PRODUCTION=ON \
-              -DSUF2_TRUSTED_KEYS="$PWD/secret/signing-public.pem" \
-              -DSUF2_PRODUCT_ID=00112233445566778899aabbccddeeff; then
+              -DSUF2_TRUSTED_KEYS="1:$PWD/secret/signing-public.pem" \
+              -DSUF2_PRODUCT_NAME=MyProduct; then
             echo "::error::production configure accepted a local test key"
             exit 1
           fi
@@ -182,8 +182,8 @@ jobs:
         run: |
           if cmake -S firmware/boards/esp32s3/suf2-boot -B build/production-guard -G Ninja \
               -DSUF2_PRODUCTION=ON \
-              -DSUF2_TRUSTED_KEYS="$PWD/secret/signing-public.pem" \
-              -DSUF2_PRODUCT_ID=00112233445566778899aabbccddeeff \
+              -DSUF2_TRUSTED_KEYS="1:$PWD/secret/signing-public.pem" \
+              -DSUF2_PRODUCT_NAME=MyProduct \
               > build/esp32-production-guard.log 2>&1; then
             echo "::error::production configure accepted a local test key"
             exit 1

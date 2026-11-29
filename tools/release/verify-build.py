@@ -10,7 +10,7 @@ Checks that:
   absolute block);
 - blink.suf2, if present and a native harness is given, passes the same
   receive, verify and boot checks the loader runs, using the board's product
-  ID, application address and slot size.
+  name, family ID, application address and slot size.
 - ESP32-S3 checks native image sizes, provisioning files, fixed partitions,
   shared key tables and preservation of the complete signed application BIN.
 """
@@ -38,16 +38,20 @@ def config(build: Path, board: str) -> dict[str, object]:
     values: dict[str, object] = {}
     names = ("SUF2_APP_OFFSET", "SUF2_SLOT_SIZE")
     names += (("SUF2_RECOVERY_OFFSET", "SUF2_RECOVERY_SIZE", "SUF2_META_OFFSET",
-               "SUF2_STAGING_OFFSET", "SUF2_EXECUTION_BASE") if board == "esp32s3" else ("SUF2_LOADER_SIZE",))
+               "SUF2_EXECUTION_BASE") if board == "esp32s3" else ("SUF2_LOADER_SIZE", "SUF2_MAX_IMAGE_SIZE"))
     for name in names:
         match = re.search(rf"#define {name} (0x[0-9a-fA-F]+)u", text)
         if not match:
             raise SystemExit(f"{name} missing from {header}")
         values[name] = int(match.group(1), 16)
-    match = re.search(r"#define SUF2_PRODUCT_ID_BYTES \{([^}]*)\}", text)
+    match = re.search(r'#define SUF2_PRODUCT_NAME_INIT "([^"]*)"', text)
     if not match:
-        raise SystemExit(f"SUF2_PRODUCT_ID_BYTES missing from {header}")
-    values["product"] = bytes(int(v, 16) for v in match.group(1).replace(" ", "").split(",") if v)
+        raise SystemExit(f"SUF2_PRODUCT_NAME_INIT missing from {header}")
+    values["product"] = match.group(1)
+    match = re.search(r"#define SUF2_FAMILY_ID (0x[0-9a-fA-F]+)u", text)
+    if not match:
+        raise SystemExit(f"SUF2_FAMILY_ID missing from {header}")
+    values["family"] = int(match.group(1), 16)
     values["base"] = values["SUF2_EXECUTION_BASE"] if board == "esp32s3" else XIP_BASE + values["SUF2_APP_OFFSET"]
     return values
 
@@ -101,7 +105,6 @@ def check_esp32(build: Path, values: dict[str, object]) -> None:
         "recovery": (0, 0, values["SUF2_RECOVERY_OFFSET"], values["SUF2_RECOVERY_SIZE"]),
         "suf2_meta": (1, 0x40, values["SUF2_META_OFFSET"], 4096),
         "candidate": (0, 0x20, values["SUF2_APP_OFFSET"], values["SUF2_SLOT_SIZE"]),
-        "staging": (1, 0x41, values["SUF2_STAGING_OFFSET"], values["SUF2_SLOT_SIZE"]),
     }
     if any(entries.get(name) != entry for name, entry in expected_parts.items()):
         raise SystemExit("ESP32-S3 partition table does not match SUF2 configuration")
@@ -116,11 +119,13 @@ def check_app(build: Path, values: dict[str, object], harness: Path, public_key:
     package = build / "blink/blink.suf2"
     key = serialization.load_pem_public_key(public_key.read_bytes())
     point = key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
-    slot = values["SUF2_SLOT_SIZE"]
+    slot = values["SUF2_SLOT_SIZE"] if board == "esp32s3" else values["SUF2_MAX_IMAGE_SIZE"]
+    blocks = slot // 256 + 8
     result = subprocess.run(
-        [str(harness), "--stream", str(package), "--product", values["product"].hex(),
-         "--base", hex(values["base"]), "--key", point.hex(),
-         "--max-size", str(slot), "--capacity", str(slot), "--bitmap-bytes", str((slot // 256 + 8) // 8)],
+        [str(harness), "--stream", str(package), "--product", values["product"],
+         "--family", hex(values["family"]), "--base", hex(values["base"]), "--key", f"1:{point.hex()}",
+         "--strategy", "ram" if board == "esp32s3" else "flash", "--max-regions", "1" if board == "esp32s3" else "4",
+         "--max-size", str(slot), "--capacity", str(slot), "--bitmap-bytes", str((blocks + 7) // 8)],
         capture_output=True, text=True, check=False,
     )
     if result.returncode != 0:
@@ -133,13 +138,16 @@ def check_app(build: Path, values: dict[str, object], harness: Path, public_key:
         raise SystemExit(f"blink.suf2 rejected: "
                          f"{ {name: report.get(name) for name in ('state', 'error', 'verify', 'boot')} }")
     if board == "esp32s3":
+        # Chunks are stored in block order after the manifest; the image must be the whole BIN.
         raw = package.read_bytes()
         image = (build / "blink/blink.bin").read_bytes()
-        chunks = {struct.unpack_from("<I", raw, off + 20)[0]: raw[off + 100:off + 356]
-                  for off in range(0, len(raw), 512)}
-        length = struct.unpack_from("<I", chunks[0], 28)[0]
-        stored = b"".join(chunks[i] for i in range(1, len(chunks)))[:length]
-        if stored != image or length != len(image):
+        content = b""
+        for off in range(0, len(raw), 512):
+            kind, = struct.unpack_from("<I", raw, off + 36)
+            used, = struct.unpack_from("<I", raw, off + 32)
+            if kind == 8:
+                content += raw[off + 76:off + 76 + used]
+        if content != image:
             raise SystemExit("blink.suf2 does not contain the complete native ESP-IDF blink.bin")
     print(f"blink.suf2: accepted at {values['base']:#x}")
 

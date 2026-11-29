@@ -60,13 +60,12 @@ suf2_status_t flash_store_init(void)
         .flash_size = SUF2_FLASH_SIZE,
         .meta_offset = SUF2_META_OFFSET,
         .app_offset = SUF2_APP_OFFSET,
-        .staging_offset = SUF2_STAGING_OFFSET,
         .slot_size = SUF2_SLOT_SIZE,
         .read = read_flash, .erase = erase_flash, .program = program_flash,
         .erased_bitmap = erased, .erased_bitmap_size = sizeof erased,
     };
     suf2_status_t st = suf2_store_init(&store, &cfg);
-    if (st == SUF2_OK) flash_staging = suf2_store_staging(&store);
+    if (st == SUF2_OK) flash_staging = suf2_store_sink(&store);
     return st;
 }
 
@@ -75,22 +74,18 @@ void flash_store_session_reset(void)
     suf2_store_session_reset(&store);
 }
 
-suf2_reader_t flash_store_staging_reader(void)
-{
-    return suf2_store_staging_reader(&store);
-}
-
 suf2_reader_t flash_store_app_reader(void)
 {
     return suf2_store_app_reader(&store);
 }
 
-suf2_status_t flash_store_read_meta(uint8_t manifest[SUF2_MANIFEST_SIZE], meta_state_t *state)
+suf2_status_t flash_store_read_meta(uint8_t manifest[SUF2_MAX_MANIFEST_SIZE], uint32_t *length,
+                                    meta_state_t *state)
 {
-    return suf2_store_read_meta(&store, manifest, state);
+    return suf2_store_read_meta(&store, manifest, length, state);
 }
 
-suf2_status_t flash_store_install(const uint8_t manifest[SUF2_MANIFEST_SIZE], const suf2_policy_t *policy)
+suf2_status_t flash_store_commit(const uint8_t *manifest, uint32_t length, const suf2_policy_t *policy)
 {
-    return suf2_store_install(&store, manifest, policy);
+    return suf2_store_commit(&store, manifest, length, policy);
 }

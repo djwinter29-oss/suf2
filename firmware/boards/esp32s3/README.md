@@ -1,6 +1,6 @@
 # ESP32-S3 reference integration
 
-**Experimental, signing-only, not hardware-validated.** This is a demo, not a
+**Experimental, not hardware-validated; no encrypted conformance is claimed.** This is a demo, not a
 provisioned secure-boot product. It does not enable secure boot, flash encryption,
 disable ROM download/debug access, or burn eFuses.
 
@@ -31,19 +31,22 @@ honored; the repository pins ESP-IDF v5.5.6 and standalone TinyUSB 0.19.0.
 
 `--no-sign`, `--clean`, `--key` and extra CMake arguments work as on RP2.
 For a custom signing key, also pass the matching public key with
-`-- -DSUF2_TRUSTED_KEYS=/absolute/path/public.pem`. `SUF2_PRODUCT_ID` is exactly
-32 hex digits; the development value represents `SUF2ESP32S3` with zero padding.
-`SUF2_PRODUCTION=ON` requires a non-default product ID, provisioned public keys
+`-- -DSUF2_TRUSTED_KEYS=1:/absolute/path/public.pem` (`ID:PATH`). `SUF2_PRODUCT_NAME`
+is 1 to 12 printable ASCII characters (default `SUF2ESP32S3`) and `SUF2_FAMILY_ID`
+defaults to `0xc47e5767`.
+`SUF2_PRODUCTION=ON` requires a non-default product name, provisioned public keys
 outside `secret`, `tools/keys` and legacy `host/shared`, and `--no-sign`; sign releases offline. This build guard
 does not make the device secure or provision hardware security.
 
-`SUF2_DECRYPTION_KEYS` selects AES-256 octet JWKs for the recovery application,
-defaulting to the published development AES key. An explicit empty value
-disables provisioning; production never defaults to test keys. The custom
-second-stage bootloader embeds only public signing keys and verifies installed
-plaintext without AES access. See [key provisioning](../../README.md#keys-and-product-id).
-Do not publish recovery binaries containing AES secrets. Host packers still
-produce signing-only packages. Recovery requires an 8 KiB main-task stack;
+`SUF2_DECRYPTION_KEYS` selects SUF2 AES-256 KEY PEM bundles for the recovery
+application, defaulting to the published development AES key. An explicit empty
+value disables provisioning; production never defaults to test keys. The
+custom second-stage bootloader embeds only public signing keys and verifies
+installed plaintext without AES access. See
+[key provisioning](../../README.md#keys-and-product-id).
+Do not publish recovery binaries containing AES secrets. The recovery application
+needs PSRAM (`CONFIG_SPIRAM=y`, quad mode by default; octal-PSRAM modules need an
+override in `sdkconfig.defaults`) and the configure step fails without it. Recovery requires an 8 KiB main-task stack;
 existing SDK configurations must update `CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192`
 or rebuild with `--clean` to pick up the new defaults.
 
@@ -60,18 +63,18 @@ segment headers to map IROM/DROM and load RAM segments. SUF2 hashes the entire
 container; it does not flatten, rebase, or discard any segments.
 
 This native-container interpretation is a platform-specific experimental profile,
-not a claim of flat-image conformance to the draft specification. The wire format
-and host packers are unchanged. It needs specification/conformance review before
+not a claim of flat-image conformance to the draft specification. It needs specification/conformance review before
 being promoted to a supported production profile.
 
-For any host packer, use the same product ID and `--base 0x42000000`, with the
-native application BIN as input:
+Pack the BIN as a single region with the same product name, family ID and signing-key ID:
 
 ```sh
-tools/host/run_python.sh pack --input build/esp32s3/blink/blink.bin \
-  --output my-blink.suf2 --key secret/signing-private.pem \
-  --product-id 53554632455350333253330000000000 --base 0x42000000
+python3 tools/firmware/suf2_region_pack.py --region 0x42000000:build/esp32s3/blink/blink.bin \
+  --output my-blink.suf2 --key secret/signing-private.pem --key-id 1 \
+  --product SUF2ESP32S3 --family 0xc47e5767
 ```
+
+The loader and the bootloader accept exactly one region starting at `0x42000000`.
 
 ## Flash layout
 
@@ -85,11 +88,10 @@ The fixed layout is in [partitions.csv](partitions.csv):
 | SUF2 USB recovery application | `0x030000` | 1 MiB |
 | META journal and commit | `0x130000` | 4 KiB |
 | Authenticated application (`test` subtype) | `0x140000` | 1 MiB |
-| Staging | `0x240000` | 1 MiB |
 
 Both app partitions are 64 KiB aligned so IDF's native mapping is valid. No OTA
 slots or OTA-selection metadata are used. Flash callbacks only erase/program
-META, candidate and staging, and verify programmed bytes by reading them back.
+META and the candidate, and verify programmed bytes by reading them back.
 The updater never overwrites the bootloader, partition table or recovery app.
 
 ## Flash and try
@@ -116,7 +118,10 @@ native USB drive. **Never run `idf.py flash` in the blink project**: IDF's print
 default flash command would replace the recovery app and custom bootloader.
 
 With no committed image, the loader exposes SUF2BOOT. Copy `blink.suf2`; the
-updater verifies, journals, installs, verifies the installed bytes and commits.
+recovery application caches the whole image in PSRAM (up to 1 MiB), verifies the
+signature and the region digest there, and only then erases and programs flash,
+journals, verifies the installed bytes and commits. A rejected package never
+touches flash.
 The next boot checks the retained manifest and image again. Type `u` on the
 blink UART console to request recovery on the next software reset.
 

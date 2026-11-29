@@ -3,10 +3,19 @@
 > **Status: prototype.** Built and tested on the host (unit tests and a flash
 > simulation) but not yet tried on real boards. Do not ship it in products.
 
-The receiver uses the current [draft wire contract](../docs/spec/suf2-specification.md):
-one manifest, 68-byte transport headers, addressed 256-byte chunks and optional
-per-chunk GCM. It processes chunks incrementally into plaintext staging, then
-verifies and copies the candidate. These checks are not evidence of complete
+The receiver implements the region-table draft: a 512-byte block carries a
+transport header (kind, signing-key and master-key IDs, salt, tag), up to 432
+content bytes, and either image data or manifest bytes. The manifest names the
+product (up to 12 characters), signing key, family and up to four regions with
+SHA-256 digests, and carries an ECDSA P-256 low-S signature. Optional
+per-package AES-256-GCM uses a key derived with HKDF-SHA256 from a provisioned
+master key. The [specification](../docs/spec/suf2-specification.md) owns the
+exact contract; see [prototype support](../docs/status.md).
+
+Two receive strategies share one core. RP2 **programs each block into flash as it
+arrives**; ESP32-S3 **caches the whole package in PSRAM, verifies it, then writes
+flash**. Both are validated by host tests, a flash simulation and cross-builds
+only, not on hardware, and give no evidence of full conformance, encrypted
 conformance or hardware security.
 
 This folder holds the device side of SUF2: a portable verifier library, and a
@@ -86,18 +95,16 @@ backend, its minimal configuration, and its build wiring. Another platform
 provides the crypto functions and the storage callbacks in its own
 integration. Native tests reuse the RP2 example's crypto port.
 
-The library requires signatures for all packages. With a provisioned AES-256 key,
-it also accepts encrypted packages. Each chunk's GCM tag must pass before its
-plaintext is written to staging; the manifest signature and complete plaintext
-digest must pass before installation changes the application. Local address,
-size and encryption policy apply even when the manifest arrives last. Missing keys return
-`SUF2_E_NO_DECRYPTION_KEY`; an invalid tag returns `SUF2_E_GCM_TAG`.
-The installer keeps plaintext staging unchanged, re-authenticates it immediately
-before copying into the application slot, then boot-verifies and commits.
-Interrupted installs recheck the stored candidate before resuming; interrupted
-reception still requires every transport block again. Every boot checks the signature and installed
-plaintext digest without requiring an AES key. This is transport encryption,
-not encryption at rest; the host packers remain signing-only.
+The library requires signatures for all packages. With a provisioned master
+key it also accepts encrypted packages: the per-package key is derived once per
+session, each block's GCM tag must pass before its plaintext reaches the staging
+sink, and the manifest signature and every region digest must pass before the
+package is accepted. Local product, family, address, size and region policy
+apply even when the manifest arrives last. Every boot re-checks the signature
+and installed region digests without an AES key. This is transport encryption,
+not encryption at rest, and no encrypted conformance is claimed. The Python and
+.NET packers can sign but not yet encrypt; use the dashboard or
+`tools/firmware/suf2_region_pack.py` to produce region-table packages.
 
 ### Unit tests with Ceedling
 
@@ -221,7 +228,7 @@ tools/firmware/flash.sh rp2040 --blink --dry-run        # show the commands, wri
 If a package is refused, the LED double-flashes and the drive reappears after
 about a second. `STATUS.TXT` says why.
 
-### Keys and product ID
+### Keys, product name and family
 
 Development builds trust `secret/signing-public.pem` by default, matching the
 published signing private key used by the build script. These public test
@@ -229,17 +236,19 @@ credentials are intentionally disclosed and are not suitable for products.
 
 | CMake option | Default | Meaning |
 | --- | --- | --- |
-| `SUF2_TRUSTED_KEYS` | `secret/signing-public.pem` | `;`-separated PEM public keys or X.509 certificates |
-| `SUF2_DECRYPTION_KEYS` | `secret/encryption-key.jwk` | `;`-separated AES-256 octet JWKs; explicit empty value provisions no AES keys |
-| `SUF2_PRODUCT_ID` | ASCII `SUF2RP2040` / `SUF2RP2350` | 32 hex digits; must match the packer's `--product-id` |
+| `SUF2_TRUSTED_KEYS` | `1:secret/signing-public.pem` | `;`-separated `ID:PATH` entries: a nonzero signing-key ID and a PEM public key or certificate |
+| `SUF2_DECRYPTION_KEYS` | `1:secret/master-key.pem` | `;`-separated `ID:PATH` master-key bundles; an explicit empty value provisions none |
+| `SUF2_PRODUCT_NAME` | `SUF2RP2040` / `SUF2RP2350` | 1 to 12 printable ASCII characters; must match the packer's product name |
+| `SUF2_FAMILY_ID` | `0xe48bff56` / `0xe48bff59` | UF2 family ID the loader accepts |
+| `SUF2_MAX_IMAGE_SIZE` | `0x100000` | largest image; sizes the RAM tables (capped to the slot) |
 | `SUF2_SIGNING_KEY` | unset | private key used to pack the example app at build time |
-| `SUF2_PRODUCTION` | `OFF` | refuse test keys and the default product ID |
+| `SUF2_PRODUCTION` | `OFF` | refuse test keys and the default product name |
 | `SUF2_LOADER_SIZE` | `0x10000` | flash reserved for the loader |
 | `SUF2_FLASH_SIZE` | 2 MB / 4 MB | flash size of your board |
 | `SUF2_USB_VID`, `SUF2_USB_PID` | `0x1209`, `0x0001` | the pid.codes test IDs; use your own for products |
 
 With `SUF2_PRODUCTION=ON` the build stops if a key comes from `secret`, `tools/keys` or legacy `host/shared`,
-if a certificate says "TEST ONLY", if the product ID is the default, or if
+if a certificate says "TEST ONLY", if the product name is the default, or if
 `SUF2_SIGNING_KEY` is set. Sign releases offline with the host tools.
 
 `tools/firmware/suf2_keys_header.py` turns the keys into the C table the
@@ -251,8 +260,8 @@ Signing private keys are never compiled into the loader. The RP2 loader reserves
 For example, select decryption keys with:
 
 ```sh
-tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.jwk
-tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.jwk
+tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.pem
+tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.pem
 ```
 
 Use [tools/keys/](../tools/keys/README.md) only to generate local test keys. Production defaults
@@ -267,13 +276,14 @@ and debug protection; this demo does not provision those protections.
 | --- | --- | --- |
 | Loader | `0x000000`, 64 KB | `0x000000`, 64 KB |
 | META (journal and commit) | `0x010000`, 4 KB | `0x010000`, 4 KB |
-| Application slot | `0x011000`, 988 KB | `0x011000`, 2012 KB |
-| Staging | `0x109000`, 988 KB | `0x209000`, 2012 KB |
+| Application slot | `0x011000`, to the end of flash | `0x011000`, to the end of flash |
 
 The application is linked to run at `0x10011000` (XIP address), and packages
-must use that load address. Staging is the same size as the slot, so the
-running application is never touched until a complete package has been
-verified.
+must use that load address. There is no staging area: blocks are programmed into
+the slot as they arrive. The first accepted block invalidates the previous
+application, so a failed or interrupted copy leaves the loader in update mode.
+A package rejected at its first block, before anything is written, leaves the
+old application intact.
 
 ### What the loader does
 
@@ -281,26 +291,24 @@ At reset:
 
 1. If an app asked for update mode (a one-shot flag in watchdog scratch
    registers), go to update mode.
-2. If META holds a journal but no commit, an install was interrupted. Check
-   staging against the journalled manifest again and finish the install.
+2. If META holds a journal but no commit, the copy finished but the commit
+   record was not written. Verify the application again and commit.
 3. If META holds a committed install, run `suf2_verify_boot` on the
    application and jump to it.
 4. Otherwise go to update mode.
 
 In update mode it is a USB drive. Each written sector goes to the SUF2
-session and, if it is a new block, into staging. Once the package is complete
-it is verified, then installed:
+session. A new block is decrypted if needed and programmed into the
+application slot immediately (the first block also erases META, and each flash
+sector is erased once). When the last block arrives the loader:
 
-1. verify staging again;
-2. erase META and write the journal (the manifest);
-3. copy staging into the application slot, sector by sector;
-4. boot-verify the copy;
-5. write the commit record and reboot.
+1. verifies the manifest signature and every region digest against flash;
+2. writes the journal (the manifest) and boot-verifies the application;
+3. writes the commit record and reboots.
 
-A power cut during steps 3 to 5 is finished on the next boot. A cut during
-step 2, which takes a few milliseconds, leaves no journal: the old app no
-longer boots, the loader stays in update mode, and you copy the file again.
-The loader itself is never written.
+A power cut during reception leaves a partial application and no commit, so
+the loader stays in update mode and you copy the file again. A cut after the
+journal is finished on the next boot. The loader itself is never written.
 
 The RP2 `flash_store.c` now supplies only hardware flash callbacks and wiring;
 the journal and install flow live in `suf2/src/suf2_store.c`. Similarly,
@@ -330,12 +338,14 @@ suf2_rp2_add_app(my_app)
 
 `suf2_rp2_add_app` links the app to the application slot and adds
 `suf2_app.h`. Call `suf2_app_request_update()` to reboot into update mode.
-Pack the ELF with any host tool, using the same product ID and
-`--base 0x10011000`:
+`suf2_rp2_add_app` also packs the app at build time when `SUF2_SIGNING_KEY` is set.
+To pack by hand, use the same product name, family ID and signing-key ID with the
+dashboard or `tools/firmware/suf2_region_pack.py`:
 
 ```sh
-suf2 pack --input my_app.elf --output my_app.suf2 --key release-private.pem \
-          --product-id <32 hex digits> --base 0x10011000
+python3 tools/firmware/suf2_region_pack.py --region 0x10011000:my_app.bin \
+    --output my_app.suf2 --key release-private.pem --key-id 1 \
+    --product SUF2RP2040 --family 0xe48bff56
 ```
 
 On RP2040 the slot starts with the app's 256-byte boot2 copy, and the

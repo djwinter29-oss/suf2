@@ -148,12 +148,13 @@ build_esp32() {
     done
     rm -f "$dir/blink/blink.suf2"
     if [[ $sign == 1 ]]; then
-        local config=$dir/suf2-boot/generated/suf2_config.h product base
-        product=$(sed -n 's/^#define SUF2_PRODUCT_ID_HEX "\(.*\)"/\1/p' "$config")
+        local config=$dir/suf2-boot/generated/suf2_config.h product family base
+        product=$(sed -n 's/^#define SUF2_PRODUCT_NAME_INIT "\(.*\)"/\1/p' "$config")
+        family=$(sed -n 's/^#define SUF2_FAMILY_ID \(0x[[:xdigit:]]*\)u$/\1/p' "$config")
         base=$(sed -n 's/^#define SUF2_EXECUTION_BASE \(0x[[:xdigit:]]*\)u$/\1/p' "$config")
-        [[ -n $product && -n $base ]] || { echo "error: ESP32-S3 generated policy is incomplete" >&2; exit 1; }
-        "$repo/tools/host/run_python.sh" pack --input "$dir/blink/blink.bin" \
-            --output "$dir/blink/blink.suf2" --key "$key" --product-id "$product" --base "$base"
+        [[ -n $product && -n $family && -n $base ]] || { echo "error: ESP32-S3 generated policy is incomplete" >&2; exit 1; }
+        python3 "$repo/tools/firmware/suf2_region_pack.py" --region "$base:$dir/blink/blink.bin" \
+            --output "$dir/blink/blink.suf2" --key "$key" --key-id 1 --product "$product" --family "$family"
     fi
     echo "esp32s3 outputs: build/esp32s3/suf2-boot/{bootloader/bootloader.bin,suf2_boot.bin}"
     echo "  build/esp32s3/blink/blink.bin (install only as a signed SUF2 package)"
