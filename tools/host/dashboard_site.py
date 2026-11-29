@@ -13,24 +13,35 @@ CLIs and keys never leave the repository.
 from __future__ import annotations
 
 import argparse
+import html
 from pathlib import Path
 import re
 import shutil
 import sys
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "host/direct/web"
 PUBLIC = (
     "index.html",
+    "favicon.svg",
     "css/styles.css",
     "js/ui/app.js",
     "js/core/input.js",
     "js/core/packer.js",
 )
 GENERATED = ("version.txt",)
+VERSION_MARKER = '<span class="app-version">v0.0.0-debug</span>'
 # A real PEM key has base64 body lines; the dashboard only mentions the header.
 PEM_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s*\n[A-Za-z0-9+/]{40,}")
 REFERENCE = re.compile(r'(?:src|href)="(\.{1,2}/[^"]+)"|from "(\.{1,2}/[^"]+)"')
+
+
+def rendered_index(version: str) -> str:
+    text = (SOURCE / "index.html").read_text(encoding="utf-8")
+    if text.count(VERSION_MARKER) != 1:
+        raise SystemExit("index.html must contain one development version marker")
+    return text.replace(VERSION_MARKER, f'<span class="app-version">v{html.escape(version)}</span>')
 
 
 def build(output: Path, version: str) -> None:
@@ -40,7 +51,10 @@ def build(output: Path, version: str) -> None:
     for name in PUBLIC:
         destination = output / name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(SOURCE / name, destination)
+        if name == "index.html":
+            destination.write_text(rendered_index(version), encoding="utf-8")
+        else:
+            shutil.copyfile(SOURCE / name, destination)
     (output / "version.txt").write_text(f"{version}\n", encoding="utf-8")
     print(f"staged {len(PUBLIC) + len(GENERATED)} files in {output}")
 
@@ -51,7 +65,9 @@ def verify(output: Path, version: str) -> None:
     if files != expected:
         raise SystemExit(f"unexpected site contents: {files}, expected {expected}")
     for name in PUBLIC:
-        if (output / name).read_bytes() != (SOURCE / name).read_bytes():
+        expected_content = (rendered_index(version).encode("utf-8") if name == "index.html"
+                            else (SOURCE / name).read_bytes())
+        if (output / name).read_bytes() != expected_content:
             raise SystemExit(f"{name} differs from host/direct/web/{name}")
     for name in files:
         text = (output / name).read_text(encoding="utf-8")
@@ -59,7 +75,7 @@ def verify(output: Path, version: str) -> None:
             raise SystemExit(f"{name} contains a PEM private key")
         for match in REFERENCE.finditer(text):
             reference = match.group(1) or match.group(2)
-            target = ((output / name).parent / reference).resolve()
+            target = ((output / name).parent / urlsplit(reference).path).resolve()
             if not target.is_relative_to(output.resolve()) or not target.is_file():
                 raise SystemExit(f"{name} refers to missing or non-public {reference}")
     if (output / "version.txt").read_text(encoding="utf-8").strip() != version:

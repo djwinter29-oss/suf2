@@ -106,11 +106,12 @@ write `bytes` with `node:fs`; no private key is returned.
 The public dashboard is at <https://djwinter29-oss.github.io/suf2/>.
 The site is updated on each release, not on every push.
 The [Pages workflow](../../.github/workflows/publish-dashboard.yml) checks out
-the release tag, runs the dashboard checks and tests, and deploys only the five
+the release tag, runs the dashboard checks and tests, and deploys only the six
 public static assets plus a `version.txt`. The host CLIs, local keys and test
 fixtures are never published. The `css/` and `js/` subfolders are preserved in
 the published site and offline archive. `tools/host/dashboard_site.py` stages that file
-list and refuses to deploy if anything else is in it.
+list, inserts the release version in the page header, and refuses to deploy if
+anything else is in it. A source checkout shows `App v0.0.0-debug` in the header.
 
 The Pages source must be set to *GitHub Actions*; see
 [Releasing SUF2](../../docs/deployment/releasing.md#one-time-repository-setup).
