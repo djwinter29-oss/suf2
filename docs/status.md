@@ -44,8 +44,8 @@ The current format rejects the flag values 0 through 7 before any content is pro
 | Provision integer key IDs | Define matching producer and device maps for signing keys and for dedicated master keys. Reject zero IDs, unknown IDs and ambiguous mappings |
 | Encrypted producers | Implement HKDF, fresh CSPRNG salts, one encryption per block number and the rebuild rules for changed runs. Assess salt-collision risk for the deployment instead of substituting a local counter for the old direct-key ledger |
 | Conformance coverage | Implement the catalogue cases and report results for each supported processing strategy |
-| Test vectors | Publish images covering several region counts and every encryption mode, including fragmented manifests, changed-region attacks and reordered reception |
+| Test vectors | The specification includes one informative signed-only byte example. Publish broader vectors covering several region counts and every encryption mode, including fragmented manifests, changed-region attacks and reordered reception |
 | Resource measurements | Measure reception limits, manifest retention, duplicate-detection storage, per-region boot hashing, flash alignment and short-region overhead on real boards |
 | Storage integrations | Demonstrate sparse candidate mapping, preservation of excluded bytes and interruption-safe commit of map, image and manifest. Authorize any special configuration regions separately |
 | Independent review | Commission a security review of the format and of the first implementation before making assurance claims |
-| First release | Tie the first published release to its matching implementations, as required by [specification section 11](spec/suf2-specification.md#11-releases-and-compatibility) |
+| First release | Record the frozen format contract and matching implementations under the [release guidance](deployment/releasing.md#cutting-a-release) |

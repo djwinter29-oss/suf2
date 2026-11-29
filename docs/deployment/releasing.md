@@ -42,6 +42,11 @@ You can run most of this locally with `tools/host/run_tests.sh`,
 
 ## Cutting a release
 
+For the first publication of a format, record its frozen contract, including
+the per-block discriminator, and identify the matching producer and receiver
+versions. Keep the implementation inventory in [SUF2 status](../status.md);
+release notes must distinguish format compatibility from implementation support.
+
 1. Merge everything into `main` and wait for PR Check to pass on that commit.
 2. Tag the commit and push the tag:
 
