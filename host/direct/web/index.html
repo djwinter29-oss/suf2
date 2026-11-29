@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <title>SUF2 · Secured UF2 Package Builder</title>
+  <title>SUF2 Package Builder</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./css/styles.css?v=6">
-  <script type="module" src="./js/ui/app.js?v=14"></script>
+  <link rel="stylesheet" href="./css/styles.css?v=12">
+  <script type="module" src="./js/ui/app.js?v=19"></script>
 </head>
 <body>
   <header class="topbar">
@@ -19,136 +19,231 @@
   </header>
   <main>
     <header class="page-header">
-      <h1>Secured UF2 Package Builder</h1>
-      <p>Choose firmware, set its signed identity and address policy, then build a SUF2 package locally in your browser.</p>
+      <h1>Build a signed SUF2 package</h1>
+      <p>Enter package details, choose firmware, then select signing and optional encryption.</p>
     </header>
-    <aside class="notice" aria-labelledby="security-title">
-      <h2 id="security-title">Draft-format prototype</h2>
-      <p>This dashboard emits the current SUF2 manifest, typed transport and optional HKDF-derived AES-256-GCM blocks. It has not been validated against a receiver or hardware; verify its output independently before use.</p>
-      <p>No files or user keys are uploaded or persisted. <strong>Hosted scripts can read the key you provide.</strong> The bundled signing and master keys are public test fixtures, never product credentials. Clearing inputs cannot guarantee secure memory erasure.</p>
+    <aside class="notice" aria-labelledby="notice-title">
+      <h2 id="notice-title">Before you start</h2>
+      <p>Files and keys are not uploaded, but this page can read any custom key you enter. Demo keys are public: they do not establish trust or protect firmware. Custom key fields clear after each attempt, but browser memory may retain the data.</p>
     </aside>
     <noscript><p class="notice">JavaScript is required for local parsing and signing. Enable it only if you trust this dashboard.</p></noscript>
     <form id="pack-form" novalidate>
-      <fieldset>
-        <legend><span class="step">1</span> Firmware image</legend>
-        <label for="firmware">Local firmware file</label>
-        <input id="firmware" type="file" accept=".bin,.hex,.ihex,.elf,.axf,.uf2" required aria-describedby="firmware-format firmware-help">
+      <fieldset class="full-width">
+        <legend>
+          <span class="step">1</span> Package details
+          <details class="field-help legend-help">
+            <summary aria-label="More about package details"><span aria-hidden="true">?</span></summary>
+            <div class="field-help-popover">Creation time is added automatically from your device clock when you build.</div>
+          </details>
+        </legend>
+        <div class="details-grid">
+          <div class="field-group">
+            <div class="field-label">
+              <label for="product-name">Product name</label>
+              <details class="field-help">
+                <summary aria-label="More about product name"><span aria-hidden="true">?</span></summary>
+                <div class="field-help-popover">Use the exact name configured on the receiver. Up to 12 ASCII characters; case matters.</div>
+              </details>
+            </div>
+            <input id="product-name" type="text" value="suf2 demo" required maxlength="12" placeholder="e.g. SENSOR-A" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="field-group">
+            <div class="field-label">
+              <label for="family-id">Target family ID</label>
+              <details class="field-help">
+                <summary aria-label="More about target family ID"><span aria-hidden="true">?</span></summary>
+                <div class="field-help-popover">Enter the decimal or 0x-prefixed ID configured for this receiver.</div>
+              </details>
+            </div>
+            <input id="family-id" type="text" value="0x12345678" required placeholder="e.g. 0x12345678" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="field-group">
+            <div class="field-label">
+              <label for="security-version">Security version</label>
+              <details class="field-help">
+                <summary aria-label="More about security version"><span aria-hidden="true">?</span></summary>
+                <div class="field-help-popover">Enter an unsigned version value. The receiver decides whether older versions are accepted.</div>
+              </details>
+            </div>
+            <input id="security-version" type="text" value="0" required inputmode="numeric" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="field-group">
+            <div class="field-label">
+              <label for="creator">Creator</label>
+              <details class="field-help">
+                <summary aria-label="More about creator"><span aria-hidden="true">?</span></summary>
+                <div class="field-help-popover">Optional label, up to 15 ASCII characters. It is not verified.</div>
+              </details>
+            </div>
+            <input id="creator" type="text" value="demo user" maxlength="15" spellcheck="false" autocomplete="off">
+          </div>
+        </div>
+      </fieldset>
+      <fieldset class="firmware-section">
+        <legend><span class="step">2</span> Choose firmware</legend>
+        <div class="field-label">
+          <label for="firmware">Local firmware file</label>
+          <details class="field-help">
+            <summary aria-label="Supported firmware files and rules"><span aria-hidden="true">?</span></summary>
+            <div class="field-help-popover">Supports BIN, HEX/IHEX, ELF/AXF and UF2. BIN needs an address; other formats keep their included addresses. Gaps stay empty unless you fill them in HEX. Overlaps are rejected. ELF zero-initialized memory is not included. File and firmware data are limited to 16 MiB each.</div>
+          </details>
+        </div>
+        <input id="firmware" type="file" accept=".bin,.hex,.ihex,.elf,.axf,.uf2" required>
         <p class="help" id="firmware-format" role="status" aria-live="polite">No file selected.</p>
         <div id="hex-gap-controls" hidden>
-          <label class="checkbox" for="fill-gaps">
-            <input id="fill-gaps" type="checkbox" aria-describedby="gap-help">
-            <span>Fill address gaps in this HEX image</span>
-          </label>
-          <p class="help" id="gap-help">Missing addresses become included bytes in the signed region. Review every displayed range before building.</p>
+          <div class="checkbox-row">
+            <label class="checkbox" for="fill-gaps">
+              <input id="fill-gaps" type="checkbox">
+              <span>Fill gaps in this HEX file</span>
+            </label>
+            <details class="field-help">
+              <summary aria-label="More about filling HEX gaps"><span aria-hidden="true">?</span></summary>
+              <div class="field-help-popover">Missing bytes will be added to the signed image using the fill value below.</div>
+            </details>
+          </div>
           <div id="gap-fill-options" hidden>
-            <label for="gap-fill">Gap fill byte</label>
-            <input id="gap-fill" type="text" value="0xFF" maxlength="4" spellcheck="false" autocomplete="off" aria-describedby="gap-fill-help">
-            <p class="help" id="gap-fill-help">Two hexadecimal digits, optionally prefixed with 0x. Default 0xFF commonly matches erased flash; confirm your target's requirements.</p>
+            <div class="field-label">
+              <label for="gap-fill">Gap fill byte</label>
+              <details class="field-help">
+                <summary aria-label="More about the gap fill byte"><span aria-hidden="true">?</span></summary>
+                <div class="field-help-popover">Default 0xFF is common for erased flash. Check your device's requirements.</div>
+              </details>
+            </div>
+            <input id="gap-fill" type="text" value="0xFF" maxlength="4" spellcheck="false" autocomplete="off">
           </div>
         </div>
-        <p class="help" id="firmware-help">Supported extensions are .bin, .hex/.ihex, .elf/.axf and ordinary .uf2. BIN needs a base; addressed formats retain their source addresses. Sparse input stays sparse; gaps are never filled unless you explicitly request HEX filling. Overlaps and out-of-range data are rejected. ELF uses file-backed PT_LOAD physical addresses; BSS is not included. Input and included bytes are each limited to 16 MiB.</p>
         <div id="base-input" hidden>
-          <label for="base">BIN target address</label>
-          <input id="base" type="text" required placeholder="e.g. 0x08004000" spellcheck="false" autocomplete="off" aria-describedby="range-help">
-          <p class="help" id="range-help">Decimal or 0x-prefixed hexadecimal. This address is signed as part of the target address namespace; the receiver's protected policy maps it to storage.</p>
+          <div class="field-label">
+            <label for="base">BIN address</label>
+            <details class="field-help">
+              <summary aria-label="More about the BIN address"><span aria-hidden="true">?</span></summary>
+              <div class="field-help-popover">Enter decimal or 0x-prefixed hexadecimal. This address is included in the package; the receiver decides where it is written.</div>
+            </details>
+          </div>
+          <input id="base" type="text" required placeholder="e.g. 0x08004000" spellcheck="false" autocomplete="off">
         </div>
-        <p class="help" id="base-info" role="status" aria-live="polite">Select a firmware file to review its included address ranges.</p>
+        <p class="help" id="base-info" role="status" aria-live="polite">Select a file to preview the addresses included in the package.</p>
       </fieldset>
       <fieldset>
-        <legend><span class="step">2</span> Signed package identity</legend>
-        <label for="product-name">Product name</label>
-        <input id="product-name" type="text" required maxlength="12" placeholder="e.g. SENSOR-A" spellcheck="false" autocomplete="off" aria-describedby="product-help">
-        <p class="help" id="product-help">0 to 12 printable ASCII characters; case and spaces are significant. Use the exact name configured by the receiver.</p>
-        <label for="family-id">Target family ID</label>
-        <input id="family-id" type="text" required placeholder="e.g. 0x12345678" spellcheck="false" autocomplete="off" aria-describedby="family-help">
-        <p class="help" id="family-help">Unsigned u32, decimal or 0x-prefixed hexadecimal. It is included in every outer block and in the signed manifest.</p>
-        <label for="security-version">Security version</label>
-        <input id="security-version" type="text" value="0" required inputmode="numeric" spellcheck="false" autocomplete="off" aria-describedby="security-version-help">
-        <p class="help" id="security-version-help">Unsigned u32 signed into the manifest. SUF2 does not itself enforce rollback policy.</p>
-        <label for="timestamp">Creation timestamp (Unix seconds)</label>
-        <input id="timestamp" type="text" value="0" required inputmode="numeric" spellcheck="false" autocomplete="off" aria-describedby="timestamp-help">
-        <p class="help" id="timestamp-help">Unsigned u64. Zero means unknown; this informational value is not trusted time or rollback state.</p>
-        <label for="creator">Creator</label>
-        <input id="creator" type="text" maxlength="15" spellcheck="false" autocomplete="off" aria-describedby="creator-help">
-        <p class="help" id="creator-help">Optional 0 to 15 printable ASCII characters. This signed label does not prove a person's identity.</p>
-      </fieldset>
-      <fieldset>
-        <legend><span class="step">3</span> Encryption</legend>
-        <label for="encryption-mode">Encrypt block content</label>
-        <select id="encryption-mode" aria-describedby="encryption-help">
-          <option value="none">None</option>
-          <option value="firmware">Firmware only (plaintext manifest)</option>
-          <option value="all">All blocks (including manifest)</option>
-        </select>
-        <p class="help" id="encryption-help">Signing is always required. Encryption does not hide addresses, lengths, family ID or other outer headers. The receiver must have the matching dedicated K_master and master-key ID.</p>
-        <div id="encryption-options" hidden>
-          <label for="master-key-id">Encryption master-key ID</label>
-          <input id="master-key-id" type="text" value="1" required spellcheck="false" autocomplete="off" aria-describedby="master-key-id-help">
-          <p class="help" id="master-key-id-help">Nonzero u32 provisioned on the receiver and mapped to the dedicated K_master bundle below.</p>
-          <label for="master-key-mode">Master-key selection</label>
-          <select id="master-key-mode" aria-describedby="demo-aes-help">
-            <option value="demo">Use public demo master key (test only)</option>
-            <option value="custom">Use my own master key</option>
-          </select>
-          <p class="help" id="demo-aes-help"><strong>The default master key is intentionally public and provides no confidentiality.</strong> A private signing key does not make demo encryption confidential.</p>
-          <div id="custom-master-key" hidden>
-            <label for="master-key-file">SUF2 AES-256 master-key PEM file</label>
-            <input id="master-key-file" type="file" accept=".pem" aria-describedby="master-key-help">
-            <label for="master-key-pem">Or paste the master-key PEM bundle</label>
-            <textarea id="master-key-pem" rows="4" placeholder="-----BEGIN SUF2 AES-256 MASTER KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="master-key-help"></textarea>
-            <p class="help" id="master-key-help">Choose exactly one source, up to 16 KiB. The dedicated bundle supplies 32 bytes of K_master and a test-only marker; enter its provisioned numeric ID above. Legacy direct-AES bundles are rejected. Key inputs are cleared after every attempt.</p>
+        <legend><span class="step">3</span> Signing key</legend>
+        <div class="key-controls">
+          <div>
+            <div class="field-label">
+              <label for="signing-key-id">Signing key ID</label>
+              <details class="field-help">
+                <summary aria-label="More about signing key ID"><span aria-hidden="true">?</span></summary>
+                <div class="field-help-popover">Must match the signing key configured on your receiver.</div>
+              </details>
+            </div>
+            <input id="signing-key-id" type="text" value="1" required spellcheck="false" autocomplete="off">
+          </div>
+          <div>
+            <label for="key-mode">Key selection</label>
+            <select id="key-mode">
+              <option value="demo">Demo key (test only)</option>
+              <option value="custom">My own key</option>
+            </select>
           </div>
         </div>
+        <div id="custom-key" hidden>
+          <div class="field-label">
+            <label for="key-file">Private key file (.pem)</label>
+            <details class="field-help">
+              <summary aria-label="More about signing key format"><span aria-hidden="true">?</span></summary>
+              <div class="field-help-popover">Use an unencrypted P-256 PKCS#8 key that matches the signing key ID.</div>
+            </details>
+          </div>
+          <input id="key-file" type="file" accept=".pem,.key">
+          <label for="key-pem">Or paste your private key</label>
+          <textarea id="key-pem" rows="5" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        </div>
       </fieldset>
       <fieldset>
-        <legend><span class="step">4</span> Signing key</legend>
-        <label for="signing-key-id">Signing-key ID</label>
-        <input id="signing-key-id" type="text" value="1" required spellcheck="false" autocomplete="off" aria-describedby="signing-id-help">
-        <p class="help" id="signing-id-help">Nonzero u32 selecting a public key already provisioned on the receiver. IDs are labels, not hashes; enter the matching configured value.</p>
-        <label for="key-mode">Key selection</label>
-        <select id="key-mode" aria-describedby="demo-key-help">
-          <option value="demo">Use public demo key (test only)</option>
-          <option value="custom">Use my own key</option>
+        <legend><span class="step">4</span> Encryption (optional)</legend>
+        <div class="field-label">
+          <label for="encryption-mode">Encrypt package contents</label>
+          <details class="field-help">
+            <summary aria-label="More about encryption"><span aria-hidden="true">?</span></summary>
+            <div class="field-help-popover">Addresses and package headers remain visible. Your receiver must have the matching encryption key.</div>
+          </details>
+        </div>
+        <select id="encryption-mode">
+          <option value="none">No encryption</option>
+          <option value="firmware">Firmware only (manifest stays readable)</option>
+          <option value="all">Everything (including manifest)</option>
         </select>
-        <p class="help" id="demo-key-help"><strong>The default key is intentionally public.</strong> Anyone can sign with it. Use it only with development devices that trust its matching public key, never for products.</p>
-        <div id="custom-key" hidden>
-          <label for="key-file">Unencrypted PKCS#8 PEM file</label>
-          <input id="key-file" type="file" accept=".pem,.key" aria-describedby="key-help">
-          <label for="key-pem">Or paste the PEM private key</label>
-          <textarea id="key-pem" rows="5" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="key-help"></textarea>
-          <p class="help" id="key-help">Choose exactly one key source. ECDSA P-256 only, up to 64 KiB; encrypted PEM and SEC1 keys are unsupported. The key must correspond to the public key provisioned for the signing-key ID above. Key inputs are cleared after every attempt.</p>
+        <div id="encryption-options" hidden>
+          <div class="key-controls">
+            <div>
+              <div class="field-label">
+                <label for="master-key-id">Encryption key ID</label>
+                <details class="field-help">
+                  <summary aria-label="More about encryption key ID"><span aria-hidden="true">?</span></summary>
+                  <div class="field-help-popover">Enter the ID configured for this key on your receiver.</div>
+                </details>
+              </div>
+              <input id="master-key-id" type="text" value="1" required spellcheck="false" autocomplete="off">
+            </div>
+            <div>
+              <label for="master-key-mode">Key selection</label>
+              <select id="master-key-mode">
+                <option value="demo">Demo key (test only)</option>
+                <option value="custom">My own master key</option>
+              </select>
+            </div>
+          </div>
+          <div id="custom-master-key" hidden>
+            <div class="field-label">
+              <label for="master-key-file">SUF2 master-key file (.pem)</label>
+              <details class="field-help">
+                <summary aria-label="More about master-key format"><span aria-hidden="true">?</span></summary>
+                <div class="field-help-popover">Choose a SUF2 master-key bundle. Older direct AES key files are not supported.</div>
+              </details>
+            </div>
+            <input id="master-key-file" type="file" accept=".pem">
+            <label for="master-key-pem">Or paste the master-key bundle</label>
+            <textarea id="master-key-pem" rows="4" placeholder="-----BEGIN SUF2 AES-256 MASTER KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+          </div>
         </div>
       </fieldset>
       <div class="actions">
-        <button id="pack" type="submit">Sign &amp; build .suf2</button>
-        <button id="clear" type="button" class="secondary">Clear all</button>
+        <button id="pack" type="submit" disabled>Build signed package</button>
+        <button id="view-package" type="button" class="secondary" hidden>View package</button>
+        <button id="clear" type="button" class="secondary">Reset form</button>
       </div>
+      <p id="build-help" class="help" role="status" aria-live="polite">Select valid firmware and complete required details to enable building.</p>
     </form>
     <p id="status" role="status" aria-live="polite"></p>
     <div id="error" class="error" role="alert" tabindex="-1" hidden></div>
-    <section id="result" aria-labelledby="result-title" hidden>
-      <h2 id="result-title">Package ready</h2>
-      <p id="result-help"></p>
+    <dialog id="result" aria-labelledby="result-title" aria-describedby="result-help">
+      <div class="result-heading">
+        <div>
+          <h2 id="result-title">Package ready</h2>
+          <p id="result-help"></p>
+        </div>
+        <button id="close-result" type="button" class="secondary">Close</button>
+      </div>
       <dl>
-        <dt>Included image bytes</dt><dd id="image-size"></dd>
-        <dt>Regions</dt><dd id="region-count"></dd>
+        <dt>Firmware data</dt><dd id="image-size"></dd>
+        <dt>Address regions</dt><dd id="region-count"></dd>
         <dt>Family ID</dt><dd id="family-id-result"></dd>
-        <dt>Package size</dt><dd id="package-size"></dd>
-        <dt>Manifest size</dt><dd id="manifest-size"></dd>
-        <dt>Signing-key ID</dt><dd id="signing-id"></dd>
-        <dt>Image chunks</dt><dd id="chunk-count"></dd>
-        <dt>Manifest fragments</dt><dd id="fragment-count"></dd>
+        <dt>Package file</dt><dd id="package-size"></dd>
+        <dt>Signing key ID</dt><dd id="signing-id"></dd>
         <dt>Encryption</dt><dd id="encryption-summary"></dd>
-        <dt>Master-key ID</dt><dd id="encryption-id"></dd>
-        <dt>Encrypted blocks</dt><dd id="encrypted-blocks"></dd>
-        <dt>Transport</dt><dd id="transport-profile"></dd>
+        <dt>Encryption key ID</dt><dd id="encryption-id"></dd>
       </dl>
+      <details class="technical-details">
+        <summary>Technical details</summary>
+        <dl>
+          <dt>Manifest size</dt><dd id="manifest-size"></dd>
+          <dt>Image chunks</dt><dd id="chunk-count"></dd>
+          <dt>Manifest fragments</dt><dd id="fragment-count"></dd>
+          <dt>Encrypted blocks</dt><dd id="encrypted-blocks"></dd>
+          <dt>Transport</dt><dd id="transport-profile"></dd>
+        </dl>
+      </details>
       <a id="download" class="download">Download .suf2</a>
-    </section>
-    <footer>
-      <p>SUF2 draft · P-256 / SHA-256 · canonical low-S signature · optional HKDF-SHA-256 and AES-256-GCM</p>
-      <p>Identifiers select keys already provisioned on a device; they do not establish trust. A self-signed certificate is not a trust anchor.</p>
-    </footer>
+    </dialog>
   </main>
 </body>
 </html>

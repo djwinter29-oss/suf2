@@ -1,5 +1,5 @@
-import { MAX_BYTES } from "./input.js?v=5";
-export { parseFirmware, parseFirmwareSegments } from "./input.js?v=5";
+import { MAX_BYTES } from "./input.js?v=6";
+export { parseFirmware, parseFirmwareSegments } from "./input.js?v=6";
 
 export const P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 const MANIFEST_DOMAIN = new TextEncoder().encode("SUF2-REGION-MANIFEST\0");
@@ -90,6 +90,19 @@ function pemBytes(pem) {
     throw new Error("Private key PEM contains invalid base64.");
   }
   return Uint8Array.from(atob(body), character => character.charCodeAt(0));
+}
+
+export async function validateSigningKeyPem(pem, crypto = globalThis.crypto) {
+  if (!crypto?.subtle) throw new Error("WebCrypto is unavailable. Use HTTPS or localhost in a supported browser.");
+  let der;
+  try {
+    der = pemBytes(pem);
+    await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  } catch (error) {
+    throw new Error("Supply a valid unencrypted PKCS#8 P-256 private key.", { cause: error });
+  } finally {
+    der?.fill(0);
+  }
 }
 
 function lowSSignature(signature) {

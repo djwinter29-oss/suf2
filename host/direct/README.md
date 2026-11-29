@@ -51,10 +51,11 @@ support. HTTPS or localhost is required; opening `index.html` directly as a
    For HEX only, gap filling is an explicit option. Any selected fill bytes
    become part of the signed region. Input and included firmware are limited
    to 16 MiB.
-3. Enter the product name (0 to 12 printable ASCII characters) and target
-   family ID. The family ID is signed in the manifest and repeated in every
-   outer block. Also set the security version, optional informational
-   timestamp and creator. These values do not grant trust or enforce rollback.
+3. Set the product name and target family ID. They default to `suf2 demo` and
+   `0x12345678`. The family ID is signed in the manifest and repeated in every
+   outer block. The security version defaults to `0`, and the creator defaults
+   to `demo user`. The dashboard adds a timestamp from your device clock when
+   you build. These values do not grant trust or enforce rollback.
 4. Enter the signing-key ID configured on the receiver. This numeric ID is a
    label, not a hash of the public key. The selected private key must match the
    public key provisioned for that ID. Signing is mandatory.
@@ -65,7 +66,7 @@ support. HTTPS or localhost is required; opening `index.html` directly as a
    HKDF-SHA-256 and uses the global block number for each AES-GCM nonce.
    Package headers and image addresses remain visible.
 6. Build and download `.suf2`. Key inputs are cleared after each attempt.
-   **Clear all** also revokes the current download.
+   **Reset form** also revokes the current download.
 
 The dashboard currently limits packages to 1,024 regions, 65,536 blocks and
 16 MiB of included image bytes. These are local prototype limits, not format

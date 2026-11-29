@@ -1,11 +1,15 @@
-import { MAX_BYTES, parseAddress, parseFill, parseFirmwareSegments } from "../core/input.js?v=5";
-import { hex, packSigned, parseTimestamp } from "../core/packer.js?v=6";
-import { DEMO_PRIVATE_KEY_PEM, DEMO_MASTER_KEY_PEM } from "./demo-key.js?v=3";
+import { MAX_BYTES, parseAddress, parseFill, parseFirmwareSegments } from "../core/input.js?v=6";
+import {
+  hex, packSigned, parseCreator, parseIdentifier, parseMasterKey, parseProductName, validateSigningKeyPem
+} from "../core/packer.js?v=8";
+import { DEMO_PRIVATE_KEY_PEM, DEMO_MASTER_KEY_PEM } from "./demo-key.js?v=4";
 
 const element = id => document.getElementById(id);
 const form = element("pack-form");
 let downloadUrl;
 let selectionVersion = 0;
+let buildCheckVersion = 0;
+let firmwarePreview;
 
 const addressText = address => `0x${address.toString(16).padStart(8, "0")}`;
 const fillText = fill => `0x${fill.toString(16).padStart(2, "0").toUpperCase()}`;
@@ -21,11 +25,90 @@ function firmwareOptions(format) {
 
 function firmwareSummary(parsed, options) {
   const ranges = parsed.regions.map(region =>
-    `${addressText(region.address)}-${addressText(region.address + region.bytes.length)}`
+    `${addressText(region.address)} to ${addressText(region.address + region.bytes.length - 1)}`
   );
-  const label = parsed.regions.length === 1 ? "region" : "regions";
-  const fill = options.fillGaps ? ` Gap fill ${fillText(options.fill)} is included in the signed image.` : "";
-  return `${parsed.totalBytes.toLocaleString()} included bytes across ${parsed.regions.length} ${label}: ${ranges.join(", ")}.${fill}`;
+  const label = parsed.regions.length === 1 ? "address range" : "address ranges";
+  const fill = parsed.filledGaps ? ` Filled gaps with ${fillText(options.fill)}.` : "";
+  return `${parsed.totalBytes.toLocaleString()} bytes across ${parsed.regions.length} ${label}: ${ranges.join(", ")}.${fill}`;
+}
+
+function firmwarePreviewMatches() {
+  const file = element("firmware").files[0];
+  return Boolean(file && firmwarePreview?.file === file &&
+    firmwarePreview.base === element("base").value &&
+    firmwarePreview.fillGaps === element("fill-gaps").checked &&
+    firmwarePreview.fill === element("gap-fill").value);
+}
+
+async function updateBuildAvailability() {
+  const version = ++buildCheckVersion;
+  const button = element("pack");
+  const hint = element("build-help");
+  button.disabled = true;
+  if (!globalThis.crypto?.subtle) {
+    hint.textContent = "WebCrypto is unavailable; serve this page over HTTPS or localhost.";
+    return;
+  }
+  try {
+    if (!firmwarePreviewMatches()) throw new Error("Select and validate a firmware file to enable building.");
+    if (!element("product-name").value.length) throw new Error("Enter a product name.");
+    parseProductName(element("product-name").value);
+    parseIdentifier(element("signing-key-id").value, "Signing-key ID");
+    parseAddress(element("family-id").value, "Family ID");
+    parseAddress(element("security-version").value, "Security version");
+    parseCreator(element("creator").value);
+
+    const signingMode = element("key-mode").value;
+    if (signingMode === "custom") {
+      const keyFile = element("key-file").files[0];
+      let keyPem = element("key-pem").value;
+      if (Boolean(keyFile) === Boolean(keyPem.trim())) {
+        throw new Error("Choose exactly one private key source: file or pasted PEM.");
+      }
+      if (keyFile) {
+        if (!keyFile.size || keyFile.size > 65536) throw new Error("Private key file must be 1 byte to 64 KiB.");
+        keyPem = await keyFile.text();
+      }
+      if (version !== buildCheckVersion) return;
+      await validateSigningKeyPem(keyPem);
+      keyPem = null;
+    } else if (signingMode !== "demo") {
+      throw new Error("Choose a supported signing key option.");
+    }
+
+    const encryptionMode = element("encryption-mode").value;
+    if (!["none", "firmware", "all"].includes(encryptionMode)) {
+      throw new Error("Choose a supported encryption option.");
+    }
+    if (encryptionMode !== "none") {
+      if (!globalThis.crypto.getRandomValues) throw new Error("A secure random generator is required for encryption.");
+      parseIdentifier(element("master-key-id").value, "Encryption master-key ID");
+      const masterKeyMode = element("master-key-mode").value;
+      if (masterKeyMode === "custom") {
+        const keyFile = element("master-key-file").files[0];
+        let masterKeyPem = element("master-key-pem").value;
+        if (Boolean(keyFile) === Boolean(masterKeyPem.trim())) {
+          throw new Error("Choose exactly one master-key source: file or pasted PEM.");
+        }
+        if (keyFile) {
+          if (!keyFile.size || keyFile.size > 16384) throw new Error("Master-key file must be 1 byte to 16 KiB.");
+          masterKeyPem = await keyFile.text();
+        }
+        if (version !== buildCheckVersion) return;
+        const bundle = parseMasterKey(masterKeyPem);
+        bundle.key.fill(0);
+        masterKeyPem = null;
+      } else if (masterKeyMode !== "demo") {
+        throw new Error("Choose a supported master-key option.");
+      }
+    }
+    if (version !== buildCheckVersion) return;
+    button.disabled = false;
+    hint.textContent = "Ready to build.";
+  } catch (error) {
+    if (version !== buildCheckVersion) return;
+    hint.textContent = error instanceof Error ? error.message : "Complete all required details to enable building.";
+  }
 }
 
 function clearKey() {
@@ -42,25 +125,29 @@ element("key-mode").addEventListener("change", () => {
   clearKey();
   clearResult();
   element("custom-key").hidden = element("key-mode").value !== "custom";
+  return updateBuildAvailability();
 });
 
 element("encryption-mode").addEventListener("change", () => {
   clearMasterKey();
   clearResult();
   element("encryption-options").hidden = element("encryption-mode").value === "none";
+  return updateBuildAvailability();
 });
 
 element("master-key-mode").addEventListener("change", () => {
   clearMasterKey();
   clearResult();
   element("custom-master-key").hidden = element("master-key-mode").value !== "custom";
+  return updateBuildAvailability();
 });
 
 function clearResult() {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
   downloadUrl = undefined;
   element("download").removeAttribute("href");
-  element("result").hidden = true;
+  if (element("result").open) element("result").close();
+  element("view-package").hidden = true;
   element("status").textContent = "";
   for (const id of [
     "image-size", "region-count", "family-id-result", "package-size", "signing-id",
@@ -69,7 +156,16 @@ function clearResult() {
   ]) element(id).textContent = "";
 }
 
-form.addEventListener("input", clearResult);
+form.addEventListener("input", () => {
+  clearResult();
+  return updateBuildAvailability();
+});
+form.addEventListener("change", () => {
+  clearResult();
+  return updateBuildAvailability();
+});
+element("view-package").addEventListener("click", () => element("result").showModal());
+element("close-result").addEventListener("click", () => element("result").close());
 
 function reportError(message) {
   element("status").textContent = "";
@@ -119,6 +215,7 @@ element("firmware").addEventListener("click", async event => {
 
 async function previewFirmware() {
   const version = ++selectionVersion;
+  firmwarePreview = undefined;
   clearResult();
   element("status").textContent = "";
   element("error").hidden = true;
@@ -126,9 +223,10 @@ async function previewFirmware() {
   const file = element("firmware").files[0];
   element("firmware-format").textContent = "No file selected.";
   element("base-input").hidden = true;
-  element("base-info").textContent = "Select a firmware file to review its included address ranges.";
+  element("base-info").textContent = "Select a file to preview the addresses included in the package.";
   element("hex-gap-controls").hidden = true;
   element("gap-fill-options").hidden = !element("fill-gaps").checked;
+  void updateBuildAvailability();
   if (!file) return;
   let format;
   try {
@@ -140,11 +238,19 @@ async function previewFirmware() {
     const parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), firmwareOptions(format));
     if (version !== selectionVersion) return;
     element("base-info").textContent = firmwareSummary(parsed, firmwareOptions(format));
+    firmwarePreview = {
+      file,
+      base: element("base").value,
+      fillGaps: element("fill-gaps").checked,
+      fill: element("gap-fill").value
+    };
+    await updateBuildAvailability();
   } catch (error) {
     if (version !== selectionVersion) return;
     if (!format) element("firmware-format").textContent = "Unrecognized file extension.";
     else element("base-info").textContent = "Unable to validate the firmware address ranges.";
     reportError(error.message);
+    await updateBuildAvailability();
   }
 }
 
@@ -155,9 +261,11 @@ element("firmware").addEventListener("change", () => {
 });
 element("fill-gaps").addEventListener("change", previewFirmware);
 element("gap-fill").addEventListener("change", previewFirmware);
+element("base").addEventListener("change", previewFirmware);
 
 element("clear").addEventListener("click", () => {
   selectionVersion++;
+  firmwarePreview = undefined;
   form.reset();
   element("custom-key").hidden = true;
   element("custom-master-key").hidden = true;
@@ -169,11 +277,12 @@ element("clear").addEventListener("click", () => {
   element("base-input").hidden = true;
   element("hex-gap-controls").hidden = true;
   element("gap-fill-options").hidden = true;
-  element("base-info").textContent = "Select a firmware file to review its included address ranges.";
+  element("base-info").textContent = "Select a file to preview the addresses included in the package.";
   element("error").hidden = true;
   element("error").textContent = "";
-  element("status").textContent = "All inputs and the download have been cleared.";
+  element("status").textContent = "Form reset.";
   element("firmware").focus();
+  return updateBuildAvailability();
 });
 
 form.addEventListener("submit", async event => {
@@ -181,7 +290,7 @@ form.addEventListener("submit", async event => {
   clearResult();
   element("error").hidden = true;
   element("error").textContent = "";
-  element("status").textContent = "Parsing firmware and building the signed package locally…";
+  element("status").textContent = "Building your package in this browser…";
   let privateKeyPem;
   let keyFile;
   let masterKeyPem;
@@ -233,7 +342,7 @@ form.addEventListener("submit", async event => {
       signingKeyId: element("signing-key-id").value,
       familyId: parseAddress(element("family-id").value, "Family ID"),
       securityVersion: parseAddress(element("security-version").value, "Security version"),
-      timestamp: parseTimestamp(element("timestamp").value),
+      timestamp: BigInt(Math.floor(Date.now() / 1000)),
       creator: element("creator").value,
       privateKeyPem,
       encryptionMode,
@@ -260,19 +369,16 @@ form.addEventListener("submit", async event => {
     element("encrypted-blocks").textContent = result.encryptedBlocks.toLocaleString();
     element("transport-profile").textContent = "SUF2 specification transport";
     element("result-help").textContent = encryptionMode === "none"
-      ? "Signed, not encrypted. Confirm the family, product and every address range against device policy."
-      : "Encrypted with a fresh package salt and HKDF-derived package key. Headers and image addresses remain visible.";
-    if (parsed.filledGaps) element("result-help").textContent += " Explicitly requested gap-fill bytes are included in the signed region.";
+      ? "Signed, not encrypted. Check the family ID and address ranges before using it."
+      : "Selected content is encrypted. Addresses and package headers remain visible.";
+    if (parsed.filledGaps) element("result-help").textContent += ` Gap bytes were added using ${fillText(options.fill)}.`;
+    if (demo) element("result-help").textContent += " Signed with the public demo key; development use only.";
     if (encryptionMode !== "none" && (demoEncryption || result.encryptionTestOnly)) {
-      element("result-help").textContent += " The selected public/test master key provides no confidentiality.";
+      element("result-help").textContent += " The selected demo/test key is public and does not protect firmware.";
     }
-    element("result").hidden = false;
-    const signingNotice = demo ? "Signed with the public demo key: test only, not for products." : "Signed with your key.";
-    const encryptionNotice = encryptionMode === "none" ? "Firmware is not encrypted."
-      : demoEncryption ? "The public demo master key provides no confidentiality."
-      : result.encryptionTestOnly ? "A test-only master key provides no confidentiality."
-      : "Encrypted with the selected master key.";
-    element("status").textContent = `Package ready. ${signingNotice} ${encryptionNotice} Key inputs cleared.`;
+    element("view-package").hidden = false;
+    element("status").textContent = "Package ready. Review and download it in the dialog.";
+    element("result").showModal();
     element("download").focus();
   } catch (error) {
     reportError(error.message || "Packing failed.");
@@ -284,6 +390,7 @@ form.addEventListener("submit", async event => {
     clearKey();
     clearMasterKey();
     for (const control of form.elements) control.disabled = false;
+    await updateBuildAvailability();
   }
 });
 
@@ -292,7 +399,10 @@ window.addEventListener("pagehide", () => {
   clearKey();
   clearMasterKey();
   clearResult();
+  void updateBuildAvailability();
 });
+
+void updateBuildAvailability();
 
 if (!globalThis.crypto?.subtle) {
   reportError("WebCrypto is unavailable. Serve this dashboard over HTTPS or localhost in a supported browser.");
