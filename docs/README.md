@@ -13,7 +13,7 @@ platform must enforce authentication, safe commit and per-boot verification.
 The current contract is a draft, not implemented conformance. For the exact
 proposal and its differences from runnable prototypes, read the
 [specification](spec/suf2-specification.md) and its
-[prototype support status](spec/suf2-specification.md#13-open-items).
+[prototype support status](status.md).
 Existing tests do not establish full draft conformance or platform assurance.
 
 ## Documentation ownership
@@ -29,7 +29,7 @@ another copy of its details.
 | Motivation and design trade-offs | [Why SUF2?](why-suf2.md) |
 | Receiver design choices and board integration guidance | [Design guidelines](implementers/design-guidelines.md) and [platform integration](implementers/platform-integration.md) |
 | Actual tool/firmware usage and implementation-specific behavior | [Host tools](../host/README.md), [dashboard](../host/direct/README.md) and [firmware](../firmware/README.md) |
-| Draft-to-prototype compatibility summary | [Specification support status](spec/suf2-specification.md#13-open-items) |
+| Draft-to-prototype compatibility summary | [Implementation status](status.md) |
 
 For a wire-format change, update the specification and any affected conformance
 cases. Do not copy the new field, flag or size into every README or guide.

@@ -12,7 +12,7 @@ buffer a package, stage it or process chunks as they arrive; every path must
 verify the complete candidate and installed image before boot eligibility.
 
 The exact wire contract and
-[prototype compatibility status](docs/spec/suf2-specification.md#13-open-items)
+[prototype compatibility status](docs/status.md)
 live in the [specification](docs/spec/suf2-specification.md), not this overview.
 Current tools do not implement the revised region-table draft. Dashboard
 encryption is experimental and incompatible with current firmware; use

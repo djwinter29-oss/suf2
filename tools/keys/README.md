@@ -26,7 +26,7 @@ and device must use the same identifier.
 This is the current prototype bundle format. The
 [specification](../../docs/spec/suf2-specification.md#61-identifiers) owns
 draft provisioning requirements, and
-[prototype support](../../docs/spec/suf2-specification.md#13-open-items)
+[prototype support](../../docs/status.md)
 records migration status. The generator and provisioning tools have not
 migrated. Do not truncate existing IDs; a new contract requires matching
 producer/device assignments and corresponding tooling changes.

@@ -125,4 +125,4 @@ show the costs.
 
 ## Project status
 
-SUF2 is a design-stage proposal, not a reviewed or hardware-validated product. For prototype compatibility, see [specification section 13](spec/suf2-specification.md#13-open-items). The [documentation index](README.md) gives the reading order.
+SUF2 is a design-stage proposal, not a reviewed or hardware-validated product. For prototype compatibility, see [implementation status](status.md). The [documentation index](README.md) gives the reading order.

@@ -13,7 +13,7 @@ firmware. Leave encryption at **None** for current-loader compatibility.
 
 **Sparse region-table support is draft-only.** The
 [specification](../../docs/spec/suf2-specification.md) owns the proposed wire
-contract; [prototype support](../../docs/spec/suf2-specification.md#13-open-items)
+contract; [prototype support](../../docs/status.md)
 describes its differences from current implementations.
 This dashboard still emits contiguous-image packages. Its
 explicit HEX gap-fill option creates included filler bytes; it does not emit
@@ -113,7 +113,7 @@ or a substitute for the new package's product ID and signature. See the
 [upstream UF2 layout](https://github.com/microsoft/uf2#file-format).
 
 With **None**, output uses the previous transport draft described in
-[`suf2-specification.md` section 13](../../docs/spec/suf2-specification.md#13-open-items):
+[implementation status](../../docs/status.md):
 256-byte manifest, domain-separated SHA-256/ECDSA signature in P1363 low-S form,
 point-derived signing-key ID, manifest-derived package ID, and ascending 512-byte
 UF2 blocks with a 68-byte transport header and 256-byte image chunks. Block 0

@@ -10,7 +10,7 @@ chunks and optional image-only `SUF2-CHUNK-AEAD` GCM. These describe implemented
 prototype behavior, not the revised draft. The receiver does not support the
 dashboard's experimental encrypted output or the region-table profile.
 The [specification](../docs/spec/suf2-specification.md) owns the exact proposed
-contract; see [prototype support](../docs/spec/suf2-specification.md#13-open-items)
+contract; see [prototype support](../docs/status.md)
 for compatibility and migration status.
 It processes chunks incrementally into plaintext staging, then
 verifies and copies the candidate. These checks are not evidence of complete

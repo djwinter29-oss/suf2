@@ -18,7 +18,7 @@ The [specification](../docs/spec/suf2-specification.md#61-identifiers) owns the
 draft's key-selection and provisioning requirements. Current tools still derive
 16-byte signing IDs and read opaque 16-byte AES IDs from these bundles.
 The fixtures and tools have not migrated; follow
-[prototype support](../docs/spec/suf2-specification.md#13-open-items) when
+[prototype support](../docs/status.md) when
 planning matching producer and device provisioning changes. Do not truncate
 existing IDs to make them fit another contract.
 

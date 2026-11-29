@@ -9,7 +9,7 @@ packers use standard UF2 first magic `0x0A324655`. These are implementation
 details of the runnable prototypes, not the current draft wire contract.
 For that contract and migration status, see the
 [specification](../docs/spec/suf2-specification.md) and
-[prototype support](../docs/spec/suf2-specification.md#13-open-items).
+[prototype support](../docs/status.md).
 No packer has migrated to the region-table draft. Dashboard encryption uses
 earlier contiguous flags 2/3, not that profile.
 Current key tooling still derives 16-byte signing IDs and uses opaque 16-byte

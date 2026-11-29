@@ -5,13 +5,13 @@ These are preliminary notes for applying the generic [secure boot trust-chain re
 Reference integrations are in [firmware/](../../firmware/README.md). They show the update and boot checks; they do not provision chip security features.
 
 These integrations use the previous contiguous transport draft (flags 0/1, a
-plaintext manifest and image-only GCM), not the sparse mapped-image contract in
-the [specification](../spec/suf2-specification.md#13-open-items). They use
+plaintext manifest and image-only GCM), not the contract in the
+[specification](../spec/suf2-specification.md); see the [status record](../status.md). They use
 incremental chunk processing into separate plaintext staging. They verify
 the candidate, copy it, verify the installed image and commit last. They do not
 demonstrate every processing or storage option permitted by the specification.
 
-The [prototype support status](../spec/suf2-specification.md#13-open-items)
+The [prototype support status](../status.md)
 owns the draft-to-implementation comparison; this guide does not repeat a
 field-by-field migration checklist.
 Sparse support needs per-range write/read policy, exact region coverage,

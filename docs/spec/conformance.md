@@ -5,7 +5,7 @@ Draft checks for the [SUF2 specification](suf2-specification.md). These are inte
 The specification owns the region-table wire contract. This catalogue owns
 fixture choices, mutations and expected outcomes, not another layout or
 algorithm definition. Use the linked specification for unchanged fields and
-the [prototype support status](suf2-specification.md#13-open-items) to distinguish
+the [prototype support status](../status.md) to distinguish
 these intended cases from tests of earlier implementations.
 
 ## Reporting results
@@ -122,6 +122,9 @@ Transport bounds and session association precede buffering. Local image bounds, 
 | V49 | Interleave types across global indices, including an image at zero and a manifest offset-zero fragment at a nonzero index; reverse/shuffle arrival | Accept; flags select type, offsets assemble the manifest and actual global indices select unique nonces |
 | V50 | Fragment across magic, R, region-entry and signature boundaries, including one-byte fragments and manifest offsets unordered by global index; repeat with mixed encryption | Accept under optional policy and declared limits; authenticate encrypted slices before use, validate R only when its bytes are available, and verify signature only after complete assembly |
 | V51 | M_max = 440 bytes: accept R = 4 under a local exact R_expected = 4 policy; then accept R = 1, 2 and 4 under an allowed-count policy, and R = 1 ... 8 with no additional count restriction | Accept only as configured; count acceptance is independent of byte capacity, with no extra manifest field or prescribed comparison rule |
+| V52 | Single-region 300-byte image with C = 256 and C_manifest = 80, delivered as image `0x08000000` (256 bytes) at index 0, manifest offset 80 (80 bytes) at index 1, image `0x08000100` (44 bytes) at index 2 and manifest offset 0 (80 bytes) at index 3; repeat in every arrival order and with encryption | Accept; payload sizes 300, 124, 88 and 124; manifest coverage 0 ... 159 is exact; image order follows addresses; nonces use global indices 0 ... 3 |
+| V53 | Producer and verifier with a message-hashing ECDSA API and with a prehashed API, using the same manifest | Both signatures cover SHA-256 of the same 77 + 40 x R-byte message, hashed once; a signature over only the region digests, or over a double hash, is rejected |
+| V54 | Image blocks whose `blockNo` order does not match increasing address order (for example, blocks 0 and 2 swapped), manifest blocks interleaved | Reject; the receiver orders image blocks by `blockNo` and does not re-sort by address to repair the package |
 
 V27 is retired: larger padded payload declarations are no longer valid; V46 and T78 cover canonical sizing. V31 remains retired for encrypted key ID zero. V38/V39 remain retired from the single-block revision; V49/V50 cover the newly defined fragmented layout without reusing IDs. V36 retains all-zero-salt acceptance with a nonzero key ID.
 
@@ -165,6 +168,7 @@ Send the manifest first for the named-stage checks unless stated otherwise. Expe
 | S32 | Plaintext block with nonzero package salt | Format; no key derivation or encrypted-session selection |
 | S33 | Change signed manifest familyID F1 to F2 without re-signing; relabel all outer headers F2 and configure protected target F2 with the same accepted product, key and ranges; use signed-only transport | Sig; matching target/header labels cannot make the old signature authorize a different family |
 | S34 | Correctly signed R = 3 manifest within M_max = 440 bytes under a local exact R_expected = 4 policy | Policy; sufficient storage and a valid signature cannot override the configured count rule |
+| S35 | Valid signature and region digests, but the manifest is interpreted under a different format release with the same outer magic and flags and no distinct signature domain or authenticated format identifier | Fails the compatibility requirement; a signature is accepted only under the domain or identifier of the interpretation that was signed |
 
 S9a/S9b and B24 are retired: there are no reserved manifest bytes. S13a/S13b and S22 are retired: N is no longer a signed field. S26a is retired: a full 12-character product name needs no terminator.
 
@@ -271,6 +275,7 @@ I4 (stored-digest check preceding AES-key selection) is retired. I10 is retired:
 | T82 | All global indices received but manifest coverage has a gap or extends beyond M derived from R | Reject before signature authorization; withheld global indices instead remain Incomplete |
 | T83 | Complete global receipt contains only images or only manifest fragments | Reject missing required type/image coverage; no authorization from transport completeness alone |
 | T84 | Tiny fragments supply R above the encoding bound, imply M above M_max, or imply M inconsistent with retained coverage | Reject before table/signature offset use or data-driven resource expansion; checked arithmetic and protected bounds remain fixed |
+| T85 | Session fails after the key is derived (for example, a buffered encrypted block fails GCM); erase K_pkg at once, then send further blocks and reach local reset | Further blocks are dropped and reported; no second derivation or plaintext release while the marker remains; reset discards key, selection and marker |
 
 T5c, T61, T66, T67 and T69 are retired: offsets, partial manifest content and type-independent positions now have defined valid meanings. V49/V50 and T79–T84 cover that layout. T72 is retired because alternative valid payload declarations no longer exist; T78 covers their rejection.
 

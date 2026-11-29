@@ -6,7 +6,7 @@ The tables below map the [threat model](../reference/threat-model.md) to the [sp
 
 This analysis follows the region-table draft defined by the specification.
 Exact fields, encodings, bounds and algorithms belong there, not in this
-threat mapping. See [prototype support](../spec/suf2-specification.md#13-open-items)
+threat mapping. See [prototype support](../status.md)
 for implementation differences; current tests are not evidence of complete
 draft conformance.
 
