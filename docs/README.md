@@ -10,25 +10,33 @@ not a secure bootloader architecture. Integrators may buffer complete packages,
 stage encrypted blocks or process chunks incrementally. The bootloader and
 platform must enforce authentication, safe commit and per-boot verification.
 
-The current contract is a draft. It uses a custom `SUF2` first magic in a
-UF2-derived block layout and permits one-to-four-region images with variable
-1-to-432-byte chunks (256 recommended), target MCU family IDs, unsigned
-32-bit signing/master-key IDs and a 44-byte header with a package salt, image flags 8/9 and manifest flags 10/11,
-HKDF-SHA-256 package keys and implicit block-number nonces,
-a fixed-width 12-byte ASCII product name, informational creation metadata,
-signed familyID/security_version and a 160-to-280-byte region manifest for boot verification.
-Manifest zero and images 1 ... N must agree with typed flags. A protected R_max
-bounds variable counts in fixed capacity; encrypted key IDs are nonzero and
-K_pkg is derived once per processed encrypted session. Rollback enforcement
-remains outside the profile. No current
-packer or receiver implements this revision. The dashboard experimentally uses
-an earlier contiguous per-block transport (flags 2/3 and optional encrypted
-manifests), without its older direct-key construction's shared AES-key lifetime
-accounting or the new derivation. CLI producers and
-portable firmware still use contiguous flags 0/1 and plaintext manifests.
-Dashboard **None** preserves that older compatibility. Existing tests do not
-establish region-table conformance or platform assurance.
-See [specification section 13](spec/suf2-specification.md#13-open-items).
+The current contract is a draft, not implemented conformance. For the exact
+proposal and its differences from runnable prototypes, read the
+[specification](spec/suf2-specification.md) and its
+[prototype support status](spec/suf2-specification.md#13-open-items).
+Existing tests do not establish full draft conformance or platform assurance.
+
+## Documentation ownership
+
+Each topic has one owner. Other documents link to it rather than maintaining
+another copy of its details.
+
+| Topic | Owner |
+| --- | --- |
+| Exact wire fields, offsets, sizes, flags, identifiers, cryptographic construction, receiver requirements and wire-derived resource examples | [Specification](spec/suf2-specification.md) |
+| Test fixtures, cases, expected results and vector plans | [Conformance catalogue](spec/conformance.md) |
+| Threat analysis, security rationale and protection limits | [Security design](security/security-design.md) |
+| Motivation and design trade-offs | [Why SUF2?](why-suf2.md) |
+| Receiver design choices and board integration guidance | [Design guidelines](implementers/design-guidelines.md) and [platform integration](implementers/platform-integration.md) |
+| Actual tool/firmware usage and implementation-specific behavior | [Host tools](../host/README.md), [dashboard](../host/direct/README.md) and [firmware](../firmware/README.md) |
+| Draft-to-prototype compatibility summary | [Specification support status](spec/suf2-specification.md#13-open-items) |
+
+For a wire-format change, update the specification and any affected conformance
+cases. Do not copy the new field, flag or size into every README or guide.
+Update another document only when its own explanation, usage, implementation
+status or integration advice changes. Existing implementation examples and
+historical values may remain when clearly labeled; they are not definitions
+of the current draft. Do not generate duplicate format summaries.
 
 ## Reusable security references
 

@@ -2,14 +2,11 @@
 
 Draft checks for the [SUF2 specification](suf2-specification.md). These are intended cases, not executed evidence. Test IDs are retained where applicable; obsolete cases are retired rather than reused.
 
-This catalogue follows the region-table draft: first magic `0x32465553` (`SUF2`),
-sparse regions, target MCU family IDs, unsigned 32-bit signing and AES key IDs,
-a 44-byte header with a repeated 16-byte encrypted-package salt, variable image chunks up to 432 bytes, image flags 8/9 and manifest flags 10/11,
-HKDF-SHA-256 package keys and implicit block-number nonces,
-four-byte manifest magic `SUF2`, fixed-width 12-byte product names, creation metadata, signed familyID/security_version, bounded variable region count and the specified signing/AEAD
-domains. No current packer or receiver implements this contract. Dashboard
-tests cover selected earlier flags-2/3 encrypted output; CLI and firmware tests
-cover earlier contiguous behavior. Neither establishes region-table conformance.
+The specification owns the region-table wire contract. This catalogue owns
+fixture choices, mutations and expected outcomes, not another layout or
+algorithm definition. Use the linked specification for unchanged fields and
+the [prototype support status](suf2-specification.md#13-open-items) to distinguish
+these intended cases from tests of earlier implementations.
 
 ## Reporting results
 
@@ -28,26 +25,26 @@ Run common cases under every supported strategy. Buffer-first reception is confo
 
 | Setting | Fixture |
 | --- | --- |
-| Product names | ASCII names `P1` and `P2` accepted; `P3` rejected; shorter names zero-padded to 12 bytes, full 12-character names need no null |
-| Creation metadata | Timestamp zero and empty creator unless a case changes them; creator is 16-byte null-terminated printable ASCII, information only |
-| Security version | Signed u32 zero by default; no rollback enforcement unless a platform case explicitly configures separate policy |
-| Region capacity | Protected R_max = 4 and fixed M_max = 120 + 40 x R_max = 280 by default; accept 1 ... R_max, with M = 120 + 40 x R; cap changes occur only in trusted fixture configuration |
-| Block types and indices | Exactly one manifest at zero and N images at 1 ... N in increasing address order; explicit flags must agree with the index |
+| Product names | ASCII names `P1` and `P2` accepted; `P3` rejected; encode under [section 6](suf2-specification.md#6-manifest) |
+| Creation metadata | Timestamp zero and empty creator unless a case changes them; encode under [section 6.2](suf2-specification.md#62-informational-creation-metadata) |
+| Security version | Signed zero by default; no rollback enforcement unless a platform case explicitly configures separate policy |
+| Region capacity | Protected R_max = 4 by default; derive fixed capacity and permitted received lengths under [section 6](suf2-specification.md#6-manifest); cap changes occur only in trusted fixture configuration |
+| Block types and indices | Use [section 5](suf2-specification.md#5-package-layout) unless a case deliberately mutates type or numbering |
 | Target family | MCU family F1 expected in the signed manifest and every collected outer header; blocks for F2 are ignored unless a case changes protected target configuration |
 | Lowest image addresses B | `0x08000000` and `0x08010000` |
 | Allowed ranges | 8,192-byte application windows at each B, so length-policy failures can be isolated; an additional non-executable test-data window `0x1FFF0000`–`0x1FFF00FF` when a sparse case uses it |
 | Maximum image | 4,096 included bytes; a contiguous image needs 16 image chunks and one manifest block; sparse regions may need more chunks |
 | Local block limit | 33 including manifest; an 8,192-byte image uses exactly 33 blocks but exceeds image policy |
-| Storage | Capacity for 32 x 432 image-slot bytes at offsets 432 x (i - 1), plus a fixed 280-byte manifest buffer and bounded metadata; address/length arrays need 8 x N bytes without an extra slot association; buffer-first fixtures additionally retain up to 33 x 512 transport bytes |
-| Chunk sizes | Local image-chunk capacity C = 432 unless a case says otherwise; image U may be 1 to 432; manifest U = M is 160, 200, 240 or 280 for R = 1 ... 4 |
-| Payload size | Normally 300 for 256-byte content; permitted declarations are multiples of 4 satisfying 44 + U <= payloadSize <= 476, with every data byte after useful content zero even outside the declared payload |
+| Storage | Capacity for 32 image slots with stride S = 432 using [section 8.3](suf2-specification.md#83-storage-and-recovery-choices), a fixed manifest buffer derived from R_max and bounded descriptors; buffer-first fixtures additionally retain up to 33 complete transport blocks |
+| Chunk sizes | Local image-chunk capacity C = 432 unless a case says otherwise; choose valid image and manifest lengths under [sections 5](suf2-specification.md#5-package-layout) and [6](suf2-specification.md#6-manifest) |
+| Payload size | Normally 300 for 256-byte content; use the declaration and padding rules in [section 3](suf2-specification.md#payload-size) unless a case mutates them |
 | Encryption policy | Optional encryption unless a case specifies firmware-required, all-block-required or signed-only policy; B19 changes policy after installation |
 | Keys | Published test-only signing keys A/B provisioned with IDs 1 / 0xFFFFFFFF, C unprovisioned with ID 2; test-only 32-byte master keys K1/K2 provisioned with IDs 1 / 0xFFFFFFFF in a separate namespace; these are fixture assignments, not IDs or master-key roles in current prototype bundles |
-| Encryption context | One fixture-generated 16-byte salt per run, repeated in encrypted blocks; HKDF-SHA-256 info `SUF2-PACKAGE-AEAD-v1`, L = 32; nonce is little-endian blockNo plus eight zeros; plaintext blocks have zero key/salt/tag placeholders |
+| Encryption context | Fresh fixture-generated salt per run; derive keys, nonces, AAD and plaintext placeholders under [section 7.2](suf2-specification.md#72-independent-block-encryption) and [section 3](suf2-specification.md#suf2-payload) |
 
 Place every changed signed manifest only in manifest-typed block zero. Re-sign manifest mutations with A unless testing signatures. Encryption choices do not change the signed manifest and never require re-signing. For valid changed encryption runs, use a fresh salt and rebuild every encrypted block, including the manifest, to reach signature or final-digest tests. Deliberately retain old tags for negative AAD/ciphertext-mutation fixtures. Changing manifest bytes does not itself add those bytes to image AAD. Do not use production keys.
 
-Set the manifest's index/byte offset to zero and U to M = 120 + 40 x R within M_max; use the expected target MCU family ID in the signed manifest and every block. Build up to R_max maximal regions and address-ordered images at indices i = 1 ... N under specification section 5. Recompute digests/signatures for changed signed data unless testing a mismatch. Re-chunking may reuse signing but requires fresh-salt complete re-encryption. Do not fill gaps, restart numbering by type or derive all addresses from one base.
+Construct the manifest, block roles, lengths and numbering under [sections 5](suf2-specification.md#5-package-layout) and [6](suf2-specification.md#6-manifest), within the trusted fixture limits. Use the expected target family in signed and transport context. Recompute digests/signatures for changed signed data unless testing a mismatch. Re-chunking may reuse signing but requires fresh-salt complete re-encryption. Do not fill gaps, restart numbering by type or derive all addresses from one base.
 
 The harness observes block receipt, chunk processing, session state, candidate writes and durable commits. Unless a case names buffer storage, "write" means a plaintext candidate write. Timing-sensitive cases need explicit hooks.
 
@@ -58,7 +55,7 @@ rejection; acceptance of sparse input alone is not a verified-boot claim.
 | Stage | Check |
 | --- | --- |
 | Block | Fixed local bounds before writes |
-| Format | UF2-derived/44-byte layout, exact typed flags 8/9/10/11 with index agreement, address/offset and U bounds, nonzero encrypted master-key ID, declared-payload coverage, plaintext zero placeholders and all content padding |
+| Format | [Transport validation](suf2-specification.md#3-uf2-derived-transport-profile): type/index agreement, address/offset and useful-length bounds, encrypted key selection, declared-payload coverage, plaintext placeholders and all content padding |
 | Struct | M/R consistency, name encodings, sorted/maximal region table, address-ordered reception map and exact per-region coverage |
 | Session | Candidate association and duplicate conflicts |
 | Policy | Product, B, every included address range, included-byte/chunk/map/storage limits and encryption requirement |
@@ -343,8 +340,11 @@ These require platform fixtures and are not hardware evidence merely because sim
 | B37 | Discard reception chunk descriptors after verified installation; boot each valid R = 1 ... 4 manifest under one R_max = 4 fixture | Valid boot using only the signed region table within fixed capacity; inconsistent M/R or missing entries fail boot |
 | B38 | Correctly signed retained manifest exceeds R_max/M_max, has inconsistent M/R or violates configured section start/length constraints | No boot; the protected cap/policy does not change to match retained metadata |
 | B39 | Valid retained signed manifest for F1 presented at boot on protected target F2, with the same accepted product, signing key, bytes and ranges | No boot without transport headers; the signed familyID must match protected boot configuration |
+| B40 | Platform storage encryption supported: store the image and retained manifest encrypted, repeat with either one encrypted alone, across supported transit modes | Same signed fields and plaintext region digests; valid commit and boot through the exact decrypted manifest and installed execution view, without SUF2 transit keys at boot |
+| B41 | Platform storage encryption supported: supply stored image ciphertext rather than the decrypted execution view to hashing; then change an included decrypted byte or switch execution to a different decryption view after verification | No boot; ciphertext hashing cannot satisfy plaintext verification, modified plaintext fails its signed digest, and execution cannot use an unchecked view |
+| B42 | Platform storage encryption supported: fail a manifest/image decryption read or make required platform decryption state unavailable; interrupt persistence of that state before commit | Report failure; no authorization or boot without recoverable plaintext views; incomplete persistence cannot establish boot eligibility |
 
-B23 (numeric version check), B24 (reserved bytes), B31 and B33 (mandatory separate chunk-map retention) are retired. B37 covers region-table boot verification. Journal-specific parts apply only to integrations using a journal. Test every supported storage strategy, and mark unsupported strategies N/A with a reason.
+B23 (numeric version check), B24 (reserved bytes), B31 and B33 (mandatory separate chunk-map retention) are retired. B37 covers region-table boot verification. Journal-specific parts apply only to integrations using a journal. B40-B42 apply only to platforms supporting independently managed storage encryption and do not specify its cipher or key format. Test every supported storage strategy, and mark unsupported strategies N/A with a reason.
 
 ## 7. Producer and signing-pipeline tests
 
@@ -382,4 +382,6 @@ PR1 and PR2 are retired: random transmitted nonces and the direct-key shared inv
 
 ## 9. Vector plan
 
-Publish test-only one-to-four-region vectors in each encryption mode, with M/R within R_max, signed familyID/security_version, metadata, nonzero key IDs, region entries, exact plaintext/digests, signed-message hash, low-S signature, manifest zero/images 1 ... N, family/address-or-offset fields, 44-byte headers, master/salt/HKDF outputs, implicit nonces and 68-byte AAD/tags. Include manifest-last delivery, rejected wrong type/index or encrypted zero ID, bounded N-slot staging, one cached derivation, same-tag conflicting originals, fresh-salt re-chunking without new signing authorization and deferred processing. The same valid package must support buffer-first and incremental receivers; write timing is strategy-specific. Future fragmentation cases are not accepted vectors for this profile.
+Publish test-only vectors for every permitted region count under the fixture cap and each encryption mode. Include complete transport bytes and decoded fields, exact manifest and image plaintext, all signed field values and region digests, signed-message hash and low-S signature, and the test-only key material and intermediate derivation, nonce, AAD, ciphertext and tag values defined by [section 7](suf2-specification.md#7-cryptographic-construction). Derive layout and lengths from the specification rather than a second schema here.
+
+Include manifest-last delivery, rejected wrong type/index or encrypted zero ID, bounded N-slot staging, one cached derivation, same-tag conflicting originals, fresh-salt re-chunking without new signing authorization and deferred processing. The same valid package must support buffer-first and incremental receivers; write timing is strategy-specific. Future fragmentation cases are not accepted vectors for this profile.

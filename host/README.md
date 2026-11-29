@@ -5,20 +5,15 @@ SUF2 has three host applications with the same signed-only package contract:
 These prototypes use earlier contiguous-image drafts:
 one 256-byte manifest, a 68-byte transport header in every block, and addressed
 256-byte image chunks, with flags 0 and a plaintext manifest. All current
-packers use standard UF2 first magic `0x0A324655`, not the draft's `SUF2` magic. The revised
-[specification](../docs/spec/suf2-specification.md#13-open-items) requires
-target MCU family IDs, unsigned 32-bit signing/master-key IDs, a 44-byte header with
-a repeated package salt, HKDF-derived keys and implicit block-number nonces,
-variable image chunks up to 432 bytes, image flags 8/9 and manifest flags 10/11,
-manifest zero/images 1 ... N, a fixed-width 12-byte product name,
-informational timestamp/creator metadata, signed familyID/security_version and a 160-to-280-byte table of
-one to four region starts/lengths/raw digests. Boot uses that table without
-retaining transport chunk boundaries. Counts are bounded by protected R_max,
-encrypted key IDs are nonzero and receivers cache one package-key derivation
-per encrypted session; rollback enforcement remains out of scope. No packer has migrated. Dashboard
-encryption uses earlier contiguous flags 2/3, not the region-table profile.
+packers use standard UF2 first magic `0x0A324655`. These are implementation
+details of the runnable prototypes, not the current draft wire contract.
+For that contract and migration status, see the
+[specification](../docs/spec/suf2-specification.md) and
+[prototype support](../docs/spec/suf2-specification.md#13-open-items).
+No packer has migrated to the region-table draft. Dashboard encryption uses
+earlier contiguous flags 2/3, not that profile.
 Current key tooling still derives 16-byte signing IDs and uses opaque 16-byte
-AES IDs; it does not implement the draft's assigned integer selectors.
+AES IDs.
 Product inputs remain opaque 16-byte IDs entered as 32 hexadecimal digits,
 not the draft's printable ASCII names.
 Compatibility tests cover the earlier producer contracts, not region-table

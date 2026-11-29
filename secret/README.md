@@ -14,12 +14,13 @@ key in PKCS#8 PEM. The AES key uses a SUF2-specific PEM block containing its
 key identifier, test-only marker, and 32-byte symmetric key; it is not a
 generic OpenSSL AES-key format.
 
-The [revised draft](../docs/spec/suf2-specification.md#61-identifiers) uses
-assigned nonzero unsigned 32-bit signing and AES key IDs, reserving zero
-only for unused plaintext transport placeholders. Current tools still derive
+The [specification](../docs/spec/suf2-specification.md#61-identifiers) owns the
+draft's key-selection and provisioning requirements. Current tools still derive
 16-byte signing IDs and read opaque 16-byte AES IDs from these bundles.
-The fixtures and tools have not migrated; integer-ID support requires matching
-producer and device provisioning changes, not truncating existing IDs.
+The fixtures and tools have not migrated; follow
+[prototype support](../docs/spec/suf2-specification.md#13-open-items) when
+planning matching producer and device provisioning changes. Do not truncate
+existing IDs to make them fit another contract.
 
 These values are public because they are committed here. Anyone can inspect the
 private signing key and AES key, so they provide no trust or confidentiality.

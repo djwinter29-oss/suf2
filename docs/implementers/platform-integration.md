@@ -11,12 +11,9 @@ incremental chunk processing into separate plaintext staging. They verify
 the candidate, copy it, verify the installed image and commit last. They do not
 demonstrate every processing or storage option permitted by the specification.
 
-No integration currently implements target MCU family IDs in SUF2 packages or signed manifests,
-unsigned 32-bit signing/master-key IDs, the 44-byte header with a repeated
-package salt, variable image chunks up to 432 bytes, HKDF-derived package keys,
-implicit block-number nonces, 12-byte product-name validation,
-creation metadata, signed security_version, typed image flags 8/9 and manifest flags 10/11,
-manifest zero/images 1 ... N, or the variable-length signed region manifest.
+The [prototype support status](../spec/suf2-specification.md#13-open-items)
+owns the draft-to-implementation comparison; this guide does not repeat a
+field-by-field migration checklist.
 Sparse support needs per-range write/read policy, exact region coverage,
 gap-preserving erase/program operations and durable region/image/manifest
 commit and verification of every included region on each boot. A package
@@ -25,12 +22,10 @@ special-region sequencing, stable readback and protection of boot/security
 configuration must be established for the exact device. Unchecked gaps cannot
 be treated as authorized executable firmware.
 
-For the revised profile, each bootloader defines protected 1 <= R_max <= 4
-before reception and fixed manifest capacity M_max = 120 + 40 x R_max.
-Accept any 1 <= R <= R_max with exact received M = 120 + 40 x R; R_max = 4
-needs a 280-byte buffer, while a two-region package uses 200 bytes. Check
-manifest index/offset zero, length bounds and M/R consistency without resizing
-from input. Where the board knows section starts or allowed/exact lengths,
+For the revised profile, select protected region limits and fixed manifest
+capacity from the [manifest requirements](../spec/suf2-specification.md#6-manifest)
+before reception. Apply transport and manifest bounds without resizing from
+input. Where the board knows section starts or allowed/exact lengths,
 enforce those additional constraints with a documented mapping for accepted
 counts. Require signed familyID to match every collected block and the protected
 target family before authorization, then recheck it against protected target
@@ -41,7 +36,7 @@ checks remain mandatory.
 The signed security_version is available for a separately specified platform
 rollback policy after signature verification. These demos implement neither
 that field nor protected counter state, advancement or rollback enforcement.
-The draft does not supply those mechanisms merely by reserving four signed bytes.
+The draft does not supply those mechanisms merely by signing a counter.
 
 ## RP2040
 

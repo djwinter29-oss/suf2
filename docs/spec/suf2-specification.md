@@ -23,7 +23,7 @@ flowchart TB
 
 ## 1. Scope
 
-This document defines the wire format, cryptographic construction and receiver requirements. Optional AES-256-GCM protects each selected block's content in transit, including the manifest; installed firmware and its retained signed manifest are plaintext. Local encryption policy is defined in [section 9.3](#93-encryption-policy). A signed security_version supports separately defined platform rollback policies; anti-rollback enforcement, key distribution and resumed reception are outside this profile's scope.
+This document defines the wire format, cryptographic construction and receiver requirements. Optional AES-256-GCM protects each selected block's content in transit, including the manifest. Region digests always cover the plaintext image. The platform MAY independently encrypt stored firmware and its retained signed manifest under [section 8.3](#83-storage-and-recovery-choices); at-rest keys and mechanisms are outside this profile. Local transport-encryption policy is defined in [section 9.3](#93-encryption-policy). A signed security_version supports separately defined platform rollback policies; anti-rollback enforcement, key distribution and resumed reception are outside this profile's scope.
 
 Receivers MAY buffer the complete package, stage encrypted blocks, process chunks incrementally, or combine these approaches. Arrival order does not require processing order. Destinations may be plaintext staging, an inactive application slot, or an application area overwritten under a local recovery policy.
 
@@ -350,7 +350,7 @@ The signed message covers the exact serialized header and all R entries, excludi
 
 Re-splitting identical signed regions into different valid transport chunks may change N but does not change region digests or the signed manifest. Receivers MUST still prove exact received coverage before authorization. Changing familyID, security_version, a region address, length, digest or creation metadata changes signed bytes and requires a new signature.
 
-Before hashing, validate the signed region table, all local bounds and any candidate-storage mapping. Stream each region's actual stored bytes through its own SHA-256 state, reading exactly its signed length. Any modified included byte must fail its region digest. At final addresses, no retained transport chunk map is needed to repeat these checks.
+Before hashing, validate the signed region table, all local bounds and any candidate-storage mapping. Stream the plaintext view of each region's actual stored content through its own SHA-256 state, reading exactly its signed length. Platform storage encryption does not change this digest input; use its decrypted read view, not stored ciphertext. Any modified included plaintext byte must fail its region digest. At final addresses, no retained transport chunk map is needed to repeat these checks.
 
 Hash the signed message once with SHA-256. Implementations MUST NOT hash twice by passing a hash to a library call that expects a message. Store `r || s` as two 32-byte big-endian integers.
 
@@ -446,7 +446,6 @@ The following are logical states, not required API or implementation names. Trac
 | Collecting | Identical duplicate | Accept without rewriting flash or changing completeness |
 | Collecting | Failed check, conflicting duplicate, different session fields, or storage failure | Enter Failed; never silently switch packages |
 | Collecting | Manifest and all image blocks received | Close collection and enter Collected; the package is not yet authorized |
-| Collecting | All global indices received but type counts are not one manifest and N images | Enter Failed; completeness cannot replace the required block types |
 | Collected | Begin final processing | Enter Verifying; process buffered blocks and perform [section 9.1](#91-candidate-verification-and-commit) |
 | Verifying | All required checks and durable commit succeed | Enter Committed |
 | Collected / Verifying | Retained-input, cryptographic, policy, storage or commit failure | Enter Failed; do not authorize the candidate |
@@ -488,11 +487,33 @@ The platform MAY choose any storage strategy preserving the verification and boo
 
 No particular strategy, journal or preservation of the previous application is mandatory. The integration MUST document its chosen strategy, flash limits and failure behavior. Rejection before destructive writes MUST leave the installed application unchanged; after those writes, recovery rather than old-image preservation may be the guarantee.
 
+**Platform storage encryption.** The platform MAY store the candidate, installed image and retained signed manifest encrypted using its own mechanism, such as inline/XIP decryption hardware or device-encrypted internal flash. This is independent of SUF2 transit encryption and does not change any signed address, region length, plaintext digest or manifest byte.
+
+Candidate and destination verification MUST read the plaintext view of actual stored content. Boot verification MUST hash the decrypted view of every included region, with executable bytes matching what will actually execute at the authenticated addresses, not the stored ciphertext or a separate pre-storage input copy. The retained manifest MUST be recoverable as its exact M-byte serialized plaintext for bounded parsing and signature verification. The platform MUST ensure execution uses the same verified plaintext view and protect the storage mapping and decryption configuration against exposing unchecked bytes.
+
+At-rest keys, algorithms, storage encodings and decryption mechanisms are outside the SUF2 profile. Before committing eligibility, the platform MUST durably store the image, retained manifest, destination association and any platform state needed to recover their verified plaintext views. Failure to obtain those views, including decryption or read failure, MUST be reported and prevent candidate authorization or application boot; boot failure enters trusted recovery.
+
 Package metadata cannot select or weaken this policy. Retained eligibility records, manifests, image maps, journals and slot selection are not trusted merely because a transfer began.
 
 **Retained region table and storage mapping.** The exact signed manifest already contains every region start, length and digest. Boot verification at final target addresses MUST use that table and needs no separate transport chunk map. The platform MUST durably associate the manifest with its verified installed destination and preserve its exact M bytes. Reception and chunk-slot staging may still require `(A_i, U_i)` descriptors, for example an 8 x N byte array indexed by i - 1 with no manifest entry or separate index-to-slot association. Such a local storage map is not signing authorization. Validate its bounds and preserve authenticated target addresses before hashing or copying. If installation recovery reuses a staged candidate after reset, any necessary candidate-storage mapping must also be durable and revalidated; it may be discarded after verified installation when final-address reads no longer need it.
 
 **Installation recovery.** Once reception and candidate verification ([section 9.1](#91-candidate-verification-and-commit), steps 1-3) have completed, the platform MAY recover an interrupted copy or commit without retransmission. After reset, it MUST repeat the manifest, policy, signature and complete stored-image checks in [section 9.2](#92-boot-verification) on the candidate, validate recovery-state fields and preserve the verified source through copying. Recovery need not reconstruct transport blocks or reception completeness; final destination verification and durable commit still follow [section 9.1](#91-candidate-verification-and-commit), steps 4-5. A journal can locate work, but cannot authorize firmware. If no complete candidate can be re-authenticated, recovery requires a fresh transfer.
+
+### 8.4 Resource estimates (informative)
+
+These examples use recommended 256-byte splitting for contiguous 64 KiB (N = 256) and 1 MiB (N = 4,096) images. Other chunking policies and sparse images use their actual N; do not derive it from L alone:
+
+| Item | 64 KiB image | 1 MiB image |
+| --- | --- | --- |
+| Complete SUF2 package, including manifest block | 131,584 bytes | 2,097,664 bytes |
+| Compact plaintext candidate, useful bytes only | 65,536 bytes | 1,048,576 bytes |
+| Image fixed slots with C = S = 432, before alignment overhead | 110,592 bytes | 1,769,472 bytes |
+| Image address/length array; not required at final-address boot | 2,048 bytes | 32,768 bytes |
+| Retained one-region signed manifest, excluding platform record overhead | 160 bytes | 160 bytes |
+| One completeness bitmap for all blocks | 33 bytes | 513 bytes |
+| SHA-256 fingerprint for every original block, if this strategy is used | 8,224 bytes | 131,104 bytes (128 KiB plus 32 bytes) |
+
+These are separate costs, not a mandatory RAM allocation. Plaintext lengths do not include platform-specific storage-encryption overhead or decryption state; integrations must account for those separately. Buffered receivers can compare retained original blocks instead of storing a second fingerprint array. Incremental receivers can keep conflict metadata in suitable storage rather than RAM. Account for separate processing progress if receipt and processing are deferred, and for storage alignment and endurance. Implementation sizing guidance is in [design guidelines section 9](../implementers/design-guidelines.md#9-resource-planning).
 
 ## 9. Final and boot verification
 
@@ -502,28 +523,28 @@ After the manifest and all image blocks have been received, the receiver MUST fi
 
 1. Require manifest type at zero and image type at every index 1 ... N, with complete receipt. Process a buffered manifest under [section 8.1](#81-sector-classification-and-block-processing), including policy and GCM verification before parsing if encrypted. Check or recheck bounded M/R consistency against protected M_max/R_max, both name encodings, signature and protected product/region policy, including any configured expected starts or length constraints. Require signed familyID to match every collected block and the protected target family. Apply any separately defined security_version policy only after signature verification. Validate the complete reception map against the signed regions, exact per-region coverage and transport completeness. Metadata labels or matching total byte counts alone cannot authorize reception.
 2. Process any buffered image blocks under [section 8.1](#81-sector-classification-and-block-processing).
-3. Once every chunk is processed, freeze the candidate and any local storage map. Recompute each section 7.1 region digest from its actual stored plaintext, using a validated candidate mapping if needed. Read exactly each L_j included bytes, never gaps or unused staging-slot tails, and compare with D_j. Every region must pass.
+3. Once every chunk is processed, freeze the candidate and any local storage map. Recompute each section 7.1 region digest from the plaintext view of its actual stored content, using a validated candidate mapping and platform decryption if needed. Read exactly each L_j included bytes, never gaps or unused staging-slot tails, and compare with D_j. Every region must pass.
 4. If copying to another destination, re-verify the source immediately before destructive copying, preserve it through the copy and perform the same manifest, policy, signature and image-hash checks on the destination.
-5. Durably store the exact M-byte plaintext signed manifest, including its region table, and its association with the verified destination, then commit boot eligibility as the final durable step.
+5. Durably preserve the exact M-byte signed manifest, including its region table, in a recoverable plaintext view under [section 8.3](#83-storage-and-recovery-choices), together with its association with the verified destination, then commit boot eligibility as the final durable step.
 
 **Commit invariant:** boot eligibility MUST NOT become durable until all included verified region bytes and the exact signed manifest containing their region table are durably stored and associated with that destination. This requirement applies across power loss and all included regions; the platform chooses the record layout and commit mechanism.
 
 The final destination MUST pass verification before commit, regardless of processing strategy. An arrival-order hash or a hash of an input buffer alone does not verify bytes subsequently written elsewhere.
 
-Candidate bytes, the verified manifest and any required local storage mapping MUST remain unchanged between verification and commit/use. The receiver may retain or discard ciphertext after processing, provided the duplicate-detection rules remain satisfied.
+The candidate's verified plaintext bytes, the exact verified manifest and any required local storage mapping MUST remain unchanged between verification and commit/use. Platform storage encryption MUST preserve that verified plaintext view. The receiver may retain or discard transit ciphertext after processing, provided the duplicate-detection rules remain satisfied.
 
 On failure, do not commit, execute or export the candidate as authorized firmware. Failed encryption MUST NOT fall back to signed-only processing.
 
 ### 9.2 Boot verification
 
-Retain the exact M-byte signed manifest at a platform-defined location associated with the installed plaintext regions. Before every application start:
+Retain the exact M-byte signed manifest in a recoverable plaintext view at a platform-defined location associated with the installed regions. Its physical storage MAY be encrypted under [section 8.3](#83-storage-and-recovery-choices). Before every application start:
 
-1. Require the retained manifest length to belong to the permitted set within protected M_max before parsing. Require 1 <= R <= R_max and M = 120 + 40 x R before calculating table/signature offsets. Check magic, both name encodings and the sorted, maximal, nonempty region table.
+1. Obtain the bounded plaintext view of the retained manifest, using platform decryption if needed. Require its plaintext length to belong to the permitted set within protected M_max before parsing. Require 1 <= R <= R_max and M = 120 + 40 x R before calculating table/signature offsets. Check magic, both name encodings and the sorted, maximal, nonempty region table.
 2. Require the retained signed familyID to match protected local target-family configuration, and check the product name, derived included length and every signed region against protected local boot policy, including configured expected starts and length constraints. Validate each read range using wider arithmetic. Creator and timestamp are informational only.
 3. Select the provisioned signing key and verify the signature, including low-S ranges. Only then apply any separately defined platform security_version policy; no rollback enforcement is required by this profile.
-4. Recompute each section 7.1 digest from exactly L_j installed plaintext bytes at S_j, excluding gaps and padding, and compare with its signed D_j. All regions must pass.
+4. Recompute each section 7.1 digest from exactly L_j installed bytes in the plaintext view at S_j, using platform decryption if needed, excluding gaps and padding, and compare with its signed D_j. Executable bytes MUST match the view used for execution. A digest of stored ciphertext MUST NOT substitute for this check. All regions must pass.
 
-If any check fails, do not start the application; enter trusted recovery. No ciphertext, transport flags, master-key identifier, K_master, K_pkg, package salt, nonce, GCM tag or reception chunk map is required at boot. The signed manifest's region table is mandatory; never replace it with an unverified local table. Encryption information is not retained in the signed manifest; encryption policy applies only to package reception.
+If any check fails, do not start the application; enter trusted recovery. No SUF2 transit ciphertext, transport flags, master-key identifier, K_master, K_pkg, package salt, nonce, GCM tag or reception chunk map is required for boot verification. Platform-managed at-rest keys or decryption state MAY be needed to obtain the plaintext views; SUF2 does not define them. The signed manifest's region table is mandatory; never replace it with an unverified local table. Transport-encryption information is not retained in the signed manifest; the section 9.3 encryption policy applies only to package reception.
 
 Keep checked bytes unchanged until execution; see [trust-chain.md](../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim).
 
@@ -564,7 +585,7 @@ A block carrying this contract's magic and expected target family ID but a layou
 
 ## 12. Explicit non-features
 
-Anti-rollback enforcement or protected monotonic-counter management, timestamps as authorization, extensible tags, compression, independently versioned components or multi-package transactions, bootloader self-update, resuming an interrupted reception, public-key recipient wrapping, key distribution and encryption at rest. The signed security_version field is present, but does not itself enforce rollback protection. Multiple address regions in one authenticated image are permitted; they share one authorization and commit decision.
+Anti-rollback enforcement or protected monotonic-counter management, timestamps as authorization, extensible tags, compression, independently versioned components or multi-package transactions, bootloader self-update, resuming an interrupted reception, public-key recipient wrapping, key distribution and SUF2-defined encryption at rest. Platform-managed encrypted storage is permitted under [section 8.3](#83-storage-and-recovery-choices), but its keys and mechanisms are not specified here. The signed security_version field is present, but does not itself enforce rollback protection. Multiple address regions in one authenticated image are permitted; they share one authorization and commit decision.
 
 ## 13. Open items
 

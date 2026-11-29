@@ -11,17 +11,11 @@ does not enforce that older direct-key construction's shared AES-key lifetime bu
 Encrypted output uses the earlier per-block transport and is rejected by current SUF2
 firmware. Leave encryption at **None** for current-loader compatibility.
 
-**Sparse region-table support is draft-only.** The current specification uses
-a custom `SUF2` first magic, target MCU family IDs, unsigned 32-bit signing/AES key IDs,
-a 44-byte header with a repeated package salt, variable image chunks up to 432 bytes,
-image flags 8/9 and manifest flags 10/11, globally numbered blocks,
-HKDF-derived package keys and implicit block-number nonces,
-a fixed-width 12-byte product name, informational creation metadata,
-and a 160-to-280-byte signed region manifest with familyID/security_version. Manifest zero
-and images 1 ... N must match their types; R_max bounds variable region counts,
-encrypted key IDs are nonzero and receiver derivation is cached per session.
-Rollback enforcement remains out of scope. Boot uses its region table without
-transport chunk boundaries. This dashboard still emits contiguous-image packages. Its
+**Sparse region-table support is draft-only.** The
+[specification](../../docs/spec/suf2-specification.md) owns the proposed wire
+contract; [prototype support](../../docs/spec/suf2-specification.md#13-open-items)
+describes its differences from current implementations.
+This dashboard still emits contiguous-image packages. Its
 explicit HEX gap-fill option creates included filler bytes; it does not emit
 sparse packages or implement the new manifest and cryptographic domains.
 It still uses the earlier 16-byte signing and AES key IDs.
@@ -152,10 +146,9 @@ enforce the budget. Do not claim encrypted-producer conformance or production
 suitability; a protected provisioning/signing workflow must address these
 requirements before using this older encryption construction for products.
 
-The revised specification replaces that construction with dedicated master
-keys, HKDF-SHA-256 package keys, fresh 16-byte salts and implicit block-number
-nonces. It does not require the old shared block-invocation ledger, but still
-requires fresh-salt/new-run rules and assessment of collision and GCM limits.
+The revised [cryptographic construction](../../docs/spec/suf2-specification.md#72-independent-block-encryption)
+replaces that direct-key approach. Its fresh-run rules and use limits are
+defined there, not by this prototype's warning or accounting model.
 This dashboard has not migrated; changing the documentation does not repair
 its existing encrypted output or remove its random-nonce limitations.
 

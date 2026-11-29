@@ -6,31 +6,17 @@ SUF2 is a format derived from [UF2](https://github.com/microsoft/uf2) that makes
 
 Draft documents are in [docs/](docs/README.md): threat model, trust chain, specification, design guidelines, conformance catalogue and [why SUF2](docs/why-suf2.md).
 
-The revised draft uses one signed manifest of 160 to 280 bytes, variable image
-chunks of 1 to 432 bytes (256 recommended for flash handling), and
-transport-only encryption metadata. A bootloader can buffer the whole package,
-stage encrypted blocks or process chunks as they arrive, and decides whether
-encryption is required. The revised draft allows per-block encryption, including
-the manifest, with producer choices of none, firmware only or all blocks.
-The bootloader and platform must enforce the required checks.
-It permits one to four sparse regions without filling gaps: the signed table
-binds region starts, lengths and raw SHA-256 digests, and remains in the manifest
-for boot verification. This revision uses image flags 8/9, manifest flags 10/11 and HKDF-derived package
-keys with implicit block-number nonces. A fresh 16-byte salt is repeated in
-every encrypted block; plaintext blocks carry zero placeholders.
-The manifest is fixed at global index zero and images use 1 ... N, with
-matching typed flags. Signed familyID must match every collected block and
-the protected target on reception and boot. The signed security_version supports separately defined
-platform rollback policy, not built-in enforcement. Receivers accept any
-1 <= R <= R_max in fixed manifest capacity, cache one package-key derivation
-per encrypted session and reject encrypted key ID zero. No current implementation supports it.
-The prototypes still use the previous transport contract (flags 0/1 and a
-plaintext manifest), with signing-only CLI producers. Dashboard encrypted output
-experimentally uses earlier per-block flags 2/3, including encrypted manifests, but is
-incompatible with current firmware and lacks the older direct-key construction's
-shared AES-key lifetime accounting; it does not implement the new derivation.
-Dashboard None preserves current compatibility; see
-[specification section 13](docs/spec/suf2-specification.md#13-open-items).
+The draft authenticates addressed firmware regions with a retained signed
+manifest and permits optional per-block transit encryption. A bootloader can
+buffer a package, stage it or process chunks as they arrive; every path must
+verify the complete candidate and installed image before boot eligibility.
+
+The exact wire contract and
+[prototype compatibility status](docs/spec/suf2-specification.md#13-open-items)
+live in the [specification](docs/spec/suf2-specification.md), not this overview.
+Current tools do not implement the revised region-table draft. Dashboard
+encryption is experimental and incompatible with current firmware; use
+**None** for current-loader compatibility.
 
 ## Host tools
 
@@ -66,19 +52,15 @@ installed firmware remains plaintext.
 
 ## Goals, in priority order
 
-1. **Specification.** Define how a SUF2 package uses UF2-derived block headers, flags and family IDs, and what the payload carries (manifest, signature, optional encryption metadata). The spec also states the **threat model** and the **secure design rules**: what SUF2 protects against, what it does not, and which trust chain a platform must provide.
+1. **Specification.** Define the authenticated package format and receiver checks. The security documents explain the threat model, protection limits and platform trust chain.
 2. **Library.** A portable verifier/receiver in C, plus host tooling to build and sign packages. It exists so integrators don't have to re-develop the security-sensitive parts.
 3. **Demo.** A Raspberry Pi Pico (RP2040 first) example so users can try signed updates quickly.
 
 ## Design direction (subject to change)
 
-- The draft preserves UF2's 512-byte block layout but uses ASCII `SUF2` as its first magic word. The family ID identifies the target MCU, and the 44-byte payload header carries a package salt instead of a nonce. It is not a standard UF2 file; a SUF2-aware receiver is required. Current prototypes still use the UF2 first magic and earlier 68-byte header.
-- Signing and AES key IDs are provisioning-assigned unsigned 32-bit integers in the draft, not key hashes or key material. Current tools and key bundles still use their earlier 16-byte IDs.
-- The draft manifest carries a fixed-width 12-byte printable ASCII product name; shorter names are zero-padded and full-width names need no null. Matching is case-sensitive; empty names need explicit acceptance. Timestamp and a 16-byte terminated creator name are signed information only. Current tools still use opaque hexadecimal product IDs.
-- Signing is mandatory, using ECDSA P-256 / SHA-256. Optional AES-256-GCM uses HKDF-SHA-256 package keys derived from provisioned master keys and fresh salts, without a shared block-invocation ledger. Salt-reuse and per-derived-key limits still apply. Only established crypto libraries are used.
-- Encryption in v0.1 is **transport-only**: the revised design decrypts and authenticates each chunk before candidate writes, then verifies the complete plaintext before boot eligibility. Encryption at rest needs platform support and is deferred.
-- The signed manifest, including its region table, is kept with all included regions for verification on every boot. Transport chunk boundaries need not survive installation.
-- No anti-rollback in v0.1: an older, correctly signed image is accepted.
+- Authentication is mandatory; encryption protects selected content in transit, not stored firmware.
+- The platform enforces safe installation and verifies the retained authorization and installed bytes on every boot.
+- Exact fields, algorithms and scope limits belong to the [specification](docs/spec/suf2-specification.md); design reasoning belongs to [Why SUF2?](docs/why-suf2.md).
 
 ## Trust boundary
 

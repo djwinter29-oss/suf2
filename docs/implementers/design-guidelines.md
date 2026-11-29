@@ -2,22 +2,21 @@
 
 Use this guide to choose a receiver design for the [SUF2 specification](../spec/suf2-specification.md). SUF2 defines the package and required checks; your bootloader chooses when to process blocks, where to store them and how to recover after failure. Protecting the loader, keys and boot policy is a platform responsibility; see [trust-chain.md](../reference/trust-chain.md).
 
-This guide describes the sparse region-table draft, including the custom
-`SUF2` first magic, typed flags 8/9/10/11, HKDF-derived package keys,
-signed region addresses/lengths/digests and per-region boot verification. No current packer or
-receiver implements it; dashboard encryption uses an earlier contiguous draft. See
-[specification section 13](../spec/suf2-specification.md#13-open-items).
+This guide explains design choices, not another wire-format definition.
+Use the specification for exact fields, bounds and algorithms, and
+[prototype support](../spec/suf2-specification.md#13-open-items) for the gap
+between the proposed contract and runnable implementations.
 
 ## 1. Parsing untrusted input
 
-- Treat every incoming sector as hostile. Require the outer magic values from the specification, including `magicStart0 = 0x32465553` (`SUF2`); standard UF2 first magic is unrelated input and must be ignored. Check transport layout, flags, key identifier, count, useful length and all content padding before retaining it. Recheck buffered input when processing it.
-- Configure protected 1 <= R_max <= 4 before reception and allocate fixed capacity M_max = 120 + 40 x R_max, up to 280 bytes. Accept any 1 <= R <= R_max; do not resize from input. Validate U by type: images carry 1 to 432 bytes at indices 1 ... N; the manifest requires index/offset zero and an allowed U within M_max before buffering/decryption. After decryption, require U = M = 120 + 40 x R before table/signature offsets. Require 4-byte-aligned `payloadSize` satisfying 44 + U <= payloadSize <= 476 and all-zero padding.
-- Filter outer family ID against the protected MCU family; this early match is not authorization. Require the signed manifest familyID to equal every collected block's family and protected target configuration before authorization, and recheck the retained signed family at boot. Family identifies the target, not block type. Require exactly image flags 8/9 or manifest flags 10/11 with matching index rules; reject earlier 0/1, 2/3, 4/5 and 6/7 before writes. Associate family/count across all blocks and nonzero master-key ID/exact salt among encrypted blocks. Track selection presence separately from the salt; all-zero generated salts remain valid. Plaintext 8/10 blocks have zero placeholders and neither derive a key nor change selection/cache.
+- Treat every incoming sector as hostile. Classify and validate it under the [transport rules](../spec/suf2-specification.md#3-uf2-derived-transport-profile) before retaining it; recheck buffered input when processing it. Recognition is not authentication.
+- Configure protected region and chunk limits before reception; allocate manifest capacity from the [manifest definition](../spec/suf2-specification.md#6-manifest), not incoming metadata. Validate role-specific lengths before buffering/decryption and internal consistency before calculating table/signature offsets.
+- Keep early family filtering separate from signed target authorization. Apply the [association rules](../spec/suf2-specification.md#4-package-association) before using collected blocks or a cached key; do not infer selection presence from a salt sentinel or plaintext placeholder.
 - Collect one update per session. Different salts detect mixed encrypted runs early, but salt matching is not signing authorization; signed-only packages have no package identifier. Exact coverage and final region digests remain mandatory, and all plaintext writes remain provisional until authorization and durable commit.
 - Use checked arithmetic for offsets, lengths, counts and flash alignment. Never allocate from an unchecked count.
 - Use bounded caller-owned memory and a completeness bitmap. Retain enough metadata to detect conflicting duplicates even after ciphertext is discarded; a SHA-256 fingerprint of each complete original block is one option. Do not replace it with the GCM tag: changed ciphertext or payloadSize can retain a tag, and tags are not collision-resistant full-block fingerprints.
 - Accept blocks in any order. Choose whether to buffer them or process them early; validate the manifest and its association before authorization. Reject conflicting duplicates during collection.
-- Type selects targetAddr interpretation and must agree with the index: manifest zero has byte offset zero in local storage; images 1 ... N carry intended addresses. Keep one global index namespace and order image descriptors by i. Check arithmetic, non-overlap, exact coverage, all global indices and every region digest before authorization. N is transport metadata; re-chunking may preserve signing.
+- Interpret addresses and indices under [package layout](../spec/suf2-specification.md#5-package-layout), not one common address rule for both block types. Check non-overlap, exact coverage, completeness and every region digest before authorization; transport chunking is not signing authorization.
 - Local policy may permit direct writes at individually validated addresses or map chunks to candidate slots. Never allocate, erase or fill an address span merely because regions are far apart. Special configuration regions require explicit local authorization and stable readback.
 - If the board knows each section's expected start, maximum length or exact size, enforce those constraints as protected local policy with a documented mapping for accepted region counts. Fixed buffer capacity does not excuse range/arithmetic, signature, exact-coverage or content-digest checks.
 - Fuzz the receiver and verifier before making assurance claims.
@@ -37,20 +36,20 @@ Any of these can use plaintext staging, an inactive application slot, or destruc
 The shared rules are in [specification sections 8 and 9](../spec/suf2-specification.md#8-receiver-behavior). In practice:
 
 1. Keep receipt, processing and authorization separate. A received encrypted block may still be waiting for decryption.
-2. Enforce type/index agreement, local bounds and encryption policy before writing plaintext or parsing a manifest. Verify every encrypted block's tag before releasing decrypted bytes, including manifest zero and images arriving before it.
+2. Enforce type/index agreement, local bounds and encryption policy before writing plaintext or parsing a manifest. Verify every encrypted block's tag before releasing decrypted bytes, including the manifest and images arriving before it.
 3. Keep the candidate ineligible while changing it. Retain its plaintext signed manifest separately from the installed manifest; decrypt an encrypted manifest into a bounded provisional buffer before parsing and signature checks.
 4. Before authorization, verify M/R, manifest signature and policy, require signed familyID to match every collected block and the protected target, reconcile exact received region coverage and transport completeness, then hash each region's actual stored plaintext.
 5. Verify all final destinations, durably store their exact signed region manifest and destination association, then commit eligibility last.
 
-Validate the fixed-width 12-byte product name: 0 to 12 printable ASCII bytes, zero-padded when shorter; a full field needs no null terminator. After the first null, all remaining bytes are zero. Compare canonical bytes case-sensitively against protected accepted names without trimming or unbounded string reads. Empty names require explicit local acceptance. The 16-byte creator name instead requires a terminator and permits at most 15 printable characters. Reject invalid encoding on reception and boot. Timestamp and creator are signed information, not identity, freshness or authorization.
+Use bounded field reads and validate the [manifest encodings](../spec/suf2-specification.md#6-manifest) on reception and boot. Do not assume every fixed-width text field is a null-terminated C string, trim canonical product bytes or promote informational metadata into identity, freshness or authorization.
 
-For a 257-byte image using recommended 256-byte splitting, deliver blocks in reverse order with manifest zero arriving last:
+For a two-image-chunk package, deliver the later chunk first and the manifest last:
 
 | Event | Buffer-first receiver | Incremental receiver |
 | --- | --- | --- |
-| Image block 2 arrives | Retain the block | Check it and store its one useful byte at image offset 256 |
-| Image block 1 arrives | Retain the block; manifest zero is still missing | Check and store 256 bytes at image offset 0; no commit |
-| Manifest block 0 arrives | Close collection and process the manifest and buffered chunks | Authenticate/decrypt and check bounded M/R and the manifest; finish all required checks |
+| Later image chunk arrives | Retain the block | Check it and store its useful plaintext at the validated candidate destination |
+| Earlier image chunk arrives | Retain the block; manifest is still missing | Check and store its useful plaintext; no commit |
+| Manifest arrives | Close collection and process the manifest and buffered chunks | Authenticate/decrypt and check the bounded manifest; finish all required checks |
 | Final checks pass | Verify the stored candidate and final destination, then commit | Verify the stored candidate and final destination, then commit |
 
 Neither receiver may commit before the last row. Document the chosen strategy and what happens if a check or write fails; supporting every strategy is not required.
@@ -66,11 +65,12 @@ Neither receiver may commit before the last row. Document the chosen strategy an
 
 ## 4. Boot verification
 
-- Retain the exact M-byte plaintext signed manifest, even if transport was encrypted. Its signed region table supplies all boot ranges and digests; no separate transport chunk map or splitting rule is required at final addresses.
-- Check bounded M/R consistency against configured M_max/R_max, signed familyID against protected target configuration, names, region order/ranges, any expected starts/length constraints, product policy and low-S signature. Hash exactly L_j installed bytes at each signed S_j using raw SHA-256, excluding gaps and padding. Every region must match D_j; do not hash concatenated regions or earlier descriptor-stream domains.
+- Preserve the exact signed manifest in a recoverable plaintext view, even if transport or physical storage is encrypted. Its signed region table supplies all boot ranges and digests; no separate transport chunk map or splitting rule is required at final addresses. Follow the [platform storage rules](../spec/suf2-specification.md#83-storage-and-recovery-choices) for independently managed at-rest encryption.
+- Apply the complete [boot verification sequence](../spec/suf2-specification.md#92-boot-verification), including protected target/range policy and every installed region digest. Do not substitute a contiguous or transport-descriptor hash for the specified region checks.
+- When storage is encrypted, read the installed plaintext view used for execution, not raw ciphertext or a pre-storage input buffer. Preserve that verified view through handoff and account for platform decryption-state durability and failures.
 - Retain signed security_version. Only after signature verification may a separately specified platform rollback policy use it. Its presence does not supply protected persistent state, counter advancement or interruption-safe install/boot enforcement; those remain out of scope.
 - Validate every read range before access. Ensure excluded bytes cannot become unverified executable firmware or boot-critical firmware data without an independently trusted mechanism.
-- No transit ciphertext, salt, nonce, tag, master key or derived package key is needed for boot checks.
+- No SUF2 transit ciphertext, salt, nonce, tag, master key or derived package key is needed for boot checks. Platform-managed at-rest keys or decryption state may still be needed; their mechanisms are outside SUF2.
 - On failure, enter trusted recovery; do not run the application.
 - Measure boot cost per target. Detection is not protection against rewriting the loader or trust anchor; see [trust-chain.md](../reference/trust-chain.md).
 
@@ -86,13 +86,13 @@ Neither receiver may commit before the last row. Document the chosen strategy an
 
 - Keep signing private keys in a protected host pipeline. Provision public keys and local policy in protected storage.
 - Key identifiers select among provisioned keys, never package-carried trust roots.
-- Provision both signing and AES key IDs as unsigned 32-bit little-endian integers from 1 to 0xFFFFFFFF with protected ID-to-key mappings. Reject zero assignments/selections, unknown IDs and duplicate IDs within either namespace. Plaintext transport uses ID zero only as an unused placeholder, never a lookup. Signing and AES namespaces are separate; IDs need not be globally unique or derived from key hashes. Use consistent assignments across producers and receiving devices.
+- Use consistent producer/device assignments and protected ID-to-key mappings in separate signing and encryption namespaces. Follow [identifier rules](../spec/suf2-specification.md#61-identifiers), not truncation of older prototype IDs or a default-key fallback.
 - The signing-key identifier belongs to the manifest. Per-block encryption selection and AES-key identifier belong only to transport. A producer can choose none, firmware only, all blocks or a selected mixture. Store receiver acceptance separately in protected policy: optional, firmware-required, all-block-required or plaintext-only; the signature does not enforce it.
-- Provision uniformly random 32-byte master keys dedicated to this HKDF profile. Never use a master key directly for AES-GCM or another protocol; derive the package key with the specified SHA-256 Extract/Expand and domain-separated info.
-- Bind the first encrypted block's nonzero ID and exact salt; derive and cache K_pkg once on first encrypted processing. Require equality before every later encrypted use, without selecting or deriving another key. Plaintext blocks leave the cache unchanged; reset discards it. Buffering may defer derivation, and signed-only sessions perform none. Account for the cached key and library context as bounded session memory.
+- Provision dedicated master keys under the [encryption construction](../spec/suf2-specification.md#72-independent-block-encryption); never reuse them directly as cipher keys or for another protocol.
+- Account for the cached package key and library context as bounded session memory. Keep the cache tied to the validated selection and [session lifecycle](../spec/suf2-specification.md#82-sessions), not incoming requests to rekey it. Buffered reception may defer processing.
 - The committed keys are deliberately public test fixtures; production configurations must not trust them.
 - Key rotation and revocation are not part of this draft.
-- Generate one fresh CSPRNG salt per encryption run and repeat it in every encrypted block. Construct nonces as global little-endian blockNo followed by eight zero bytes; never restart numbering by type, accept salt/nonce overrides or encrypt an index twice. On failure, start a fresh run. Copying existing ciphertext is not re-encryption.
+- Follow the [producer sequence](../spec/suf2-specification.md#73-producer-sequence) for fresh runs, retries and copies; a storage-slot index is not a cryptographic block index.
 - Renaming a master-key ID does not make salt reuse safe. Changing content, a signature, encryption coverage, chunking or authenticated headers requires a new salt and re-encryption of all encrypted blocks. No cross-tool block-invocation ledger is required for this derived-key construction; salt-collision risk and per-derived-key GCM limits still apply.
 - One extracted shared master key exposes all its derived package keys and permits creation of GCM tags; derivation provides no forward secrecy and must not permit image authorization without a signing key.
 
@@ -100,7 +100,7 @@ Neither receiver may commit before the last row. Document the chosen strategy an
 
 - Use maintained libraries, not custom primitives.
 - Check public keys and low-S signatures, and distinguish message versus prehash APIs.
-- Build block AAD exactly as specified: `SUF2-PACKAGE-BLOCK-AEAD`, full typed flags, actual MCU `familyID`, global `blockNo`, type-specific `targetAddr`, salt and all other required fields. It remains 68 bytes. Manifest nonce index is zero; image nonce index is i, never its zero-based slot i - 1. Require exact signed-region coverage and all region digests; valid tags alone do not identify one manifest. Changed flags/numbering or re-chunking require a fresh salt and complete encrypted-block rebuild.
+- Build signing input, key derivation, nonces and AAD from the [cryptographic construction](../spec/suf2-specification.md#7-cryptographic-construction), not a copied summary or older prototype domain. Keep cryptographic indices separate from storage mapping. Valid tags alone do not identify one signed manifest.
 - Do not expose plaintext or parse a decrypted manifest before tag verification. GCM does not replace the manifest signature or final image digest. Use appropriate constant-time comparisons.
 - Never retry failed encrypted verification as signed-only.
 
@@ -114,27 +114,31 @@ Neither receiver may commit before the last row. Document the chosen strategy an
 ## 9. Resource planning
 
 - Derive board flash maps from actual loader size, erase boundaries and program alignment.
-- Recommend 256-byte image chunks because they fit common flash programming pages, but do not treat this as a format requirement, flash erase sector or universal program unit. Image chunks may carry up to 432 bytes and may have mixed lengths. Out-of-order writes must preserve already received neighboring chunks; use bounded read-modify-program buffers and erase tracking as the flash requires.
-- Size the bitmap, duplicate tracking, manifest and decryption buffer independently of image storage. Derive fixed manifest capacity from configured R_max, not received R. Document image-chunk capacity C and reject oversized chunks before processing. Encrypted-manifest plaintext buffers must cover max(C, M_max); R_max = 4 needs M_max = 280. Incremental processing avoids an image-sized ciphertext cache, not all image-dependent metadata.
-- Separate staging uses a local mapping, not the address span. After checking 1 <= i <= N, fixed slots use offset S x (i - 1) and capacity S x N; S >= C and full-size C = 432. This works before manifest arrival, without an unused manifest slot or extra index-to-slot map. Slots of 256 bytes require C <= 256. Destructive recovery avoids separate staging at the cost of old-image preservation.
-- An image address/length array needs 8 x N bytes indexed by i - 1. Boot at final addresses needs only the exact M-byte signed manifest within M_max capacity, independent of N. Many short chunks increase metadata cost.
+- Choose chunk capacity using the [profile bounds and recommendation](../spec/suf2-specification.md#5-package-layout) and actual flash programming units. Out-of-order writes must preserve already received neighboring chunks; use bounded read-modify-program buffers and erase tracking as the flash requires.
+- Size completeness, duplicate tracking, manifest and decryption buffers independently of image storage. Derive fixed manifest capacity from protected configuration, not received count. Reject oversized chunks before processing and provide enough plaintext capacity for either block type. Incremental processing avoids an image-sized ciphertext cache, not all image-dependent metadata.
+- Separate staging uses a checked local mapping, not the address span. Choose slot stride to cover local chunk capacity and alignment; follow [storage rules](../spec/suf2-specification.md#83-storage-and-recovery-choices) for indexing and bounds. Destructive recovery avoids separate staging at the cost of old-image preservation.
+- Boot at final addresses needs the exact signed manifest, not the reception chunk map. Many short chunks increase reception metadata cost.
 - Erase/program units crossing gaps must preserve excluded bytes or be rejected before destructive writes. A signed sparse image does not override loader, key, configuration or recovery policy.
 - Report maximum image size, metadata cost and flash endurance limits per integration.
 - On RP2040/RP2350, erase/program run from RAM with XIP unavailable; account for interrupts and the second core.
 
-These examples use recommended 256-byte splitting for contiguous 64 KiB (N = 256) and 1 MiB (N = 4,096) images. Other chunking policies and sparse images use their actual N; do not derive it from L alone:
+Use these sizing relationships with values from the specification and the
+chosen implementation. Count actual image chunks; sparse layouts and short
+chunks cannot be sized from included-byte length alone.
 
-| Item | 64 KiB image | 1 MiB image |
-| --- | --- | --- |
-| Complete SUF2 package, including manifest block | 131,584 bytes | 2,097,664 bytes |
-| Compact plaintext candidate, useful bytes only | 65,536 bytes | 1,048,576 bytes |
-| Image fixed slots with C = S = 432, before alignment overhead | 110,592 bytes | 1,769,472 bytes |
-| Image address/length array; not required at final-address boot | 2,048 bytes | 32,768 bytes |
-| Retained one-region signed manifest, excluding platform record overhead | 160 bytes | 160 bytes |
-| One completeness bitmap for all blocks | 33 bytes | 513 bytes |
-| SHA-256 fingerprint for every original block, if this strategy is used | 8,224 bytes | 131,104 bytes (128 KiB plus 32 bytes) |
+| Item | Sizing basis |
+| --- | --- |
+| Complete package | Physical block size times total block count |
+| Compact plaintext candidate | Sum of included region lengths |
+| Image fixed slots | Aligned slot stride times image chunk count |
+| Reception descriptors | Implementation descriptor size times image chunk count |
+| Retained manifest | Actual serialized manifest length, plus platform record overhead |
+| Working manifest/decryption buffers | Protected manifest and image-chunk capacities, including crypto-port needs |
+| Completeness bitmap | One bit per tracked block, rounded up to whole bytes |
+| Full-block fingerprints, if used | Fingerprint size times total block count |
 
-These are separate costs, not a mandatory RAM allocation. Buffered receivers can compare retained original blocks instead of storing a second fingerprint array. Incremental receivers can keep conflict metadata in suitable storage rather than RAM. Account for separate processing progress if receipt and processing are deferred, and for storage alignment and endurance.
+The specification's [resource estimates](../spec/suf2-specification.md#84-resource-estimates-informative)
+contain the wire-derived numerical examples. These are separate costs, not a mandatory RAM allocation. Buffered receivers can compare retained original blocks instead of storing a second fingerprint array. Incremental receivers can keep conflict metadata in suitable storage rather than RAM. Account for separate processing progress if receipt and processing are deferred, and for storage alignment and endurance.
 
 ## 10. Reviewer checklist
 
