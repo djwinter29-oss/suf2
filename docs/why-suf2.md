@@ -14,7 +14,7 @@ A SUF2 package carries one signed manifest: a short description of the firmware,
 
 That check happens again before every application start.
 
-Signing is always required. Encryption is optional: the same signed firmware can be shipped as a plain signed package or with each chunk encrypted using AES-256-GCM. Each chunk has its own nonce and tag, so it can be decrypted on its own. Installed firmware is plaintext, and the manifest stays visible, including its hash, which can confirm a known or guessed image.
+Signing is always required. In the revised draft, encryption is chosen per block: a producer can encrypt none, firmware only, all blocks including the manifest, or a selected mixture. Each encrypted block has its own AES-256-GCM nonce and tag, so it can be decrypted on its own. Installed firmware and the retained signed manifest are plaintext. A plaintext transport manifest exposes its hash, which can confirm a known or guessed image; encrypting it hides those bytes but not the clear transport headers.
 
 The receiver rules also cover blocks arriving out of order or more than once, and unrelated blocks mixed into a transfer.
 
@@ -24,7 +24,7 @@ SUF2 makes several designs possible without requiring any one of them. Your boot
 
 - **When to process blocks.** Buffer the whole package and validate it before touching application flash, stage encrypted blocks for later, or process chunks as they arrive while keeping the candidate non-bootable until the final checks pass.
 - **Where to store the image.** Use plaintext staging, an inactive application slot or destructive recovery. Destructive recovery saves storage but can lose the old application after a failed transfer, so recovery must not depend on that application.
-- **Whether encryption is required.** Accept signed-only and encrypted packages, insist on encryption, or accept only signed-only packages on a device with no AES key. This is a device policy setting; a package cannot change it.
+- **Which encryption choices are accepted.** Accept any mixture, require encrypted firmware with either manifest mode, require every block encrypted, or accept only signed-only packages on a device with no AES key. This is a protected device policy setting; a producer's choice cannot change it.
 
 See the [design guidelines](implementers/design-guidelines.md#2-receive-verify-then-commit) for the trade-offs.
 
@@ -41,7 +41,7 @@ Two constraints shape the receiver rules:
 
 Image blocks keep UF2's address convention: `targetAddr` identifies where their plaintext belongs in the image's execution address space, whether the chunk is encrypted or not. Block 0 is different: its address is zero, and the bootloader chooses where to keep the manifest. A receiver may write image bytes at validated addresses or map them to staging or an inactive slot.
 
-The addresses follow UF2, but the payload is SUF2-specific in both transport modes. An ordinary UF2 loader cannot simply write that payload as firmware. A SUF2-aware receiver must extract the image bytes and perform the required checks. The `not main flash` flag tells legacy loaders to skip these blocks, but is not a compatibility guarantee.
+The addresses follow UF2, but the payload is SUF2-specific whether plaintext or encrypted. An ordinary UF2 loader cannot simply write that payload as firmware. A SUF2-aware receiver must extract the image bytes and perform the required checks. The `not main flash` flag tells legacy loaders to skip these blocks, but is not a compatibility guarantee.
 
 ## How SUF2 relates to other projects
 
@@ -61,14 +61,14 @@ SUF2 uses a dedicated manifest rather than wrapping an existing signed-image for
 
 The manifest occupies one block. Image blocks carry 256 bytes each, so a large package is about twice the image size. This chunk size simplifies offsets and alignment with common flash programming pages; UF2 does not require it.
 
-Encryption settings live in the transport header, not the signed manifest. That way the same signed image can be sent with different provisioned AES keys, or without encryption, and each device's policy decides what it accepts. The [specification](spec/suf2-specification.md#3-uf2-transport-profile) gives the exact layout.
+Encryption settings live in each block's transport header, not the signed manifest. That way the same signed image can be sent with a different provisioned AES key or different encryption coverage, and each device's policy decides what it accepts. Signing authorization is unchanged, but encrypted manifests and mixed blocks require revised transport processing; they are not compatible with the existing prototypes. The [specification](spec/suf2-specification.md#3-uf2-transport-profile) gives the exact layout.
 
 ## Limits
 
-- Encryption protects image contents in transit, not while stored on the device.
+- Encryption protects only selected block content in transit, not while stored on the device. The shared AES-key lifetime invocation budget still applies, including manifest encryptions.
 - A valid signature does not prevent replay of an older signed image. v0.1 has no anti-rollback counter.
 - Package authentication is not the same as secure boot. The platform must protect the loader and trusted key, enforce its own policy, and ensure the bytes checked are the bytes that run.
-- UF2 metadata and the manifest remain visible, even when image contents are encrypted.
+- UF2 and transport metadata remain visible, including addresses, useful lengths, block count and package/AES-key identifiers. The manifest is visible only when sent plaintext.
 - Interrupted reception requires the whole package to be sent again. A bootloader may recover an interrupted installation from a complete stored candidate, but must re-authenticate it first.
 
 ## Project status

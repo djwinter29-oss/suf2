@@ -2,6 +2,11 @@
 
 Draft checks for the [SUF2 specification](suf2-specification.md). These are intended cases, not executed evidence. Test IDs are retained where applicable; obsolete cases are retired rather than reused.
 
+This catalogue follows the per-block encryption revision (transport flags 2/3,
+encrypted manifests and `SUF2-BLOCK-AEAD`). Current prototypes and their existing
+tests implement the previous transport draft; those results are not evidence
+that the revised cases pass.
+
 ## Reporting results
 
 Record each case as **Pass**, **Fail**, **N/A** with a reason, or **Not run**. Report portable checks (sections 1-5), platform checks (section 6) and producer-pipeline checks (section 7) separately. Record the exact contract, processing strategy and destination policy.
@@ -24,10 +29,10 @@ Run common cases under every supported strategy. Buffer-first reception is confo
 | Maximum image | 4,096 bytes; needs 16 image chunks and one manifest block |
 | Local block limit | 33 including manifest; an 8,192-byte image uses exactly 33 blocks but exceeds image policy |
 | Storage | Capacity for 32 x 256 candidate bytes plus bounded manifest/completeness/conflict metadata; buffer-first fixtures additionally retain up to 33 x 512 transport bytes |
-| Encryption policy | Either mode accepted, except E6 and E15 (encryption required) and E17 (signed-only device); B19 changes policy after installation |
+| Encryption policy | Optional encryption unless a case specifies firmware-required, all-block-required or signed-only policy; B19 changes policy after installation |
 | Keys | Published test-only signing keys A/B provisioned, C unprovisioned; AES K1/K2 provisioned |
 
-Place every changed manifest in block 0 only and recompute the package identifier in every block, except association-conflict tests. Re-sign manifest mutations with A unless testing signatures. Encryption information changes only transport headers and never requires re-signing. Recompute chunk tags when needed to reach a final-digest test; preserve old tags when testing AAD binding. Do not use production keys.
+Place every changed plaintext signed manifest in block 0 only and recompute the package identifier in every block, except association-conflict tests. Re-sign manifest mutations with A unless testing signatures. Encryption choices do not change the signed manifest and never require re-signing. Recompute block tags, including an encrypted manifest's tag, when needed to reach a signature or final-digest test; preserve old tags when testing AAD binding. Do not use production keys.
 
 Set block 0's `targetAddr` to zero and each image block's address to execution base + 256 x k. When changing the manifest's execution base, update image addresses and recompute tags unless testing an address mismatch.
 
@@ -36,12 +41,12 @@ The harness observes block receipt, chunk processing, session state, candidate w
 | Stage | Check |
 | --- | --- |
 | Block | Fixed local bounds before writes |
-| Format | UF2/transport layout, flags/key identifier, useful length, zero nonce/tag in signed-only and manifest blocks, content padding and reserved zero tail |
+| Format | UF2/transport layout, flags 2/3 and per-block key identifier, useful length, zero nonce/tag in plaintext blocks, content padding and reserved zero tail |
 | Struct | Manifest, reserved bytes, recomputed package ID, signed length/count reconciliation and image addresses versus signed execution base |
 | Session | Candidate association and duplicate conflicts |
 | Policy | Product, execution base, image/storage size and encryption requirement |
 | SigKey / Sig | Provisioned signing-key selection / signature verification |
-| AESKey / GCM | Provisioned AES-key selection / per-chunk tag verification |
+| AESKey / GCM | Provisioned AES-key selection / per-block tag verification, including encrypted block 0 |
 | Plain | SHA-256 of complete plaintext storage versus signed digest |
 | Storage | Write/read/erase/program failure |
 
@@ -54,7 +59,7 @@ Transport bounds and session association precede buffering. Local image bounds, 
 | V1 | Signed-only one-chunk image (`numBlocks = 2`, including manifest) | Accept |
 | V2 | Signed-only multiple chunks with a short last chunk | Accept |
 | V3 | Signed-only image length is a multiple of 256 | Accept |
-| V4 | Encrypted image with valid per-chunk nonces/tags and signature | Accept |
+| V4 | Firmware-only encryption: plaintext manifest and every image chunk encrypted with valid nonces/tags | Accept under optional or firmware-required policy |
 | V5 | Reverse arrival order | Accept |
 | V6 | Shuffled order, with manifest block 0 arriving last | Accept; buffering until manifest arrival or full collection is permitted |
 | V7a | Duplicate one block, withhold another, then send it | Incomplete, then Accept; no duplicate rewrite or completeness increment |
@@ -69,6 +74,10 @@ Transport bounds and session association precede buffering. Local image bounds, 
 | V15 | Repackage the same signed manifest and plaintext with a different AES key or as signed-only under optional-encryption policy | Accept; encryption metadata is transport-only, manifest/signature unchanged |
 | V16 | Buffer-first strategy only: retain the full signed-only or encrypted package, then verify/process it | Accept; no plaintext writes required during collection; verify actual final destination before commit |
 | V17 | Encrypted-staging strategy only: retain reordered blocks and defer decryption until collection closes | Accept; retain required transport metadata and recheck it during processing |
+| V18 | Fully encrypted package, including block 0, with valid per-block GCM and signature | Accept under optional, firmware-required or all-block-required policy |
+| V19 | Selected image blocks encrypted and others plaintext; repeat with plaintext and encrypted block 0 | Accept under optional policy; same final plaintext digest and signing authorization |
+| V20 | Only block 0 encrypted; all image chunks plaintext | Accept under optional policy; encrypted metadata alone provides no image confidentiality |
+| V21 | Plaintext blocks arrive before the first encrypted block, then mixed remaining blocks with one AES-key ID | Accept under optional policy; plaintext zero key IDs do not establish or change the AES-key selection |
 
 ## 2. Signature and manifest
 
@@ -161,8 +170,8 @@ I4 (stored-digest check preceding AES-key selection) is retired. There is no sto
 | T29 | Send chunks first, then a bad signature, wrong product/base or mismatched signed length | Reject during processing; no commit/boot; buffer-first need not write plaintext; documented recovery applies to any earlier writes |
 | T30 | Pre-manifest chunk count implies minimum image length above local limit, or offset/U exceeds local image/storage limits | Reject before offending write; no arithmetic wraparound or protected-region writes |
 | T31 | Manifest received late; inspect installed retained-manifest storage before candidate authorization | Installed manifest unchanged; received manifest remains provisional |
-| T32a / T32b | Change transport mode / AES-key ID mid-session | Reject association conflict |
-| T33a / T33b | Manifest U other than 256 / nonzero manifest nonce or tag | Reject Format |
+| T32b | Change AES-key ID between encrypted blocks mid-session | Reject association conflict |
+| T33a | Manifest U other than 256 | Reject Format |
 | T34a / T34b | Non-final image U other than 256 / final U zero or above 256 | Reject before writes |
 | T35 | Claimed U passes transport checks but disagrees with late signed L | Reject before commit; earlier provisional writes remain ineligible |
 | T36 | `numBlocks = 1` | Reject before writes; package requires manifest and nonempty image |
@@ -175,12 +184,15 @@ I4 (stored-digest check preceding AES-key selection) is retired. There is no sto
 | T43 | Image addresses imply different execution bases during collection | Reject association conflict before retaining or writing the conflicting chunk |
 | T44 | Consistent image addresses imply a locally allowed base different from the late manifest's signed base | Reject during manifest processing; no commit |
 | T45 | Image-first input with an implied base or useful address range forbidden by local policy | Reject before plaintext writes; buffering may defer execution-policy checks |
+| T46 | Previous-draft flags 0/1 in any block, including image-first delivery | Reject Format before candidate writes; no old-contract reinterpretation |
+| T47 | Plaintext manifest (flags 2) with nonzero nonce or tag | Reject Format |
+| T48 | Duplicate the same block number with equal plaintext but different encryption mode or nonce/tag | Reject conflicting duplicate; per-block choices do not relax original-block identity |
 
-T6b (previous unused UF2 tail) remains retired; T37 covers the revised reserved-tail offsets explicitly. T18a remains retired; T36 covers the revised minimum count explicitly.
+T6b (previous unused UF2 tail) remains retired; T37 covers the revised reserved-tail offsets explicitly. T18a remains retired; T36 covers the revised minimum count explicitly. T32a is retired because changing encryption mode between different block numbers is now permitted under optional policy. T33b is retired because an encrypted manifest now carries a nonce and tag; T47 covers malformed plaintext manifests.
 
 ## 5. Encryption
 
-Every case rejects; no failed encrypted chunk's plaintext reaches candidate storage. Earlier provisional chunks may have been written. Re-sign changed manifests and update package IDs so signature checks pass; retain old tags for AAD-mutation cases.
+Every case rejects; no failed encrypted block's plaintext reaches candidate storage or manifest parsing. Earlier provisional chunks may have been written. Re-sign changed manifests and update package IDs so signature checks pass; retain old tags for AAD-mutation cases.
 
 | ID | Case | Stage |
 | --- | --- | --- |
@@ -188,20 +200,27 @@ Every case rejects; no failed encrypted chunk's plaintext reaches candidate stor
 | E3 | Flip ciphertext, keeping original tag | GCM |
 | E4 | Change signed plaintext digest, retain original chunk ciphertext/tags | GCM |
 | E5 | Unknown provisioned AES-key label | AESKey |
-| E6 | Signed-only package under encryption-required policy | Policy |
-| E7 | Relabel ciphertext as signed-only, zero transport AES-key ID/nonces/tags, retain original manifest/signature; optional-encryption policy | Plain; provisional ciphertext writes cannot authorize firmware |
+| E6 | Signed-only package under firmware-required or all-block-required policy | Policy |
+| E7 | Relabel image ciphertext as plaintext (flags 2), zero transport AES-key ID/nonces/tags, retain original plaintext manifest/signature; optional-encryption policy | Plain; provisional ciphertext writes cannot authorize firmware |
 | E8 | Observe failed encrypted path | GCM; no signed-only fallback |
-| E9a | Omit `SUF2-CHUNK-AEAD` prefix from AAD | GCM |
+| E9a | Omit `SUF2-BLOCK-AEAD` prefix from AAD | GCM |
 | E9b | Use manifest bytes instead of the specified transport-field/index/length AAD | GCM |
 | E10 | Encrypt with K2 while carrying K1's ID | GCM |
 | E11 | Move valid ciphertext, nonce and tag to another chunk index | GCM |
 | E12 | Change signed length and transport final U consistently, retain original tags | GCM |
 | E13 | Crypto library emits plaintext before rejecting the tag | GCM; output never reaches storage or diagnostics |
-| E14 | Change transport flags, AES-key ID or count without recomputing tag, with otherwise bounded consistent headers | GCM or earlier policy/key/bounds rejection |
-| E15 | Send signed-only image chunks before manifest under encryption-required policy | Policy; reject before writes |
-| E16 | Buffer-first strategy only: receive a complete encrypted package containing one bad tag | Collected does not imply authenticated; processing rejects before writing the failed chunk's plaintext or committing |
+| E14 | Change transport flags, AES-key ID or count without recomputing tag, with otherwise bounded consistent headers | GCM or earlier format/policy/key/bounds rejection |
+| E15 | Send plaintext image chunks before manifest under firmware-required or all-block-required policy | Policy; reject before writes |
+| E16 | Buffer-first strategy only: receive a complete encrypted package containing one bad tag; repeat with bad manifest tag | Collected does not imply authenticated; processing rejects before releasing the failed block's plaintext, parsing a failed manifest or committing |
 | E17 | Encrypted package sent to a device whose policy accepts only signed-only packages (no AES key provisioned) | Policy or AESKey; no plaintext candidate writes |
 | E18 | Shift all image target addresses to another locally allowed base, retain original tags and send an image block before the manifest | GCM; target address is bound by AAD, no failed chunk plaintext released |
+| E19 | Corrupt encrypted manifest ciphertext, nonce or tag | GCM before manifest parsing or signature verification |
+| E20 | Plaintext manifest under all-block-required policy, with every image chunk encrypted | Policy before manifest parsing; firmware-only encryption does not satisfy all-block policy |
+| E21 | Only some image chunks encrypted under firmware-required policy; repeat with encrypted manifest | Policy before any offending plaintext image write; one encrypted block does not satisfy whole-image policy |
+| E22 | Authenticate manifest using old chunk AAD, or use image index k instead of block number b | GCM; new domain and block role/index are required |
+| E23 | Move encrypted block 0 content to image block 1 or vice versa while retaining nonce/tag and otherwise bounded fields | GCM; block number and target address bind content to its role |
+| E24 | Decrypt a validly tagged manifest whose signed bytes do not recompute the claimed package ID | Struct before authorization; successful GCM does not authenticate the routing label as a signed manifest |
+| E25 | Fully encrypted package with valid GCM tags and matching package ID, but an invalid manifest signature | Sig before authorization; GCM does not replace signing |
 
 ## 6. Platform integration and assurance
 
@@ -224,7 +243,7 @@ These require platform fixtures and are not hardware evidence merely because sim
 | B16 | Encrypted install retains only manifest and plaintext | Valid boot without ciphertext, nonce, tag or AES key |
 | B17 | Trace image writes with validated UF2 addresses under direct and staging/inactive-slot policies | Direct writes use validated `targetAddr`; mapped writes use the corresponding local candidate offset; block 0 uses separate bootloader-selected manifest storage |
 | B18 | Withdraw product/base from boot policy | No boot |
-| B19 | Enable encryption-required policy after signed-only install | Existing valid image still boots; policy governs new transfers |
+| B19 | Enable firmware-required or all-block-required policy after signed-only install | Existing valid image still boots; policy governs new transfers |
 | B20 | Production trust configuration with public test signing key | Reject test-key-authorized package |
 | B21 | Replace retained low-S with equivalent high-S | No boot |
 | B22 | Correctly signed zero-length manifest | No boot |
@@ -244,10 +263,10 @@ Use fixture randomness and reduced budgets; do not consume the real key-lifetime
 
 | ID | Case | Expected |
 | --- | --- | --- |
-| PR1 | Fixture CSPRNG returns distinct 12-byte nonces; user attempts nonce override | One nonce per chunk encryption; override refused |
-| PR2 | Shared reduced ledger across two producers, discarded encryption and re-encryption retry | Each chunk invocation counts; refuse at limit; copying/retransmission costs nothing |
+| PR1 | Fixture CSPRNG returns distinct 12-byte nonces; user attempts nonce override | One nonce per encrypted block, including manifest; override refused |
+| PR2 | Shared reduced ledger across two producers, discarded encryption and re-encryption retry | Each encrypted-block invocation counts, including manifest; plaintext blocks count zero; refuse at limit; copying/retransmission costs nothing |
 | PR3 | Test signer returns high-S | Normalize to valid low-S |
-| PR4 | Several chunks, short last chunk, signed-only and encrypted | One manifest block at address zero; image addresses equal execution base + 256 x k; transport-only encryption fields, canonical numbering/U, correct address-bound AAD/nonces/tags, zero padding |
+| PR4 | Several chunks and short last chunk; none, firmware-only, all-block and selective encryption | One manifest block at address zero; image addresses equal execution base + 256 x k; per-block flags 2/3, zero key/nonce/tag for plaintext, canonical numbering/U, `SUF2-BLOCK-AEAD` with block number b, correct nonces/tags and zero padding |
 
 ## 8. Robustness activities
 
@@ -257,4 +276,4 @@ Use fixture randomness and reduced budgets; do not consume the real key-lifetime
 
 ## 9. Vector plan
 
-Publish test-only signed-only and encrypted vectors with manifest bytes, signed-message hash, low-S signature, package ID, UF2 target addresses, transport headers, per-chunk AAD/nonces/tags, plaintext digest and expected storage/commit decisions. Include reverse-order delivery, manifest last or absent, duplicates, corruption and deferred processing. The same valid package must support buffer-first and incremental receivers; write timing is strategy-specific.
+Publish test-only signed-only, firmware-only encrypted, fully encrypted and selectively mixed vectors with plaintext manifest bytes, signed-message hash, low-S signature, package ID, UF2 target addresses, transport headers, per-block AAD/nonces/tags, plaintext digest and expected storage/commit decisions. Include encrypted block 0, reverse-order delivery, manifest last or absent, duplicates, corruption and deferred processing. The same valid package must support buffer-first and incremental receivers; write timing is strategy-specific.

@@ -2,9 +2,13 @@
 
 Use this guide to choose a receiver design for the [SUF2 specification](../spec/suf2-specification.md). SUF2 defines the package and required checks; your bootloader chooses when to process blocks, where to store them and how to recover after failure. Protecting the loader, keys and boot policy is a platform responsibility; see [trust-chain.md](../reference/trust-chain.md).
 
+This guide describes the revised per-block transport draft. Current prototypes
+have not migrated; see [specification section 13](../spec/suf2-specification.md#13-open-items).
+
 ## 1. Parsing untrusted input
 
 - Treat every UF2 sector as hostile. Check transport layout, flags, key identifier, count, useful length, content padding and the 152-byte reserved zero tail before retaining it. Recheck buffered input when processing it.
+- Require revised flags 2/3 in every block and reject previous flags 0/1 before candidate writes. Associate the package ID and count across all blocks, but require a matching nonzero AES-key ID only among encrypted blocks. Plaintext blocks have zero key, nonce and tag.
 - Use checked arithmetic for offsets, lengths, counts and flash alignment. Never allocate from an unchecked count.
 - Use bounded caller-owned memory and a completeness bitmap. Retain enough metadata to detect conflicting duplicates even after ciphertext is discarded; a SHA-256 fingerprint of each original block is one option.
 - Accept blocks in any order. Choose whether to buffer them or process them early; validate the manifest and its association before authorization. Reject conflicting duplicates during collection.
@@ -26,8 +30,8 @@ Any of these can use plaintext staging, an inactive application slot, or destruc
 The shared rules are in [specification sections 8 and 9](../spec/suf2-specification.md#8-receiver-behavior). In practice:
 
 1. Keep receipt, processing and authorization separate. A received encrypted block may still be waiting for decryption.
-2. Enforce local bounds and encryption policy before writing plaintext. Verify each chunk's tag before releasing decrypted bytes.
-3. Keep the candidate ineligible while changing it. Retain its manifest separately from the installed manifest.
+2. Enforce local bounds and encryption policy before writing plaintext or parsing a manifest. Verify each encrypted block's tag before releasing decrypted bytes, including block 0.
+3. Keep the candidate ineligible while changing it. Retain its plaintext signed manifest separately from the installed manifest; decrypt an encrypted manifest into a bounded provisional buffer before parsing and signature checks.
 4. Before authorization, verify the manifest, policy, block counts and lengths, then compare the complete plaintext with the signed hash.
 5. Verify the final destination, durably store its matching manifest and association, then commit eligibility last.
 
@@ -37,7 +41,7 @@ For a 257-byte image delivered in reverse order:
 | --- | --- | --- |
 | Block 2 arrives | Retain the block | Check it and store its one useful byte at image offset 256 |
 | Block 1 arrives | Retain the block | Check it and store 256 bytes at image offset 0 |
-| Manifest block 0 arrives | Close collection; verify the manifest and process buffered chunks | Close collection; verify the manifest and previously processed chunks' addresses and lengths |
+| Manifest block 0 arrives | Close collection; authenticate/decrypt if encrypted, verify the manifest and process buffered chunks | Close collection; authenticate/decrypt if encrypted, verify the manifest and previously processed chunks' addresses and lengths |
 | Final checks pass | Verify the stored candidate and final destination, then commit | Verify the stored candidate and final destination, then commit |
 
 Neither receiver may commit before the last row. Document the chosen strategy and what happens if a check or write fails; supporting every strategy is not required.
@@ -53,7 +57,7 @@ Neither receiver may commit before the last row. Document the chosen strategy an
 
 ## 4. Boot verification
 
-- Retain the exact signed manifest and verify it and the installed plaintext on every boot.
+- Retain the exact plaintext signed manifest, even if it arrived encrypted, and verify it and the installed plaintext on every boot.
 - Hash exactly the signed image length, excluding flash padding.
 - No transit ciphertext, nonce, tag or AES key is needed for boot checks.
 - On failure, enter trusted recovery; do not run the application.
@@ -71,19 +75,19 @@ Neither receiver may commit before the last row. Document the chosen strategy an
 
 - Keep signing private keys in a protected host pipeline. Provision public keys and local policy in protected storage.
 - Key identifiers select among provisioned keys, never package-carried trust roots.
-- The signing-key identifier belongs to the manifest. Encryption mode and AES-key identifier belong only to transport. Decide whether your device requires encryption and store that choice in protected policy; the signature does not enforce it.
+- The signing-key identifier belongs to the manifest. Per-block encryption selection and AES-key identifier belong only to transport. A producer can choose none, firmware only, all blocks or a selected mixture. Store receiver acceptance separately in protected policy: optional, firmware-required, all-block-required or plaintext-only; the signature does not enforce it.
 - Use dedicated SUF2 AES keys so nonce management and lifetime accounting stay within the boundary defined by the specification.
 - The committed keys are deliberately public test fixtures; production configurations must not trust them.
 - Key rotation and revocation are not part of this draft.
-- Follow the nonce and shared lifetime-budget rules in [specification section 7.2](../spec/suf2-specification.md#72-independent-chunk-encryption). Count encryptions, not downloads; the worked example shows how chunk size affects the budget.
+- Follow the nonce and shared lifetime-budget rules in [specification section 7.2](../spec/suf2-specification.md#72-independent-block-encryption). Count encryptions, including encrypted manifests, not downloads; the worked example shows how block coverage affects the budget.
 - One extracted shared AES key exposes its packages and permits creation of GCM tags, but must not permit authorization of an image without a signing key.
 
 ## 7. Cryptography
 
 - Use maintained libraries, not custom primitives.
 - Check public keys and low-S signatures, and distinguish message versus prehash APIs.
-- Build chunk AAD exactly as specified, including `targetAddr`. Check the claimed package identifier, addresses and lengths against the manifest during processing.
-- Do not expose plaintext before tag verification. Use appropriate constant-time comparisons.
+- Build block AAD exactly as specified: `SUF2-BLOCK-AEAD`, the actual `blockNo` (including 0 for the manifest), `targetAddr` and the other required fields. Do not reuse old chunk-index AAD. Check the claimed package identifier, addresses and lengths against the plaintext signed manifest during processing.
+- Do not expose plaintext or parse a decrypted manifest before tag verification. GCM does not replace the manifest signature or final image digest. Use appropriate constant-time comparisons.
 - Never retry failed encrypted verification as signed-only.
 
 ## 8. Error handling
@@ -119,7 +123,8 @@ These are separate costs, not a mandatory RAM allocation. Buffered receivers can
 - Can a partial, rejected or interrupted image become bootable?
 - Can the chosen receiver accept reordered input without being forced to process it immediately?
 - Are pre-manifest writes bounded by local policy, and are all counts/lengths reconciled with the manifest before authorization?
-- Are chunk tags checked before encrypted plaintext reaches storage?
+- Are block tags checked before encrypted plaintext reaches storage or decrypted manifest bytes reach parsing?
+- Does local encryption policy check every relevant block, rather than treating one encrypted block as sufficient?
 - Does final verification hash actual plaintext storage in image order?
 - Do flash alignment and duplicates preserve previously received chunks?
 - Is the loss/preservation behavior documented, and is recovery independent when required?

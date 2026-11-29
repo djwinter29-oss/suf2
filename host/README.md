@@ -2,10 +2,13 @@
 
 SUF2 has three host applications with the same signed-only package contract:
 
-These prototypes use the current [draft specification](../docs/spec/suf2-specification.md):
+These prototypes use the previous transport draft:
 one 256-byte manifest, a 68-byte transport header in every block, and addressed
-256-byte image chunks. Compatibility tests cover the signed-only producer
-contract, not the complete receiver and platform conformance catalogue.
+256-byte image chunks, with flags 0 and a plaintext manifest. The revised
+[specification](../docs/spec/suf2-specification.md#13-open-items) requires flags
+2/3 and permits encrypted manifests; these tools have not migrated.
+Compatibility tests cover the previous signed-only producer contract, not
+the revised transport or complete receiver and platform conformance catalogue.
 
 | Application | Use |
 | --- | --- |
@@ -15,12 +18,13 @@ contract, not the complete receiver and platform conformance catalogue.
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
 | [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
 
-All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into the current
+All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into the previous
 draft SUF2 layout. Authentication is mandatory.
 No tool offers an unsigned option.
 
 Open the [public dashboard](https://djwinter29-oss.github.io/suf2/) to try
-browser packing with a development signing key that you provide locally.
+browser packing with the bundled public demo signing key, or select your own
+key locally.
 
 ## Running from the source tree
 

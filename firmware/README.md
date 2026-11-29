@@ -3,9 +3,12 @@
 > **Status: prototype.** Built and tested on the host (unit tests and a flash
 > simulation) but not yet tried on real boards. Do not ship it in products.
 
-The receiver uses the current [draft wire contract](../docs/spec/suf2-specification.md):
-one manifest, 68-byte transport headers, addressed 256-byte chunks and optional
-per-chunk GCM. It processes chunks incrementally into plaintext staging, then
+The receiver uses the previous transport draft:
+one plaintext manifest, flags 0/1, 68-byte transport headers, addressed 256-byte
+chunks and optional image-only `SUF2-CHUNK-AEAD` GCM. It does not implement the
+revised per-block flags 2/3 or encrypted manifests in the
+[specification](../docs/spec/suf2-specification.md#13-open-items).
+It processes chunks incrementally into plaintext staging, then
 verifies and copies the candidate. These checks are not evidence of complete
 conformance or hardware security.
 

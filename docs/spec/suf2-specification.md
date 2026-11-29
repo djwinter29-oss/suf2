@@ -6,7 +6,7 @@ The manifest identifies the firmware and contains its SHA-256 hash. Before every
 
 **This specification defines a format and the checks a device must make. It does not define a secure bootloader.** Each integrator chooses the processing, storage and encryption policy that fits the product. The bootloader and platform enforce the checks and protect the trust chain.
 
-> **Draft:** this contract is not frozen. Prototype compatibility and remaining design work are listed in [section 13](#13-open-items).
+> **Draft:** this contract is not frozen. The per-block encryption revision below is not implemented by the current prototypes. Prototype compatibility and remaining design work are listed in [section 13](#13-open-items).
 
 ```mermaid
 flowchart TB
@@ -23,11 +23,11 @@ flowchart TB
 
 ## 1. Scope
 
-This document defines the wire format, cryptographic construction and receiver requirements. Optional AES-256-GCM protects image chunks in transit; installed firmware is plaintext. Local encryption policy is defined in [section 9.3](#93-encryption-policy). Key distribution, anti-rollback and resumed reception are outside its scope.
+This document defines the wire format, cryptographic construction and receiver requirements. Optional AES-256-GCM protects each selected block's content in transit, including the manifest; installed firmware and its retained signed manifest are plaintext. Local encryption policy is defined in [section 9.3](#93-encryption-policy). Key distribution, anti-rollback and resumed reception are outside its scope.
 
 Receivers MAY buffer the complete package, stage encrypted blocks, process chunks incrementally, or combine these approaches. Arrival order does not require processing order. Destinations may be plaintext staging, an inactive application slot, or an application area overwritten under a local recovery policy.
 
-These choices do not change the mandatory checks: receivers MUST enforce local bounds, verify each encrypted chunk before releasing its plaintext, and verify the manifest, local policy and complete installed image before committing boot eligibility. Loaders MUST verify the retained manifest and installed image on every boot. No strategy may make incomplete or unverified firmware bootable.
+These choices do not change the mandatory checks: receivers MUST enforce local bounds, verify each encrypted block before releasing its plaintext or parsing a decrypted manifest, and verify the manifest, local policy and complete installed image before committing boot eligibility. Loaders MUST verify the retained manifest and installed image on every boot. No strategy may make incomplete or unverified firmware bootable.
 
 Platform responsibilities, including protection of the loader, keys and policy, are defined in [trust-chain.md](../reference/trust-chain.md). Storage and interruption requirements are in [section 8.3](#83-storage-and-recovery-choices).
 
@@ -49,7 +49,11 @@ Requirement words MUST, MUST NOT, SHOULD and MAY are used in the RFC 2119 sense.
 Terms:
 
 - **Plaintext image:** the complete application bytes whose SHA-256 digest is signed.
-- **Stored chunk:** the useful image bytes carried in one block: plaintext for signed-only packages or ciphertext for encrypted packages. Padding, nonce and tag are not image bytes.
+- **Stored content:** the useful manifest or image bytes carried in one block, either plaintext or ciphertext according to that block's transport flags. Padding, nonce and tag are not content bytes.
+- **Stored chunk:** stored content belonging to an image block.
+- **Signed-only package:** every block carries plaintext; authentication is still mandatory.
+- **Mixed package:** some blocks carry ciphertext and others carry plaintext.
+- **Fully encrypted package:** every block's useful content is encrypted, including the manifest. UF2 and transport headers remain plaintext.
 - **Producer:** the tool that builds and signs a package.
 - **Receiver:** the device code that collects and verifies an update. The **loader** checks the installed image before starting it.
 - **Session:** collection of blocks for one package.
@@ -78,17 +82,17 @@ The SUF2 payload layout is below. Offsets are relative to the start of UF2 `data
 | Group | Offset | Type | Field |
 | --- | --- | --- | --- |
 | Package association | 0 | bytes[16] | Package identifier |
-| Format | 16 | u32 | Transport flags: 0 for signed-only, 1 for encrypted |
-| Keys | 20 | bytes[16] | Encryption-key identifier; zero for signed-only |
+| Format | 16 | u32 | Transport flags: 2 for plaintext content, 3 for encrypted content |
+| Keys | 20 | bytes[16] | Encryption-key identifier; zero for plaintext content |
 | Content length | 36 | u32 | Useful content length, U |
-| Encryption | 40 | bytes[12] | Per-chunk nonce; zero for manifest and signed-only blocks |
-| Encryption | 52 | bytes[16] | Per-chunk GCM tag; zero for manifest and signed-only blocks |
+| Encryption | 40 | bytes[12] | Per-block nonce; zero for plaintext content |
+| Encryption | 52 | bytes[16] | Per-block GCM tag; zero for plaintext content |
 | Content | 68 | bytes[256] | Manifest or stored image chunk, zero-padded to 256 bytes |
 | Reserved | 324 | bytes[152] | Reserved; all bytes MUST be zero |
 
 Receivers MUST reject a nonzero reserved tail before processing content. The tail is excluded from image hashes and GCM input.
 
-Block 0 carries the complete signed manifest, with U = 256. Its transport flags and encryption-key identifier match the image blocks, but the manifest itself is never encrypted, so its nonce and tag are zero.
+Block 0 carries the complete signed manifest, with U = 256, either as plaintext or as 256 ciphertext bytes. Its encryption choice is independent of every image block. If encrypted, the receiver MUST authenticate and decrypt it before parsing the manifest, checking its signature or recomputing its package identifier.
 
 **Where block 0 is stored is a bootloader choice.** Local policy selects its reception buffer and retained manifest location; package addresses do not. The received manifest MUST remain separate from the installed manifest until verified commit. Boot verification retains only the exact 256-byte signed manifest, not the complete UF2 block.
 
@@ -96,7 +100,9 @@ Producers MUST set `targetAddr` to zero in block 0; receivers MUST reject a nonz
 
 **Image blocks carry their intended addresses, as in UF2.** Producers MUST use the addresses in [section 5](#5-package-layout), whether chunks are encrypted or not. `targetAddr` identifies the first useful plaintext byte, not the transport header or ciphertext storage. Receivers MUST validate it under [sections 4](#4-package-association) and [5](#5-package-layout) before using the storage mapping in [section 8.3](#83-storage-and-recovery-choices).
 
-Transport flags MUST be 0 or 1. Signed-only blocks MUST have a zero encryption-key identifier, nonce and tag. Encrypted packages MUST have a nonzero encryption-key identifier. None of these fields is signed.
+Transport flags MUST be exactly 2 or 3. Bit 1 is the mandatory discriminator for this draft revision; bit 0 selects encryption of this block's content. This is a fixed contract, not an optional extension or negotiation mechanism. Values 0 and 1 belong to the previous transport draft and MUST be rejected before content processing; all other values MUST also be rejected.
+
+Plaintext blocks (flags 2) MUST have a zero encryption-key identifier, nonce and tag. Encrypted blocks (flags 3), including an encrypted manifest, MUST have a nonzero encryption-key identifier and carry their own nonce and GCM tag. All encrypted blocks in one package MUST select the same AES-key identifier; plaintext blocks still carry zero. None of these fields is signed.
 
 The family ID was picked at random and was not in the upstream list at the time; registering it is still an open item.
 
@@ -104,11 +110,13 @@ The `not main flash` flag tells legacy UF2 loaders that honor it to skip SUF2 bl
 
 ## 4. Package association
 
-Every block carries the same 16-byte **package identifier**, the first 16 bytes of SHA-256 over the complete 256-byte manifest, including its signature. The identifier is only a routing label, not authentication.
+Every block carries the same 16-byte **package identifier**, the first 16 bytes of SHA-256 over the complete plaintext 256-byte signed manifest, including its signature. It is never computed over ciphertext. The identifier is only a routing label, not authentication.
 
 The identifier names one exact signed manifest, not an encrypted file or firmware version. Repackaging that manifest keeps the identifier; a different signature may change it.
 
-The receiver MUST require the same identifier, transport flags, encryption-key identifier and `numBlocks` in every block of a session. When it processes block 0, it MUST recompute the identifier from the manifest and check that the block count and chunk lengths match the signed image length. A receiver that buffers blocks may do this later, but MUST finish before authorization. Two different manifests in one session MUST fail collection.
+The receiver MUST require the same package identifier and `numBlocks` in every block of a session. Transport flags MAY differ between blocks. The first encrypted block establishes the session's nonzero AES-key identifier; every subsequent encrypted block MUST use that identifier. Plaintext blocks carry a zero key identifier and neither establish nor change the session's AES-key selection.
+
+When it processes block 0, the receiver MUST first authenticate and decrypt its content if encrypted, then recompute the package identifier over the plaintext signed manifest and check that the block count and chunk lengths match the signed image length. The transport's claimed package identifier is available as AAD before decryption; it is not trusted until recomputed and checked. A receiver that buffers blocks may do this later, but MUST finish before authorization. Two different plaintext signed manifests in one session MUST fail collection.
 
 Every image block implies an execution base: `targetAddr - 256 x k`. Receivers MUST reject subtraction underflow and require the same implied base in every image block. When processing the manifest, they MUST require this base to equal its signed execution base, including for blocks received earlier. Block 0's zero address does not contribute to this calculation.
 
@@ -152,7 +160,7 @@ Producers SHOULD emit blocks in ascending order. Receivers MUST accept any order
 
 ## 6. Manifest (256 bytes)
 
-Offsets are relative to the start of the manifest, carried at UF2 data[68..323] in block 0.
+Offsets are relative to the start of the plaintext manifest, carried as plaintext or ciphertext at UF2 data[68..323] in block 0.
 
 | Group | Offset | Type | Field |
 | --- | --- | --- | --- |
@@ -173,7 +181,9 @@ Rules:
 - The load address is the intended execution base, not an entry point or physical staging/installation address. Producers MUST use the image's intended execution base.
 - The receiver MUST check the product identifier, execution base and length against local policy. [Section 4](#4-package-association) binds image addresses to this base; [section 8.3](#83-storage-and-recovery-choices) governs storage mapping.
 
-The manifest remains visible when encryption is used. Product identity, address, length, key identifiers and plaintext digest are public; the digest permits confirmation of a guessed image.
+A plaintext manifest exposes the product identity, execution base, image length, signing-key identifier and plaintext digest; the digest permits confirmation of a guessed image. Encrypting block 0 hides those manifest bytes in transit, but does not hide UF2 or transport headers. Package and AES-key identifiers, block count, image addresses and useful lengths remain visible, and image length can be inferred from them. The retained manifest is plaintext for boot verification.
+
+The unchanged package identifier also permits correlation with other packages carrying the same signed manifest, including a copy distributed in plaintext. Manifest encryption does not provide traffic anonymity.
 
 ### 6.1 Identifiers
 
@@ -193,34 +203,36 @@ The manifest signs the plaintext digest and image authorization metadata, not tr
 - **Signature** = ECDSA P-256 with SHA-256 over the signed message.
 - **Package identifier** = first 16 bytes of SHA-256 of manifest[0..255].
 
-Every value is computed over the exact serialized bytes, not a re-encoded copy.
+Every value is computed over the exact serialized plaintext bytes, not ciphertext or a re-encoded copy.
 
 Hash the signed message once with SHA-256. Implementations MUST NOT hash twice by passing a hash to a library call that expects a message. Store `r || s` as two 32-byte big-endian integers.
 
 With n the P-256 group order (`0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551`), require 1 <= r <= n - 1 and 1 <= s <= (n - 1) / 2. Producers MUST replace a larger s with n - s; verifiers MUST reject out-of-range values. Low-S prevents signature malleability from changing the package identifier.
 
-### 7.2 Independent chunk encryption
+### 7.2 Independent block encryption
 
-For encrypted chunk k with useful length U:
+For encrypted block b = `blockNo` with useful length U:
 
 - Generate a fresh 12-byte nonce for this encryption invocation.
-- **AAD** = `"SUF2-CHUNK-AEAD"` || `0x00` || package identifier || `u32(transport flags)` || encryption-key identifier || `u32(numBlocks)` || `u32(k)` || `u32(targetAddr)` || `u32(U)`.
-- Encrypt exactly plaintext image[256 x k .. 256 x k + U - 1] using AES-256-GCM, the provisioned AES key, this nonce and AAD, producing U ciphertext bytes and a 16-byte tag.
-- Place nonce, tag and ciphertext at the offsets in [section 3](#3-uf2-transport-profile), then zero-pad the stored chunk.
+- **AAD** = `"SUF2-BLOCK-AEAD"` || `0x00` || package identifier || `u32(transport flags)` || encryption-key identifier || `u32(numBlocks)` || `u32(b)` || `u32(targetAddr)` || `u32(U)`.
+- For b = 0, encrypt the exact 256-byte signed manifest, including its signature, with `targetAddr = 0` and U = 256.
+- For b > 0, derive k = b - 1 and encrypt exactly plaintext image[256 x k .. 256 x k + U - 1].
+- Use AES-256-GCM, the provisioned AES key, this nonce and AAD to produce U ciphertext bytes and a 16-byte tag.
+- Place nonce, tag and ciphertext at the offsets in [section 3](#3-uf2-transport-profile), then zero-pad the stored content.
 
-The receiver MUST derive k = blockNo - 1 from bounded numbering and validate the address and U under [sections 4](#4-package-association) and [5](#5-package-layout) before decryption. AAD binds the listed transport claims; manifest processing confirms them against the signed image. GCM authenticates the nonce through tag verification.
+The receiver MUST bound block numbering and apply the address, U and association checks available from clear headers under [sections 4](#4-package-association) and [5](#5-package-layout) before decryption. Checks requiring the signed manifest follow its authenticated decryption. It MUST use block number 0 for the manifest, not the underflowing image-chunk expression `blockNo - 1`. AAD binds the block role, index and listed transport claims; manifest processing confirms them against the signed image. The new domain prefix and block-number convention MUST NOT be replaced with the previous draft's chunk AAD. GCM authenticates the nonce through tag verification.
 
-The receiver MUST verify the chunk's tag before writing its decrypted bytes to candidate storage or exposing them outside the bounded decryption buffer. Library output before tag verification is untrusted and MUST NOT be released.
+The receiver MUST verify the block's tag before writing its decrypted bytes to candidate storage, parsing a decrypted manifest, or exposing plaintext outside the bounded decryption buffer. Library output before tag verification is untrusted and MUST NOT be released.
 
 A valid GCM tag does not replace signing authorization: a holder of the shared AES key can produce tags. Only the final comparison with the signed plaintext digest authorizes the complete image. Signed-only chunks likewise remain provisional until this final check; they have no individual data signature.
 
-**Dedicated AES keys.** An AES key provisioned for SUF2 MUST be used only for SUF2 chunk encryption. This keeps nonce management and lifetime accounting within one defined boundary; cross-protocol coordination is not specified here.
+**Dedicated AES keys.** An AES key provisioned for SUF2 MUST be used only for SUF2 block encryption. This keeps nonce management and lifetime accounting within one defined boundary; cross-protocol coordination is not specified here.
 
-**Nonce and invocation budget.** For every chunk encryption invocation, the producer MUST generate its nonce with a cryptographically secure random generator and MUST NOT accept user-supplied nonces. A nonce MUST NOT repeat under one AES key. Under NIST SP 800-38D, the total MUST NOT exceed 2^32 encryption invocations for one key over its lifetime, shared across all producers.
+**Nonce and invocation budget.** For every block encryption invocation, including manifest encryption, the producer MUST generate its nonce with a cryptographically secure random generator and MUST NOT accept user-supplied nonces. A nonce MUST NOT repeat under one AES key. Under NIST SP 800-38D, the total MUST NOT exceed 2^32 encryption invocations for one key over its lifetime, shared across all producers.
 
-Count each encrypted chunk, including discarded encryptions and re-encryptions for retries. Copying or retransmitting already-created blocks consumes no additional invocation. Enforce the shared lifetime budget in the provisioning/signing pipeline, not independently per process, workstation or device.
+Count each encrypted block, including discarded encryptions and re-encryptions for retries. Copying or retransmitting already-created blocks consumes no additional invocation. Plaintext blocks consume none. Enforce the shared lifetime budget in the provisioning/signing pipeline, not independently per process, workstation or device. Per-block encryption choices do not remove this requirement.
 
-For example, a 1 MiB image has 4,096 chunks. Encrypting it consumes 4,096 invocations, so the budget allows at most 1,048,576 such fresh packages per AES key if no invocations are discarded. Sending one of those packages to many devices consumes no further invocations.
+For example, a 1 MiB image has 4,096 image chunks. Firmware-only encryption consumes 4,096 invocations; encrypting the manifest as well consumes 4,097. The budget allows at most 1,048,576 firmware-only packages or 1,048,320 fully encrypted packages per AES key if no invocations are discarded. Sending one of those packages to many devices consumes no further invocations.
 
 ### 7.3 Producer sequence
 
@@ -228,9 +240,10 @@ For example, a 1 MiB image has 4,096 chunks. Encrypting it consumes 4,096 invoca
 2. Hash the complete plaintext image and write its digest.
 3. Sign the manifest and normalize the signature to low-S.
 4. Compute the package identifier.
-5. Emit block 0 with the manifest, package identifier and transport mode/key; zero its `targetAddr`, nonce, tag and padding.
-6. For each image chunk, set `targetAddr` to execution base + 256 x k using checked arithmetic and carry the identifier and transport mode/key; encrypt independently if requested, otherwise zero the nonce and tag and carry plaintext.
-7. Write canonical block numbering, useful lengths and zero padding.
+5. Choose the encryption mode for each block. Common producer options are **none** (all blocks plaintext), **firmware only** (plaintext manifest, every image block encrypted), and **all blocks** (manifest and every image block encrypted). Selective mixtures MAY also be produced, subject to receiver policy.
+6. Reserve sufficient shared key-lifetime budget before any encryption. Emit block 0 with the package identifier, `targetAddr = 0` and U = 256; encrypt its signed manifest if selected.
+7. For each image chunk, set `targetAddr` to execution base + 256 x k using checked arithmetic. Carry the package identifier and that block's flags/key selection; encrypt independently if selected, otherwise zero the key identifier, nonce and tag and carry plaintext.
+8. Write canonical block numbering, useful lengths and zero padding.
 
 ## 8. Receiver behavior
 
@@ -248,13 +261,15 @@ A receiver MUST NOT fall back to accepting plain UF2 as authorized firmware.
 **Storing plaintext.** Before storing an image chunk's plaintext, the receiver MUST:
 
 1. Check its transport fields, implied execution base, useful address range and derived image offset against local execution-address policy and fixed image and storage limits, using checked arithmetic. Buffered input is checked again when processed; having been received earlier does not make it trusted.
-2. Apply the local encryption policy ([section 9.3](#93-encryption-policy)). For an encrypted chunk, select the provisioned AES key and verify and decrypt it as in [section 7.2](#72-independent-chunk-encryption). For a signed-only chunk, require a zero key identifier, nonce and tag.
+2. Apply the local encryption policy ([section 9.3](#93-encryption-policy)). For an encrypted chunk, select the provisioned AES key and verify and decrypt it as in [section 7.2](#72-independent-block-encryption). For a plaintext chunk, require a zero key identifier, nonce and tag.
 3. Make sure the chosen destination is not boot-eligible while it is being modified ([section 8.3](#83-storage-and-recovery-choices)).
 4. Write the useful plaintext bytes at the locally chosen candidate base plus 256 x k. For direct installation at the execution base, this is the validated `targetAddr`; for staging or an inactive slot, local policy supplies the mapping. Handle flash erase and program alignment without erasing or corrupting chunks already stored.
 
 **Timing.** Image blocks MAY be processed before block 0 arrives, after manifest verification, or after full collection. Acceptance in any arrival order ([section 5](#5-package-layout)) does not require immediate processing.
 
 **Manifest checks.** A receiver MAY defer manifest verification until [section 9.1](#91-candidate-verification-and-commit), but MUST complete it before copying a candidate as authorized firmware or committing eligibility. Earlier plaintext writes do not exempt it from any check.
+
+Before parsing or retaining a processed manifest, apply the block's local encryption policy, authenticate and decrypt encrypted content under [section 7.2](#72-independent-block-encryption), and retain only the exact plaintext signed manifest in the provisional manifest buffer. A failed tag MUST NOT reach manifest parsing. A buffer-first receiver MAY retain the original encrypted block until processing, subject to the same checks.
 
 ### 8.2 Sessions
 
@@ -265,9 +280,9 @@ The following are logical states, not required API or implementation names. Trac
 | State | Event | Action |
 | --- | --- | --- |
 | No session | First SUF2 block fails an applicable check | Enter Failed without writing its candidate bytes |
-| No session | First block passes transport checks | Start Collecting its identifier, transport flags, key identifier and count; buffer or process the block |
+| No session | First block passes transport checks | Start Collecting its package identifier and count; establish an AES-key identifier only if this block is encrypted; buffer or process the block |
 | Collecting | New matching block | Buffer or process it; mark received only after successful retention; mark a chunk processed only after its checks and plaintext storage succeed |
-| Collecting | Manifest is processed | Check its signature, policy and association, including previously received addresses and lengths |
+| Collecting | Manifest is processed | Authenticate/decrypt if encrypted, then check its signature, policy and association, including previously received addresses and lengths |
 | Collecting | Identical duplicate | Accept without rewriting flash or changing completeness |
 | Collecting | Failed check, conflicting duplicate, different session fields, or storage failure | Enter Failed; never silently switch packages |
 | Collecting | Manifest and all image blocks received | Close collection and enter Collected; the package is not yet authorized |
@@ -316,11 +331,11 @@ Package metadata cannot select or weaken this policy. Retained eligibility recor
 
 After the manifest and all image blocks have been received, the receiver MUST finish any deferred processing and verification:
 
-1. Recheck the provisional manifest, package identifier, signature and local policy. Check that the block count and chunk lengths match the signed image length and every image address matches the signed execution base plus its chunk offset.
+1. Process a buffered manifest under [section 8.1](#81-sector-classification-and-block-processing), including policy and GCM verification before parsing if encrypted. Check or recheck the plaintext provisional manifest, package identifier, signature and local policy. Check that the block count and chunk lengths match the signed image length and every image address matches the signed execution base plus its chunk offset.
 2. Process any buffered image blocks under [section 8.1](#81-sector-classification-and-block-processing).
 3. Once every chunk is processed, freeze the candidate. Read exactly L plaintext bytes from candidate storage in image order, compute SHA-256 and compare with the signed hash.
 4. If copying to another destination, re-verify the source immediately before destructive copying, preserve it through the copy and perform the same manifest, policy, signature and image-hash checks on the destination.
-5. Durably store the exact signed manifest and its association with the verified destination, then commit boot eligibility as the final durable step.
+5. Durably store the exact plaintext signed manifest and its association with the verified destination, then commit boot eligibility as the final durable step.
 
 **Commit invariant:** boot eligibility MUST NOT become durable until the corresponding verified image and exact signed manifest are durably stored and associated with that destination. This requirement applies across power loss; the platform chooses the record layout and commit mechanism.
 
@@ -345,15 +360,18 @@ Keep checked bytes unchanged until execution; see [trust-chain.md](../reference/
 
 ### 9.3 Encryption policy
 
-A producer can build a signed-only or an encrypted package from the same signed manifest. The format supports both; each bootloader decides which it accepts. Local policy MAY allow either mode or only one of them. Typical choices are:
+A producer can build signed-only, firmware-only encrypted, fully encrypted or selectively mixed packages from the same plaintext signed manifest. The producer chooses block encryption; the receiver independently decides whether those choices satisfy protected local policy. Typical receiver choices are:
 
-- **Either mode:** accept signed-only and encrypted packages. Authentication is the same in both.
-- **Encryption required:** reject signed-only image blocks before writing them as plaintext candidate data, including blocks that arrive before the manifest. A receiver may also reject them before buffering.
-- **No AES key provisioned:** accept signed-only packages and reject encrypted blocks.
+- **Optional encryption:** accept any mixture of plaintext and encrypted blocks, including a plaintext image with an encrypted manifest. Every encrypted block must pass GCM verification; every image still requires signature and final-digest verification.
+- **Firmware encryption required:** reject every plaintext image block before candidate writes, including blocks that arrive before the manifest. The manifest MAY be plaintext or encrypted.
+- **All-block encryption required:** require encrypted content in block 0 and every image block. Reject a plaintext manifest before parsing it and plaintext image blocks before candidate writes.
+- **Plaintext transport only:** accept signed-only packages and reject encrypted blocks, even if an AES key is provisioned. A device with no AES key also cannot accept encrypted blocks.
 
-This policy MUST be held in protected local configuration. Package fields cannot select or relax it.
+A receiver MAY reject policy-incompatible blocks before buffering. When policy is enforced during deferred processing instead, no incompatible plaintext may be released, parsed as a manifest or written to candidate storage. Track the required encryption coverage for the manifest and all image blocks; the presence of one encrypted block MUST NOT satisfy a policy requiring encryption of others.
 
-The signature authorizes the plaintext image, not how it was transported. Anyone holding the plaintext and the signed manifest can repackage them as signed-only, so only the receiver's encryption policy can refuse that mode.
+This policy MUST be held in protected local configuration. Package fields and producer settings cannot select or relax it.
+
+The signature authorizes the plaintext image, not how it was transported. Anyone holding plaintext and the signed manifest can repackage individual blocks or the complete package without encryption, so only the receiver's local policy can refuse that mode. Signing remains mandatory for every producer option; partial encryption does not make plaintext portions confidential.
 
 ## 10. Installation (informative)
 
@@ -365,6 +383,8 @@ The package has no independent numeric format-version field. The published SUF2 
 
 Before publication, release documentation MUST identify the matching producer and receiver implementations. After publication, an incompatible contract change MUST belong to a new release and define unambiguous on-wire discrimination, with matching domain separation where cryptographic constructions change.
 
+This draft revision requires transport flags 2 or 3 in every block. Previous prototypes accept only 0 or 1 and reject the new values before candidate writes. Conversely, receivers implementing this revision MUST reject previous values 0 and 1. The manifest layout, signature domain and boot-verification construction are unchanged, but encrypted transport uses the new `SUF2-BLOCK-AEAD` domain and block number, including 0. Do not mix transport contracts within one package.
+
 Future incompatible contracts MUST be distinguishable in every block before a receiver of this contract writes candidate plaintext. A different UF2 family ID is one way to do this: old receivers then ignore those blocks ([section 8.1](#81-sector-classification-and-block-processing)). Changing only the manifest magic is not enough, because image blocks may arrive first. A release name alone cannot distinguish incoming bytes.
 
 A block carrying this contract's family ID but a layout or value this contract does not define is rejected, not ignored. Receivers MUST NOT infer a release, negotiate weaker checks or silently reinterpret incompatible layouts. Reserved bytes are not a substitute version or extension mechanism.
@@ -375,18 +395,19 @@ Anti-rollback or security counters, timestamps as authorization, extensible tags
 
 ## 13. Open items
 
-This remains a design proposal, not a security-reviewed or hardware-validated format. Review the changed layout and chunk construction independently before freezing a release.
+This remains a design proposal, not a security-reviewed or hardware-validated format. Review the changed layout and block construction independently before freezing a release.
 
-**Prototype support:** the Python, .NET and browser packers emit signing-only packages using this contract. The portable firmware processes reordered chunks incrementally into plaintext staging, including per-chunk decryption when a supporting crypto port and AES key are provisioned. Tests cover selected producer, receiver and installation behaviors, not the complete conformance catalogue or hardware assurance.
+**Prototype support:** the Python, .NET and browser packers and portable firmware still implement the previous transport draft: flags 0/1, one package-wide encryption mode, a plaintext manifest, and image-only `SUF2-CHUNK-AEAD` with chunk index k. Host packers emit signed-only packages; firmware supports that previous image-decryption construction when keys and a supporting port are provisioned. They do not implement the per-block flags 2/3 or encrypted manifests specified here. Existing tests establish selected previous-contract behaviors, not conformance to this revision or hardware assurance.
 
-Earlier prototype packages and retained manifests are incompatible. Repackage images with the matching host tools; the migrated loader does not authorize earlier manifests or accept their transport layout.
+This revision changes transport compatibility, not the retained signed-manifest layout or boot checks. Repackaging or migration requires matching revised producers and receivers; changing documentation does not upgrade an installed loader. Older manifest layouts from earlier prototype generations remain incompatible.
 
 | Task | Notes |
 | --- | --- |
+| Per-block transport migration | Update all three packers, portable receiver, crypto ports and integration checks together before claiming this revision is implemented |
 | Encrypted producers | Enforce the shared AES-key lifetime invocation budget before enabling host encryption |
 | Conformance coverage | Implement and report the remaining revised catalogue cases for each supported strategy |
 | Register the family ID | Add 0x1E0424ED to the upstream UF2 list |
-| Test vectors | Publish signed-only and per-chunk encrypted packages, intermediate values, reordered reception and buffer-first cases |
+| Test vectors | Publish signed-only, firmware-only encrypted, fully encrypted and selectively mixed packages; include manifest GCM, intermediate values, reordered reception and buffer-first cases |
 | Resource costs | Measure provisional-receive bounds, duplicate fingerprints, per-boot SHA-256, flash alignment and package overhead |
 | Storage integrations | Demonstrate buffered and incremental processing with interruption tests for each chosen destination strategy |
 | Release compatibility | Bind the first published contract to its release and matching implementations |

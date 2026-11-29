@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { MAX_BYTES, normalizeSegments, parseAddress, parseFill, parseFirmware, parseIntelHex, parseElf } from "../web/js/core/input.js";
 import { hex, lowSSignature, packSigned, parseProductId } from "../web/js/core/packer.js";
+import { DEMO_PRIVATE_KEY_PEM } from "../web/js/ui/demo-key.js";
 
 const encoder = new TextEncoder();
 const productId = "00112233445566778899aabbccddeeff";
@@ -17,6 +19,95 @@ async function createKey(curve = "P-256") {
   der.fill(0);
   return { pem, publicKey: pair.publicKey };
 }
+
+test("bundled demo signing key matches the published fixture and its trusted public key", async () => {
+  const fixture = await readFile(new URL("../../../secret/signing-private.pem", import.meta.url), "utf8");
+  assert.equal(DEMO_PRIVATE_KEY_PEM.trim(), fixture.trim());
+  const publicPem = await readFile(new URL("../../../secret/signing-public.pem", import.meta.url), "utf8");
+  const publicDer = Buffer.from(publicPem.replace(/-----[^-]+-----/g, "").replace(/\s/g, ""), "base64");
+  const publicKey = await webcrypto.subtle.importKey("spki", publicDer, { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
+  const { manifest } = await packSigned({
+    image: new Uint8Array([1, 2, 3]), base: 0x1000, productId, privateKeyPem: DEMO_PRIVATE_KEY_PEM
+  }, webcrypto);
+  const message = new Uint8Array(206);
+  message.set(encoder.encode("SUF2-MANIFEST\0"));
+  message.set(manifest.subarray(0, 192), 14);
+  assert.equal(await webcrypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" },
+    publicKey, manifest.subarray(192), message), true);
+});
+
+test("dashboard defaults to demo signing and requires an explicit user key in custom mode", async t => {
+  const controls = new Map();
+  const pageEvents = new Map();
+  const element = id => {
+    if (!controls.has(id)) {
+      controls.set(id, {
+        value: "", files: [], hidden: false, disabled: false, textContent: "", events: new Map(),
+        addEventListener(name, listener) { this.events.set(name, listener); },
+        focus() {},
+        removeAttribute(name) { delete this[name]; }
+      });
+    }
+    return controls.get(id);
+  };
+  const form = element("pack-form");
+  form.reset = () => {
+    for (const control of controls.values()) control.value = "";
+    element("key-mode").value = "demo";
+    element("format").value = "bin";
+  };
+  t.after(() => pageEvents.get("pagehide")?.());
+  for (const name of ["document", "window", "crypto"]) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    });
+  }
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { getElementById: element } });
+  Object.defineProperty(globalThis, "window", {
+    configurable: true, value: { addEventListener: (name, listener) => pageEvents.set(name, listener) }
+  });
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: webcrypto });
+  await import("../web/js/ui/app.js");
+  Object.defineProperty(form, "elements", { get: () => [...controls.values()] });
+  const loadImage = () => {
+    element("firmware").files = [{ name: "demo.bin", size: 3, arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer }];
+    element("format").value = "bin";
+    element("product").value = productId;
+    element("base").value = "0x1000";
+  };
+  const submit = () => form.events.get("submit")({ preventDefault() {} });
+  element("key-mode").value = "demo";
+  loadImage();
+  await submit();
+  assert.equal(element("result").hidden, false);
+  assert.match(element("status").textContent, /public demo key: test only/);
+  const demoSigningId = element("signing-id").textContent;
+
+  element("key-mode").value = "custom";
+  element("key-mode").events.get("change")();
+  assert.equal(element("custom-key").hidden, false);
+  assert.equal(element("result").hidden, true);
+  await submit();
+  assert.match(element("error").textContent, /Choose exactly one private key source/);
+  assert.equal(element("result").hidden, true);
+  const { pem } = await createKey();
+  for (const source of ["paste", "file"]) {
+    element("key-pem").value = source === "paste" ? pem : "";
+    element("key-file").files = source === "file" ? [{ size: pem.length, text: async () => pem }] : [];
+    await submit();
+    assert.equal(element("result").hidden, false);
+    assert.doesNotMatch(element("status").textContent, /public demo key/);
+    assert.notEqual(element("signing-id").textContent, demoSigningId);
+    assert.equal(element("key-pem").value, "");
+    assert.equal(element("key-file").value, "");
+  }
+  element("clear").events.get("click")();
+  assert.equal(element("key-mode").value, "demo");
+  assert.equal(element("custom-key").hidden, true);
+  assert.equal(element("result").hidden, true);
+});
 
 function record(type, address = 0, data = []) {
   const bytes = [data.length, address >> 8, address & 255, type, ...data];

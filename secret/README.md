@@ -19,10 +19,11 @@ private signing key and AES key, so they provide no trust or confidentiality.
 Use them only to build and exercise this repository's examples. Never use them
 for a product or real firmware.
 
-The CLI tools read signing keys from local files. The browser dashboard reads a
-user-selected key locally and does not upload or persist it, but the page code
-can access the key while selected. Do not put product keys in this repository
-or provide them to an untrusted web page.
+The CLI tools read signing keys from local files. The browser dashboard bundles
+this public signing fixture for its default demo mode. Choosing "Use my own
+key" reads a user-selected key locally without uploading or persisting it, but
+the page code can access it. Do not put product keys in this repository or
+provide them to an untrusted web page.
 
 For your own project, generate and manage your own signing and AES keys. Pass
 the matching signing private key to the packer and provision its public key

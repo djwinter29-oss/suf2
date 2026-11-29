@@ -8,7 +8,7 @@
   <title>SUF2 · Signed firmware packer</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./css/styles.css?v=2">
-  <script type="module" src="./js/ui/app.js"></script>
+  <script type="module" src="./js/ui/app.js?v=3"></script>
 </head>
 <body>
   <header class="topbar">
@@ -26,7 +26,7 @@
     <aside class="notice" aria-labelledby="security-title">
       <h2 id="security-title">Signed-only release · encryption is not supported</h2>
       <p>Firmware remains readable. AES-GCM is deferred until a shared, global per-key encryption budget can be enforced across all producers.</p>
-      <p>No files or keys are uploaded, and no private keys are persisted. <strong>Hosted scripts can read the key you provide.</strong> For production signing, prefer a reviewed offline CLI or HSM. Clearing inputs is not a guarantee of secure memory erasure.</p>
+      <p>No files or user keys are uploaded, and user keys are not persisted. <strong>Hosted scripts can read the key you provide.</strong> For production signing, prefer a reviewed offline CLI or HSM. Clearing inputs is not a guarantee of secure memory erasure.</p>
     </aside>
     <noscript><p class="notice">JavaScript is required for local parsing and signing. Enable it only if you trust this dashboard.</p></noscript>
     <form id="pack-form" novalidate>
@@ -63,12 +63,20 @@
         <p class="help" id="sparse-help">Supply both end and fill to permit gaps or trailing fill. End is excluded; fill is exactly two hex digits (00–FF, optionally 0x-prefixed). Without both, image bytes must be contiguous. Overlaps are always rejected.</p>
       </fieldset>
       <fieldset>
-        <legend><span class="step">3</span> Local signing key</legend>
-        <label for="key-file">Unencrypted PKCS#8 PEM file</label>
-        <input id="key-file" type="file" accept=".pem,.key" aria-describedby="key-help">
-        <label for="key-pem">Or paste the PEM private key</label>
-        <textarea id="key-pem" rows="5" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="key-help"></textarea>
-        <p class="help" id="key-help">Choose exactly one key source. ECDSA P-256 only, up to 64 KiB; encrypted PEM and SEC1 keys are unsupported. Key inputs and application references are cleared after every packing attempt. The public-key identifier is derived from SHA-256 of the uncompressed public point.</p>
+        <legend><span class="step">3</span> Signing key</legend>
+        <label for="key-mode">Key selection</label>
+        <select id="key-mode" aria-describedby="demo-key-help">
+          <option value="demo">Use public demo key (test only)</option>
+          <option value="custom">Use my own key</option>
+        </select>
+        <p class="help" id="demo-key-help"><strong>The default key is intentionally public.</strong> Anyone can sign with it. Use it only with development loaders that trust the matching test public key, never for a product.</p>
+        <div id="custom-key" hidden>
+          <label for="key-file">Unencrypted PKCS#8 PEM file</label>
+          <input id="key-file" type="file" accept=".pem,.key" aria-describedby="key-help">
+          <label for="key-pem">Or paste the PEM private key</label>
+          <textarea id="key-pem" rows="5" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="key-help"></textarea>
+          <p class="help" id="key-help">Choose exactly one key source. ECDSA P-256 only, up to 64 KiB; encrypted PEM and SEC1 keys are unsupported. Your key inputs and application references are cleared after every packing attempt. The public-key identifier is derived from SHA-256 of the uncompressed public point.</p>
+        </div>
       </fieldset>
       <div class="actions">
         <button id="pack" type="submit">Sign &amp; build .suf2</button>

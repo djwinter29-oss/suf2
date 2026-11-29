@@ -9,10 +9,12 @@ Draft documents are in [docs/](docs/README.md): threat model, trust chain, speci
 The revised draft uses one signed manifest block, 256-byte image chunks and
 transport-only encryption metadata. A bootloader can buffer the whole package,
 stage encrypted blocks or process chunks as they arrive, and decides whether
-encryption is required. The format supports these choices; the bootloader and
-platform must enforce the required checks.
-The prototypes now use this draft contract, with signing-only host producers;
-see
+encryption is required. The revised draft allows per-block encryption, including
+the manifest, with producer choices of none, firmware only or all blocks.
+The bootloader and platform must enforce the required checks.
+The prototypes still use the previous transport contract (flags 0/1 and a
+plaintext manifest), with signing-only host producers. Revised flags 2/3 and
+encrypted manifests are not implemented yet; see
 [specification section 13](docs/spec/suf2-specification.md#13-open-items).
 
 ## Host tools
@@ -27,10 +29,11 @@ repository and must never be used for a product.
 
 The committed signing private key is intentionally public so users can try the
 examples; it is not a model for storing product keys. The CLI tools read a key
-from the local path you provide. The dashboard reads a selected key in the
-browser without uploading or persisting it, but the page code can access it
-while selected. For real products, keep signing keys in a protected signing
-environment and provision only the matching public key to firmware. See the
+from the local path you provide. The dashboard defaults to the bundled public
+demo signing key; you can instead select your own key, which is not uploaded
+or persisted. The page code can access a selected key. For real products,
+keep signing keys in a protected signing environment and provision only the
+matching public key to firmware. See the
 [host signing boundary](docs/security/security-design.md#host-packer-boundary).
 
 ## Firmware
