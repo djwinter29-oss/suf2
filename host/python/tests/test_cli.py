@@ -38,6 +38,28 @@ class CliTests(unittest.TestCase):
             self.assertFalse(output.exists())
             self.assertNotIn("PRIVATE KEY", invalid.stderr)
 
+    def test_cli_matches_dotnet_strict_syntax(self):
+        env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))
+
+        def run(*args):
+            return subprocess.run([sys.executable, "-m", "suf2", *args], env=env,
+                                  capture_output=True, text=True)
+
+        helped = run("--help")
+        self.assertEqual(helped.returncode, 0)
+        self.assertTrue(helped.stdout.startswith("SUF2 signed-only packer (revised draft contract)"))
+        self.assertEqual(run("pack", "-h").stdout, helped.stdout)
+        for args in (["pack", "--inp", "x"], ["pack", "--input=x"], ["unpack"],
+                     ["pack", "--input", "a", "--input", "b"]):
+            result = run(*args)
+            self.assertEqual(result.returncode, 1)
+            self.assertTrue(result.stderr.startswith("Error: "), result.stderr)
+        base = ["pack", "--input", "a.bin", "--output", "b", "--key", "k",
+                "--product-id", "00" * 16, "--base", "0x1000"]
+        self.assertIn("--fill requires --end", run(*base, "--fill", "0xff").stderr)
+        self.assertIn("Invalid fill value", run(*base, "--end", "0x2000", "--fill", "256").stderr)
+        self.assertIn("--end must be greater", run(*base, "--end", "0x1000").stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

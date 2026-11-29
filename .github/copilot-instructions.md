@@ -46,7 +46,7 @@ copies or another format-summary file.
 ## Repository layout
 
 - `host/python/`: Python CLI.
-- `host/dotnet/`: .NET CLI; no UI.
+- `host/dotnet/`: `suf2/` is one Avalonia desktop/CLI executable; no arguments open the Direct Dashboard UI and CLI arguments run the existing signed-only packer. `tests/` contains focused .NET tests.
 - `host/direct/`: static browser dashboard; browser sources in `web/`, Node tests in `test/`.
 - `secret/`: intentionally published signing and AES test keys used by default
   development firmware builds; never use them for products.
@@ -131,8 +131,8 @@ root:
 # Python packer
 PYTHONPATH=host/python/src python3 -m unittest discover -s host/python/tests -v
 
-# .NET packer and its independent checks
-dotnet build host/dotnet -c Release
+# .NET app, tests and independent CLI checks
+dotnet test host/dotnet/suf2.slnx -c Release
 python3 host/dotnet/selfcheck.py
 
 # Dashboard

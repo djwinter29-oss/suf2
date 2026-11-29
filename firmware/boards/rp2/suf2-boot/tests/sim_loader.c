@@ -4,17 +4,19 @@
  * a file, so tests can run several "boots" and cut power at any flash
  * operation.
  *
- *   sim_loader --flash FILE --product HEX32 --key PUBHEX [--key ...]
- *              [--power-cut N] COMMAND
+ *   sim_loader --flash FILE --product NAME --family N --key ID:PUBHEX [--key ...]
+ *              [--power-cut N] [--cut-style half|clean] COMMAND
  *
  * Commands:
  *   copy SUF2FILE   write the file through the USB write callback, the way a
- *                   host would, then verify and install like the loader does
- *   boot            what the loader does at reset: resume or boot-verify
+ *                   host would; blocks are programmed as they arrive. When the
+ *                   package completes, verify and commit like the loader does
+ *   boot            what the loader does at reset: finish a commit or boot-verify
  *   disk IMAGE      save every sector of the virtual drive to IMAGE
  *
- * --power-cut N stops the Nth erase/program during install, half done, and
- * exits as if power was lost. Output is one JSON object.
+ * --power-cut N stops the Nth erase/program of a copy or resume and exits as if
+ * power was lost: the operation is half done (half), or never started (clean). Output is one JSON object; "ops" counts the
+ * erase and program operations performed.
  */
 #include <setjmp.h>
 #include <stdio.h>
@@ -27,20 +29,23 @@
 #include "tusb.h"
 
 #define APP_BASE (0x10000000u + SUF2_APP_OFFSET)
-#define MAX_BLOCKS (SUF2_SLOT_SIZE / SUF2_CHUNK_SIZE + 1u)
+#define MAX_BLOCKS (SUF2_MAX_IMAGE_SIZE / 256u + 8u)
 #define MAX_KEYS 4
 
 uint8_t sim_flash[SUF2_FLASH_SIZE];
 
 static long power_cut = -1;
 static long flash_ops;
-static bool armed; /* count only the install's flash operations */
+static bool cut_clean; /* the cut operation changes nothing instead of finishing half */
+static bool armed; /* count only a copy's or resume's flash operations */
 static jmp_buf power_lost;
 static suf2_session_t session;
 static uint8_t bitmap[(MAX_BLOCKS + 7u) / 8u];
 static uint8_t fingerprints[MAX_BLOCKS * SUF2_DIGEST_SIZE];
+static suf2_block_t blocks[MAX_BLOCKS];
 static suf2_signing_key_t keys[MAX_KEYS];
-static suf2_policy_t policy = {.max_image_size = SUF2_SLOT_SIZE, .keys = keys};
+static suf2_policy_t policy = {.max_image_size = SUF2_MAX_IMAGE_SIZE, .region_alignment = 4096,
+                               .max_regions = SUF2_MAX_REGIONS, .keys = keys};
 
 static bool cut_next(void)
 {
@@ -49,19 +54,20 @@ static bool cut_next(void)
 
 static void count_op(void)
 {
-    if (armed && power_cut >= 0 && ++flash_ops == power_cut) longjmp(power_lost, 1);
+    if (!armed) return;
+    if (++flash_ops == power_cut) longjmp(power_lost, 1);
 }
 
 void flash_range_erase(uint32_t offset, size_t count)
 {
-    if (cut_next()) memset(sim_flash + offset, 0xff, count / 2);
+    if (cut_next() && !cut_clean) memset(sim_flash + offset, 0xff, count / 2);
     count_op();
     memset(sim_flash + offset, 0xff, count);
 }
 
 void flash_range_program(uint32_t offset, const uint8_t *data, size_t count)
 {
-    size_t n = cut_next() ? count / 2 : 0;
+    size_t n = cut_next() && !cut_clean ? count / 2 : 0;
     for (size_t i = 0; i < n; i++) sim_flash[offset + i] &= data[i];
     count_op();
     for (size_t i = 0; i < count; i++) sim_flash[offset + i] &= data[i]; /* NOR: only clears bits */
@@ -126,12 +132,18 @@ static int cmd_copy(const char *path)
     fclose(f);
 
     const suf2_session_config_t cfg = {
-        .staging = &flash_staging, .staging_capacity = SUF2_SLOT_SIZE,
-        .bitmap = bitmap, .bitmap_size = sizeof bitmap, .policy = &policy,
+        .staging = &flash_staging, .bitmap = bitmap, .bitmap_size = sizeof bitmap, .policy = &policy,
         .fingerprints = fingerprints, .fingerprints_size = sizeof fingerprints,
+        .blocks = blocks, .blocks_capacity = MAX_BLOCKS,
     };
     if (suf2_session_init(&session, &cfg) != SUF2_OK) return 3;
     flash_store_session_reset();
+
+    if (setjmp(power_lost)) {
+        printf("{\"result\":\"POWER_CUT\",\"ops\":%ld}\n", flash_ops);
+        return 0;
+    }
+    armed = true;
 
     /* Like a host: some FAT metadata first, then the file in 4 KB clusters. */
     uint8_t meta[512];
@@ -143,32 +155,28 @@ static int cmd_copy(const char *path)
     }
     tud_msc_write10_cb(0, 65, 0, meta, sizeof meta);
 
-    printf("{\"state\":%d,\"error\":\"%s\"", (int)session.state, suf2_status_name(session.error));
-    if (session.state != SUF2_STATE_COMPLETE) {
-        printf("}\n");
-        return 0;
-    }
-    suf2_status_t st = suf2_verify_candidate(&session, &policy);
-    printf(",\"verify\":\"%s\"", suf2_status_name(st));
-    if (st == SUF2_OK) {
-        if (setjmp(power_lost)) {
-            printf(",\"install\":\"POWER_CUT\",\"ops\":%ld}\n", flash_ops);
-            return 0;
+    char report[160];
+    int n = snprintf(report, sizeof report, "{\"state\":%d,\"error\":\"%s\"", (int)session.state,
+                     suf2_status_name(session.error));
+    if (session.state == SUF2_STATE_COMPLETE) {
+        suf2_status_t st = suf2_verify_candidate(&session, &policy);
+        n += snprintf(report + n, sizeof report - n, ",\"verify\":\"%s\"", suf2_status_name(st));
+        if (st == SUF2_OK) {
+            st = flash_store_commit(session.manifest, session.manifest_length, &policy);
+            n += snprintf(report + n, sizeof report - n, ",\"commit\":\"%s\"", suf2_status_name(st));
         }
-        armed = true;
-        st = flash_store_install(session.manifest, &policy);
-        armed = false;
-        printf(",\"install\":\"%s\"", suf2_status_name(st));
     }
-    printf("}\n");
+    armed = false;
+    printf("%s,\"ops\":%ld}\n", report, flash_ops);
     return 0;
 }
 
 static int cmd_boot(void)
 {
-    uint8_t manifest[SUF2_MANIFEST_SIZE];
+    uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
+    uint32_t length;
     meta_state_t m;
-    suf2_status_t read_status = flash_store_read_meta(manifest, &m);
+    suf2_status_t read_status = flash_store_read_meta(manifest, &length, &m);
     if (read_status != SUF2_OK) {
         printf("{\"read_meta\":\"%s\"}\n", suf2_status_name(read_status));
         return 0;
@@ -180,10 +188,10 @@ static int cmd_boot(void)
             return 0;
         }
         armed = true;
-        suf2_status_t st = flash_store_install(manifest, &policy);
+        suf2_status_t st = flash_store_commit(manifest, length, &policy);
         armed = false;
         printf(",\"resume\":\"%s\"", suf2_status_name(st));
-        read_status = flash_store_read_meta(manifest, &m);
+        read_status = flash_store_read_meta(manifest, &length, &m);
         if (read_status != SUF2_OK) {
             printf(",\"read_meta\":\"%s\"}\n", suf2_status_name(read_status));
             return 0;
@@ -192,7 +200,7 @@ static int cmd_boot(void)
     }
     if (m == META_COMMITTED) {
         suf2_reader_t app = flash_store_app_reader();
-        printf(",\"boot\":\"%s\"", suf2_status_name(suf2_verify_boot(manifest, &policy, &app)));
+        printf(",\"boot\":\"%s\"", suf2_status_name(suf2_verify_boot(manifest, length, &policy, &app, NULL)));
     }
     printf("}\n");
     return 0;
@@ -223,11 +231,17 @@ int main(int argc, char **argv)
     for (; i + 1 < argc && argv[i][0] == '-'; i += 2) {
         const char *a = argv[i], *v = argv[i + 1];
         if (!strcmp(a, "--flash")) flash_path = v;
-        else if (!strcmp(a, "--product")) { if (hex_bytes(v, policy.product_id, SUF2_ID_SIZE)) usage(); }
+        else if (!strcmp(a, "--product")) {
+            if (strlen(v) > SUF2_PRODUCT_NAME_SIZE) usage();
+            memcpy(policy.product_name, v, strlen(v));
+        } else if (!strcmp(a, "--family")) policy.family_id = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--power-cut")) power_cut = strtol(v, NULL, 0);
+        else if (!strcmp(a, "--cut-style")) cut_clean = !strcmp(v, "clean");
         else if (!strcmp(a, "--key")) {
-            if (policy.key_count == MAX_KEYS || hex_bytes(v, keys[policy.key_count].public_key, SUF2_PUBLIC_KEY_SIZE))
-                usage();
+            char *colon;
+            if (policy.key_count == MAX_KEYS) usage();
+            keys[policy.key_count].id = (uint32_t)strtoul(v, &colon, 10);
+            if (*colon != ':' || hex_bytes(colon + 1, keys[policy.key_count].public_key, SUF2_PUBLIC_KEY_SIZE)) usage();
             policy.key_count++;
         } else usage();
     }

@@ -10,13 +10,14 @@
 #define SUF2_META_OFFSET @SUF2_META_OFFSET@u
 #define SUF2_APP_OFFSET @SUF2_APP_OFFSET@u
 #define SUF2_SLOT_SIZE @SUF2_SLOT_SIZE@u
-#define SUF2_STAGING_OFFSET @SUF2_STAGING_OFFSET@u
+#define SUF2_MAX_IMAGE_SIZE @SUF2_MAX_IMAGE_SIZE@u
 
 /* Where the application's vector table sits inside its slot. */
 #define SUF2_APP_VECTOR_OFFSET @SUF2_APP_VECTOR_OFFSET@u
 
-/* 16-byte product identifier as a C initializer. */
-#define SUF2_PRODUCT_ID_BYTES @SUF2_PRODUCT_ID_C@
+/* Product name (at most 12 characters) and the accepted UF2 family ID. */
+#define SUF2_PRODUCT_NAME_INIT @SUF2_PRODUCT_NAME_C@
+#define SUF2_FAMILY_ID @SUF2_FAMILY_ID_VALUE@u
 
 #define SUF2_USB_VID @SUF2_USB_VID@
 #define SUF2_USB_PID @SUF2_USB_PID@

@@ -8,7 +8,7 @@ import subprocess
 import uuid
 
 ROOT = Path(__file__).resolve().parent
-DLL = ROOT / "bin/Release/net10.0/suf2.dll"
+DLL = ROOT / "suf2/bin/Release/net10.0/suf2.dll"
 ORDER = int("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
 
 
@@ -45,7 +45,7 @@ def elf(bits, segments):
 
 def main():
     if not DLL.is_file():
-        raise SystemExit("Build first: dotnet build host/dotnet/Suf2.csproj -c Release")
+        raise SystemExit("Build first: dotnet build host/dotnet/suf2.slnx -c Release")
     work = ROOT / ".checks" / uuid.uuid4().hex
     work.mkdir(parents=True, mode=0o700)
     checks = 0

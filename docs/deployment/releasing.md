@@ -29,9 +29,11 @@ reusable workflows.
 [Host validation](../../.github/workflows/host-validation.yml):
 
 - Dashboard syntax checks and tests, plus a dry run of the Pages staging.
-- Python and .NET CLIs on Linux, macOS and Windows.
-- Cross-producer checks on Linux and macOS, so Python, .NET and the dashboard
-  must produce packages that verify the same way.
+- Python and .NET CLI checks on Linux, macOS and Windows, plus focused tests
+  for the Avalonia app's launch modes and local dashboard server.
+- Dashboard tests on Linux and macOS. The Avalonia UI embeds these same
+  dashboard assets; the existing .NET CLI remains a separate, earlier
+  signed-only package profile and is not interchangeable with the dashboard.
 - Python tests on 3.10, the oldest supported version.
 - A wheel built, installed into a clean virtual environment and used to pack
   an image.
@@ -68,7 +70,7 @@ The GitHub release contains:
 | File | What it is |
 | --- | --- |
 | `suf2_host-1.2.3-py3-none-any.whl` | Python CLI (`pip install` it, then run `suf2`) |
-| `suf2-dotnet-v1.2.3-linux-x64.tar.gz` | Self-contained .NET CLI; no .NET install needed |
+| `suf2-dotnet-v1.2.3-linux-x64.tar.gz` | Self-contained .NET Avalonia app and CLI; Linux WebView libraries are system prerequisites |
 | `suf2-dotnet-v1.2.3-osx-arm64.tar.gz` | The same for Apple silicon Macs |
 | `suf2-dotnet-v1.2.3-win-x64.zip` | The same for Windows |
 | `suf2-dashboard-v1.2.3.zip` | Offline copy of the dashboard; serve it from any static web server |
@@ -89,7 +91,7 @@ failed or draft release never reaches PyPI or Pages.
 
 Run **Release** by hand from the Actions tab and give it a tag such as
 `v1.2.3`. It builds and uploads every file as a workflow artifact, but it
-creates no tag and no release. **Publish .NET CLI** can also be run on its
+creates no tag and no release. **Publish .NET app** can also be run on its
 own the same way.
 
 To try the Pages or PyPI step without a release, run the workflow by hand

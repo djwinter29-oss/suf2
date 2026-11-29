@@ -1,35 +1,40 @@
 # Host firmware tools
 
-SUF2 has three host applications with the same signed-only package contract:
+The host tools include a Python CLI, a .NET Avalonia desktop app with CLI mode,
+and a browser dashboard. The .NET desktop UI embeds the same local dashboard
+assets as the browser version. Its UI therefore uses the dashboard's region
+manifest and optional encryption implementation; the .NET CLI remains an
+independent signed-only packer using the earlier contiguous-image profile.
+Those two .NET modes do not currently produce the same package format.
 
-These prototypes use earlier contiguous-image drafts:
-one 256-byte manifest, a 68-byte transport header in every block, and addressed
-256-byte image chunks, with flags 0 and a plaintext manifest. All current
-packers use standard UF2 first magic `0x0A324655`. These are implementation
-details of the runnable prototypes, not the current draft wire contract.
-For that contract and migration status, see the
+The Python and .NET CLI prototypes use a 256-byte manifest, a 68-byte transport
+header in every block, and addressed 256-byte image chunks. The dashboard uses
+the region-table draft format and supports optional package encryption. These
+are implementation details of runnable prototypes, not proof of full draft
+conformance or platform assurance. See the
 [specification](../docs/spec/suf2-specification.md) and
-[prototype support](../docs/status.md).
-No packer has migrated to the region-table draft. Dashboard encryption uses
-earlier contiguous flags 2/3, not that profile.
-Current key tooling still derives 16-byte signing IDs and uses opaque 16-byte
-AES IDs.
-Product inputs remain opaque 16-byte IDs entered as 32 hexadecimal digits,
-not the draft's printable ASCII names.
-Compatibility tests cover the earlier producer contracts, not region-table
-conformance or the complete receiver/platform catalogue.
+[prototype support](../docs/status.md) for the contract and implementation
+status.
+
+All formats use standard UF2 first magic `0x0A324655`. The CLI key tooling
+derives 16-byte signing IDs, while the dashboard uses the region-profile
+identifier fields. Product inputs differ between the CLI's opaque 16-byte IDs
+and the dashboard's printable ASCII names. Tests cover producer-local behavior,
+not the complete receiver/platform catalogue.
 
 | Application | Use |
 | --- | --- |
 | [python/](python/) | Python CLI for build scripts and automation |
-| [dotnet/](dotnet/) | .NET CLI; no UI |
+| [dotnet/](dotnet/) | Avalonia desktop app using the Direct Dashboard, plus its existing .NET CLI |
 | [direct/](direct/) | Static browser dashboard, deployable to GitHub Pages |
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
 | [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
 
-All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into the previous
-draft SUF2 layout by default. The dashboard additionally offers experimental
-earlier per-block encrypted output, which current firmware rejects, and ordinary UF2 input.
+Python and the .NET CLI pack BIN, Intel HEX and little-endian ELF32/ELF64 into
+the earlier signed-only profile. The dashboard also accepts ordinary UF2 input
+and can produce region-based packages with optional encryption. The current
+host implementations are prototypes; see the support status before relying on
+any profile for a product.
 Authentication is mandatory.
 No tool offers an unsigned option.
 
@@ -44,7 +49,7 @@ Each script works from any directory and needs no install step:
 | Script | Runs |
 | --- | --- |
 | `tools/host/run_python.sh ARGS` | the Python CLI (needs the `cryptography` package) |
-| `tools/host/run_dotnet.sh ARGS` | the .NET CLI; builds it first if the sources changed |
+| `tools/host/run_dotnet.sh [ARGS]` | the .NET Avalonia dashboard with no arguments, or the CLI; builds it first if sources changed |
 | `tools/host/run_dashboard.sh [PORT]` | serves a temporary dashboard copy with its Git-derived version at `http://127.0.0.1:8000/` |
 | `tools/host/run_tests.sh` | every check listed under [Checks](#checks) |
 
@@ -54,7 +59,9 @@ tools/host/run_python.sh pack --input app.elf --output app.suf2 \
     --product-id 00112233445566778899aabbccddeeff --base 0x10011000
 ```
 
-`run_dotnet.sh` takes the same arguments.
+With no arguments, `run_dotnet.sh` opens the Avalonia app with the Direct
+Dashboard. Supplying CLI arguments runs the existing signed-only .NET packer;
+prefixing them with `--cli` makes that choice explicit.
 
 ## One conversion contract
 
@@ -115,7 +122,7 @@ to devices and GitHub release automation are not part of these packers.
 
 ```sh
 PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
-dotnet build host/dotnet -c Release
+dotnet test host/dotnet/suf2.slnx -c Release
 python host/dotnet/selfcheck.py
 npm --prefix host/direct test
 ```
@@ -127,5 +134,5 @@ signature, manifest, image and block framing with Python's crypto library.
 They also exercise sparse conversion and wrong-curve rejection.
 The [host validation workflow](../.github/workflows/host-validation.yml) runs
 the same checks on Linux, macOS and Windows for every pull request. Releases
-attach the Python wheel, standalone .NET builds and an offline dashboard
+attach the Python wheel, standalone .NET app/CLI builds and an offline dashboard
 archive; see [Releasing SUF2](../docs/deployment/releasing.md).

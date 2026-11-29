@@ -9,7 +9,8 @@ suf2 pack --input firmware.bin --output firmware.suf2 \
   --product-id 00112233445566778899aabbccddeeff --base 0x10010000
 ```
 
-There is no UI. `python -m suf2` is an equivalent entry point.
+There is no UI. `python -m suf2` is an equivalent entry point. Options, validation order,
+messages (`Error: ...`), `--help` text and exit codes match the .NET CLI (`suf2 --cli`).
 The output must not already exist; errors go to stderr and return a nonzero exit code.
 
 Inputs are BIN, Intel HEX or little-endian executable ELF32/ELF64.

@@ -12,10 +12,11 @@ draft conformance.
 
 ## Host packer boundary
 
-The [host prototypes](../../host/README.md) provide Python and .NET CLIs and a
-static browser dashboard. All require signing, but only the dashboard now emits
-the current draft's region manifest and transport. Python and .NET remain on
-earlier contiguous, signed-only formats. The dashboard can encrypt selected
+The [host prototypes](../../host/README.md) provide Python and .NET CLIs, a
+static browser dashboard, and an Avalonia desktop app that embeds that
+dashboard. All require signing, but only the dashboard UI emits the current
+draft's region manifest and transport. Python and .NET CLI remain on earlier
+contiguous, signed-only formats. The dashboard can encrypt selected
 blocks with a dedicated K_master, a fresh salt and HKDF-SHA-256; it does not
 provide receiver compatibility or establish encrypted-producer conformance.
 Its tests are producer-local and do not establish receiver or platform

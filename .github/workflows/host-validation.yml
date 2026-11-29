@@ -74,8 +74,8 @@ jobs:
       - name: Python tests
         run: python -m unittest discover -s host/python/tests -v
 
-      - name: Build .NET CLI
-        run: dotnet build host/dotnet/Suf2.csproj -c Release
+      - name: Build and test .NET app
+        run: dotnet test host/dotnet/suf2.slnx -c Release
 
       # selfcheck.py checks .NET output with the openssl CLI; the Ubuntu
       # image has a known OpenSSL 3 build.

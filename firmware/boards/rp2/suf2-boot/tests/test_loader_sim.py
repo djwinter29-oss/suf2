@@ -10,18 +10,22 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from suf2.packer import pack
+sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "tools" / "firmware"))
+from suf2_region_pack import build_package  # noqa: E402
 
 SIM = os.environ.get("SUF2_SIM_LOADER", "")
-PRODUCT = b"SUF2SIM".ljust(16, b"\0")
+PRODUCT = "SUF2SIM"
+FAMILY = 0xE48BFF56
 APP_BASE = 0x10011000
-APP_OFFSET, META_OFFSET, SLOT = 0x11000, 0x10000, 0xF7000
+APP_OFFSET, META_OFFSET, SLOT, MAX_IMAGE = 0x11000, 0x10000, 0x1EF000, 0x100000
 
 
 def pem(key):
@@ -34,6 +38,11 @@ def point(key):
                                          serialization.PublicFormat.UncompressedPoint).hex()
 
 
+def package(key, regions, product=PRODUCT, family=FAMILY, key_id=1):
+    return build_package(regions, pem(key), product=product, key_id=key_id, family=family,
+                         security_version=0, timestamp=1_700_000_000, creator="sim")[0]
+
+
 @unittest.skipUnless(SIM, "set SUF2_SIM_LOADER to the sim_loader binary")
 class LoaderSim(unittest.TestCase):
     @classmethod
@@ -41,9 +50,11 @@ class LoaderSim(unittest.TestCase):
         cls.key = ec.generate_private_key(ec.SECP256R1())
         cls.tmp = tempfile.mkdtemp()
         cls.old_image = bytes((i * 7) & 0xFF for i in range(20_000))
-        cls.new_image = os.urandom(70_001)
-        cls.old = cls.write("old.suf2", pack(cls.old_image, APP_BASE, PRODUCT, pem(cls.key)))
-        cls.new = cls.write("new.suf2", pack(cls.new_image, APP_BASE, PRODUCT, pem(cls.key)))
+        cls.new_image = os.urandom(9_001)
+        cls.big_image = os.urandom(70_001)
+        cls.old = cls.write("old.suf2", package(cls.key, [(APP_BASE, cls.old_image)]))
+        cls.new = cls.write("new.suf2", package(cls.key, [(APP_BASE, cls.new_image)]))
+        cls.big = cls.write("big.suf2", package(cls.key, [(APP_BASE, cls.big_image)]))
 
     @classmethod
     def tearDownClass(cls):
@@ -61,10 +72,11 @@ class LoaderSim(unittest.TestCase):
         if os.path.exists(self.flash):
             os.remove(self.flash)
 
-    def sim(self, *args, power_cut=None):
-        cmd = [SIM, "--flash", self.flash, "--product", PRODUCT.hex(), "--key", point(self.key)]
+    def sim(self, *args, power_cut=None, cut_style="half"):
+        cmd = [SIM, "--flash", self.flash, "--product", PRODUCT, "--family", str(FAMILY),
+               "--key", f"1:{point(self.key)}"]
         if power_cut is not None:
-            cmd += ["--power-cut", str(power_cut)]
+            cmd += ["--power-cut", str(power_cut), "--cut-style", cut_style]
         out = subprocess.run(cmd + list(args), check=True, capture_output=True, text=True).stdout
         return json.loads(out)
 
@@ -75,21 +87,24 @@ class LoaderSim(unittest.TestCase):
 
     def install(self, path):
         result = self.sim("copy", path)
-        self.assertEqual(result.get("install"), "OK", result)
+        self.assertEqual(result.get("commit"), "OK", result)
+        return result
 
     def test_install_then_boot(self):
-        self.install(self.new)
+        self.install(self.big)
         self.assertEqual(self.sim("boot"), {"meta": "COMMITTED", "boot": "OK"})
-        self.assertEqual(self.flash_bytes(APP_OFFSET, len(self.new_image)), self.new_image)
+        self.assertEqual(self.flash_bytes(APP_OFFSET, len(self.big_image)), self.big_image)
 
-    def test_install_preserves_journal_and_commit_layout(self):
+    def test_journal_and_commit_layout(self):
         self.install(self.new)
         with open(self.new, "rb") as f:
-            manifest = f.read(512)[100:356]
-        journal = self.flash_bytes(META_OFFSET, 268)
-        magic, version, retained, check = struct.unpack("<II256sI", journal)
-        self.assertEqual((magic, version, check), (0x4C4A3253, 1, 0xB3B5CDAC))
-        self.assertEqual(retained, manifest)
+            blocks = [f.read(512) for _ in range(os.path.getsize(self.new) // 512)]
+        manifest = b"".join(b[76:76 + struct.unpack_from("<I", b, 32)[0]]
+                            for b in blocks if struct.unpack_from("<I", b, 36)[0] in (10, 11))
+        journal = self.flash_bytes(META_OFFSET, 12 + 280 + 4)
+        magic, version, length = struct.unpack_from("<III", journal)
+        self.assertEqual((magic, version, length), (0x4C4A3253, 2, len(manifest)))
+        self.assertEqual(journal[12:12 + length], manifest)
         commit = self.flash_bytes(META_OFFSET + 4096 - 256, 24)
         magic, package_id, check = struct.unpack("<I16sI", commit)
         self.assertEqual((magic, check), (0x4B4F3253, 0xB4B0CDAC))
@@ -104,51 +119,78 @@ class LoaderSim(unittest.TestCase):
             f.write(bytes([byte[0] ^ 1]))
         self.assertEqual(self.sim("boot")["boot"], "PLAINTEXT_DIGEST")
 
-    def test_rejected_package_leaves_installed_app_alone(self):
+    def test_receiving_a_package_removes_the_old_application(self):
         self.install(self.old)
-        other = ec.generate_private_key(ec.SECP256R1())
-        wrong_key = self.write("wrong-key.suf2", pack(self.new_image, APP_BASE, PRODUCT, pem(other)))
-        wrong_base = self.write("wrong-base.suf2", pack(self.new_image, APP_BASE + 0x1000, PRODUCT, pem(self.key)))
-        # Bigger than staging: refused while receiving, before policy is checked.
-        too_big = self.write("too-big.suf2", pack(bytes(SLOT + 256), APP_BASE, PRODUCT, pem(self.key)))
-        for path, cause in ((wrong_key, "UNKNOWN_KEY"), (wrong_base, "POLICY_ADDRESS"), (too_big, "BLOCK_BOUNDS")):
-            with self.subTest(cause):
-                result = self.sim("copy", path)
-                self.assertIn(cause, (result.get("verify"), result.get("error")), result)
-                self.assertNotIn("install", result)
-                self.assertEqual(self.sim("boot"), {"meta": "COMMITTED", "boot": "OK"})
-        self.assertEqual(self.flash_bytes(APP_OFFSET, len(self.old_image)), self.old_image)
+        # The first block invalidates the retained manifest even if the rest never arrives.
+        with open(self.new, "rb") as f:
+            partial = self.write("partial.suf2", f.read(512 * 3))
+        result = self.sim("copy", partial)
+        self.assertNotEqual(result["state"], 2, result)
+        self.assertEqual(self.sim("boot"), {"meta": "EMPTY"})
 
-    def test_power_cut_at_every_install_step(self):
-        sectors = -(-len(self.new_image) // 4096)
-        total_ops = 2 + 2 * sectors + 1  # META erase, journal, erase+program per sector, commit
-        for cut in range(1, total_ops + 1):
-            with self.subTest(cut=cut):
+    def test_rejected_package_never_commits(self):
+        other = ec.generate_private_key(ec.SECP256R1())
+        cases = {
+            "wrong-key": (package(other, [(APP_BASE, self.new_image)]), "SIGNATURE"),
+            "wrong-base": (package(self.key, [(APP_BASE - 0x1000, self.new_image)]), "POLICY_ADDRESS"),
+            "wrong-product": (package(self.key, [(APP_BASE, self.new_image)], product="OTHER"), "POLICY_PRODUCT"),
+            "unaligned": (package(self.key, [(APP_BASE, self.new_image), (APP_BASE + 0x2800, self.new_image)]),
+                          "POLICY_ADDRESS"),
+            "too-big": (package(self.key, [(APP_BASE, bytes(MAX_IMAGE + 256))]), "POLICY_ADDRESS"),
+        }
+        for name, (data, cause) in cases.items():
+            with self.subTest(name):
                 if os.path.exists(self.flash):
                     os.remove(self.flash)
                 self.install(self.old)
-                self.assertEqual(self.sim("copy", self.new, power_cut=cut)["install"], "POWER_CUT")
+                result = self.sim("copy", self.write(f"{name}.suf2", data))
+                self.assertIn(cause, (result.get("verify"), result.get("error")), result)
+                self.assertNotIn("commit", result)
+                # Rejected before the first write the old app survives; otherwise it is gone.
                 boot = self.sim("boot")
-                if cut <= 2:
-                    # Lost while META was being rewritten: no journal, so the
-                    # device stays in update mode until the file is copied again.
-                    self.assertEqual(boot, {"meta": "EMPTY"})
+                self.assertIn(boot, ({"meta": "EMPTY"}, {"meta": "COMMITTED", "boot": "OK"}))
+
+    def test_foreign_family_is_ignored(self):
+        foreign = self.write("foreign.suf2", package(self.key, [(APP_BASE, self.new_image)], family=0x1234))
+        result = self.sim("copy", foreign)
+        self.assertEqual(result["state"], 0, result)
+        self.assertEqual(self.sim("boot"), {"meta": "EMPTY"})
+
+    def test_power_cut_at_every_flash_operation(self):
+        total = self.install(self.new)["ops"]
+        self.assertGreater(total, 10)
+        for cut, style in [(c, st) for st in ("half", "clean") for c in range(1, total + 1)]:
+            with self.subTest(cut=cut, style=style):
+                if os.path.exists(self.flash):
+                    os.remove(self.flash)
+                self.install(self.old)
+                self.assertEqual(self.sim("copy", self.new, power_cut=cut, cut_style=style)["result"], "POWER_CUT")
+                boot = self.sim("boot")
+                if boot["meta"] == "EMPTY":
+                    # Interrupted before the journal: update mode, then copy again.
+                    self.assertLess(cut, total)
                     self.install(self.new)
                     boot = self.sim("boot")
                     self.assertEqual(boot, {"meta": "COMMITTED", "boot": "OK"})
-                elif cut == total_ops and boot["meta"] == "COMMITTED":
-                    # The half-written commit page already held the whole record.
-                    self.assertEqual(boot, {"meta": "COMMITTED", "boot": "OK"})
-                else:
+                elif boot["meta"] == "PENDING":
                     self.assertEqual(boot, {"meta": "PENDING", "resume": "OK", "meta_after": "COMMITTED",
                                             "boot": "OK"})
+                else:
+                    self.assertEqual(boot, {"meta": "COMMITTED", "boot": "OK"})
+                    if cut == 1 and style == "clean":
+                        # Nothing was touched: the old package is still installed.
+                        self.assertEqual(self.flash_bytes(APP_OFFSET, len(self.old_image)), self.old_image)
+                        continue
                 self.assertEqual(self.flash_bytes(APP_OFFSET, len(self.new_image)), self.new_image)
 
-    def test_power_cut_during_resume(self):
-        self.install(self.old)
-        self.sim("copy", self.new, power_cut=10)
-        self.assertEqual(self.sim("boot", power_cut=5)["resume"], "POWER_CUT")
-        self.assertEqual(self.sim("boot")["boot"], "OK")
+    def test_power_cut_between_journal_and_commit_resumes(self):
+        total = self.install(self.new)["ops"]
+        os.remove(self.flash)
+        self.sim("copy", self.new, power_cut=total, cut_style="clean")
+        self.assertEqual(self.sim("boot", power_cut=1, cut_style="clean"),
+                         {"meta": "PENDING", "resume": "POWER_CUT"})
+        self.assertEqual(self.sim("boot"), {"meta": "PENDING", "resume": "OK", "meta_after": "COMMITTED",
+                                            "boot": "OK"})
 
     def test_drive_is_a_valid_fat16_volume(self):
         disk = os.path.join(self.tmp, "disk.img")

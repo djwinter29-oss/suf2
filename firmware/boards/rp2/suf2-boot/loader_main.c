@@ -1,9 +1,11 @@
 /*
  * SUF2 loader for RP2040 and RP2350.
  *
- * Boot: finish an interrupted install if the journal says so, otherwise
- * boot-verify the installed application and jump to it. Anything else
- * (no application, failed verification, or an update request from the
+ * Blocks are authenticated and programmed into the application slot as they
+ * arrive. When the package is complete the loader verifies the whole image,
+ * then commits it. Boot: finish an interrupted commit if the journal says so,
+ * otherwise boot-verify the installed application and jump to it. Anything
+ * else (no application, failed verification, or an update request from the
  * application) starts update mode: a USB drive that accepts .suf2 files.
  */
 #include <stdio.h>
@@ -21,40 +23,47 @@
 #include "suf2_app.h"
 #include "suf2_board_config.h"
 #include "suf2_keys.h"
-#include "suf2_aes_keys.h"
+#include "suf2_master_keys.h"
 
 #define APP_BASE (XIP_BASE + SUF2_APP_OFFSET)
+#define PACKAGE_ID_SIZE 16u
+#define PACKAGE_CHUNK_SIZE 256u /* chunk size the packers use */
 #define FAILURE_QUIET_MS 1000u
 #define REENUMERATE_MS 250u
 
-#define MAX_BLOCKS (SUF2_SLOT_SIZE / SUF2_CHUNK_SIZE + 1u)
+/* The image in 256-byte chunks plus the manifest fragments. */
+#define MAX_BLOCKS (SUF2_MAX_IMAGE_SIZE / PACKAGE_CHUNK_SIZE + SUF2_MAX_MANIFEST_SIZE / PACKAGE_CHUNK_SIZE + 2u)
 
 typedef enum {
     PHASE_WAITING,
     PHASE_RECEIVING,
-    PHASE_INSTALLING,
+    PHASE_COMMITTING,
     PHASE_FAILED,
 } phase_t;
 
 static const suf2_policy_t policy = {
-    .product_id = SUF2_PRODUCT_ID_BYTES,
+    .product_name = SUF2_PRODUCT_NAME_INIT,
+    .family_id = SUF2_FAMILY_ID,
     .execution_base = APP_BASE,
-    .max_image_size = SUF2_SLOT_SIZE,
+    .max_image_size = SUF2_MAX_IMAGE_SIZE,
+    .region_alignment = SUF2_STORE_SECTOR_SIZE,
+    .max_regions = SUF2_MAX_REGIONS,
     .require_encryption = false,
     .keys = suf2_trusted_keys,
     .key_count = SUF2_TRUSTED_KEY_COUNT,
-    .decryption_keys = suf2_decryption_keys,
-    .decryption_key_count = SUF2_DECRYPTION_KEY_COUNT,
+    .master_keys = suf2_master_keys,
+    .master_key_count = SUF2_MASTER_KEY_COUNT,
 };
 
 static suf2_session_t session;
 static uint8_t bitmap[(MAX_BLOCKS + 7u) / 8u];
 static uint8_t fingerprints[MAX_BLOCKS * SUF2_DIGEST_SIZE];
+static suf2_block_t blocks[MAX_BLOCKS];
 static phase_t phase = PHASE_WAITING;
 static suf2_status_t last_error = SUF2_OK;
 static const char *last_error_where = "";
 static uint32_t last_write_ms;
-static uint8_t installed_id[SUF2_ID_SIZE];
+static uint8_t installed_id[PACKAGE_ID_SIZE];
 static meta_state_t boot_meta = META_EMPTY;
 static const char *entry_reason = "";
 
@@ -98,10 +107,10 @@ static void __attribute__((noreturn)) reboot(void)
     for (;;) tight_loop_contents();
 }
 
-static bool try_boot_app(const uint8_t manifest[SUF2_MANIFEST_SIZE])
+static bool try_boot_app(const uint8_t *manifest, uint32_t length)
 {
     suf2_reader_t app = flash_store_app_reader();
-    suf2_status_t st = suf2_verify_boot(manifest, &policy, &app);
+    suf2_status_t st = suf2_verify_boot(manifest, length, &policy, &app, NULL);
     if (st != SUF2_OK) {
         note_error("boot check", st);
         return false;
@@ -126,7 +135,7 @@ void loader_on_sector(const uint8_t sector[512])
 
 void loader_on_unmount(void)
 {
-    if (phase != PHASE_INSTALLING) session_restart();
+    if (phase != PHASE_COMMITTING) session_restart();
 }
 
 static void hex(char *out, const uint8_t *in, size_t n)
@@ -141,25 +150,23 @@ static void hex(char *out, const uint8_t *in, size_t n)
 
 size_t loader_info_text(char *buf, size_t size)
 {
-    char id[2 * SUF2_ID_SIZE + 1];
     int n = snprintf(buf, size,
                      "SUF2 loader %s for %s\r\n"
-                     "Product ID: ",
+                     "Product: ",
                      SUF2_LOADER_VERSION, SUF2_BOARD_NAME);
-    hex(id, policy.product_id, SUF2_ID_SIZE);
     n += snprintf(buf + n, size - n,
-                  "%s\r\n"
+                  "%.12s\r\n"
+                  "Family ID: 0x%08lx\r\n"
                   "Application base: 0x%08lx\r\n"
                   "Largest image: %lu bytes\r\n"
-                  "Encryption: not supported, signed packages only\r\n"
-                  "Trusted signing key IDs:\r\n",
-                  id, (unsigned long)policy.execution_base, (unsigned long)policy.max_image_size);
-    for (size_t i = 0; i < policy.key_count && (size_t)n < size; i++) {
-        uint8_t kid[SUF2_ID_SIZE];
-        if (suf2_key_id(policy.keys[i].public_key, kid) != SUF2_OK) continue;
-        hex(id, kid, SUF2_ID_SIZE);
-        n += snprintf(buf + n, size - n, "  %s\r\n", id);
-    }
+                  "Encryption: %s\r\n"
+                  "Trusted signing key IDs:",
+                  (const char *)policy.product_name, (unsigned long)policy.family_id,
+                  (unsigned long)policy.execution_base, (unsigned long)policy.max_image_size,
+                  policy.master_key_count ? "AES-256-GCM packages accepted" : "no decryption keys, plaintext only");
+    for (size_t i = 0; i < policy.key_count && (size_t)n < size; i++)
+        n += snprintf(buf + n, size - n, " %lu", (unsigned long)policy.keys[i].id);
+    if ((size_t)n < size) n += snprintf(buf + n, size - n, "\r\n");
 #if !SUF2_PRODUCTION
     if ((size_t)n < size) n += snprintf(buf + n, size - n, "DEVELOPMENT BUILD: not for production devices\r\n");
 #endif
@@ -168,7 +175,7 @@ size_t loader_info_text(char *buf, size_t size)
 
 size_t loader_status_text(char *buf, size_t size)
 {
-    char id[2 * SUF2_ID_SIZE + 1];
+    char id[2 * PACKAGE_ID_SIZE + 1];
     int n;
     switch (phase) {
     case PHASE_WAITING:
@@ -178,8 +185,8 @@ size_t loader_status_text(char *buf, size_t size)
         n = snprintf(buf, size, "Receiving: %lu of %lu blocks\r\n", (unsigned long)session.received,
                      (unsigned long)session.num_blocks);
         break;
-    case PHASE_INSTALLING:
-        n = snprintf(buf, size, "Installing\r\n");
+    case PHASE_COMMITTING:
+        n = snprintf(buf, size, "Verifying and committing\r\n");
         break;
     default:
         n = snprintf(buf, size, "Failed: copy the file again after the drive reappears\r\n");
@@ -191,7 +198,7 @@ size_t loader_status_text(char *buf, size_t size)
     if ((size_t)n < size) n += snprintf(buf + n, size - n, "Update mode reason: %s\r\n", entry_reason);
     if ((size_t)n < size) {
         if (boot_meta == META_COMMITTED) {
-            hex(id, installed_id, SUF2_ID_SIZE);
+            hex(id, installed_id, PACKAGE_ID_SIZE);
             n += snprintf(buf + n, size - n, "Installed package: %s\r\n", id);
         } else {
             n += snprintf(buf + n, size - n, "Installed package: none\r\n");
@@ -237,12 +244,13 @@ static void update_mode(void)
 {
     static const suf2_session_config_t cfg = {
         .staging = &flash_staging,
-        .staging_capacity = SUF2_SLOT_SIZE,
         .bitmap = bitmap,
         .bitmap_size = sizeof bitmap,
         .policy = &policy,
         .fingerprints = fingerprints,
         .fingerprints_size = sizeof fingerprints,
+        .blocks = blocks,
+        .blocks_capacity = MAX_BLOCKS,
     };
     suf2_status_t st = suf2_session_init(&session, &cfg);
     if (st == SUF2_OK) st = msc_disk_init();
@@ -266,10 +274,10 @@ static void update_mode(void)
                 fail("verification", st);
                 continue;
             }
-            phase = PHASE_INSTALLING;
-            st = flash_store_install(session.manifest, &policy);
+            phase = PHASE_COMMITTING;
+            st = flash_store_commit(session.manifest, session.manifest_length, &policy);
             if (st == SUF2_OK) reboot();
-            fail("install", st);
+            fail("commit", st);
             last_write_ms = now_ms();
         }
 
@@ -282,11 +290,12 @@ static void update_mode(void)
 
 int main(void)
 {
-    uint8_t manifest[SUF2_MANIFEST_SIZE];
+    static uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
+    uint32_t manifest_length = 0;
     bool requested = take_update_request();
 
     suf2_status_t startup = flash_store_init();
-    if (startup == SUF2_OK) startup = flash_store_read_meta(manifest, &boot_meta);
+    if (startup == SUF2_OK) startup = flash_store_read_meta(manifest, &manifest_length, &boot_meta);
     if (startup != SUF2_OK) {
         note_error("storage startup", startup);
         if (startup == SUF2_E_ARGUMENT) {
@@ -297,16 +306,16 @@ int main(void)
         return 0;
     }
     if (boot_meta == META_PENDING) {
-        /* Power was lost mid-install. Finish it if staging still verifies. */
-        suf2_status_t st = flash_store_install(manifest, &policy);
+        /* Power was lost between journaling and commit. Finish it if the slot still verifies. */
+        suf2_status_t st = flash_store_commit(manifest, manifest_length, &policy);
         if (st == SUF2_OK) reboot();
-        note_error("resume install", st);
-        entry_reason = "an interrupted install could not be finished";
+        note_error("resume commit", st);
+        entry_reason = "an interrupted commit could not be finished";
     } else if (boot_meta == META_COMMITTED) {
-        suf2_package_id(manifest, installed_id);
+        suf2_package_id(manifest, manifest_length, installed_id);
         if (requested) {
             entry_reason = "requested by the application";
-        } else if (!try_boot_app(manifest)) {
+        } else if (!try_boot_app(manifest, manifest_length)) {
             entry_reason = "the installed application failed verification";
         }
     } else {

@@ -54,6 +54,15 @@ suf2_status_t suf2_p256_verify(const uint8_t public_key[SUF2_PUBLIC_KEY_SIZE],
                                const uint8_t hash[SUF2_DIGEST_SIZE],
                                const uint8_t signature[SUF2_SIGNATURE_SIZE]);
 
+/*
+ * RFC 5869 HKDF with SHA-256, both Extract and Expand, producing 32 bytes.
+ * The core calls this at most once per session, with the package salt, K_master
+ * and the 20-byte info string of section 7.2. Boards that never decrypt
+ * (such as the ESP32-S3 second-stage bootloader) need not provide it.
+ */
+suf2_status_t suf2_hkdf_sha256(const uint8_t salt[SUF2_SALT_SIZE], const uint8_t ikm[SUF2_AES_KEY_SIZE],
+                               const uint8_t *info, uint32_t info_len, uint8_t out[SUF2_AES_KEY_SIZE]);
+
 /* Streaming AES-256-GCM decryption. Output is unauthenticated until finish.
  * update may buffer up to 15 bytes; provide input length + 15 bytes of space.
  * finish releases the context on all paths and returns SUF2_E_GCM_TAG for a bad tag.

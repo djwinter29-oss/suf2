@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 """Turn P-256 public keys into a C header for the SUF2 loader.
 
-Each input is a PEM public key (SubjectPublicKeyInfo) or a PEM/DER X.509
-certificate. Only the public key is used; certificates are not validated as
-a chain. The loader trusts every key listed here equally.
+Each input is ID:PATH, where ID is the nonzero 32-bit signing-key identifier
+that packages carry and PATH is a PEM public key (SubjectPublicKeyInfo) or a
+PEM/DER X.509 certificate. Only the public key is used; certificates are not
+validated as a chain. The loader trusts every key listed here equally.
 
-    suf2_keys_header.py --output suf2_keys.h key1.pem cert2.pem
+    suf2_keys_header.py --output suf2_keys.h 1:key1.pem 2:cert2.pem
 
 With --production the script refuses example or test material: anything under
 a --forbid-dir, and any certificate whose subject says "TEST ONLY".
 """
 
 import argparse
-import hashlib
+import re
 import sys
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def is_under(path: Path, folder: Path) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("keys", nargs="+", type=Path, help="PEM public keys or X.509 certificates")
+    parser.add_argument("keys", nargs="+", help="ID:PATH of a PEM public key or X.509 certificate")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--production", action="store_true", help="reject example and test keys")
     parser.add_argument("--forbid-dir", type=Path, action="append", default=[],
@@ -57,7 +58,11 @@ def main() -> int:
     args = parser.parse_args()
 
     entries, seen = [], set()
-    for path in args.keys:
+    for spec in args.keys:
+        match = re.fullmatch(r"(\d+):(.+)", spec)
+        if not match or not 0 < int(match.group(1)) <= 0xFFFFFFFF:
+            parser.error(f"{spec}: expected ID:PATH with a nonzero 32-bit decimal ID")
+        key_id, path = int(match.group(1)), Path(match.group(2))
         try:
             key, subject = load_public_key(path)
         except (OSError, ValueError) as error:
@@ -68,9 +73,8 @@ def main() -> int:
             if subject and "TEST ONLY" in subject.upper():
                 parser.error(f"{path}: certificate is marked TEST ONLY")
         point = key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
-        key_id = hashlib.sha256(point).digest()[:16].hex()
         if key_id in seen:
-            parser.error(f"{path}: duplicate key {key_id}")
+            parser.error(f"{path}: duplicate key ID {key_id}")
         seen.add(key_id)
         entries.append((path.name, key_id, point))
 
@@ -83,7 +87,7 @@ def main() -> int:
     ]
     for name, key_id, point in entries:
         lines.append(f"    /* {name}, key ID {key_id} */")
-        lines.append("    {{")
+        lines.append(f"    {{ {key_id}u, {{")
         for i in range(0, len(point), 13):
             lines.append("        " + " ".join(f"0x{b:02x}," for b in point[i:i + 13]))
         lines.append("    }},")

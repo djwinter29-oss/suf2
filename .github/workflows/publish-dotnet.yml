@@ -1,4 +1,4 @@
-name: Publish .NET CLI
+name: Publish .NET app
 
 on:
   workflow_call:
@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   package:
-    name: .NET CLI (${{ matrix.rid }})
+    name: .NET app (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -56,12 +56,12 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Publish self-contained CLI
+      - name: Publish self-contained UI and CLI
         env:
           RID: ${{ matrix.rid }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          dotnet publish host/dotnet/Suf2.csproj -c Release -r "$RID" --self-contained true \
+          dotnet publish host/dotnet/suf2/suf2.csproj -c Release -r "$RID" --self-contained true \
             -p:Version="$VERSION" -o build/dotnet-release
 
       - name: Archive, smoke-test and checksum

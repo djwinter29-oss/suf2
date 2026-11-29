@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>SUF2 Package Builder</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./css/styles.css?v=15">
-  <script type="module" src="./js/ui/app.js?v=21"></script>
+  <link rel="stylesheet" href="./css/styles.css?v=17">
+  <script type="module" src="./js/ui/app.js?v=22"></script>
 </head>
 <body>
   <header class="topbar">
@@ -16,7 +16,6 @@
       <img class="brand-mark" src="./favicon.svg" alt="">
       <span class="brand-copy">
         <strong>SUF2</strong>
-        <small>Package Builder</small>
         <small class="app-version">App v0.0.0-debug</small>
       </span>
     </div>
@@ -49,7 +48,8 @@
                 <div class="field-help-popover">Use the exact name configured on the receiver. Up to 12 ASCII characters; case matters.</div>
               </details>
             </div>
-            <input id="product-name" type="text" value="suf2 demo" required maxlength="12" placeholder="e.g. SENSOR-A" spellcheck="false" autocomplete="off">
+            <input id="product-name" type="text" value="suf2 demo" required maxlength="12" placeholder="e.g. SENSOR-A" spellcheck="false" autocomplete="off" aria-describedby="product-name-error">
+            <p id="product-name-error" class="field-error" hidden></p>
           </div>
           <div class="field-group">
             <div class="field-label">
@@ -59,7 +59,8 @@
                 <div class="field-help-popover">Enter the decimal or 0x-prefixed ID configured for this receiver.</div>
               </details>
             </div>
-            <input id="family-id" type="text" value="0x12345678" required placeholder="e.g. 0x12345678" spellcheck="false" autocomplete="off">
+            <input id="family-id" type="text" value="0x12345678" required placeholder="e.g. 0x12345678" spellcheck="false" autocomplete="off" aria-describedby="family-id-error">
+            <p id="family-id-error" class="field-error" hidden></p>
           </div>
           <div class="field-group">
             <div class="field-label">
@@ -69,7 +70,8 @@
                 <div class="field-help-popover">Enter an unsigned version value. The receiver decides whether older versions are accepted.</div>
               </details>
             </div>
-            <input id="security-version" type="text" value="0" required inputmode="numeric" spellcheck="false" autocomplete="off">
+            <input id="security-version" type="text" value="0" required inputmode="numeric" spellcheck="false" autocomplete="off" aria-describedby="security-version-error">
+            <p id="security-version-error" class="field-error" hidden></p>
           </div>
           <div class="field-group">
             <div class="field-label">
@@ -79,7 +81,8 @@
                 <div class="field-help-popover">Optional label, up to 15 ASCII characters. It is not verified.</div>
               </details>
             </div>
-            <input id="creator" type="text" value="demo user" maxlength="15" spellcheck="false" autocomplete="off">
+            <input id="creator" type="text" value="demo user" maxlength="15" spellcheck="false" autocomplete="off" aria-describedby="creator-error">
+            <p id="creator-error" class="field-error" hidden></p>
           </div>
         </div>
       </fieldset>
@@ -92,7 +95,8 @@
             <div class="field-help-popover">Supports BIN, HEX/IHEX, ELF/AXF and UF2. BIN needs an address; other formats keep their included addresses. Gaps stay empty unless you fill them in HEX. Overlaps are rejected. ELF zero-initialized memory is not included. File and firmware data are limited to 16 MiB each.</div>
           </details>
         </div>
-        <input id="firmware" type="file" accept=".bin,.hex,.ihex,.elf,.axf,.uf2" required aria-describedby="base-info">
+        <input id="firmware" type="file" accept=".bin,.hex,.ihex,.elf,.axf,.uf2" required aria-describedby="base-info firmware-error">
+        <p id="firmware-error" class="field-error" hidden></p>
         <div id="hex-gap-controls" hidden>
           <div class="checkbox-row">
             <label class="checkbox" for="fill-gaps">
@@ -112,7 +116,8 @@
                 <div class="field-help-popover">Default 0xFF is common for erased flash. Check your device's requirements.</div>
               </details>
             </div>
-            <input id="gap-fill" type="text" value="0xFF" maxlength="4" spellcheck="false" autocomplete="off">
+            <input id="gap-fill" type="text" value="0xFF" maxlength="4" spellcheck="false" autocomplete="off" aria-describedby="gap-fill-error">
+            <p id="gap-fill-error" class="field-error" hidden></p>
           </div>
         </div>
         <div id="base-input" hidden>
@@ -123,7 +128,8 @@
               <div class="field-help-popover">Enter decimal or 0x-prefixed hexadecimal. This address is included in the package; the receiver decides where it is written.</div>
             </details>
           </div>
-          <input id="base" type="text" required placeholder="e.g. 0x08004000" spellcheck="false" autocomplete="off" aria-describedby="base-info">
+          <input id="base" type="text" required placeholder="e.g. 0x08004000" spellcheck="false" autocomplete="off" aria-describedby="base-info base-error">
+          <p id="base-error" class="field-error" hidden></p>
         </div>
         <p class="help" id="base-info">Select a file to preview the addresses included in the package.</p>
       </fieldset>
@@ -138,7 +144,8 @@
                 <div class="field-help-popover">Must match the signing key configured on your receiver.</div>
               </details>
             </div>
-            <input id="signing-key-id" type="text" value="1" required spellcheck="false" autocomplete="off">
+            <input id="signing-key-id" type="text" value="1" required spellcheck="false" autocomplete="off" aria-describedby="signing-key-id-error">
+            <p id="signing-key-id-error" class="field-error" hidden></p>
           </div>
           <div>
             <label for="key-mode">Key selection</label>
@@ -174,53 +181,72 @@
                   <div class="field-help-popover">Enter the ID configured for this key on your receiver.</div>
                 </details>
               </div>
-              <input id="master-key-id" type="text" value="1" required spellcheck="false" autocomplete="off">
+              <input id="master-key-id" type="text" value="1" required spellcheck="false" autocomplete="off" aria-describedby="master-key-id-error">
+              <p id="master-key-id-error" class="field-error" hidden></p>
             </div>
             <div>
               <label for="master-key-mode">Key selection</label>
               <select id="master-key-mode">
                 <option value="demo">Public demo key</option>
-                <option value="custom">My own master key</option>
+                <option value="custom">My own key</option>
               </select>
             </div>
           </div>
           <button id="open-master-key" type="button" class="secondary key-entry-trigger" hidden>Enter encryption key</button>
         </div>
       </fieldset>
+      <p id="status" class="help" role="status" aria-live="polite">Select valid firmware and complete required details to enable building.</p>
       <div class="actions">
         <button id="pack" type="submit" disabled>Build signed package</button>
         <button id="view-package" type="button" class="secondary" hidden>View package</button>
         <button id="clear" type="button" class="secondary">Reset form</button>
       </div>
-      <p id="status" class="help" role="status" aria-live="polite">Select valid firmware and complete required details to enable building.</p>
     </form>
     <div id="error" class="error" role="alert" tabindex="-1" hidden></div>
     <dialog id="key-entry" aria-labelledby="key-entry-title" aria-describedby="key-entry-help">
       <h2 id="key-entry-title">Enter your own key</h2>
       <p id="key-entry-help">Choose one key source. It is processed locally and validated before it can be used.</p>
       <div id="signing-key-fields" class="key-entry-fields" hidden>
-        <div class="field-label">
-          <label for="key-file">Private key file (.pem)</label>
-          <details class="field-help">
-            <summary aria-label="More about signing key format"><span aria-hidden="true">?</span></summary>
-            <div class="field-help-popover">Use an unencrypted P-256 PKCS#8 key that matches the signing key ID.</div>
-          </details>
+        <fieldset class="key-source-picker">
+          <legend>Key source</legend>
+          <label class="key-source-choice" for="signing-key-source-file"><input id="signing-key-source-file" type="radio" name="signing-key-source" value="file" checked> Select a file</label>
+          <label class="key-source-choice" for="signing-key-source-paste"><input id="signing-key-source-paste" type="radio" name="signing-key-source" value="paste"> Paste PEM</label>
+        </fieldset>
+        <div id="signing-key-file-field">
+          <div class="field-label">
+            <label for="key-file">Private key file (.pem)</label>
+            <details class="field-help">
+              <summary aria-label="More about signing key format"><span aria-hidden="true">?</span></summary>
+              <div class="field-help-popover">Use an unencrypted P-256 PKCS#8 key that matches the signing key ID.</div>
+            </details>
+          </div>
+          <input id="key-file" type="file" accept=".pem,.key">
         </div>
-        <input id="key-file" type="file" accept=".pem,.key">
-        <label for="key-pem">Or paste your private key</label>
-        <textarea id="key-pem" rows="5" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        <div id="signing-key-pem-field" hidden>
+          <label for="key-pem">Paste your private key</label>
+          <textarea id="key-pem" rows="5" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        </div>
       </div>
       <div id="master-key-fields" class="key-entry-fields" hidden>
-        <div class="field-label">
-          <label for="master-key-file">SUF2 master-key file (.pem)</label>
-          <details class="field-help">
-            <summary aria-label="More about master-key format"><span aria-hidden="true">?</span></summary>
-            <div class="field-help-popover">Choose a SUF2 master-key bundle. Older direct AES key files are not supported.</div>
-          </details>
+        <fieldset class="key-source-picker">
+          <legend>Key source</legend>
+          <label class="key-source-choice" for="master-key-source-file"><input id="master-key-source-file" type="radio" name="master-key-source" value="file" checked> Select a file</label>
+          <label class="key-source-choice" for="master-key-source-paste"><input id="master-key-source-paste" type="radio" name="master-key-source" value="paste"> Paste PEM</label>
+        </fieldset>
+        <div id="master-key-file-field">
+          <div class="field-label">
+            <label for="master-key-file">SUF2 master-key file (.pem)</label>
+            <details class="field-help">
+              <summary aria-label="More about master-key format"><span aria-hidden="true">?</span></summary>
+              <div class="field-help-popover">Choose a SUF2 master-key bundle. Older direct AES key files are not supported.</div>
+            </details>
+          </div>
+          <input id="master-key-file" type="file" accept=".pem">
         </div>
-        <input id="master-key-file" type="file" accept=".pem">
-        <label for="master-key-pem">Or paste the master-key bundle</label>
-        <textarea id="master-key-pem" rows="4" placeholder="-----BEGIN SUF2 AES-256 MASTER KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        <div id="master-key-pem-field" hidden>
+          <label for="master-key-pem">Paste the master-key bundle</label>
+          <textarea id="master-key-pem" rows="4" placeholder="-----BEGIN SUF2 AES-256 MASTER KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        </div>
       </div>
       <p id="key-entry-error" class="error" role="alert" hidden></p>
       <div class="dialog-actions">

@@ -6,6 +6,19 @@ import { DEMO_PRIVATE_KEY_PEM, DEMO_MASTER_KEY_PEM } from "./demo-key.js?v=4";
 
 const element = id => document.getElementById(id);
 const form = element("pack-form");
+const buildValidationFields = [
+  "product-name", "signing-key-id", "family-id", "security-version", "creator", "master-key-id"
+];
+const buildFieldLabels = {
+  "product-name": "Product name",
+  "signing-key-id": "Signing key ID",
+  "family-id": "Target family ID",
+  "security-version": "Security version",
+  creator: "Creator",
+  "master-key-id": "Encryption key ID"
+};
+const keySourcePrefix = kind => kind === "master" ? "master-key" : "signing-key";
+const keySourceFieldId = (kind, source) => kind === "master" ? `master-key-${source}` : `key-${source}`;
 let downloadUrl;
 let selectionVersion = 0;
 let buildCheckVersion = 0;
@@ -17,6 +30,37 @@ let keyEntryVersion = 0;
 let keyEntryRevertsToDemo = false;
 let keyEntryPreviousConfirmed = false;
 let keyEntryChanged = false;
+
+function clearFieldError(id) {
+  const field = element(id);
+  field.removeAttribute("aria-invalid");
+  const error = element(`${id}-error`);
+  error.textContent = "";
+  error.hidden = true;
+}
+
+function showFieldError(id, message) {
+  const field = element(id);
+  field.setAttribute("aria-invalid", "true");
+  const error = element(`${id}-error`);
+  error.textContent = message;
+  error.hidden = false;
+}
+
+function clearBuildFieldErrors() {
+  for (const id of buildValidationFields) clearFieldError(id);
+}
+
+function keySourceIsFile(kind) {
+  return element(`${keySourcePrefix(kind)}-source-file`).checked;
+}
+
+function updateKeySourceVisibility(kind) {
+  const prefix = keySourcePrefix(kind);
+  const useFile = keySourceIsFile(kind);
+  element(`${prefix}-file-field`).hidden = !useFile;
+  element(`${prefix}-pem-field`).hidden = useFile;
+}
 
 const addressText = address => `0x${address.toString(16).padStart(8, "0")}`;
 const fillText = fill => `0x${fill.toString(16).padStart(2, "0").toUpperCase()}`;
@@ -51,6 +95,17 @@ async function updateBuildAvailability() {
   const version = ++buildCheckVersion;
   const button = element("pack");
   const hint = element("status");
+  let invalidField;
+  const validateField = (id, validate) => {
+    try {
+      validate();
+    } catch (error) {
+      invalidField = id;
+      showFieldError(id, error instanceof Error ? error.message : "Check this value.");
+      throw error;
+    }
+  };
+  clearBuildFieldErrors();
   button.disabled = true;
   if (!globalThis.crypto?.subtle) {
     hint.textContent = "WebCrypto is unavailable; serve this page over HTTPS or localhost.";
@@ -58,12 +113,14 @@ async function updateBuildAvailability() {
   }
   try {
     if (!firmwarePreviewMatches()) throw new Error("Select and validate a firmware file to enable building.");
-    if (!element("product-name").value.length) throw new Error("Enter a product name.");
-    parseProductName(element("product-name").value);
-    parseIdentifier(element("signing-key-id").value, "Signing-key ID");
-    parseAddress(element("family-id").value, "Family ID");
-    parseAddress(element("security-version").value, "Security version");
-    parseCreator(element("creator").value);
+    validateField("product-name", () => {
+      if (!element("product-name").value.length) throw new Error("Enter a product name.");
+      parseProductName(element("product-name").value);
+    });
+    validateField("signing-key-id", () => parseIdentifier(element("signing-key-id").value, "Signing-key ID"));
+    validateField("family-id", () => parseAddress(element("family-id").value, "Family ID"));
+    validateField("security-version", () => parseAddress(element("security-version").value, "Security version"));
+    validateField("creator", () => parseCreator(element("creator").value));
 
     const signingMode = element("key-mode").value;
     if (signingMode === "custom") {
@@ -78,7 +135,7 @@ async function updateBuildAvailability() {
     }
     if (encryptionMode !== "none") {
       if (!globalThis.crypto.getRandomValues) throw new Error("A secure random generator is required for encryption.");
-      parseIdentifier(element("master-key-id").value, "Encryption master-key ID");
+      validateField("master-key-id", () => parseIdentifier(element("master-key-id").value, "Encryption master-key ID"));
       const masterKeyMode = element("master-key-mode").value;
       if (masterKeyMode === "custom") {
         if (!masterKeyConfirmed) throw new Error("Validate your custom encryption key to continue.");
@@ -98,7 +155,9 @@ async function updateBuildAvailability() {
       hint.textContent = `Package ready. Use View package to review or download. ${error instanceof Error
         ? error.message : "Complete all required details to build another package."}`;
     }
-    else hint.textContent = error instanceof Error ? error.message : "Complete all required details to enable building.";
+    else hint.textContent = invalidField
+      ? `Correct ${buildFieldLabels[invalidField]} to enable building.`
+      : error instanceof Error ? error.message : "Complete all required details to enable building.";
   }
 }
 
@@ -110,6 +169,19 @@ function clearKey() {
 function clearMasterKey() {
   element("master-key-file").value = "";
   element("master-key-pem").value = "";
+}
+
+function clearKeyEntryErrors(kind) {
+  const kinds = kind ? [kind] : ["signing", "master"];
+  for (const entryKind of kinds) {
+    for (const source of ["file", "pem"]) {
+      const field = element(keySourceFieldId(entryKind, source));
+      field.removeAttribute("aria-invalid");
+      field.removeAttribute("aria-describedby");
+    }
+  }
+  element("key-entry-error").hidden = true;
+  element("key-entry-error").textContent = "";
 }
 
 function refreshKeyEntryButtons() {
@@ -137,11 +209,11 @@ function openKeyEntry(kind, revertsToDemo = false) {
   element("key-entry-help").textContent = isMaster
     ? "Choose one SUF2 master-key source. It is processed locally and validated before use."
     : "Choose one private-key source. It is processed locally and validated before use.";
-  element("key-entry-error").hidden = true;
-  element("key-entry-error").textContent = "";
+  updateKeySourceVisibility(kind);
+  clearKeyEntryErrors();
   refreshKeyEntryButtons();
   element("key-entry").showModal();
-  element(isMaster ? "master-key-file" : "key-file").focus();
+  element(keySourceFieldId(kind, keySourceIsFile(kind) ? "file" : "pem")).focus();
   return updateBuildAvailability();
 }
 
@@ -175,8 +247,7 @@ function cancelKeyEntry() {
   }
   keyEntryRevertsToDemo = false;
   keyEntryChanged = false;
-  element("key-entry-error").hidden = true;
-  element("key-entry-error").textContent = "";
+  clearKeyEntryErrors(kind);
   if (element("key-entry").open) element("key-entry").close();
   refreshKeyEntryButtons();
   return updateBuildAvailability();
@@ -187,20 +258,21 @@ async function validateKeyEntry() {
   if (!kind) return;
   const generation = keyEntryVersion;
   const isMaster = kind === "master";
-  const file = element(isMaster ? "master-key-file" : "key-file").files[0];
-  let pem = element(isMaster ? "master-key-pem" : "key-pem").value;
+  const useFile = keySourceIsFile(kind);
+  const fileField = element(keySourceFieldId(kind, "file"));
+  const pemField = element(keySourceFieldId(kind, "pem"));
+  const file = useFile ? fileField.files[0] : undefined;
+  let pem = useFile ? "" : pemField.value;
   const maxBytes = isMaster ? 16384 : 65536;
   const label = isMaster ? "Master-key" : "Private key";
   const error = element("key-entry-error");
   const confirm = element("confirm-key-entry");
   if (confirm.disabled) return;
   confirm.disabled = true;
-  error.hidden = true;
-  error.textContent = "";
+  clearKeyEntryErrors(kind);
   try {
-    if (Boolean(file) === Boolean(pem.trim())) {
-      throw new Error(`Choose exactly one ${isMaster ? "master key" : "private key"} source: file or pasted PEM.`);
-    }
+    if (useFile && !file) throw new Error(`Select a ${isMaster ? "master-key" : "private-key"} file.`);
+    if (!useFile && !pem.trim()) throw new Error(`Paste a ${isMaster ? "master key" : "private key"}.`);
     if (file && (!file.size || file.size > maxBytes)) {
       throw new Error(`${label} file must be 1 byte to ${isMaster ? "16" : "64"} KiB.`);
     }
@@ -229,6 +301,9 @@ async function validateKeyEntry() {
     if (generation !== keyEntryVersion || activeKeyKind !== kind) return;
     error.textContent = validationError instanceof Error ? validationError.message : "The selected key is invalid.";
     error.hidden = false;
+    const invalidField = useFile ? fileField : pemField;
+    invalidField.setAttribute("aria-invalid", "true");
+    invalidField.setAttribute("aria-describedby", "key-entry-error");
   } finally {
     pem = "";
     confirm.disabled = false;
@@ -279,6 +354,25 @@ element("key-entry").addEventListener("cancel", event => {
 });
 element("confirm-key-entry").addEventListener("click", validateKeyEntry);
 
+for (const kind of ["signing", "master"]) {
+  const prefix = keySourcePrefix(kind);
+  for (const source of ["file", "paste"]) {
+    element(`${prefix}-source-${source}`).addEventListener("change", () => {
+      updateKeySourceVisibility(kind);
+      if (keySourceIsFile(kind)) element(keySourceFieldId(kind, "pem")).value = "";
+      else element(keySourceFieldId(kind, "file")).value = "";
+      keyEntryVersion++;
+      if (activeKeyKind === kind) keyEntryChanged = true;
+      if (kind === "master") masterKeyConfirmed = false;
+      else signingKeyConfirmed = false;
+      clearKeyEntryErrors(kind);
+      clearResult();
+      refreshKeyEntryButtons();
+      return updateBuildAvailability();
+    });
+  }
+}
+
 for (const [kind, ids] of [
   ["signing", ["key-file", "key-pem"]],
   ["master", ["master-key-file", "master-key-pem"]]
@@ -290,8 +384,7 @@ for (const [kind, ids] of [
         if (activeKeyKind === kind) keyEntryChanged = true;
         if (kind === "master") masterKeyConfirmed = false;
         else signingKeyConfirmed = false;
-        element("key-entry-error").hidden = true;
-        element("key-entry-error").textContent = "";
+        clearKeyEntryErrors(kind);
         clearResult();
         refreshKeyEntryButtons();
         return updateBuildAvailability();
@@ -380,6 +473,7 @@ element("firmware").addEventListener("click", async event => {
 async function previewFirmware() {
   const version = ++selectionVersion;
   firmwarePreview = undefined;
+  for (const id of ["firmware", "base", "gap-fill"]) clearFieldError(id);
   clearResult();
   element("status").textContent = "";
   element("error").hidden = true;
@@ -392,14 +486,32 @@ async function previewFirmware() {
   void updateBuildAvailability();
   if (!file) return;
   let format;
+  let fieldErrorShown = false;
   try {
     format = formatFromFilename(file.name);
     element("hex-gap-controls").hidden = format !== "hex";
     if (!file.size || file.size > MAX_BYTES) throw new Error("Select a firmware file from 1 byte to 16 MiB.");
     element("base-input").hidden = format !== "bin";
-    const parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), firmwareOptions(format));
+    let options;
+    try {
+      options = firmwareOptions(format);
+    } catch (error) {
+      const fieldId = format === "bin" ? "base"
+        : format === "hex" && element("fill-gaps").checked ? "gap-fill" : "firmware";
+      showFieldError(fieldId, error instanceof Error ? error.message : "Check this value.");
+      fieldErrorShown = true;
+      throw error;
+    }
+    let parsed;
+    try {
+      parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), options);
+    } catch (error) {
+      showFieldError("firmware", error instanceof Error ? error.message : "Unable to validate this file.");
+      fieldErrorShown = true;
+      throw error;
+    }
     if (version !== selectionVersion) return;
-    element("base-info").textContent = `${format.toUpperCase()} · ${firmwareSummary(parsed, firmwareOptions(format))}`;
+    element("base-info").textContent = `${format.toUpperCase()} · ${firmwareSummary(parsed, options)}`;
     firmwarePreview = {
       file,
       base: element("base").value,
@@ -409,6 +521,9 @@ async function previewFirmware() {
     await updateBuildAvailability();
   } catch (error) {
     if (version !== selectionVersion) return;
+    if (!fieldErrorShown) {
+      showFieldError("firmware", error instanceof Error ? error.message : "Unable to validate this file.");
+    }
     element("base-info").textContent = !format
       ? "Unrecognized file extension."
       : "Unable to validate the firmware address ranges.";
@@ -440,6 +555,8 @@ element("clear").addEventListener("click", () => {
   element("encryption-options").hidden = true;
   clearKey();
   clearMasterKey();
+  clearKeyEntryErrors();
+  for (const id of ["firmware", "base", "gap-fill"]) clearFieldError(id);
   if (element("key-entry").open) element("key-entry").close();
   refreshKeyEntryButtons();
   clearResult();
@@ -475,9 +592,11 @@ form.addEventListener("submit", async event => {
       privateKeyPem = DEMO_PRIVATE_KEY_PEM;
     } else {
       if (element("key-mode").value !== "custom") throw new Error("Choose a supported signing key option.");
-      keyFile = element("key-file").files[0];
-      privateKeyPem = element("key-pem").value;
-      if (Boolean(keyFile) === Boolean(privateKeyPem.trim())) throw new Error("Choose exactly one private key source: file or pasted PEM.");
+      const useSigningFile = keySourceIsFile("signing");
+      keyFile = useSigningFile ? element("key-file").files[0] : null;
+      privateKeyPem = useSigningFile ? "" : element("key-pem").value;
+      if (useSigningFile && !keyFile) throw new Error("Select a private-key file.");
+      if (!useSigningFile && !privateKeyPem.trim()) throw new Error("Paste a private key.");
       if (keyFile && (!keyFile.size || keyFile.size > 65536)) throw new Error("Private key file must be 1 byte to 64 KiB.");
       if (privateKeyPem.length > 65536) throw new Error("Pasted private key must be at most 64 KiB.");
     }
@@ -487,9 +606,11 @@ form.addEventListener("submit", async event => {
         masterKeyPem = DEMO_MASTER_KEY_PEM;
       } else {
         if (element("master-key-mode").value !== "custom") throw new Error("Choose a supported master-key option.");
-        masterKeyFile = element("master-key-file").files[0];
-        masterKeyPem = element("master-key-pem").value;
-        if (Boolean(masterKeyFile) === Boolean(masterKeyPem.trim())) throw new Error("Choose exactly one master-key source: file or pasted PEM.");
+        const useMasterFile = keySourceIsFile("master");
+        masterKeyFile = useMasterFile ? element("master-key-file").files[0] : null;
+        masterKeyPem = useMasterFile ? "" : element("master-key-pem").value;
+        if (useMasterFile && !masterKeyFile) throw new Error("Select a master-key file.");
+        if (!useMasterFile && !masterKeyPem.trim()) throw new Error("Paste a master key.");
         if (masterKeyFile && (!masterKeyFile.size || masterKeyFile.size > 16384)) throw new Error("Master-key file must be 1 byte to 16 KiB.");
         if (masterKeyPem.length > 16384) throw new Error("Pasted master key must be at most 16 KiB.");
       }

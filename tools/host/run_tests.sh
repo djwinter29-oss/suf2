@@ -11,7 +11,7 @@ echo "==> Dashboard version staging"
 "$python" "$root/tools/host/test_dashboard_site.py"
 if command -v dotnet >/dev/null; then
     echo "==> .NET"
-    dotnet build "$here/dotnet/Suf2.csproj" -c Release --nologo -v quiet
+    dotnet test "$here/dotnet/suf2.slnx" -c Release --nologo -v quiet
     "$python" "$here/dotnet/selfcheck.py"
 else
     echo "==> .NET skipped (dotnet not found)"

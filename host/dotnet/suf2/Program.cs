@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
+using Avalonia;
 
 namespace Suf2;
 
@@ -28,9 +29,23 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        var launch = LaunchMode.Resolve(args);
+        if (launch.Mode == AppMode.Dashboard)
+        {
+            return AppBuilder.Configure<App>()
+                .UsePlatformDetect()
+                .StartWithClassicDesktopLifetime(args);
+        }
+
+        return RunCli(launch.Arguments);
+    }
+
+    private static int RunCli(string[] args)
+    {
         try
         {
-            if (args.Length == 1 && args[0] is "--help" or "-h" ||
+            if (args.Length == 0 ||
+                args.Length == 1 && args[0] is "--help" or "-h" ||
                 args.Length == 2 && args[0] == "pack" && args[1] is "--help" or "-h")
             {
                 Console.WriteLine(Help);

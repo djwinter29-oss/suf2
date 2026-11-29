@@ -7,14 +7,15 @@
 TEST_SOURCE_FILE("suf2.c")
 TEST_SOURCE_FILE("suf2_store.c")
 
+#define BASE 0x10020000u
+
 static uint8_t flash[3 * SUF2_STORE_SECTOR_SIZE];
 static uint8_t erased[1];
 static suf2_store_t store;
 static suf2_store_config_t cfg;
 static bool read_failure;
 static unsigned erases;
-static const uint8_t zero_digest[SUF2_DIGEST_SIZE];
-static uint8_t plaintext[17];
+static const uint8_t region_digest[SUF2_DIGEST_SIZE] = {[0] = 0x9a, [31] = 0x9b};
 
 static suf2_status_t read_flash(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
 {
@@ -37,7 +38,10 @@ static suf2_status_t program_flash(void *ctx, uint32_t offset, const uint8_t *da
 {
     (void)ctx;
     if (len > sizeof flash || offset > sizeof flash - len) return SUF2_E_STORAGE;
-    memcpy(flash + offset, data, len);
+    for (uint32_t i = 0; i < len; i++) {
+        TEST_ASSERT_EQUAL_HEX8_MESSAGE(data[i], flash[offset + i] & data[i], "program may only clear bits");
+        flash[offset + i] &= data[i];
+    }
     return SUF2_OK;
 }
 
@@ -47,20 +51,23 @@ void setUp(void)
     read_failure = false;
     erases = 0;
     cfg = (suf2_store_config_t){
-        .flash_size = sizeof flash, .meta_offset = 0,
-        .app_offset = 4096, .staging_offset = 8192, .slot_size = 4096,
+        .flash_size = sizeof flash, .meta_offset = 0, .app_offset = 4096, .slot_size = 2 * 4096,
         .read = read_flash, .erase = erase_flash, .program = program_flash,
         .erased_bitmap = erased, .erased_bitmap_size = sizeof erased,
     };
+    memset(erased, 0, sizeof erased);
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_store_init(&store, &cfg));
 }
 
 void tearDown(void) {}
 
-void test_store_rejects_overlapping_regions_and_undersized_bitmap(void)
+void test_store_rejects_bad_layouts_and_undersized_bitmap(void)
 {
     suf2_store_config_t invalid = cfg;
-    invalid.staging_offset = invalid.app_offset;
+    invalid.slot_size = 3 * 4096; /* runs past the end of flash */
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_store_init(&store, &invalid));
+    invalid = cfg;
+    invalid.app_offset = 0; /* overlaps metadata */
     TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_store_init(&store, &invalid));
     invalid = cfg;
     invalid.erased_bitmap_size = 0;
@@ -70,100 +77,120 @@ void test_store_rejects_overlapping_regions_and_undersized_bitmap(void)
     TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_store_init(&store, &invalid));
 }
 
-void test_staging_erases_once_per_sector_and_reads_back_written_chunks(void)
+void test_sink_begin_removes_the_old_commit_record(void)
 {
-    uint8_t chunk[SUF2_CHUNK_SIZE], readback[SUF2_CHUNK_SIZE];
-    memset(chunk, 0x5a, sizeof chunk);
-    suf2_staging_t staging = suf2_store_staging(&store);
-    TEST_ASSERT_EQUAL(SUF2_OK, staging.write_chunk(staging.ctx, 0, chunk));
-    TEST_ASSERT_EQUAL(SUF2_OK, staging.write_chunk(staging.ctx, 1, chunk));
-    TEST_ASSERT_EQUAL_UINT32(1, erases);
-    TEST_ASSERT_EQUAL(SUF2_OK, staging.read(staging.ctx, SUF2_CHUNK_SIZE, readback, sizeof readback));
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(chunk, readback, sizeof chunk);
-    suf2_store_session_reset(&store);
-    TEST_ASSERT_EQUAL(SUF2_OK, staging.write_chunk(staging.ctx, 0, chunk));
-    TEST_ASSERT_EQUAL_UINT32(2, erases);
+    flash[0] = 0x12;
+    flash[4096 - 1] = 0x34;
+    suf2_staging_t sink = suf2_store_sink(&store);
+    TEST_ASSERT_EQUAL(SUF2_OK, sink.begin(sink.ctx));
+    TEST_ASSERT_EQUAL_HEX8(0xff, flash[0]);
+    TEST_ASSERT_EQUAL_HEX8(0xff, flash[4096 - 1]);
 }
 
-void test_staging_rejects_access_outside_its_slot(void)
+void test_sink_erases_each_sector_once_and_merges_partial_pages(void)
 {
-    uint8_t chunk[SUF2_CHUNK_SIZE];
-    suf2_staging_t staging = suf2_store_staging(&store);
-    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, staging.write_chunk(staging.ctx, cfg.slot_size / SUF2_CHUNK_SIZE, chunk));
-    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, staging.read(staging.ctx, cfg.slot_size, chunk, 1));
+    uint8_t a[300], b[300], readback[600];
+    memset(a, 0x5a, sizeof a);
+    memset(b, 0xa5, sizeof b);
+    suf2_staging_t sink = suf2_store_sink(&store);
+    TEST_ASSERT_EQUAL(SUF2_OK, sink.write(sink.ctx, 0, a, sizeof a));
+    TEST_ASSERT_EQUAL(SUF2_OK, sink.write(sink.ctx, 300, b, sizeof b)); /* shares page 1 with the tail of a */
+    TEST_ASSERT_EQUAL_UINT32(1, erases);
+    TEST_ASSERT_EQUAL(SUF2_OK, sink.read(sink.ctx, 0, readback, sizeof readback));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(a, readback, sizeof a);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(b, readback + 300, sizeof b);
+    TEST_ASSERT_EQUAL_UINT32(1, erases);
+    /* Crossing into the next sector erases only that sector. */
+    TEST_ASSERT_EQUAL(SUF2_OK, sink.write(sink.ctx, 4090, a, 20));
+    TEST_ASSERT_EQUAL_UINT32(2, erases);
+    suf2_store_session_reset(&store);
+    TEST_ASSERT_EQUAL(SUF2_OK, sink.write(sink.ctx, 700, a, 1));
+    TEST_ASSERT_EQUAL_UINT32(3, erases);
+}
+
+void test_sink_rejects_access_outside_the_slot(void)
+{
+    uint8_t data[8] = {0};
+    suf2_staging_t sink = suf2_store_sink(&store);
+    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, sink.write(sink.ctx, cfg.slot_size - 4, data, sizeof data));
+    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, sink.write(sink.ctx, 0, data, 0));
+    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, sink.read(sink.ctx, cfg.slot_size, data, 1));
+    TEST_ASSERT_EQUAL_UINT32(0, erases);
 }
 
 void test_metadata_read_failure_is_reported_to_the_caller(void)
 {
-    uint8_t manifest[SUF2_MANIFEST_SIZE];
+    uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
+    uint32_t length;
     suf2_meta_state_t state;
     read_failure = true;
-    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, suf2_store_read_meta(&store, manifest, &state));
+    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, suf2_store_read_meta(&store, manifest, &length, &state));
 }
 
-static void expect_hash(unsigned updates)
+void test_erased_metadata_reads_as_empty(void)
+{
+    uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
+    uint32_t length = 99;
+    suf2_meta_state_t state = SUF2_META_COMMITTED;
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_store_read_meta(&store, manifest, &length, &state));
+    TEST_ASSERT_EQUAL(SUF2_META_EMPTY, state);
+    TEST_ASSERT_EQUAL_UINT32(0, length);
+}
+
+static void expect_hash(unsigned updates, const uint8_t *digest)
 {
     suf2_sha256_start_ExpectAnyArgsAndReturn(SUF2_OK);
     for (unsigned i = 0; i < updates; i++) suf2_sha256_update_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_sha256_finish_ExpectAnyArgsAndReturn(SUF2_OK);
-    suf2_sha256_finish_ReturnArrayThruPtr_digest(zero_digest, sizeof zero_digest);
+    suf2_sha256_finish_ReturnArrayThruPtr_digest(digest, SUF2_DIGEST_SIZE);
 }
 
-static void expect_signature(void)
+static void single_region_manifest(uint8_t manifest[SUF2_MANIFEST_FIXED_SIZE + SUF2_REGION_ENTRY_SIZE])
 {
-    expect_hash(1);
-    expect_hash(2);
+    memset(manifest, 0, SUF2_MANIFEST_FIXED_SIZE + SUF2_REGION_ENTRY_SIZE);
+    memcpy(manifest, "SUF2", 4);
+    memcpy(manifest + 4, "unit", 4);
+    memcpy(manifest + 32, "c", 1);
+    manifest[16] = 1;
+    manifest[20] = 1;
+    manifest[52] = 0x78;
+    manifest[53] = 0x56;
+    manifest[54] = 0x34;
+    manifest[55] = 0x12;
+    manifest[56] = BASE >> 0;
+    manifest[57] = BASE >> 8;
+    manifest[58] = BASE >> 16;
+    manifest[59] = BASE >> 24;
+    manifest[60] = 17;
+    memcpy(manifest + 64, region_digest, sizeof region_digest);
+    manifest[SUF2_MANIFEST_HEADER_SIZE + SUF2_REGION_ENTRY_SIZE + 31] = 1; /* r */
+    manifest[SUF2_MANIFEST_HEADER_SIZE + SUF2_REGION_ENTRY_SIZE + 63] = 1; /* s */
+}
+
+static void expect_boot_verification(void)
+{
+    static const uint8_t any[SUF2_DIGEST_SIZE];
+    expect_hash(2, any);
     suf2_p256_verify_ExpectAnyArgsAndReturn(SUF2_OK);
+    expect_hash(1, region_digest);
 }
 
-static void expect_candidate_verification(void)
+void test_commit_journals_only_after_the_installed_image_verifies(void)
 {
-    expect_signature();
-    expect_hash(1);
-}
-
-static void candidate_manifest(uint8_t manifest[SUF2_MANIFEST_SIZE])
-{
-    memset(manifest, 0, SUF2_MANIFEST_SIZE);
-    memcpy(manifest, "SUF2MFST", 8);
-    manifest[SUF2_M_IMAGE_LENGTH] = sizeof plaintext;
-    manifest[SUF2_M_SIGNATURE + 31] = 1;
-    manifest[SUF2_M_SIGNATURE + 63] = 1;
-    memset(plaintext, 0x33, sizeof plaintext);
-    plaintext[16] = 0x44;
-    memcpy(flash + cfg.staging_offset, plaintext, sizeof plaintext);
-}
-
-void test_install_copies_authenticated_plaintext_without_decryption(void)
-{
-    uint8_t manifest[SUF2_MANIFEST_SIZE];
-    const suf2_signing_key_t signing = {0};
-    const suf2_policy_t policy = {.max_image_size = cfg.slot_size, .keys = &signing, .key_count = 1};
-    candidate_manifest(manifest);
-    expect_candidate_verification();
-    expect_hash(1);
-    expect_candidate_verification();
-    expect_candidate_verification();
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_store_install(&store, manifest, &policy));
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(plaintext, flash + cfg.app_offset, sizeof plaintext);
-    TEST_ASSERT_EQUAL_UINT8_ARRAY(plaintext, flash + cfg.staging_offset, sizeof plaintext);
-    TEST_ASSERT_EQUAL_UINT32(2, erases);
-    suf2_meta_state_t meta;
-    expect_hash(1);
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_store_read_meta(&store, manifest, &meta));
-    TEST_ASSERT_EQUAL(SUF2_META_COMMITTED, meta);
-}
-
-void test_bad_plaintext_digest_does_not_erase_metadata_or_application(void)
-{
-    uint8_t manifest[SUF2_MANIFEST_SIZE];
-    const suf2_signing_key_t signing = {0};
-    const suf2_policy_t policy = {.max_image_size = cfg.slot_size, .keys = &signing, .key_count = 1};
-    candidate_manifest(manifest);
-    manifest[SUF2_M_PLAINTEXT_DIGEST] = 1;
-    expect_candidate_verification();
-    TEST_ASSERT_EQUAL(SUF2_E_PLAINTEXT_DIGEST, suf2_store_install(&store, manifest, &policy));
-    TEST_ASSERT_EQUAL_UINT32(0, erases);
-    TEST_ASSERT_EQUAL_HEX8(0xff, flash[cfg.meta_offset]);
-    TEST_ASSERT_EQUAL_HEX8(0xff, flash[cfg.app_offset]);
+    uint8_t manifest[SUF2_MANIFEST_FIXED_SIZE + SUF2_REGION_ENTRY_SIZE], read_back[SUF2_MAX_MANIFEST_SIZE];
+    static const uint8_t id_digest[SUF2_DIGEST_SIZE] = {1, 2, 3};
+    const suf2_signing_key_t signing = {.id = 1};
+    const suf2_policy_t policy = {.product_name = "unit", .family_id = 0x12345678, .execution_base = BASE, .max_image_size = 8192,
+        .max_regions = 1, .keys = &signing, .key_count = 1, .region_alignment = 4096};
+    uint32_t length;
+    suf2_meta_state_t state;
+    single_region_manifest(manifest);
+    expect_boot_verification();
+    expect_hash(1, id_digest);
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_store_commit(&store, manifest, sizeof manifest, &policy));
+    expect_hash(1, id_digest);
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_store_read_meta(&store, read_back, &length, &state));
+    TEST_ASSERT_EQUAL(SUF2_META_COMMITTED, state);
+    TEST_ASSERT_EQUAL_UINT32(sizeof manifest, length);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(manifest, read_back, sizeof manifest);
 }
