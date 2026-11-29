@@ -40,8 +40,11 @@ commit them. `SUF2_PRODUCTION=ON` rejects key material from this directory.
 CLI packers emit signed-only packages. The dashboard can read AES PEM bundles
 and experimentally encrypt firmware blocks or all blocks, including the
 manifest; those packages are incompatible with current firmware.
-The dashboard uses random nonces but does not enforce SUF2's shared per-key
-invocation budget and is not a fully conformant encrypted producer.
+The dashboard uses direct AES keys and random nonces but does not enforce that
+older construction's shared per-key invocation budget. It has not implemented
+the revised draft's HKDF-derived package keys or fresh salts and is not a fully
+conformant encrypted producer. Existing AES bundles remain prototype direct-key
+fixtures, not migrated dedicated master-key provisioning.
 Only these exact public fixtures are permitted in the published demo module;
 user keys must never be published. Do not publish firmware binaries or generated headers that
 embed AES keys.

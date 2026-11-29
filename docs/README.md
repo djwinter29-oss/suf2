@@ -12,13 +12,16 @@ platform must enforce authentication, safe commit and per-boot verification.
 
 The current contract is a draft. It uses a custom `SUF2` first magic in a
 UF2-derived block layout and permits one-to-four-region images with variable
-1-to-436-byte chunks (256 recommended), target MCU family IDs, unsigned
-32-bit signing/AES key IDs and a 40-byte header without a package identifier, flags 4/5,
+1-to-432-byte chunks (256 recommended), target MCU family IDs, unsigned
+32-bit signing/master-key IDs and a 44-byte header with a package salt, image flags 8/9 and manifest flags 10/11,
+HKDF-SHA-256 package keys and implicit block-number nonces,
 a fixed-width 12-byte ASCII product name, informational creation metadata and
-a 152-to-272-byte signed region manifest for boot verification. No current
+a 152-to-272-byte signed region manifest for boot verification. Block numbers
+are global and independent of type; the one complete manifest may occupy any index. No current
 packer or receiver implements this revision. The dashboard experimentally uses
 an earlier contiguous per-block transport (flags 2/3 and optional encrypted
-manifests), without shared AES-key lifetime accounting. CLI producers and
+manifests), without its older direct-key construction's shared AES-key lifetime
+accounting or the new derivation. CLI producers and
 portable firmware still use contiguous flags 0/1 and plaintext manifests.
 Dashboard **None** preserves that older compatibility. Existing tests do not
 establish region-table conformance or platform assurance.

@@ -7,8 +7,10 @@ one 256-byte manifest, a 68-byte transport header in every block, and addressed
 256-byte image chunks, with flags 0 and a plaintext manifest. All current
 packers use standard UF2 first magic `0x0A324655`, not the draft's `SUF2` magic. The revised
 [specification](../docs/spec/suf2-specification.md#13-open-items) requires
-target MCU family IDs, unsigned 32-bit signing/AES key IDs, a 40-byte header without a package identifier,
-variable image chunks up to 436 bytes, flags 4/5, a fixed-width 12-byte product name,
+target MCU family IDs, unsigned 32-bit signing/master-key IDs, a 44-byte header with
+a repeated package salt, HKDF-derived keys and implicit block-number nonces,
+variable image chunks up to 432 bytes, image flags 8/9 and manifest flags 10/11,
+global indices independent of type, a fixed-width 12-byte product name,
 informational timestamp/creator metadata and a 152-to-272-byte signed table of
 one to four region starts/lengths/raw digests. Boot uses that table without
 retaining transport chunk boundaries. No packer has migrated. Dashboard
@@ -102,12 +104,12 @@ not a trusted signing service.
 
 These are runnable prototypes, not security-reviewed production tools.
 CLI encryption is not implemented. Dashboard AES-GCM encryption is experimental,
-using random nonces without shared lifetime accounting. The draft
-requires a lifetime invocation budget shared across every producer using an
-AES key; independent CLI processes and a static website cannot enforce that
-without a defined shared signing/provisioning workflow. Documenting this
-limitation does not relax the draft's requirement. Do not claim full
-encrypted-producer conformance or add a local counter as a substitute.
+using direct AES keys and random nonces without the older construction's shared
+lifetime accounting. The revised draft instead derives a package key from a
+dedicated master key and fresh salt, with implicit block-number nonces and no
+shared block-invocation ledger. No host tool implements that replacement.
+Its introduction does not fix current random-IV limitations or establish
+encrypted-producer conformance; a local counter does not fix the old construction.
 
 Key rotation, certificate trust-chain validation, remote signing, deployment
 to devices and GitHub release automation are not part of these packers.

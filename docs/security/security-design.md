@@ -5,7 +5,11 @@ SUF2 separates three decisions: whether a transport block is well formed, whethe
 The tables below map the [threat model](../reference/threat-model.md) to the [specification](../spec/suf2-specification.md). They describe design intent, not demonstrated protection. Platform assumptions are in [trust-chain.md](../reference/trust-chain.md), practical receiver choices in [design-guidelines.md](../implementers/design-guidelines.md), and planned checks in [conformance.md](../spec/conformance.md).
 
 The region-table draft permits one to four sparse regions, variable image chunks up to
-436 bytes, unsigned 32-bit key IDs, encrypted manifests and mixed plaintext/ciphertext blocks.
+432 bytes, unsigned 32-bit key IDs, encrypted manifests and mixed plaintext/ciphertext blocks.
+Encrypted blocks repeat a 16-byte salt in the 44-byte header, derive a package
+key with HKDF-SHA-256 and construct their nonce from global blockNo. Flags
+8/9 identify images and 10/11 manifests, rejecting earlier untyped drafts
+before writes without enlarging the header.
 Its signature binds region addresses, lengths and raw plaintext digests.
 The 152-to-272-byte manifest contains the complete boot region table. No current packer
 or receiver implements this revision. The dashboard experimentally emits an
@@ -18,8 +22,10 @@ static browser dashboard. All three require signing. CLI packers remain
 signing-only; the dashboard offers experimental firmware-only or all-block
 encryption, incompatible with current firmware. It generates random nonces and
 rejects repeats within a package, but has no shared AES-key lifetime accounting
-or cross-package nonce history. It is not a fully conformant encrypted producer;
-documenting or acknowledging that limitation does not satisfy the requirement.
+or cross-package nonce history for that older direct-key construction.
+It has not implemented this draft's dedicated master keys, fresh salts or HKDF.
+Removing the old ledger requirement here does not fix the prototype's random-IV
+limitations or establish encrypted-producer conformance.
 Host tests do not establish receiver or platform assurance.
 
 All current packers still normalize to a contiguous image. Explicit HEX gap
@@ -56,7 +62,7 @@ SUF2 is a firmware package format and bootloader verification profile. Version 0
 
 - **Mandatory authentication:** the ECDSA P-256 signature authorizes product identity and every region start, length and SHA-256 digest. Exact received coverage and all stored region digests must pass before the image becomes bootable.
 - **Sparse region images:** one to four maximal address regions are permitted as one authorized image. Gaps are not transferred, filled or hashed. Protected local policy still checks every range and whether special-region writes or excluded executable bytes are safe.
-- **Optional transit encryption:** each selected block, including the manifest, uses independent AES-256-GCM. Its tag is checked before plaintext is released or a decrypted manifest is parsed, whether processing happens during reception or later. Installed firmware and the retained manifest are plaintext. Producers can encrypt none, firmware only, all blocks or a selected mixture; protected receiver policy independently determines acceptance.
+- **Optional transit encryption:** each selected block, including the manifest, uses AES-256-GCM with an HKDF-derived package key and an implicit block-number nonce. Its clear salt permits independent decryption before manifest arrival. Tags precede plaintext release or decrypted-manifest parsing. Installed firmware and the retained manifest are plaintext. Producers can encrypt none, firmware only, all blocks or a selected mixture; protected receiver policy independently determines acceptance.
 - **UF2-derived transport:** packages use UF2's 512-byte layout with the custom first magic `SUF2`, not standard UF2 framing. An integration may deliver those blocks over USB mass storage, serial, network or radio; the delivery protocol itself is not specified. Format recognition is not authentication.
 - **Per-boot verification:** the bootloader keeps the signed region manifest and re-verifies every included installed region on every boot; no reception chunk map is required at final addresses.
 - **Root of trust from the platform:** SUF2 does not protect the bootloader or trust anchor itself; the platform must satisfy the generic requirements in [trust-chain.md](../reference/trust-chain.md).
@@ -73,20 +79,33 @@ authorization; matching total lengths or hashes over pre-existing bytes cannot
 replace missing reception. A valid AES-GCM tag alone remains provisional.
 
 Transport chunk boundaries are not signed. Valid re-splitting of identical
-regions may preserve the signed manifest, but changed encrypted-block AAD needs
-fresh nonces, encryption and shared invocation accounting.
+regions may preserve the signed manifest, but a new encryption run needs a
+fresh package salt and re-encryption of every encrypted block.
 The 256-byte recommendation is not a security bound: receivers must validate
-the format's 436-byte maximum, declared payload coverage and any protected local
+the format's 432-byte maximum, declared payload coverage and any protected local
 chunk capacity before using bounded storage or decryption buffers.
 
 The first magic identifies SUF2, while the outer family ID filters the target
 MCU; signed product policy supplies authorization. No package identifier binds
-blocks to one unique manifest. A session collects one update, but mixed blocks
-with matching family/count/key fields can pass transport and GCM checks.
+blocks to one unique signed manifest. A session collects one update; different
+salts or master-key IDs reject mixed encrypted runs early. Salt matching is not
+authorization: signed-only mixing and deliberately matching-salt content can
+still pass early checks.
 Conflicting duplicates fail early; otherwise exact coverage and signed region
 digests must reject unauthorized ranges or substituted bytes before commit or boot.
 This permits later failure after provisional writes, including destructive
 recovery, rather than guaranteeing early detection of every mixed transfer.
+
+The master key is dedicated HKDF input, not a directly used AES-GCM key.
+Each encryption run uses a fresh 128-bit CSPRNG salt and encrypts each selected
+block number once. The old shared random-IV block-invocation ledger is not
+required, but salt reuse repeats the derived key and can repeat nonces.
+Random-salt collision risk grows with the number of runs under the same master
+key; it is not zero or a promise of unlimited use. Changed content/headers and
+failed encryption runs require a fresh salt. Exact ciphertext retransmission
+does not. Derivation gives no forward secrecy: master-key extraction exposes
+all its package keys, while package-key extraction alone need not expose the
+master key. A receiver cannot prove salt freshness or prevent signed replay.
 
 The retained signed manifest includes all boot read ranges and digests.
 A bootloader preconfigures protected R_expected and fixed M_expected; neither
@@ -162,18 +181,18 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | ID | Treatment | How | Reference | Test |
 | --- | --- | --- | --- | --- |
 | U1 | Mitigated | Mandatory signature check against a provisioned key; no unsigned mode | spec 7, 9 | S1–S6, S18a–S18c, S24 |
-| U2 | Mitigated | Manifest signature, exact region coverage, all stored region digests and encrypted-block GCM tags. AAD binds family, flags/key/count, block number including 0, address and useful length, not a unique manifest. N is not signed; all received indices and signed regions must be covered exactly | spec 3–7, 9 | S1, S28–S31, I1, I5–I9, I11–I12, E1–E4, E11–E13, E18–E23, E25–E27, T58, T62 |
-| U3 | Mitigated | One-update collection, address ordering, count/duplicate checks, exact coverage and signed region digests. Same-field mixed updates may pass early checks but cannot authorize different region content or missing/extra ranges. Pre-manifest input remains provisional; other families are filtered | spec 4, 5, 8 | T3, T13a–T13b, T17, T23, T40, T58–T59, T62 |
+| U2 | Mitigated | Manifest signature, exact region coverage, all stored region digests and encrypted-block GCM tags. AAD binds salt, family, typed flags/key/count, global index, image address or manifest offset and useful length, not a unique signed manifest. N is not signed; all global indices, exactly one manifest and every signed region must be covered | spec 3–7, 9 | S1, S28–S31, I1, I5–I9, I11–I12, E1, E3–E4, E11–E13, E18–E23, E25–E27, E29–E33, T58, T62, T66–T69 |
+| U3 | Mitigated | One-update collection, address ordering, count/duplicate and encrypted salt/key checks, exact coverage and signed region digests. Matching-salt or signed-only mixed content may pass early checks but cannot authorize different region content or missing/extra ranges. Pre-manifest input remains provisional; other families are filtered | spec 4, 5, 8 | T3, T13a–T13b, T17, T23, T40, T58–T59, T62, T65 |
 | U4 | Mitigated | Valid reordering and identical duplicates are accepted under buffered and incremental strategies. Conflicting duplicates and counts fail collection; missing blocks prevent authorization. After collection closes, incoming blocks cannot change the package or candidate | spec 8 | V5–V7, V16–V17, T1, T8–T10, T14, T16–T22, T38–T39, I2, I3 |
 | U5 | Partial | Fixed layout, checked arithmetic, bounded caller-owned state. Evidence depends on fuzzing, which is not yet planned in detail | DG 1 | T4, T5a–T5c, T6a, T6c–T6d, T11a–T11b, T24–T27; fuzzing plan (gap) |
-| U6 | Mitigated | Block 0 has address zero and locally selected storage. Signed region starts/lengths, exact coverage, checked arithmetic and local range policy govern writes. Sparse headers cannot authorize gap or protected-region writes; every region must pass its signed digest | spec 3–6, 8; TC 2 | T5c, T11b, T45, T49–T51, T53–T55, T57, T62, I9, I11–I12, E18, S11a, S29, B17, B32, B34–B37 |
+| U6 | Mitigated | Manifest type selects local manifest storage with byte offset zero, never a flash address; its global index is irrelevant. Images at index zero still require image address policy. Signed region starts/lengths, exact coverage and checked arithmetic govern writes. Sparse headers cannot authorize gap or protected-region writes | spec 3–6, 8; TC 2 | T5c, T11b, T45, T49–T51, T53–T55, T57, T62, T66, T70, V38, I9, I11–I12, E18, S11a, S29, B17, B32, B34–B37 |
 | U7 | Partial | Fixed limits and session reset on link disconnect bound resource use. Someone with access to the update interface can still keep the device in update mode | spec 8; DG 5 | T9, T10, T12 |
 | U8 | Partial | Every candidate/final region is verified against the signed table. All included bytes and exact signed region manifest must be durable before eligibility and unchanged through commit/use and handoff; needed staging maps are separately bounded and validated | spec 9; DG 2; TC 2 (item 5) | I8, I11, B9, B27–B30, B32, B34, B37 |
 | U9 | Partial | The loader does not export keys or protected plaintext; protection against extraction through physical access or side channels is not guaranteed by the package profile | DG 8; TC 2 | B10; platform review |
 | U10 | Platform | Security configuration must be stored and protected as part of the platform policy; package metadata cannot change it | spec 6, 9; TC 2 | B12; platform review |
 | U11 | Partial | Generic error handling must not disclose secrets; timing and side-channel behavior require cryptographic-library and platform review | DG 7, 8 | side-channel review (gap) |
 | U12 | Platform | Normal update-mode requests and update-interface commands must not bypass package authorization or grant privileges | DG 5; TC 2 | B14; platform review |
-| U13 | Mitigated | Parsing and provisional writes are bounded by local storage policy even before the manifest. Block tags precede encrypted plaintext writes and decrypted manifest parsing; manifest signature/image policy and final signed digest precede authorization and boot eligibility. Unauthenticated input may cause flash wear or loss of the old application under destructive recovery | spec 6, 8, 9 | S1, T5a–T5c, E1–E4, E13, E19, I7, T28–T31 |
+| U13 | Mitigated | Parsing and provisional writes are bounded by local storage policy even before the manifest. Block tags precede encrypted plaintext writes and decrypted manifest parsing; manifest signature/image policy and final signed digest precede authorization and boot eligibility. Unauthenticated input may cause flash wear or loss of the old application under destructive recovery | spec 6, 8, 9 | S1, T5a–T5c, E1, E3–E4, E13, E19, E29–E32, I7, T28–T31 |
 
 ### Distribution and host
 
@@ -184,7 +203,7 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | H3 | Mitigated | Canonical fixed-width 12-byte signed ASCII product name checked case-sensitively against protected local policy. Empty needs explicit acceptance; creator/timestamp are not authorization | spec 6, 9 | S10, S26b–S26c, S27, V32, V34, PR13 |
 | H4 | External | Delivery-service availability | none | none |
 | H5 | External | Host tools must treat packages as untrusted input; host-tool hardening is outside the device profile | DG 1 | host-tool tests (separate) |
-| H6 | Accepted | Encryption hides only selected content. Manifest encryption hides names, timestamp, signing ID and region digests; family, block counts/lengths, chunk addresses, AES ID and traffic remain visible. Plaintext region digests permit guess confirmation | spec 3, 6 | none |
+| H6 | Accepted | Encryption hides only selected content. Manifest encryption hides names, timestamp, signing ID and region digests; family, block counts/lengths, chunk addresses, master-key ID, salt and traffic remain visible. Repeated salts correlate encrypted blocks. Plaintext region digests permit guess confirmation | spec 3, 6 | none |
 
 ### Signing and keys
 
@@ -194,7 +213,7 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | K2 | External | Build and signing pipeline security | none | none |
 | K3 | Partial | Test keys are labelled, and production configurations must reject them | DG 6; TC 6 | B20 (planned; not yet run) |
 | K4 | Accepted | A key per product or fleet segment limits the blast radius compared with one fleet-wide key, but extraction exposes packages protected by that key across its devices. Hardware resistance to key extraction is a platform concern | DG 6 | platform key-extraction review |
-| K5 | Partial | Each block encryption, including manifest encryption, needs a fresh CSPRNG nonce, no user override. Each SUF2 AES key is dedicated to SUF2. Enforce at most 2^32 block invocations per actual key lifetime across all producers, including discarded/re-encrypted blocks; retransmission costs nothing and renaming its ID does not reset the budget. A device cannot enforce the shared budget | spec 7; DG 6 | PR1–PR3 (planned; not yet run) |
+| K5 | Partial | Dedicated master keys derive K_pkg through domain-separated HKDF-SHA-256 with a fresh CSPRNG salt per run. Nonces are global blockNo plus eight zeros; never restart numbering by type or encrypt an index twice. Restart failed/changed runs with a new salt. No overrides or shared block-invocation ledger. Salt-collision/GCM limits remain; receivers cannot prove salt freshness or make reuse safe by renaming key IDs | spec 7; DG 6 | PR14–PR19, E29–E33, T68 (planned; not yet run) |
 | K6 | Mitigated | Only provisioned keys are trusted; unsigned 32-bit IDs select among protected mappings in separate signing/AES namespaces. AES ID zero is valid when provisioned and never implies plaintext. Zero signing IDs, unknown selections and duplicate mappings cannot select a default key or bypass signing | spec 6.1, 9 | S4–S6, S25, E5, E28, V30–V31, T60, PR9–PR10 |
 | K7 | Partial | Published incompatible contracts need per-block discrimination before writes; unreleased draft revisions are not compatibility guarantees. Failed GCM never falls back to plaintext. Local policy enforces encryption independently of signed region authorization | spec 7, 9, 11 | S7a–S7d, S17, S28, E6–E8, E15, E17, T41 |
 | K8 | Accepted | v0.1 has no key-revocation or retirement mechanism; a provisioned key remains trusted | spec 12 | none |
@@ -254,8 +273,8 @@ SUF2 does not provide a hardware root of trust, so the outcome depends on the pl
 - The signing key stays secret.
 - The cryptographic library is correct.
 - The bootloader is installed by a means outside SUF2.
-- The package producer generates nonces as required (K5).
-- Each AES key provisioned for SUF2 is used for nothing else (K5).
+- The package producer generates fresh salts and constructs unique block-number nonces as required (K5).
+- Each master key is dedicated to this HKDF profile and never used directly for AES-GCM (K5).
 - Device security configuration and provisioning are protected by the platform and manufacturing process (U10, P10).
 
 ## Claims that need evidence
@@ -274,7 +293,7 @@ SUF2 does not provide a hardware root of trust, so the outcome depends on the pl
 | Device secrets resist physical extraction and secret-dependent timing | Platform and cryptographic-library review |
 | Repeated updates do not exceed the target's flash endurance assumptions | Target-specific endurance analysis |
 
-Known gaps: executable fuzzing and producer-test harnesses (PR1–PR3, K5), platform assurance tests (including B20–B21), a side-channel review (U11), flash-endurance analysis (P13), provisioning evidence (P10), recovery-path tests (P12), and platform walkthroughs. B14 covers the normal update-mode request in U12.
+Known gaps: executable fuzzing and producer-test harnesses (PR3, PR14–PR19, K5), platform assurance tests (including B20–B21), a side-channel review (U11), flash-endurance analysis (P13), provisioning evidence (P10), recovery-path tests (P12), and platform walkthroughs. B14 covers the normal update-mode request in U12.
 
 ## Decisions for v0.1 and future work
 
@@ -294,7 +313,8 @@ Encryption acceptance is the bootloader's decision, held in protected device
 policy (spec 9.3). It may accept any mixture, require encrypted firmware,
 require every block encrypted, or accept only plaintext transport. A producer's
 none/firmware-only/all-block choice cannot weaken that policy. These choices do
-not change signing authorization or the shared AES-key invocation budget.
+not change signing authorization. New encryption runs require fresh salts;
+the derived-key profile does not require a shared block-invocation ledger.
 
 ## Keeping this current
 

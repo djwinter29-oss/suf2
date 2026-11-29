@@ -12,9 +12,11 @@ the candidate, copy it, verify the installed image and commit last. They do not
 demonstrate every processing or storage option permitted by the specification.
 
 No integration currently implements target MCU family IDs in SUF2 packages,
-unsigned 32-bit signing/AES key IDs, the 40-byte header without a package identifier,
-variable image chunks up to 436 bytes, 12-byte product-name validation,
-creation metadata, flags 4/5 or the variable-length signed region manifest.
+unsigned 32-bit signing/master-key IDs, the 44-byte header with a repeated
+package salt, variable image chunks up to 432 bytes, HKDF-derived package keys,
+implicit block-number nonces, 12-byte product-name validation,
+creation metadata, typed image flags 8/9 and manifest flags 10/11,
+global numbering independent of type, or the variable-length signed region manifest.
 Sparse support needs per-range write/read policy, exact region coverage,
 gap-preserving erase/program operations and durable region/image/manifest
 commit and verification of every included region on each boot. A package

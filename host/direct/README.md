@@ -7,14 +7,16 @@ uploads, analytics, cookies, service workers, or local/session storage.
 
 **Encryption is experimental, not full encrypted-producer conformance.**
 It uses fresh random 12-byte nonces and rejects repeats within one package, but
-does not enforce the draft's shared AES-key lifetime invocation budget.
+does not enforce that older direct-key construction's shared AES-key lifetime budget.
 Encrypted output uses the earlier per-block transport and is rejected by current SUF2
 firmware. Leave encryption at **None** for current-loader compatibility.
 
 **Sparse region-table support is draft-only.** The current specification uses
 a custom `SUF2` first magic, target MCU family IDs, unsigned 32-bit signing/AES key IDs,
-a 40-byte header without a package identifier, variable image chunks up to 436 bytes,
-flags 4/5, a fixed-width 12-byte product name, informational creation metadata,
+a 44-byte header with a repeated package salt, variable image chunks up to 432 bytes,
+image flags 8/9 and manifest flags 10/11, globally numbered blocks,
+HKDF-derived package keys and implicit block-number nonces,
+a fixed-width 12-byte product name, informational creation metadata,
 and a 152-to-272-byte signed region manifest. Boot uses its region table without
 transport chunk boundaries. This dashboard still emits contiguous-image packages. Its
 explicit HEX gap-fill option creates included filler bytes; it does not emit
@@ -134,7 +136,7 @@ policy. It does not add anti-rollback protection.
 ### Random-nonce limitation
 
 Random nonces reduce collision risk; they do not guarantee uniqueness across
-packages, sessions or producers. The draft requires at most 2^32 AES-GCM
+packages, sessions or producers. The older direct-key construction requires at most 2^32 AES-GCM
 encryption invocations over one key's lifetime, shared across all producers,
 including discarded encryptions and retries. Encrypting a manifest counts too;
 copying or downloading an existing package does not.
@@ -145,7 +147,14 @@ reset or establish a key's lifetime allowance. Its per-package repeat check is
 not a replacement for shared accounting. The warning acknowledgement does not
 enforce the budget. Do not claim encrypted-producer conformance or production
 suitability; a protected provisioning/signing workflow must address these
-requirements before using encryption for products.
+requirements before using this older encryption construction for products.
+
+The revised specification replaces that construction with dedicated master
+keys, HKDF-SHA-256 package keys, fresh 16-byte salts and implicit block-number
+nonces. It does not require the old shared block-invocation ledger, but still
+requires fresh-salt/new-run rules and assessment of collision and GCM limits.
+This dashboard has not migrated; changing the documentation does not repair
+its existing encrypted output or remove its random-nonce limitations.
 
 ## Security boundary
 

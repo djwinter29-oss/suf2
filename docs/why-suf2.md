@@ -14,7 +14,7 @@ A SUF2 package carries one signed manifest containing a product name, informatio
 
 That check happens again before every application start.
 
-Signing is always required. In the revised draft, encryption is chosen per block: a producer can encrypt none, firmware only, all blocks including the manifest, or a selected mixture. Each encrypted block has its own AES-256-GCM nonce and tag, so it can be decrypted on its own. Installed firmware and the retained signed manifest are plaintext. A plaintext transport manifest exposes its hash, which can confirm a known or guessed image; encrypting it hides those bytes but not the clear transport headers.
+Signing is always required. In the revised draft, encryption is chosen per block: a producer can encrypt none, firmware only, all blocks including the manifest, or a selected mixture. Each encryption run derives an AES-256-GCM package key with HKDF-SHA-256 from a provisioned master key and a fresh 16-byte salt. Every encrypted block repeats that salt and carries its own tag; its nonce is constructed from blockNo, so decryption does not need the manifest first. Installed firmware and the retained signed manifest are plaintext. Plaintext region digests permit confirmation of guessed content; encrypting the manifest hides those bytes but not the clear transport headers.
 
 The region-table draft permits up to four maximal contiguous address regions without filling their gaps. A region may span many flash sectors. The signature binds addresses and lengths separately from each raw plaintext digest, so moving identical bytes requires new signing authorization. Transport chunk boundaries may change without re-signing identical region data. This is a draft change, not implemented sparse support.
 
@@ -36,18 +36,18 @@ UF2 uses 512-byte blocks and is familiar in microcontroller workflows, including
 
 SUF2 is aimed primarily at USB firmware updates. It favors a simple format and an easy update workflow over maximum payload efficiency. Carrying 256 image bytes in each 512-byte block gives overhead comparable to common 256-byte-payload UF2 packages; UF2 also permits other payload sizes. This is a deliberate trade-off, not a requirement to use USB: other transports can carry the blocks, but their bandwidth and storage costs need separate consideration.
 
-The draft recommends 256-byte image chunks for common flash programming pages, normally declaring a 296-byte payload: 40 header bytes plus 256 useful bytes. It permits 1 to 436 useful image bytes per block, including mixed lengths. The declared payload must cover those bytes, be 4-byte aligned and fit the 476-byte data area. Short chunks may retain padding or declare less; the physical block stays 512 bytes.
+The draft recommends 256-byte image chunks for common flash programming pages, normally declaring a 300-byte payload: 44 header bytes plus 256 useful bytes. It permits 1 to 432 useful image bytes per block, including mixed lengths. The declared payload must cover those bytes, be 4-byte aligned and fit the 476-byte data area. Short chunks may retain padding or declare less; the physical block stays 512 bytes. Repeating a 16-byte salt instead of a 12-byte nonce costs four header bytes but retains independent arbitrary-order decryption.
 
 Signing and encryption key IDs are provisioning-assigned unsigned 32-bit integers. They select protected local keys, not key material or globally unique identities. Each key namespace rejects duplicate and unknown assignments. Shorter IDs do not change P-256 signatures or AES-256 key strength.
 
-The first magic identifies SUF2; the outer family ID identifies the target MCU, as in ordinary UF2. The signed product name authorizes the product. It is a stable, readable fixed-width 12-byte ASCII code, zero-padded when shorter; a full 12-character name needs no null. Case and spaces matter; empty requires explicit local acceptance. Creator and timestamp are signed information, not proof of identity or freshness. No unique package identifier is carried. Mixing updates with matching transport fields may fail only at exact-coverage or final region-digest checks. Earlier writes remain provisional.
+The first magic identifies SUF2; the outer family ID identifies the target MCU, as in ordinary UF2. The signed product name authorizes the product. It is a stable, readable fixed-width 12-byte ASCII code, zero-padded when shorter; a full 12-character name needs no null. Case and spaces matter; empty requires explicit local acceptance. Creator and timestamp are signed information, not proof of identity or freshness. Different salts reject mixed encrypted runs early, but signed-only mixing or a master-key holder's matching-salt content may fail only at exact-coverage or final region-digest checks. The salt is not signing authorization. Earlier writes remain provisional.
 
 Two constraints shape the receiver rules:
 
 - **The file may not arrive in image order.** During a USB mass-storage copy, host filesystem writes can deliver UF2 sectors in any order, repeat them, or mix them with unrelated sectors. The manifest may arrive last. SUF2 therefore does not rely on ascending block order or manifest-first delivery; this is about sector-write order, not USB packet reordering.
-- **Small, low-cost MCUs may not have room to cache an image.** Independent chunks let a receiver process arriving blocks into permitted candidate storage without retaining the complete package in RAM. It still needs bounded working buffers, completeness and duplicate tracking, safe flash handling and final image verification. The [resource examples](implementers/design-guidelines.md#9-resource-planning) show the remaining costs.
+- **Small, low-cost MCUs may not have room to cache an image.** Some boards lack RAM for the whole package/image and spare flash for a separate staging copy. SUF2 therefore permits receiving one complete 512-byte block, validating it and immediately writing its useful plaintext to permitted candidate flash, even before the manifest arrives. Immediate means after local bounds, session, encryption-policy and applicable GCM checks, not writing raw or incomplete packets. Bounded working buffers, completeness/duplicate/coverage metadata and safe flash handling are still needed. Writes remain provisional until manifest and final image verification pass. If the application area is overwritten directly, the old image may be lost; boot eligibility must stay invalid and independent trusted recovery must remain available. The [resource examples](implementers/design-guidelines.md#9-resource-planning) show the remaining costs.
 
-Image blocks keep UF2's address convention: `targetAddr` identifies where their plaintext belongs in the image's execution address space, whether the chunk is encrypted or not. Block 0 is different: its address is zero, and the bootloader chooses where to keep the manifest. A receiver may write image bytes at individually validated addresses or map them to staging or an inactive slot. Canonical image order is address order, not arrival order; gaps consume no image bytes or blocks.
+Image-typed blocks keep UF2's address convention: `targetAddr` identifies where their plaintext belongs, whether encrypted or not. Manifest-typed blocks instead carry a byte offset within a bootloader-selected manifest buffer, currently zero for one complete manifest. Type comes from transport flags, not blockNo or familyID; global index zero may carry an image. Manifest and image blocks share one numbering sequence to keep derived-key nonces unique. Image order follows increasing global indices after excluding the manifest; arrival order is unrelated. Local staging mappings must preserve authenticated target addresses.
 
 The addresses follow UF2, but the first magic and payload are SUF2-specific whether plaintext or encrypted. A SUF2-aware receiver must recognize the framing, extract the image bytes and perform the required checks. The retained `not main flash` flag is an additional safeguard, not standard UF2 compatibility or authentication.
 
@@ -67,7 +67,7 @@ These projects solve related but different parts of firmware delivery and boot s
 
 SUF2 uses a dedicated manifest rather than wrapping an existing signed-image format such as MCUboot's. That keeps its structure bounded, at the cost of dedicated tooling rather than reuse of an existing image ecosystem.
 
-The manifest has a 48-byte header, R entries of 40 bytes and a final 64-byte signature: 152, 192, 232 or 272 bytes for one to four regions. Only used entries are serialized, and even the largest manifest fits in one transport block. More than four maximal regions are rejected without filling gaps or discarding data. Each region uses chunks of 1 to 436 bytes; 256 remains a recommendation.
+The manifest has a 48-byte header, R entries of 40 bytes and a final 64-byte signature: 152, 192, 232 or 272 bytes for one to four regions. Only used entries are serialized, and even the largest manifest fits in one transport block. More than four maximal regions are rejected without filling gaps or discarding data. Each region uses chunks of 1 to 432 bytes; 256 remains a recommendation.
 
 Those sizes vary across bootloader profiles, not at the choice of an incoming
 package. A given bootloader already knows its protected expected region count,
@@ -78,14 +78,20 @@ still mandatory.
 
 The signed region table is retained within the manifest and directly supplies boot read ranges and digests. Transport chunk boundaries need not survive installation. Reception and chunk-slot staging still require bounded exact-coverage/storage metadata; recovery may need that local map until copying finishes. It cannot authorize firmware independently.
 
-Encryption settings live in each block's transport header, not the signed manifest. The same signed regions may use different AES keys, encryption coverage or valid chunking, subject to device policy. Changed encrypted-block AAD requires fresh encryption and shared invocation accounting. The region-table draft uses new manifest/signing/AAD contracts and flags 4/5; no current packer or receiver implements it. The [specification](spec/suf2-specification.md#3-uf2-derived-transport-profile) gives the exact layout.
+Encryption settings live in each block's transport header, not the signed manifest. The same signed regions may use different master keys, encryption coverage or valid chunking, subject to device policy. Changed encryption inputs require a fresh salt and complete encrypted-block rebuild, but not a shared block-invocation ledger. Image flags 8/9 and manifest flags 10/11 distinguish this typed profile from earlier drafts before writes. No current packer or receiver implements it. The [specification](spec/suf2-specification.md#3-uf2-derived-transport-profile) gives the exact layout.
+
+Explicit types and manifest offsets could support future multi-block manifests
+without a special block-zero role. That needs bounded, exact fragment coverage,
+verification after full assembly and a new per-block revision discriminator.
+The current profile still accepts only one complete manifest at offset zero;
+partial content or a second manifest at another global index is rejected.
 
 ## Limits
 
-- Encryption protects only selected block content in transit, not while stored on the device. The shared AES-key lifetime invocation budget still applies, including manifest encryptions.
+- Encryption protects only selected block content in transit, not while stored on the device. Fresh-salt derivation replaces the shared block-invocation ledger, not all cryptographic limits: salt collisions and per-derived-key GCM limits remain. Master-key compromise exposes all its package keys; this is not forward secrecy.
 - A valid signature does not prevent replay of an older signed image. v0.1 has no anti-rollback counter.
 - Package authentication is not the same as secure boot. The platform must protect the loader and trusted key, enforce its own policy, and ensure the bytes checked are the bytes that run.
-- UF2 and transport metadata remain visible, including the target MCU family, addresses, useful lengths, block count and AES-key identifier. The manifest is visible only when sent plaintext.
+- UF2 and transport metadata remain visible, including the target MCU family, addresses, useful lengths, block count, master-key identifier and repeated salt. The manifest is visible only when sent plaintext.
 - Interrupted reception requires the whole package to be sent again. A bootloader may recover an interrupted installation from a complete stored candidate, but must re-authenticate it first.
 - Sparse regions do not authorize writes to arbitrary addresses or execution from unchecked gaps. Device configuration words require explicit local policy and safe programming/readback; a signature is not permission to provision security settings.
 

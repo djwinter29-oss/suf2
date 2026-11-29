@@ -31,7 +31,10 @@ matching producer/device assignments and corresponding tooling changes.
 
 AES provisioning does not enable encryption in the three host packers: those
 remain signing-only. An external encryption/signing pipeline must implement the
-specification's nonce generation and shared per-key invocation budget.
+revised specification's dedicated master-key provisioning, HKDF-SHA-256
+package-key derivation, fresh 16-byte salts and implicit block-number nonces.
+The new profile replaces shared block-invocation accounting; these generators
+still produce the old direct-AES-key bundles and have not migrated.
 
 Generated headers and binaries belong in ignored `build/`. Do not publish
 headers or firmware binaries containing AES keys. CI artifact builds disable
