@@ -623,6 +623,7 @@ test("dashboard presents package details before firmware", async () => {
   assert.ok(markup.indexOf('id="master-key-id"') < markup.indexOf('id="master-key-mode"'));
   assert.equal((markup.match(/class="key-controls"/g) ?? []).length, 2);
   assert.match(markup, /id="pack" type="submit" disabled/);
+  assert.equal((markup.match(/role="status"/g) ?? []).length, 1);
 });
 
 test("dashboard puts persistent field guidance in accessible help popovers", async () => {
@@ -657,7 +658,7 @@ test("dashboard submits sparse input as regions and clears key fields after buil
       addEventListener(name, listener) { this.events.set(name, listener); },
       dispatchEvent(event) { this.events.get(event.type)?.(event); return true; },
       showModal() { this.open = true; },
-      close() { this.open = false; },
+      close() { this.open = false; this.events.get("close")?.(); },
       focus() {},
       removeAttribute(name) { delete this[name]; }
     });
@@ -715,12 +716,12 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   element("master-key-mode").value = "demo";
   await element("firmware").events.get("change")();
   assert.equal(element("base-info").textContent,
-    "2 bytes across 2 address ranges: 0x00001000 to 0x00001000, 0x00002000 to 0x00002000.");
+    "HEX · 2 bytes across 2 address ranges: 0x00001000 to 0x00001000, 0x00002000 to 0x00002000.");
   assert.equal(element("pack").disabled, false);
   element("security-version").value = "invalid";
   await form.events.get("input")({ target: element("security-version") });
   assert.equal(element("pack").disabled, true);
-  assert.match(element("build-help").textContent, /Security version/);
+  assert.match(element("status").textContent, /Security version/);
   element("security-version").value = "0";
   await form.events.get("input")({ target: element("security-version") });
   assert.equal(element("pack").disabled, false);
@@ -747,8 +748,10 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   element("close-result").events.get("click")();
   assert.equal(element("result").open, false);
   assert.equal(element("view-package").hidden, false);
+  assert.match(element("status").textContent, /Use View package/);
   element("view-package").events.get("click")();
   assert.equal(element("result").open, true);
+  assert.equal(element("status").textContent, "");
   const custom = await createKey();
   element("key-mode").value = "custom";
   element("key-mode").events.get("change")();
@@ -757,7 +760,7 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   element("key-pem").value = "not a PEM";
   await form.events.get("input")({ target: element("key-pem") });
   assert.equal(element("pack").disabled, true);
-  assert.match(element("build-help").textContent, /valid unencrypted PKCS#8 P-256/);
+  assert.match(element("status").textContent, /valid unencrypted PKCS#8 P-256/);
   element("key-pem").value = custom.pem;
   await form.events.get("input")({ target: element("key-pem") });
   assert.equal(element("pack").disabled, false);
@@ -765,7 +768,7 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   assert.equal(element("result").open, true);
   assert.equal(element("key-pem").value, "");
   assert.equal(element("pack").disabled, true);
-  assert.equal(element("status").textContent, "Package ready. Review and download it in the dialog.");
+  assert.equal(element("status").textContent, "");
   element("key-mode").value = "demo";
   element("key-mode").events.get("change")();
   assert.equal(element("custom-key").hidden, true);

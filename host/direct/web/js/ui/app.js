@@ -43,7 +43,7 @@ function firmwarePreviewMatches() {
 async function updateBuildAvailability() {
   const version = ++buildCheckVersion;
   const button = element("pack");
-  const hint = element("build-help");
+  const hint = element("status");
   button.disabled = true;
   if (!globalThis.crypto?.subtle) {
     hint.textContent = "WebCrypto is unavailable; serve this page over HTTPS or localhost.";
@@ -104,10 +104,14 @@ async function updateBuildAvailability() {
     }
     if (version !== buildCheckVersion) return;
     button.disabled = false;
-    hint.textContent = "Ready to build.";
+    if (!element("error").hidden || element("result").open) hint.textContent = "";
+    else if (!element("view-package").hidden) hint.textContent = "Package ready. Use View package to review or download.";
+    else hint.textContent = "Ready to build.";
   } catch (error) {
     if (version !== buildCheckVersion) return;
-    hint.textContent = error instanceof Error ? error.message : "Complete all required details to enable building.";
+    if (!element("error").hidden || element("result").open) hint.textContent = "";
+    else if (!element("view-package").hidden) hint.textContent = "Package ready. Use View package to review or download.";
+    else hint.textContent = error instanceof Error ? error.message : "Complete all required details to enable building.";
   }
 }
 
@@ -146,8 +150,8 @@ function clearResult() {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
   downloadUrl = undefined;
   element("download").removeAttribute("href");
-  if (element("result").open) element("result").close();
   element("view-package").hidden = true;
+  if (element("result").open) element("result").close();
   element("status").textContent = "";
   for (const id of [
     "image-size", "region-count", "family-id-result", "package-size", "signing-id",
@@ -164,8 +168,14 @@ form.addEventListener("change", () => {
   clearResult();
   return updateBuildAvailability();
 });
-element("view-package").addEventListener("click", () => element("result").showModal());
+element("view-package").addEventListener("click", () => {
+  element("status").textContent = "";
+  element("result").showModal();
+});
 element("close-result").addEventListener("click", () => element("result").close());
+element("result").addEventListener("close", () => {
+  if (!element("view-package").hidden) void updateBuildAvailability();
+});
 
 function reportError(message) {
   element("status").textContent = "";
@@ -221,7 +231,6 @@ async function previewFirmware() {
   element("error").hidden = true;
   element("error").textContent = "";
   const file = element("firmware").files[0];
-  element("firmware-format").textContent = "No file selected.";
   element("base-input").hidden = true;
   element("base-info").textContent = "Select a file to preview the addresses included in the package.";
   element("hex-gap-controls").hidden = true;
@@ -231,13 +240,12 @@ async function previewFirmware() {
   let format;
   try {
     format = formatFromFilename(file.name);
-    element("firmware-format").textContent = `Detected format: ${format.toUpperCase()}`;
     element("hex-gap-controls").hidden = format !== "hex";
     if (!file.size || file.size > MAX_BYTES) throw new Error("Select a firmware file from 1 byte to 16 MiB.");
     element("base-input").hidden = format !== "bin";
     const parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), firmwareOptions(format));
     if (version !== selectionVersion) return;
-    element("base-info").textContent = firmwareSummary(parsed, firmwareOptions(format));
+    element("base-info").textContent = `${format.toUpperCase()} · ${firmwareSummary(parsed, firmwareOptions(format))}`;
     firmwarePreview = {
       file,
       base: element("base").value,
@@ -247,8 +255,9 @@ async function previewFirmware() {
     await updateBuildAvailability();
   } catch (error) {
     if (version !== selectionVersion) return;
-    if (!format) element("firmware-format").textContent = "Unrecognized file extension.";
-    else element("base-info").textContent = "Unable to validate the firmware address ranges.";
+    element("base-info").textContent = !format
+      ? "Unrecognized file extension."
+      : "Unable to validate the firmware address ranges.";
     reportError(error.message);
     await updateBuildAvailability();
   }
@@ -273,14 +282,13 @@ element("clear").addEventListener("click", () => {
   clearKey();
   clearMasterKey();
   clearResult();
-  element("firmware-format").textContent = "No file selected.";
   element("base-input").hidden = true;
   element("hex-gap-controls").hidden = true;
   element("gap-fill-options").hidden = true;
   element("base-info").textContent = "Select a file to preview the addresses included in the package.";
   element("error").hidden = true;
   element("error").textContent = "";
-  element("status").textContent = "Form reset.";
+  element("status").textContent = "";
   element("firmware").focus();
   return updateBuildAvailability();
 });
@@ -302,7 +310,6 @@ form.addEventListener("submit", async event => {
     const file = element("firmware").files[0];
     if (!file || !file.size || file.size > MAX_BYTES) throw new Error("Select a firmware file from 1 byte to 16 MiB.");
     const format = formatFromFilename(file.name);
-    element("firmware-format").textContent = `Detected format: ${format.toUpperCase()}`;
     if (demo) {
       privateKeyPem = DEMO_PRIVATE_KEY_PEM;
     } else {
@@ -329,7 +336,7 @@ form.addEventListener("submit", async event => {
     const options = firmwareOptions(format);
     for (const control of form.elements) control.disabled = true;
     const parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), options);
-    element("base-info").textContent = firmwareSummary(parsed, options);
+    element("base-info").textContent = `${format.toUpperCase()} · ${firmwareSummary(parsed, options)}`;
     if (keyFile) privateKeyPem = await keyFile.text();
     if (masterKeyFile) masterKeyPem = await masterKeyFile.text();
     keyFile = null;
@@ -377,7 +384,7 @@ form.addEventListener("submit", async event => {
       element("result-help").textContent += " The selected demo/test key is public and does not protect firmware.";
     }
     element("view-package").hidden = false;
-    element("status").textContent = "Package ready. Review and download it in the dialog.";
+    element("status").textContent = "";
     element("result").showModal();
     element("download").focus();
   } catch (error) {

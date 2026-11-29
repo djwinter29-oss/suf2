@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>SUF2 Package Builder</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./css/styles.css?v=12">
-  <script type="module" src="./js/ui/app.js?v=19"></script>
+  <link rel="stylesheet" href="./css/styles.css?v=13">
+  <script type="module" src="./js/ui/app.js?v=20"></script>
 </head>
 <body>
   <header class="topbar">
@@ -88,8 +88,7 @@
             <div class="field-help-popover">Supports BIN, HEX/IHEX, ELF/AXF and UF2. BIN needs an address; other formats keep their included addresses. Gaps stay empty unless you fill them in HEX. Overlaps are rejected. ELF zero-initialized memory is not included. File and firmware data are limited to 16 MiB each.</div>
           </details>
         </div>
-        <input id="firmware" type="file" accept=".bin,.hex,.ihex,.elf,.axf,.uf2" required>
-        <p class="help" id="firmware-format" role="status" aria-live="polite">No file selected.</p>
+        <input id="firmware" type="file" accept=".bin,.hex,.ihex,.elf,.axf,.uf2" required aria-describedby="base-info">
         <div id="hex-gap-controls" hidden>
           <div class="checkbox-row">
             <label class="checkbox" for="fill-gaps">
@@ -120,9 +119,9 @@
               <div class="field-help-popover">Enter decimal or 0x-prefixed hexadecimal. This address is included in the package; the receiver decides where it is written.</div>
             </details>
           </div>
-          <input id="base" type="text" required placeholder="e.g. 0x08004000" spellcheck="false" autocomplete="off">
+          <input id="base" type="text" required placeholder="e.g. 0x08004000" spellcheck="false" autocomplete="off" aria-describedby="base-info">
         </div>
-        <p class="help" id="base-info" role="status" aria-live="polite">Select a file to preview the addresses included in the package.</p>
+        <p class="help" id="base-info">Select a file to preview the addresses included in the package.</p>
       </fieldset>
       <fieldset>
         <legend><span class="step">3</span> Signing key</legend>
@@ -211,9 +210,8 @@
         <button id="view-package" type="button" class="secondary" hidden>View package</button>
         <button id="clear" type="button" class="secondary">Reset form</button>
       </div>
-      <p id="build-help" class="help" role="status" aria-live="polite">Select valid firmware and complete required details to enable building.</p>
+      <p id="status" class="help" role="status" aria-live="polite">Select valid firmware and complete required details to enable building.</p>
     </form>
-    <p id="status" role="status" aria-live="polite"></p>
     <div id="error" class="error" role="alert" tabindex="-1" hidden></div>
     <dialog id="result" aria-labelledby="result-title" aria-describedby="result-help">
       <div class="result-heading">
