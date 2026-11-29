@@ -25,6 +25,14 @@ not optional encryption. The published development signing and AES keys are
 documented in [secret/](secret/README.md); they are only for exercising this
 repository and must never be used for a product.
 
+The committed signing private key is intentionally public so users can try the
+examples; it is not a model for storing product keys. The CLI tools read a key
+from the local path you provide. The dashboard reads a selected key in the
+browser without uploading or persisting it, but the page code can access it
+while selected. For real products, keep signing keys in a protected signing
+environment and provision only the matching public key to firmware. See the
+[host signing boundary](docs/security/security-design.md#host-packer-boundary).
+
 ## Firmware
 
 [firmware/](firmware/README.md) contains the portable C verifier, installer and

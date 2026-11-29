@@ -1,9 +1,14 @@
 # Optional AES provisioning shared by the board recovery examples.
 set(_aes_default "")
-if (NOT SUF2_PRODUCTION AND EXISTS "${SUF2_REPO_DIR}/secret/encryption-key.jwk")
-    set(_aes_default "${SUF2_REPO_DIR}/secret/encryption-key.jwk")
+if (NOT SUF2_PRODUCTION AND EXISTS "${SUF2_REPO_DIR}/secret/encryption-key.pem")
+    set(_aes_default "${SUF2_REPO_DIR}/secret/encryption-key.pem")
 endif()
-set(SUF2_DECRYPTION_KEYS "${_aes_default}" CACHE STRING "Semicolon-separated AES-256 octet JWK files (empty disables decryption keys)")
+set(_aes_description "Semicolon-separated SUF2 AES-256 KEY PEM files (empty disables decryption keys)")
+set(SUF2_DECRYPTION_KEYS "${_aes_default}" CACHE STRING "${_aes_description}")
+if (SUF2_DECRYPTION_KEYS STREQUAL "${SUF2_REPO_DIR}/secret/encryption-key.jwk")
+    set(SUF2_DECRYPTION_KEYS "${SUF2_REPO_DIR}/secret/encryption-key.pem"
+        CACHE STRING "${_aes_description}" FORCE)
+endif()
 set(_aes_args)
 if (SUF2_PRODUCTION)
     list(APPEND _aes_args --production

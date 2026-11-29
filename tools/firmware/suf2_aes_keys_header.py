@@ -1,45 +1,49 @@
 #!/usr/bin/env python3
-"""Generate a private firmware AES-key table from AES-256 octet JWK files."""
+"""Generate a private firmware AES-key table from SUF2 AES-key PEM files."""
 
 import argparse
 import base64
-import json
 import os
 from pathlib import Path
-import re
 
 from suf2_keys_header import is_under
 
 
-def unique_fields(pairs):
-    result = {}
-    for name, value in pairs:
-        if name in result:
-            raise ValueError("duplicate JWK field")
-        result[name] = value
-    return result
+_PEM_BEGIN = "-----BEGIN SUF2 AES-256 KEY-----"
+_PEM_END = "-----END SUF2 AES-256 KEY-----"
+_PAYLOAD_PREFIX = b"SUF2AES1"
 
 
 def load_key(path):
     with path.open("rb") as file:
         data = file.read(16385)
     if len(data) > 16384:
-        raise ValueError("JWK file is too large")
-    jwk = json.loads(data, object_pairs_hook=unique_fields)
-    if not isinstance(jwk, dict) or jwk.get("kty") != "oct" or jwk.get("alg", "A256GCM") != "A256GCM":
-        raise ValueError("expected an AES-256 octet JWK")
-    label, encoded = jwk.get("kid"), jwk.get("k")
-    if not isinstance(label, str) or not re.fullmatch(r"[0-9a-fA-F]{32}", label) or int(label, 16) == 0:
-        raise ValueError("kid must be a nonzero 16-byte label encoded as 32 hex digits")
-    if not isinstance(encoded, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", encoded):
-        raise ValueError("k must be an unpadded base64url-encoded 32-byte AES key")
-    key = base64.b64decode(encoded + "=", altchars=b"-_", validate=True)
-    if len(key) != 32 or base64.urlsafe_b64encode(key).rstrip(b"=").decode("ascii") != encoded:
-        raise ValueError("k must be a canonical base64url-encoded 32-byte AES key")
-    operations = jwk.get("key_ops", ["decrypt"])
-    if not isinstance(operations, list) or "decrypt" not in operations:
-        raise ValueError("JWK must permit decryption")
-    return bytes.fromhex(label), key, jwk.get("test_only", False)
+        raise ValueError("PEM file is too large")
+    try:
+        lines = data.decode("ascii").splitlines()
+    except UnicodeDecodeError as error:
+        raise ValueError("PEM file must contain ASCII text") from error
+    if len(lines) < 3 or lines[0] != _PEM_BEGIN or lines[-1] != _PEM_END:
+        raise ValueError("expected a SUF2 AES-256 KEY PEM block")
+    encoded_lines = lines[1:-1]
+    encoded = "".join(encoded_lines)
+    if (not encoded_lines or any(not line or len(line) > 64 for line in encoded_lines)
+            or encoded_lines != [encoded[i:i + 64] for i in range(0, len(encoded), 64)]):
+        raise ValueError("PEM body must use canonical 64-character base64 lines")
+    try:
+        payload = base64.b64decode(encoded, validate=True)
+    except ValueError as error:
+        raise ValueError("PEM body must contain valid base64") from error
+    if base64.b64encode(payload).decode("ascii") != encoded:
+        raise ValueError("PEM body must contain canonical base64")
+    if len(payload) != 57 or payload[:8] != _PAYLOAD_PREFIX:
+        raise ValueError("PEM payload must contain a SUF2 AES key bundle")
+    flags, label, key = payload[8], payload[9:25], payload[25:]
+    if flags & ~1:
+        raise ValueError("PEM bundle contains unsupported flags")
+    if not any(label):
+        raise ValueError("AES key identifier must be nonzero")
+    return label, key, bool(flags & 1)
 
 
 def main():

@@ -37,11 +37,12 @@ For a custom signing key, also pass the matching public key with
 outside `secret`, `tools/keys` and legacy `host/shared`, and `--no-sign`; sign releases offline. This build guard
 does not make the device secure or provision hardware security.
 
-`SUF2_DECRYPTION_KEYS` selects AES-256 octet JWKs for the recovery application,
-defaulting to the published development AES key. An explicit empty value
-disables provisioning; production never defaults to test keys. The custom
-second-stage bootloader embeds only public signing keys and verifies installed
-plaintext without AES access. See [key provisioning](../../README.md#keys-and-product-id).
+`SUF2_DECRYPTION_KEYS` selects SUF2 AES-256 KEY PEM bundles for the recovery
+application, defaulting to the published development AES key. An explicit empty
+value disables provisioning; production never defaults to test keys. The
+custom second-stage bootloader embeds only public signing keys and verifies
+installed plaintext without AES access. See
+[key provisioning](../../README.md#keys-and-product-id).
 Do not publish recovery binaries containing AES secrets. Host packers still
 produce signing-only packages. Recovery requires an 8 KiB main-task stack;
 existing SDK configurations must update `CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192`

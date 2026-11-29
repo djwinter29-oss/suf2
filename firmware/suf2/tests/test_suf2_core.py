@@ -479,47 +479,58 @@ class KeyProvisioning(unittest.TestCase):
             "--output", str(self.folder / "keys.h"), *args, *(str(k) for k in keys)],
             capture_output=True, text=True)
 
+    def write_key(self, path, label, key, test_only):
+        payload = b"SUF2AES1" + bytes([int(test_only)]) + label + key
+        encoded = base64.b64encode(payload).decode("ascii")
+        lines = "\n".join(encoded[i:i + 64] for i in range(0, len(encoded), 64))
+        path.write_text(f"-----BEGIN SUF2 AES-256 KEY-----\n{lines}\n"
+                        "-----END SUF2 AES-256 KEY-----\n")
+
     def test_generated_keys_are_private_and_refuse_overwrite(self):
         self.assertEqual(self.generate().returncode, 0)
         local = self.folder / "local"
         self.assertEqual(local.stat().st_mode & 0o777, 0o700)
         originals = {p.name: p.read_bytes() for p in local.iterdir()}
-        self.assertEqual(len(originals), 4)
+        self.assertEqual(len(originals), 3)
         for p in local.iterdir():
             self.assertEqual(p.stat().st_mode & 0o777, 0o600)
         self.assertNotEqual(self.generate().returncode, 0)
         self.assertEqual(originals, {p.name: p.read_bytes() for p in local.iterdir()})
-        key = local / "encryption-key.jwk"
+        key = local / "encryption-key.pem"
         self.assertEqual(self.header([key]).returncode, 0)
         self.assertEqual((self.folder / "keys.h").stat().st_mode & 0o777, 0o600)
         key.unlink()
         self.assertEqual(self.generate("--aes-only").returncode, 0)
-        for name in ("signing-private.pem", "signing-public.pem", "signing-test-cert.pem"):
+        for name in ("signing-private.pem", "signing-public.pem"):
             self.assertEqual((local / name).read_bytes(), originals[name])
 
     def test_header_rejects_invalid_duplicate_and_production_test_keys(self):
-        valid = {"kty": "oct", "alg": "A256GCM", "kid": os.urandom(16).hex(),
-                 "k": base64.urlsafe_b64encode(os.urandom(32)).rstrip(b"=").decode("ascii"),
-                 "key_ops": ["decrypt"], "test_only": True}
-        key = self.folder / "key.jwk"
-        key.write_text(json.dumps(valid))
+        label, secret = os.urandom(16), os.urandom(32)
+        key = self.folder / "key.pem"
+        self.write_key(key, label, secret, True)
         self.assertNotEqual(self.header([key], "--production").returncode, 0)
-        external = dict(valid, test_only=False)
-        key.write_text(json.dumps(external))
+        self.write_key(key, label, secret, False)
         self.assertEqual(self.header([key], "--production").returncode, 0)
         self.assertNotEqual(self.header([key], "--production", "--forbid-dir", str(self.folder)).returncode, 0)
         self.assertNotEqual(self.header([key, key]).returncode, 0)
-        other = self.folder / "other.jwk"
-        other.write_text(json.dumps(dict(external, kid=os.urandom(16).hex())))
+        other = self.folder / "other.pem"
+        self.write_key(other, os.urandom(16), secret, False)
         self.assertNotEqual(self.header([key, other]).returncode, 0)
-        invalid = [
-            dict(valid, kid="0" * 32), dict(valid, k="short"),
-            dict(valid, k=valid["k"] + "="), dict(valid, alg="A128GCM"),
-            dict(valid, key_ops=["encrypt"]), dict(valid, k=valid["k"][:-1] + "/"),
+        invalid_payloads = [
+            b"SUF2AES1\x00" + bytes(16) + secret,
+            b"SUF2AES1\x02" + label + secret,
+            b"SUF2AES0\x00" + label + secret,
+            b"SUF2AES1\x00" + label + secret[:-1],
         ]
-        for jwk in invalid:
-            key.write_text(json.dumps(jwk))
+        for payload in invalid_payloads:
+            encoded = base64.b64encode(payload).decode("ascii")
+            lines = "\n".join(encoded[i:i + 64] for i in range(0, len(encoded), 64))
+            key.write_text(f"-----BEGIN SUF2 AES-256 KEY-----\n{lines}\n"
+                           "-----END SUF2 AES-256 KEY-----\n")
             self.assertNotEqual(self.header([key]).returncode, 0)
+        key.write_text("-----BEGIN SUF2 AES-256 KEY-----\n?\n"
+                       "-----END SUF2 AES-256 KEY-----\n")
+        self.assertNotEqual(self.header([key]).returncode, 0)
         key.write_text('{"kty":"oct","kty":"oct"}')
         self.assertNotEqual(self.header([key]).returncode, 0)
 

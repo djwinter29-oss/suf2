@@ -10,8 +10,15 @@
   <script type="module" src="./js/ui/app.js"></script>
 </head>
 <body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">SU</span>
+      <span class="brand-copy"><strong>SUF2</strong><small>Local firmware packer</small></span>
+    </div>
+    <span class="local-state"><span class="status-dot" aria-hidden="true"></span>Browser-only</span>
+  </header>
   <main>
-    <header>
+    <header class="page-header">
       <p class="eyebrow">SUF2 / local firmware tooling</p>
       <h1>Pack a signed firmware update</h1>
       <p>Choose an image, set its execution range, then sign a SUF2 package entirely in your browser.</p>

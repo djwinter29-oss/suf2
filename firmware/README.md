@@ -230,7 +230,7 @@ credentials are intentionally disclosed and are not suitable for products.
 | CMake option | Default | Meaning |
 | --- | --- | --- |
 | `SUF2_TRUSTED_KEYS` | `secret/signing-public.pem` | `;`-separated PEM public keys or X.509 certificates |
-| `SUF2_DECRYPTION_KEYS` | `secret/encryption-key.jwk` | `;`-separated AES-256 octet JWKs; explicit empty value provisions no AES keys |
+| `SUF2_DECRYPTION_KEYS` | `secret/encryption-key.pem` | `;`-separated SUF2 AES-256 KEY PEM bundles; explicit empty value provisions no AES keys |
 | `SUF2_PRODUCT_ID` | ASCII `SUF2RP2040` / `SUF2RP2350` | 32 hex digits; must match the packer's `--product-id` |
 | `SUF2_SIGNING_KEY` | unset | private key used to pack the example app at build time |
 | `SUF2_PRODUCTION` | `OFF` | refuse test keys and the default product ID |
@@ -251,8 +251,8 @@ Signing private keys are never compiled into the loader. The RP2 loader reserves
 For example, select decryption keys with:
 
 ```sh
-tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.jwk
-tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.jwk
+tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.pem
+tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.pem
 ```
 
 Use [tools/keys/](../tools/keys/README.md) only to generate local test keys. Production defaults
