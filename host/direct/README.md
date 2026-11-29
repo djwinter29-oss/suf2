@@ -17,7 +17,10 @@ a 44-byte header with a repeated package salt, variable image chunks up to 432 b
 image flags 8/9 and manifest flags 10/11, globally numbered blocks,
 HKDF-derived package keys and implicit block-number nonces,
 a fixed-width 12-byte product name, informational creation metadata,
-and a 152-to-272-byte signed region manifest. Boot uses its region table without
+and a 160-to-280-byte signed region manifest with familyID/security_version. Manifest zero
+and images 1 ... N must match their types; R_max bounds variable region counts,
+encrypted key IDs are nonzero and receiver derivation is cached per session.
+Rollback enforcement remains out of scope. Boot uses its region table without
 transport chunk boundaries. This dashboard still emits contiguous-image packages. Its
 explicit HEX gap-fill option creates included filler bytes; it does not emit
 sparse packages or implement the new manifest and cryptographic domains.

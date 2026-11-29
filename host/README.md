@@ -10,10 +10,12 @@ packers use standard UF2 first magic `0x0A324655`, not the draft's `SUF2` magic.
 target MCU family IDs, unsigned 32-bit signing/master-key IDs, a 44-byte header with
 a repeated package salt, HKDF-derived keys and implicit block-number nonces,
 variable image chunks up to 432 bytes, image flags 8/9 and manifest flags 10/11,
-global indices independent of type, a fixed-width 12-byte product name,
-informational timestamp/creator metadata and a 152-to-272-byte signed table of
+manifest zero/images 1 ... N, a fixed-width 12-byte product name,
+informational timestamp/creator metadata, signed familyID/security_version and a 160-to-280-byte table of
 one to four region starts/lengths/raw digests. Boot uses that table without
-retaining transport chunk boundaries. No packer has migrated. Dashboard
+retaining transport chunk boundaries. Counts are bounded by protected R_max,
+encrypted key IDs are nonzero and receivers cache one package-key derivation
+per encrypted session; rollback enforcement remains out of scope. No packer has migrated. Dashboard
 encryption uses earlier contiguous flags 2/3, not the region-table profile.
 Current key tooling still derives 16-byte signing IDs and uses opaque 16-byte
 AES IDs; it does not implement the draft's assigned integer selectors.

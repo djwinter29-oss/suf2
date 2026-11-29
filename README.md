@@ -6,7 +6,7 @@ SUF2 is a format derived from [UF2](https://github.com/microsoft/uf2) that makes
 
 Draft documents are in [docs/](docs/README.md): threat model, trust chain, specification, design guidelines, conformance catalogue and [why SUF2](docs/why-suf2.md).
 
-The revised draft uses one signed manifest of 152 to 272 bytes, variable image
+The revised draft uses one signed manifest of 160 to 280 bytes, variable image
 chunks of 1 to 432 bytes (256 recommended for flash handling), and
 transport-only encryption metadata. A bootloader can buffer the whole package,
 stage encrypted blocks or process chunks as they arrive, and decides whether
@@ -18,8 +18,12 @@ binds region starts, lengths and raw SHA-256 digests, and remains in the manifes
 for boot verification. This revision uses image flags 8/9, manifest flags 10/11 and HKDF-derived package
 keys with implicit block-number nonces. A fresh 16-byte salt is repeated in
 every encrypted block; plaintext blocks carry zero placeholders.
-Block numbers are global, not type indicators; the manifest may occupy any
-index but still fits in one block. No current implementation supports it.
+The manifest is fixed at global index zero and images use 1 ... N, with
+matching typed flags. Signed familyID must match every collected block and
+the protected target on reception and boot. The signed security_version supports separately defined
+platform rollback policy, not built-in enforcement. Receivers accept any
+1 <= R <= R_max in fixed manifest capacity, cache one package-key derivation
+per encrypted session and reject encrypted key ID zero. No current implementation supports it.
 The prototypes still use the previous transport contract (flags 0/1 and a
 plaintext manifest), with signing-only CLI producers. Dashboard encrypted output
 experimentally uses earlier per-block flags 2/3, including encrypted manifests, but is

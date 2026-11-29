@@ -15,9 +15,12 @@ UF2-derived block layout and permits one-to-four-region images with variable
 1-to-432-byte chunks (256 recommended), target MCU family IDs, unsigned
 32-bit signing/master-key IDs and a 44-byte header with a package salt, image flags 8/9 and manifest flags 10/11,
 HKDF-SHA-256 package keys and implicit block-number nonces,
-a fixed-width 12-byte ASCII product name, informational creation metadata and
-a 152-to-272-byte signed region manifest for boot verification. Block numbers
-are global and independent of type; the one complete manifest may occupy any index. No current
+a fixed-width 12-byte ASCII product name, informational creation metadata,
+signed familyID/security_version and a 160-to-280-byte region manifest for boot verification.
+Manifest zero and images 1 ... N must agree with typed flags. A protected R_max
+bounds variable counts in fixed capacity; encrypted key IDs are nonzero and
+K_pkg is derived once per processed encrypted session. Rollback enforcement
+remains outside the profile. No current
 packer or receiver implements this revision. The dashboard experimentally uses
 an earlier contiguous per-block transport (flags 2/3 and optional encrypted
 manifests), without its older direct-key construction's shared AES-key lifetime

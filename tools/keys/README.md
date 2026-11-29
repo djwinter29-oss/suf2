@@ -25,7 +25,7 @@ and device must use the same identifier.
 
 This is the current prototype bundle format, not the
 [revised draft's](../../docs/spec/suf2-specification.md#61-identifiers)
-assigned unsigned 32-bit signing/AES IDs. The generator and provisioning tools
+assigned nonzero unsigned 32-bit signing/AES IDs. The generator and provisioning tools
 have not migrated. Do not truncate existing IDs; the new selectors require
 matching producer/device assignments and corresponding tooling changes.
 

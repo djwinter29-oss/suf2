@@ -15,7 +15,8 @@ key identifier, test-only marker, and 32-byte symmetric key; it is not a
 generic OpenSSL AES-key format.
 
 The [revised draft](../docs/spec/suf2-specification.md#61-identifiers) uses
-assigned unsigned 32-bit signing and AES key IDs. Current tools still derive
+assigned nonzero unsigned 32-bit signing and AES key IDs, reserving zero
+only for unused plaintext transport placeholders. Current tools still derive
 16-byte signing IDs and read opaque 16-byte AES IDs from these bundles.
 The fixtures and tools have not migrated; integer-ID support requires matching
 producer and device provisioning changes, not truncating existing IDs.

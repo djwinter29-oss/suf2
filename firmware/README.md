@@ -10,9 +10,10 @@ chunks and optional image-only `SUF2-CHUNK-AEAD` GCM. It does not implement the
 earlier per-block flags 2/3, encrypted manifests, variable image chunks up to
 432 bytes, unsigned 32-bit signing/master-key IDs, target MCU family IDs in SUF2 packages,
 the 44-byte header with repeated salts, HKDF-derived package keys, implicit nonces,
-the 12-byte product name, creation metadata, variable-length
+the 12-byte product name, creation metadata, signed familyID/security_version, variable-length
 region manifests, typed image flags 8/9 and manifest flags 10/11,
-global indices independent of type or per-region boot verification in the
+manifest zero/images 1 ... N, bounded variable R, cached per-session derivation
+or per-region boot verification in the
 [specification](../docs/spec/suf2-specification.md#13-open-items).
 It processes chunks incrementally into plaintext staging, then
 verifies and copies the candidate. These checks are not evidence of complete
