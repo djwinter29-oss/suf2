@@ -13,34 +13,34 @@ draft conformance.
 ## Host packer boundary
 
 The [host prototypes](../../host/README.md) provide Python and .NET CLIs and a
-static browser dashboard. All three require signing. CLI packers remain
-signing-only; the dashboard offers experimental firmware-only or all-block
-encryption, incompatible with current firmware. It generates random nonces and
-rejects repeats within a package, but has no shared AES-key lifetime accounting
-or cross-package nonce history for that older direct-key construction.
-It has not implemented this draft's dedicated master keys, fresh salts or HKDF.
-Removing the old ledger requirement here does not fix the prototype's random-IV
-limitations or establish encrypted-producer conformance.
-Host tests do not establish receiver or platform assurance.
+static browser dashboard. All require signing, but only the dashboard now emits
+the current draft's region manifest and transport. Python and .NET remain on
+earlier contiguous, signed-only formats. The dashboard can encrypt selected
+blocks with a dedicated K_master, a fresh salt and HKDF-SHA-256; it does not
+provide receiver compatibility or establish encrypted-producer conformance.
+Its tests are producer-local and do not establish receiver or platform
+assurance.
 
-All current packers still normalize to a contiguous image. Explicit HEX gap
-filling in the dashboard adds actual included bytes; it does not implement the
-region-table draft or remove its existing contiguous-image limits.
+The dashboard preserves sparse address regions. Explicit HEX gap filling adds
+the selected bytes to the signed image. The other host packers remain
+contiguous-image producers.
 
 The dashboard reads selected firmware and private keys locally and downloads
 the package. It sends neither to a server and does not retain keys in browser
 storage. Its default demo mode bundles the intentionally public development
 signing key; anyone can sign with it, so it provides no product authorization.
 The default encryption key is also public and provides no confidentiality.
-Users can instead supply their own signing and AES keys. That does not make browser signing
-inherently trusted: the deployed page, browser and extensions are part of the
-signing boundary. A compromised
-page could steal a selected key or sign different firmware. Production signing
-belongs in a protected offline pipeline or hardware signer.
+Users can instead supply their own signing and master keys. That does not make
+browser signing inherently trusted: the deployed page, browser and extensions
+are part of the signing boundary. A compromised page could steal a selected
+key or sign different firmware. Production signing belongs in a protected
+offline pipeline or hardware signer.
 
 The repository includes intentionally published test signing and AES keys in
-[`secret/`](../../secret/README.md) for development builds. They are public
-credentials and provide no security; products must provision their own keys.
+[`secret/`](../../secret/README.md) for development builds. The dashboard's
+public dedicated K_master fixture is separate from the legacy direct-AES key
+used by current firmware tooling. These values are public credentials and
+provide no security; products must provision their own keys.
 Other generated private test keys remain local. Certificates are containers,
 not a new trust model: [key identifiers](../spec/suf2-specification.md#61-identifiers)
 select provisioned trust, never package-carried authorization. Separate protected

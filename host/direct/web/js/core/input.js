@@ -232,6 +232,74 @@ export function parseFirmwareImage(input, { format, base, end, fill, fillGaps = 
   return { image: normalizeSegments(segments, { base, end, fill }), base };
 }
 
+export function parseFirmwareSegments(input, { format, base, fillGaps = false, fill } = {}) {
+  const bytes = bytesOf(input);
+  let segments;
+  if (format === "bin") {
+    checkBase(base);
+    segments = [{ address: base, bytes }];
+  } else if (format === "hex") segments = parseIntelHex(bytes);
+  else if (format === "elf") segments = parseElf(bytes);
+  else if (format === "uf2") segments = parseUf2(bytes);
+  else fail("Select BIN, Intel HEX, ELF or ordinary UF2.");
+  if (!segments.length) fail("Firmware contains no file-backed image bytes.");
+  if (typeof fillGaps !== "boolean") fail("Fill-gaps selection must be a boolean.");
+  if (fillGaps && (format !== "hex" || !Number.isInteger(fill) || fill < 0 || fill > 255)) {
+    fail("Gap filling requires Intel HEX and a one-byte fill value.");
+  }
+  const sorted = [...segments].sort((a, b) => a.address - b.address);
+  const regions = [];
+  let totalBytes = 0;
+  for (const segment of sorted) {
+    if (!(segment.bytes instanceof Uint8Array) || !segment.bytes.length ||
+        !Number.isInteger(segment.address) || segment.address < 0 ||
+        segment.address + segment.bytes.length > ADDRESS_LIMIT) fail("Invalid image segment.");
+    totalBytes += segment.bytes.length;
+    if (totalBytes > MAX_BYTES) fail("Included firmware bytes must not exceed 16 MiB.");
+    const previous = regions.at(-1);
+    const end = segment.address + segment.bytes.length;
+    if (previous) {
+      const previousEnd = previous.address + previous.length;
+      if (segment.address < previousEnd) fail("Firmware contains overlapping address ranges.");
+      if (segment.address === previousEnd) {
+        previous.parts.push(segment.bytes);
+        previous.length += segment.bytes.length;
+        continue;
+      }
+    }
+    regions.push({ address: segment.address, length: segment.bytes.length, parts: [segment.bytes] });
+  }
+  const first = regions[0].address;
+  const last = regions.at(-1);
+  const end = last.address + last.length;
+  if (format === "bin" && base !== first) fail("Base must equal the lowest included firmware address.");
+  if (fillGaps && regions.length > 1) {
+    const length = end - first;
+    if (length > MAX_BYTES) fail("Gap-filled image must not exceed 16 MiB.");
+    const image = new Uint8Array(length).fill(fill);
+    for (const region of regions) {
+      let offset = region.address - first;
+      for (const part of region.parts) {
+        image.set(part, offset);
+        offset += part.length;
+      }
+    }
+    return { regions: [{ address: first, bytes: image }], base: first, totalBytes: length, filledGaps: true };
+  }
+  return {
+    regions: regions.map(region => {
+      const content = new Uint8Array(region.length);
+      let offset = 0;
+      for (const part of region.parts) {
+        content.set(part, offset);
+        offset += part.length;
+      }
+      return { address: region.address, bytes: content };
+    }),
+    base: first, totalBytes, filledGaps: false
+  };
+}
+
 export function parseFirmware(input, options = {}) {
   return parseFirmwareImage(input, options).image;
 }

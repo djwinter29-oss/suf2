@@ -28,20 +28,39 @@ def aes_material():
     return f"-----BEGIN SUF2 AES-256 KEY-----\n{lines}\n-----END SUF2 AES-256 KEY-----\n".encode("ascii")
 
 
+def master_material():
+    payload = b"SUF2KMR1\x01" + secrets.token_bytes(32)
+    encoded = base64.b64encode(payload).decode("ascii")
+    return (
+        "-----BEGIN SUF2 AES-256 MASTER KEY-----\n"
+        f"{encoded}\n"
+        "-----END SUF2 AES-256 MASTER KEY-----\n"
+    ).encode("ascii")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate local P-256 and AES-256 keys.")
+    parser = argparse.ArgumentParser(description="Generate local P-256, AES and SUF2 master-key fixtures.")
     parser.add_argument("--output", type=Path, default=Path(__file__).parent / "local")
-    parser.add_argument("--aes-only", action="store_true", help="Add an AES key without changing signing keys")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--aes-only", action="store_true", help="Add a legacy direct AES key only")
+    group.add_argument("--master-only", action="store_true", help="Add a dedicated SUF2 K_master only")
     args = parser.parse_args()
-    names = [] if args.aes_only else ["signing-private.pem", "signing-public.pem"]
-    names.append("encryption-key.pem")
+    if args.master_only:
+        names = ["master-key.pem"]
+        values = [master_material()]
+    else:
+        names = [] if args.aes_only else ["signing-private.pem", "signing-public.pem"]
+        names.append("encryption-key.pem")
+        values = list(signing_material()) if not args.aes_only else []
+        values.append(aes_material())
+        if not args.aes_only:
+            names.append("master-key.pem")
+            values.append(master_material())
     paths = [args.output / name for name in names]
     if any(path.exists() for path in paths):
         parser.error("Output files already exist; refusing to overwrite keys")
     args.output.mkdir(parents=True, exist_ok=True)
     args.output.chmod(0o700)
-    values = list(signing_material()) if not args.aes_only else []
-    values.append(aes_material())
     for path, value in zip(paths, values):
         with path.open("xb") as file:
             path.chmod(0o600)

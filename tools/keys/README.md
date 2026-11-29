@@ -18,23 +18,25 @@ To add an AES key to existing signing material:
 python3 tools/keys/generate-keys.py --aes-only
 ```
 
-AES keys use a SUF2-specific PEM block. Its base64 payload contains the
-`SUF2AES1` marker, a test-only flag, a nonzero opaque 16-byte key identifier,
-and the 32-byte AES key. The identifier is not derived from the key; producer
-and device must use the same identifier.
+To create only a dedicated master-key bundle:
 
-This is the current prototype bundle format. The
-[specification](../../docs/spec/suf2-specification.md#61-identifiers) owns
-draft provisioning requirements, and
-[prototype support](../../docs/status.md)
-records migration status. The generator and provisioning tools have not
-migrated. Do not truncate existing IDs; a new contract requires matching
-producer/device assignments and corresponding tooling changes.
+```sh
+python3 tools/keys/generate-keys.py --master-only
+```
 
-AES provisioning does not enable encryption in the three host packers: those
-remain signing-only. An external encryption/signing pipeline must implement the
-applicable [specification construction](../../docs/spec/suf2-specification.md#72-independent-block-encryption).
-These generators still produce the old direct-AES-key bundles and have not migrated.
+The default command generates both symmetric formats. `encryption-key.pem`
+uses the legacy `SUF2AES1` direct-AES bundle for existing firmware tooling.
+`master-key.pem` uses a separate `SUF2KMR1` marker, a test-only flag and a
+dedicated 32-byte K_master. Do not reuse the direct AES key as K_master. The
+dashboard accepts only the dedicated master-key format; its numeric key ID is
+entered separately and must match device provisioning.
+
+The legacy firmware key-header generator does not yet provision this new
+master-key format. The
+[specification](../../docs/spec/suf2-specification.md#61-identifiers) defines
+the current numeric ID and key-use requirements, while
+[implementation status](../../docs/status.md) tracks which producers and
+receivers have migrated.
 
 Generated headers and binaries belong in ignored `build/`. Do not publish
 headers or firmware binaries containing AES keys. CI artifact builds disable

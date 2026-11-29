@@ -1,6 +1,6 @@
-import { MAX_BYTES, parseAddress, parseFill, parseFirmwareImage } from "../core/input.js?v=4";
-import { hex, packSigned } from "../core/packer.js?v=5";
-import { DEMO_PRIVATE_KEY_PEM, DEMO_ENCRYPTION_KEY_PEM } from "./demo-key.js?v=2";
+import { MAX_BYTES, parseAddress, parseFill, parseFirmwareSegments } from "../core/input.js?v=5";
+import { hex, packSigned, parseTimestamp } from "../core/packer.js?v=6";
+import { DEMO_PRIVATE_KEY_PEM, DEMO_MASTER_KEY_PEM } from "./demo-key.js?v=3";
 
 const element = id => document.getElementById(id);
 const form = element("pack-form");
@@ -19,10 +19,13 @@ function firmwareOptions(format) {
   };
 }
 
-function firmwareRange(base, length, options) {
-  return options.fillGaps
-    ? `Execution range: ${addressText(base)} to ${addressText(base + length)} (exclusive). Gap fill: ${fillText(options.fill)}.`
-    : `Execution base: ${addressText(base)} (from firmware addresses)`;
+function firmwareSummary(parsed, options) {
+  const ranges = parsed.regions.map(region =>
+    `${addressText(region.address)}-${addressText(region.address + region.bytes.length)}`
+  );
+  const label = parsed.regions.length === 1 ? "region" : "regions";
+  const fill = options.fillGaps ? ` Gap fill ${fillText(options.fill)} is included in the signed image.` : "";
+  return `${parsed.totalBytes.toLocaleString()} included bytes across ${parsed.regions.length} ${label}: ${ranges.join(", ")}.${fill}`;
 }
 
 function clearKey() {
@@ -30,9 +33,9 @@ function clearKey() {
   element("key-pem").value = "";
 }
 
-function clearAesKey() {
-  element("aes-key-file").value = "";
-  element("aes-key-pem").value = "";
+function clearMasterKey() {
+  element("master-key-file").value = "";
+  element("master-key-pem").value = "";
 }
 
 element("key-mode").addEventListener("change", () => {
@@ -42,17 +45,15 @@ element("key-mode").addEventListener("change", () => {
 });
 
 element("encryption-mode").addEventListener("change", () => {
-  clearAesKey();
+  clearMasterKey();
   clearResult();
-  element("encryption-confirm").checked = false;
   element("encryption-options").hidden = element("encryption-mode").value === "none";
 });
 
-element("aes-key-mode").addEventListener("change", () => {
-  clearAesKey();
+element("master-key-mode").addEventListener("change", () => {
+  clearMasterKey();
   clearResult();
-  element("encryption-confirm").checked = false;
-  element("custom-aes-key").hidden = element("aes-key-mode").value !== "custom";
+  element("custom-master-key").hidden = element("master-key-mode").value !== "custom";
 });
 
 function clearResult() {
@@ -60,11 +61,15 @@ function clearResult() {
   downloadUrl = undefined;
   element("download").removeAttribute("href");
   element("result").hidden = true;
+  element("status").textContent = "";
   for (const id of [
-    "image-size", "package-size", "package-id", "signing-id", "image-hash", "execution-base",
-    "encryption-summary", "encryption-id", "encrypted-blocks", "transport-profile", "result-help"
+    "image-size", "region-count", "family-id-result", "package-size", "signing-id",
+    "manifest-size", "chunk-count", "fragment-count", "encryption-summary",
+    "encryption-id", "encrypted-blocks", "transport-profile", "result-help"
   ]) element(id).textContent = "";
 }
+
+form.addEventListener("input", clearResult);
 
 function reportError(message) {
   element("status").textContent = "";
@@ -90,7 +95,6 @@ element("firmware").addEventListener("click", async event => {
     const [handle] = await window.showOpenFilePicker({
       multiple: false,
       excludeAcceptAllOption: false,
-      // A private MIME label avoids adding browser-associated .exe/.com extensions.
       types: [
         ["All supported firmware", [".bin", ".hex", ".ihex", ".elf", ".axf", ".uf2"]],
         ["BIN firmware", [".bin"]],
@@ -122,7 +126,7 @@ async function previewFirmware() {
   const file = element("firmware").files[0];
   element("firmware-format").textContent = "No file selected.";
   element("base-input").hidden = true;
-  element("base-info").textContent = "Select a firmware file to determine its execution base.";
+  element("base-info").textContent = "Select a firmware file to review its included address ranges.";
   element("hex-gap-controls").hidden = true;
   element("gap-fill-options").hidden = !element("fill-gaps").checked;
   if (!file) return;
@@ -133,20 +137,13 @@ async function previewFirmware() {
     element("hex-gap-controls").hidden = format !== "hex";
     if (!file.size || file.size > MAX_BYTES) throw new Error("Select a firmware file from 1 byte to 16 MiB.");
     element("base-input").hidden = format !== "bin";
-    if (format === "bin") {
-      element("base-info").textContent = "BIN has no address metadata; enter its execution base.";
-    } else {
-      element("base-info").textContent = "Reading the execution base from the firmware…";
-      const buffer = await file.arrayBuffer();
-      if (version !== selectionVersion) return;
-      const options = firmwareOptions(format);
-      const { image, base } = parseFirmwareImage(new Uint8Array(buffer), options);
-      element("base-info").textContent = firmwareRange(base, image.length, options);
-    }
+    const parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), firmwareOptions(format));
+    if (version !== selectionVersion) return;
+    element("base-info").textContent = firmwareSummary(parsed, firmwareOptions(format));
   } catch (error) {
     if (version !== selectionVersion) return;
     if (!format) element("firmware-format").textContent = "Unrecognized file extension.";
-    else if (format !== "bin") element("base-info").textContent = "Unable to determine the execution base.";
+    else element("base-info").textContent = "Unable to validate the firmware address ranges.";
     reportError(error.message);
   }
 }
@@ -163,16 +160,16 @@ element("clear").addEventListener("click", () => {
   selectionVersion++;
   form.reset();
   element("custom-key").hidden = true;
-  element("custom-aes-key").hidden = true;
+  element("custom-master-key").hidden = true;
   element("encryption-options").hidden = true;
   clearKey();
-  clearAesKey();
+  clearMasterKey();
   clearResult();
   element("firmware-format").textContent = "No file selected.";
   element("base-input").hidden = true;
   element("hex-gap-controls").hidden = true;
   element("gap-fill-options").hidden = true;
-  element("base-info").textContent = "Select a firmware file to determine its execution base.";
+  element("base-info").textContent = "Select a firmware file to review its included address ranges.";
   element("error").hidden = true;
   element("error").textContent = "";
   element("status").textContent = "All inputs and the download have been cleared.";
@@ -187,11 +184,11 @@ form.addEventListener("submit", async event => {
   element("status").textContent = "Parsing firmware and building the signed package locally…";
   let privateKeyPem;
   let keyFile;
-  let encryptionKeyPem;
-  let aesKeyFile;
+  let masterKeyPem;
+  let masterKeyFile;
   const demo = element("key-mode").value === "demo";
   const encryptionMode = element("encryption-mode").value;
-  const demoEncryption = element("aes-key-mode").value === "demo";
+  const demoEncryption = element("master-key-mode").value === "demo";
   try {
     const file = element("firmware").files[0];
     if (!file || !file.size || file.size > MAX_BYTES) throw new Error("Select a firmware file from 1 byte to 16 MiB.");
@@ -209,60 +206,72 @@ form.addEventListener("submit", async event => {
     }
     if (!["none", "firmware", "all"].includes(encryptionMode)) throw new Error("Choose a supported encryption option.");
     if (encryptionMode !== "none") {
-      if (!element("encryption-confirm").checked) throw new Error("Confirm the experimental encryption limitations before building.");
       if (demoEncryption) {
-        encryptionKeyPem = DEMO_ENCRYPTION_KEY_PEM;
+        masterKeyPem = DEMO_MASTER_KEY_PEM;
       } else {
-        if (element("aes-key-mode").value !== "custom") throw new Error("Choose a supported AES key option.");
-        aesKeyFile = element("aes-key-file").files[0];
-        encryptionKeyPem = element("aes-key-pem").value;
-        if (Boolean(aesKeyFile) === Boolean(encryptionKeyPem.trim())) throw new Error("Choose exactly one AES key source: file or pasted PEM.");
-        if (aesKeyFile && (!aesKeyFile.size || aesKeyFile.size > 16384)) throw new Error("AES key file must be 1 byte to 16 KiB.");
-        if (encryptionKeyPem.length > 16384) throw new Error("Pasted AES key must be at most 16 KiB.");
+        if (element("master-key-mode").value !== "custom") throw new Error("Choose a supported master-key option.");
+        masterKeyFile = element("master-key-file").files[0];
+        masterKeyPem = element("master-key-pem").value;
+        if (Boolean(masterKeyFile) === Boolean(masterKeyPem.trim())) throw new Error("Choose exactly one master-key source: file or pasted PEM.");
+        if (masterKeyFile && (!masterKeyFile.size || masterKeyFile.size > 16384)) throw new Error("Master-key file must be 1 byte to 16 KiB.");
+        if (masterKeyPem.length > 16384) throw new Error("Pasted master key must be at most 16 KiB.");
       }
     }
     const options = firmwareOptions(format);
     for (const control of form.elements) control.disabled = true;
-    const { image, base } = parseFirmwareImage(new Uint8Array(await file.arrayBuffer()), options);
-    if (format !== "bin") element("base-info").textContent = firmwareRange(base, image.length, options);
+    const parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), options);
+    element("base-info").textContent = firmwareSummary(parsed, options);
     if (keyFile) privateKeyPem = await keyFile.text();
-    if (aesKeyFile) encryptionKeyPem = await aesKeyFile.text();
+    if (masterKeyFile) masterKeyPem = await masterKeyFile.text();
     keyFile = null;
-    aesKeyFile = null;
+    masterKeyFile = null;
     clearKey();
-    clearAesKey();
+    clearMasterKey();
     const result = await packSigned({
-      image, base, productId: element("product").value, privateKeyPem, encryptionMode, encryptionKeyPem
+      regions: parsed.regions,
+      productName: element("product-name").value,
+      signingKeyId: element("signing-key-id").value,
+      familyId: parseAddress(element("family-id").value, "Family ID"),
+      securityVersion: parseAddress(element("security-version").value, "Security version"),
+      timestamp: parseTimestamp(element("timestamp").value),
+      creator: element("creator").value,
+      privateKeyPem,
+      encryptionMode,
+      masterKeyId: encryptionMode === "none" ? 0 : parseAddress(element("master-key-id").value, "Encryption master-key ID"),
+      masterKeyPem
     });
     privateKeyPem = null;
-    encryptionKeyPem = null;
+    masterKeyPem = null;
     downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: "application/octet-stream" }));
     element("download").href = downloadUrl;
     const stem = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_") || "firmware";
     element("download").download = `${stem}.suf2`;
-    element("image-size").textContent = `${image.length.toLocaleString()} bytes`;
-    element("package-size").textContent = `${result.bytes.length.toLocaleString()} bytes · ${result.bytes.length / 512} blocks`;
-    element("package-id").textContent = hex(result.packageId);
-    element("signing-id").textContent = hex(result.signingKeyId);
-    element("image-hash").textContent = hex(result.imageDigest);
-    element("execution-base").textContent = addressText(base);
+    element("image-size").textContent = `${result.includedBytes.toLocaleString()} bytes`;
+    element("region-count").textContent = result.regionCount.toLocaleString();
+    element("family-id-result").textContent = addressText(result.familyId);
+    element("package-size").textContent = `${result.bytes.length.toLocaleString()} bytes · ${result.totalBlocks.toLocaleString()} blocks`;
+    element("signing-id").textContent = String(result.signingKeyId);
+    element("manifest-size").textContent = `${result.manifest.length.toLocaleString()} bytes`;
+    element("chunk-count").textContent = result.chunkCount.toLocaleString();
+    element("fragment-count").textContent = result.fragmentCount.toLocaleString();
     element("encryption-summary").textContent = encryptionMode === "none" ? "None"
       : encryptionMode === "firmware" ? "Firmware only" : "All blocks (including manifest)";
-    element("encryption-id").textContent = encryptionMode === "none" ? "Not used" : hex(result.encryptionKeyId);
+    element("encryption-id").textContent = encryptionMode === "none" ? "Not used" : String(result.encryptionMasterKeyId);
     element("encrypted-blocks").textContent = result.encryptedBlocks.toLocaleString();
-    element("transport-profile").textContent = encryptionMode === "none" ? "Previous draft (flags 0)" : "Revised draft (flags 2/3)";
+    element("transport-profile").textContent = "SUF2 specification transport";
     element("result-help").textContent = encryptionMode === "none"
-      ? "Signed, not encrypted. Confirm the product and execution range against your device policy."
-      : "Experimental encrypted transport. Headers remain visible; the shared AES-key lifetime budget is not enforced.";
-    if (options.fillGaps) {
-      element("result-help").textContent += ` Gap fill enabled (${fillText(options.fill)}); all bytes in the displayed execution range are included.`;
+      ? "Signed, not encrypted. Confirm the family, product and every address range against device policy."
+      : "Encrypted with a fresh package salt and HKDF-derived package key. Headers and image addresses remain visible.";
+    if (parsed.filledGaps) element("result-help").textContent += " Explicitly requested gap-fill bytes are included in the signed region.";
+    if (encryptionMode !== "none" && (demoEncryption || result.encryptionTestOnly)) {
+      element("result-help").textContent += " The selected public/test master key provides no confidentiality.";
     }
     element("result").hidden = false;
     const signingNotice = demo ? "Signed with the public demo key: test only, not for products." : "Signed with your key.";
     const encryptionNotice = encryptionMode === "none" ? "Firmware is not encrypted."
-      : demoEncryption ? "Experimental encryption with the public demo AES key provides no confidentiality."
-      : result.encryptionTestOnly ? "Experimental encryption with a test-only AES key; not for products."
-      : "Experimental encryption with your AES key; not for products.";
+      : demoEncryption ? "The public demo master key provides no confidentiality."
+      : result.encryptionTestOnly ? "A test-only master key provides no confidentiality."
+      : "Encrypted with the selected master key.";
     element("status").textContent = `Package ready. ${signingNotice} ${encryptionNotice} Key inputs cleared.`;
     element("download").focus();
   } catch (error) {
@@ -270,11 +279,10 @@ form.addEventListener("submit", async event => {
   } finally {
     privateKeyPem = null;
     keyFile = null;
-    encryptionKeyPem = null;
-    aesKeyFile = null;
+    masterKeyPem = null;
+    masterKeyFile = null;
     clearKey();
-    clearAesKey();
-    element("encryption-confirm").checked = false;
+    clearMasterKey();
     for (const control of form.elements) control.disabled = false;
   }
 });
@@ -282,7 +290,7 @@ form.addEventListener("submit", async event => {
 window.addEventListener("pagehide", () => {
   selectionVersion++;
   clearKey();
-  clearAesKey();
+  clearMasterKey();
   clearResult();
 });
 
