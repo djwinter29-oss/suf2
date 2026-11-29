@@ -110,8 +110,8 @@ So each product builds its own loader from the release tag:
 ```sh
 tools/firmware/build.sh --no-sign rp2350 -- \
   -DSUF2_PRODUCTION=ON \
-  -DSUF2_TRUSTED_KEYS=/path/to/your-public.pem \
-  -DSUF2_PRODUCT_ID=<32 hex digits>
+  -DSUF2_TRUSTED_KEYS=1:/path/to/your-public.pem \
+  -DSUF2_PRODUCT_NAME=<up to 12 characters>
 ```
 
 See [firmware/README.md](../../firmware/README.md) for all the build options.

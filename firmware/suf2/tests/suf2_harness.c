@@ -5,7 +5,7 @@
  *
  *   suf2_harness --stream FILE --product NAME --family N --base ADDR
  *                --key ID:PUBHEX65 [--key ...] [--master-file ID:PATH ...]
- *                [--strategy flash|ram] [--max-size N] [--bitmap-bytes N]
+ *                [--strategy flash|ram] [--capacity N] [--max-size N] [--bitmap-bytes N]
  *                [--max-regions N] [--alignment N] [--require-encryption]
  *                [--tamper-installed OFFSET] [--fail-after N] [--installed-out FILE]
  *
@@ -133,6 +133,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--max-size")) policy.max_image_size = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--max-regions")) policy.max_regions = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--alignment")) policy.region_alignment = (uint32_t)strtoul(v, NULL, 0);
+        else if (!strcmp(a, "--capacity")) capacity = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--bitmap-bytes")) bitmap_bytes = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--tamper-installed")) tamper = strtol(v, NULL, 0);
         else if (!strcmp(a, "--fail-after")) inject = strtol(v, NULL, 0);

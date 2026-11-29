@@ -7,8 +7,8 @@ the repository's development examples:
 | --- | --- |
 | `signing-private.pem` | P-256 private signing key used by the Python and .NET packers |
 | `signing-public.pem` | Matching public key provisioned by the development loader |
-| `encryption-key.pem` | Legacy direct AES-256-GCM fixture used by the current firmware key tooling |
-| `master-key.pem` | Dedicated public test-only K_master fixture used by the current dashboard encryption profile |
+| `encryption-key.pem` | Legacy direct AES-256-GCM fixture; no current tool uses it |
+| `master-key.pem` | Dedicated public test-only K_master fixture used by the dashboard and the development firmware builds |
 
 The signing key is an asymmetric P-256 private key in PKCS#8 PEM. Both
 symmetric keys use SUF2-specific PEM blocks, not generic OpenSSL AES-key
@@ -18,10 +18,10 @@ marker and 32-byte K_master; its nonzero numeric key ID is configured
 separately.
 
 The [specification](../docs/spec/suf2-specification.md#61-identifiers) owns the
-draft's key-selection and provisioning requirements. Python, .NET and firmware
-still use earlier 16-byte identifiers. The dashboard uses numeric signing and
-master-key IDs with the dedicated master fixture; it rejects the legacy direct
-AES bundle. Follow
+draft's key-selection and provisioning requirements. The dashboard and firmware
+use numeric signing and master-key IDs (the development ID is 1) with the dedicated
+master fixture and reject the legacy direct AES bundle. Python and .NET still use
+earlier 16-byte identifiers. Follow
 [prototype support](../docs/status.md) when
 planning matching producer and device provisioning changes. Do not truncate
 existing IDs to make them fit another contract.
@@ -40,9 +40,7 @@ provide them to an untrusted web page.
 For your own project, generate and manage your own signing, legacy AES and
 dedicated master keys separately. Pass
 the matching signing private key to the packer and provision its public key
-with `SUF2_TRUSTED_KEYS`. `SUF2_DECRYPTION_KEYS` still accepts only the legacy
-direct-AES bundles; master-key provisioning for the current draft is not yet
-implemented in firmware tooling. Keep product keys outside this repository
+with `SUF2_TRUSTED_KEYS=ID:PATH`, and master keys with `SUF2_DECRYPTION_KEYS=ID:PATH`. Keep product keys outside this repository
 and do not commit them. `SUF2_PRODUCTION=ON` rejects key material from this
 directory.
 
