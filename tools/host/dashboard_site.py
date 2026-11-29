@@ -5,7 +5,7 @@
 
 Only the listed static files are published. Tests, package metadata, host
 CLIs and user keys never leave the repository. The intentionally public
-development signing key is the only permitted private-key fixture.
+development signing and AES keys are the only permitted secret-key fixtures.
 
   dashboard_site.py build  --output DIR --version VERSION
   dashboard_site.py verify --output DIR --version VERSION
@@ -34,7 +34,7 @@ PUBLIC = (
 )
 GENERATED = ("version.txt",)
 VERSION_MARKER = '<span class="app-version">v0.0.0-debug</span>'
-PEM_KEY = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s*\n[A-Za-z0-9+/]{40,}")
+PEM_KEY = re.compile(r"-----BEGIN (?:[A-Z ]*PRIVATE KEY|SUF2 AES-256 KEY)-----\s*\n[A-Za-z0-9+/]{40,}")
 REFERENCE = re.compile(r'(?:src|href)="(\.{1,2}/[^"]+)"|from "(\.{1,2}/[^"]+)"')
 
 
@@ -74,12 +74,14 @@ def verify(output: Path, version: str) -> None:
         text = (output / name).read_text(encoding="utf-8")
         if name == "js/ui/demo-key.js":
             fixture = (ROOT / "secret/signing-private.pem").read_text(encoding="utf-8").strip()
+            aes_fixture = (ROOT / "secret/encryption-key.pem").read_text(encoding="utf-8").strip()
             expected_demo = ("// Intentionally public development fixture. Never use this key for a product.\n"
-                             f"export const DEMO_PRIVATE_KEY_PEM = `{fixture}\n`;\n")
+                             f"export const DEMO_PRIVATE_KEY_PEM = `{fixture}\n`;\n"
+                             f"export const DEMO_ENCRYPTION_KEY_PEM = `{aes_fixture}\n`;\n")
             if text != expected_demo:
-                raise SystemExit("demo-key.js must contain only the published development signing fixture")
+                raise SystemExit("demo-key.js must contain only the published development signing and AES fixtures")
         elif PEM_KEY.search(text):
-            raise SystemExit(f"{name} contains a PEM private key")
+            raise SystemExit(f"{name} contains a PEM secret key")
         for match in REFERENCE.finditer(text):
             reference = match.group(1) or match.group(2)
             target = ((output / name).parent / urlsplit(reference).path).resolve()

@@ -61,7 +61,7 @@ SUF2 uses a dedicated manifest rather than wrapping an existing signed-image for
 
 The manifest occupies one block. Image blocks carry 256 bytes each, so a large package is about twice the image size. This chunk size simplifies offsets and alignment with common flash programming pages; UF2 does not require it.
 
-Encryption settings live in each block's transport header, not the signed manifest. That way the same signed image can be sent with a different provisioned AES key or different encryption coverage, and each device's policy decides what it accepts. Signing authorization is unchanged, but encrypted manifests and mixed blocks require revised transport processing; they are not compatible with the existing prototypes. The [specification](spec/suf2-specification.md#3-uf2-transport-profile) gives the exact layout.
+Encryption settings live in each block's transport header, not the signed manifest. That way the same signed image can be sent with a different provisioned AES key or different encryption coverage, and each device's policy decides what it accepts. Signing authorization is unchanged, but encrypted manifests and mixed blocks require revised transport processing; they are not compatible with the existing receiver prototypes. The [specification](spec/suf2-specification.md#3-uf2-transport-profile) gives the exact layout.
 
 ## Limits
 

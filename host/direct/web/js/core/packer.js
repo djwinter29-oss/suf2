@@ -1,8 +1,9 @@
-import { MAX_BYTES } from "./input.js";
-export { parseFirmware } from "./input.js";
+import { MAX_BYTES } from "./input.js?v=4";
+export { parseFirmware } from "./input.js?v=4";
 
 export const P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
 const DOMAIN = new TextEncoder().encode("SUF2-MANIFEST\0");
+const AEAD_DOMAIN = new TextEncoder().encode("SUF2-BLOCK-AEAD\0");
 
 export function hex(bytes) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
@@ -30,6 +31,42 @@ function pemBytes(pem) {
   return decodeBase64(body);
 }
 
+export function parseAesKey(pem) {
+  if (typeof pem !== "string" || !pem.length || pem.length > 16384 || /[^\x00-\x7f]/.test(pem)) {
+    throw new Error("AES key PEM must be ASCII text, from 1 byte to 16 KiB.");
+  }
+  const lines = pem.replace(/\r\n/g, "\n").replace(/\n$/, "").split("\n");
+  if (lines[0] !== "-----BEGIN SUF2 AES-256 KEY-----" || lines.at(-1) !== "-----END SUF2 AES-256 KEY-----") {
+    throw new Error("Use a SUF2 AES-256 KEY PEM bundle, not a signing key, JWK or raw AES key.");
+  }
+  const body = lines.slice(1, -1).join("");
+  if (!/^[A-Za-z0-9+/]{76}$/.test(body) || lines.slice(1, -1).join("\n") !== `${body.slice(0, 64)}\n${body.slice(64)}`) {
+    throw new Error("AES key PEM must contain canonical base64 with 64-character lines.");
+  }
+  const payload = decodeBase64(body);
+  try {
+    if (payload.length !== 57 || new TextDecoder().decode(payload.subarray(0, 8)) !== "SUF2AES1") {
+      throw new Error("AES key PEM must contain a 57-byte SUF2AES1 bundle.");
+    }
+    if (payload[8] & ~1) throw new Error("AES key PEM contains unsupported flags.");
+    if (payload.subarray(9, 25).every(byte => byte === 0)) throw new Error("AES key identifier must be nonzero.");
+    return { id: payload.slice(9, 25), key: payload.slice(25), testOnly: Boolean(payload[8] & 1) };
+  } finally {
+    payload.fill(0);
+  }
+}
+
+function blockAad(block) {
+  const aad = new Uint8Array(AEAD_DOMAIN.length + 52);
+  aad.set(AEAD_DOMAIN);
+  aad.set(block.subarray(32, 68), AEAD_DOMAIN.length);
+  aad.set(block.subarray(24, 28), AEAD_DOMAIN.length + 36);
+  aad.set(block.subarray(20, 24), AEAD_DOMAIN.length + 40);
+  aad.set(block.subarray(12, 16), AEAD_DOMAIN.length + 44);
+  aad.set(block.subarray(68, 72), AEAD_DOMAIN.length + 48);
+  return aad;
+}
+
 export function lowSSignature(signature) {
   if (!(signature instanceof Uint8Array) || signature.length !== 64) {
     throw new Error("WebCrypto must return a 64-byte IEEE P1363 P-256 signature.");
@@ -44,8 +81,14 @@ export function lowSSignature(signature) {
   return result;
 }
 
-export async function packSigned({ image, base, productId, privateKeyPem }, crypto = globalThis.crypto) {
+export async function packSigned({
+  image, base, productId, privateKeyPem, encryptionMode = "none", encryptionKeyPem
+}, crypto = globalThis.crypto) {
   if (!crypto?.subtle) throw new Error("WebCrypto is unavailable. Use HTTPS or localhost in a supported browser.");
+  if (!["none", "firmware", "all"].includes(encryptionMode)) throw new Error("Choose none, firmware only or all blocks for encryption.");
+  if (encryptionMode !== "none" && typeof crypto.getRandomValues !== "function") {
+    throw new Error("A cryptographically secure random generator is required for encryption.");
+  }
   if (!(image instanceof Uint8Array) || !image.length || image.length > MAX_BYTES) {
     throw new Error("Image must be 1 byte to 16 MiB.");
   }
@@ -58,7 +101,20 @@ export async function packSigned({ image, base, productId, privateKeyPem }, cryp
   let temporaryKey;
   let signingKey;
   let jwk;
+  let aesBundle;
+  let aesKey;
   try {
+    if (encryptionMode !== "none") {
+      aesBundle = parseAesKey(encryptionKeyPem);
+      encryptionKeyPem = null;
+      try {
+        aesKey = await crypto.subtle.importKey("raw", aesBundle.key, "AES-GCM", false, ["encrypt"]);
+      } catch (error) {
+        throw new Error("Unable to import the AES-256 key; no package was produced.", { cause: error });
+      } finally {
+        aesBundle.key.fill(0);
+      }
+    }
     der = pemBytes(privateKeyPem);
     privateKeyPem = null;
     try {
@@ -101,6 +157,8 @@ export async function packSigned({ image, base, productId, privateKeyPem }, cryp
       const blocks = Math.ceil(image.length / 256) + 1;
       const bytes = new Uint8Array(blocks * 512);
       const transport = new DataView(bytes.buffer);
+      const nonces = new Set();
+      let encryptedBlocks = 0;
       for (let block = 0; block < blocks; block++) {
         const offset = block * 512;
         transport.setUint32(offset, 0x0a324655, true);
@@ -113,11 +171,42 @@ export async function packSigned({ image, base, productId, privateKeyPem }, cryp
         transport.setUint32(offset + 28, 0x1e0424ed, true);
         bytes.set(packageId, offset + 32);
         const content = block === 0 ? manifest : image.subarray((block - 1) * 256, block * 256);
+        const encrypted = encryptionMode === "all" || (encryptionMode === "firmware" && block > 0);
+        transport.setUint32(offset + 48, encryptionMode === "none" ? 0 : encrypted ? 3 : 2, true);
         transport.setUint32(offset + 68, content.length, true);
-        bytes.set(content, offset + 100);
+        if (encrypted) {
+          bytes.set(aesBundle.id, offset + 52);
+          let nonce;
+          try {
+            nonce = crypto.getRandomValues(new Uint8Array(12));
+          } catch (error) {
+            throw new Error("Unable to generate a secure nonce; no package was produced.", { cause: error });
+          }
+          const nonceId = hex(nonce);
+          if (nonces.has(nonceId)) throw new Error("Random generator repeated a nonce; no package was produced.");
+          nonces.add(nonceId);
+          bytes.set(nonce, offset + 72);
+          let sealed;
+          try {
+            sealed = new Uint8Array(await crypto.subtle.encrypt({
+              name: "AES-GCM", iv: nonce, additionalData: blockAad(bytes.subarray(offset, offset + 512)), tagLength: 128
+            }, aesKey, content));
+          } catch (error) {
+            throw new Error(`AES-GCM encryption failed for block ${block}; no package was produced.`, { cause: error });
+          }
+          if (sealed.length !== content.length + 16) throw new Error("AES-GCM returned an invalid ciphertext/tag length.");
+          bytes.set(sealed.subarray(0, content.length), offset + 100);
+          bytes.set(sealed.subarray(content.length), offset + 84);
+          encryptedBlocks++;
+        } else {
+          bytes.set(content, offset + 100);
+        }
         transport.setUint32(offset + 508, 0x0ab16f30, true);
       }
-      return { bytes, manifest, packageId, signingKeyId, imageDigest };
+      return {
+        bytes, manifest, packageId, signingKeyId, imageDigest, encryptionMode, encryptedBlocks,
+        encryptionKeyId: aesBundle?.id ?? new Uint8Array(16), encryptionTestOnly: aesBundle?.testOnly ?? false
+      };
     } catch (error) {
       if (error.name === "DataError" || error.name === "OperationError" || error.name === "SyntaxError") {
         throw new Error("Unable to use this key. Supply a valid unencrypted PKCS#8 ECDSA P-256 private key.", { cause: error });
@@ -131,5 +220,9 @@ export async function packSigned({ image, base, productId, privateKeyPem }, cryp
     temporaryKey = null;
     signingKey = null;
     privateKeyPem = null;
+    aesBundle?.key.fill(0);
+    aesBundle = null;
+    aesKey = null;
+    encryptionKeyPem = null;
   }
 }

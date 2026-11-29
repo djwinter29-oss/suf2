@@ -32,7 +32,6 @@ main { max-width: 960px; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
 h1 { font-size: clamp(1.65rem, 4vw, 2.25rem); line-height: 1.2; margin: .25rem 0 .45rem; }
 h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
 p { margin: .45rem 0 .9rem; }
-.eyebrow { color: #087c73; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; font-size: .75rem; }
 .notice { border: 1px solid #ead7ad; border-left: 4px solid #b18128; background: #fffaf0; border-radius: .45rem; padding: 1rem 1.15rem; margin: 1.1rem 0; }
 .notice p:last-child { margin-bottom: 0; }
 fieldset { border: 1px solid #d4dfdc; border-top: 3px solid #0a8278; border-radius: .5rem; margin: 1rem 0; padding: 1rem 1.2rem 1.2rem; background: #fff; min-width: 0; box-shadow: 0 1px 3px #183a3510; }
@@ -42,11 +41,11 @@ label { display: block; font-weight: 600; margin: .65rem 0 .3rem; font-size: .9r
 input, select, textarea, button { font: inherit; }
 input, select, textarea { display: block; width: 100%; color: #173331; background: #fff; padding: .58rem .7rem; border: 1px solid #aebfba; border-radius: .3rem; }
 input[type="file"] { padding: .42rem; }
+.checkbox { display: flex; align-items: flex-start; gap: .6rem; }
+.checkbox input { width: auto; flex: none; margin-top: .3rem; }
 textarea { resize: vertical; font-family: ui-monospace, monospace; }
 input::placeholder, textarea::placeholder { color: #627772; opacity: 1; }
-.help, .optional { color: #536a65; font-size: .82rem; }
-.optional { font-weight: 400; }
-.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.help { color: #536a65; font-size: .82rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
 button, .download { display: inline-block; border: 1px solid #087c73; border-radius: .35rem; background: #087c73; color: #fff; padding: .65rem 1.05rem; font-weight: 650; cursor: pointer; text-decoration: none; }
 .secondary { background: #fff; color: #087c73; }
@@ -64,7 +63,7 @@ footer { margin-top: 2rem; border-top: 1px solid #d4dfdc; padding-top: .8rem; fo
   .topbar { padding-right: 1rem; padding-left: 1rem; }
   main { padding-top: 1.25rem; }
   fieldset { padding: .85rem 1rem 1rem; }
-  .columns, dl { grid-template-columns: 1fr; }
+  dl { grid-template-columns: 1fr; }
   dl { gap: .2rem; }
   dd { margin-bottom: .7rem; }
 }

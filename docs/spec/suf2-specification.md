@@ -6,7 +6,7 @@ The manifest identifies the firmware and contains its SHA-256 hash. Before every
 
 **This specification defines a format and the checks a device must make. It does not define a secure bootloader.** Each integrator chooses the processing, storage and encryption policy that fits the product. The bootloader and platform enforce the checks and protect the trust chain.
 
-> **Draft:** this contract is not frozen. The per-block encryption revision below is not implemented by the current prototypes. Prototype compatibility and remaining design work are listed in [section 13](#13-open-items).
+> **Draft:** this contract is not frozen. The dashboard experimentally emits revised encrypted transport; current firmware and CLI packers have not migrated. The dashboard does not enforce the shared AES-key lifetime budget. Prototype compatibility and remaining design work are listed in [section 13](#13-open-items).
 
 ```mermaid
 flowchart TB
@@ -397,13 +397,17 @@ Anti-rollback or security counters, timestamps as authorization, extensible tags
 
 This remains a design proposal, not a security-reviewed or hardware-validated format. Review the changed layout and block construction independently before freezing a release.
 
-**Prototype support:** the Python, .NET and browser packers and portable firmware still implement the previous transport draft: flags 0/1, one package-wide encryption mode, a plaintext manifest, and image-only `SUF2-CHUNK-AEAD` with chunk index k. Host packers emit signed-only packages; firmware supports that previous image-decryption construction when keys and a supporting port are provisioned. They do not implement the per-block flags 2/3 or encrypted manifests specified here. Existing tests establish selected previous-contract behaviors, not conformance to this revision or hardware assurance.
+**Prototype support:** Python and .NET packers emit signed-only packages using the previous transport draft. Portable firmware still implements flags 0/1, one package-wide encryption mode, a plaintext manifest, and image-only `SUF2-CHUNK-AEAD` with chunk index k when keys and a supporting port are provisioned. It rejects revised flags 2/3 and cannot receive encrypted manifests.
+
+The browser dashboard preserves previous flags 0 for **None**, and experimentally emits revised per-block flags 2/3 for **Firmware only** and **All blocks**, including encrypted manifests. It generates random nonces and rejects repeats within a package, but does not enforce shared lifetime accounting or guarantee uniqueness across packages and producers. This documented limitation does not relax section 7.2's requirements: the dashboard is not a fully conformant encrypted producer. A warning acknowledgement or local counter is not budget enforcement. See the [dashboard limits](../../host/direct/README.md#random-nonce-limitation).
+
+Existing tests establish selected producer, transport and previous-receiver behaviors, not full conformance to this revision or hardware assurance.
 
 This revision changes transport compatibility, not the retained signed-manifest layout or boot checks. Repackaging or migration requires matching revised producers and receivers; changing documentation does not upgrade an installed loader. Older manifest layouts from earlier prototype generations remain incompatible.
 
 | Task | Notes |
 | --- | --- |
-| Per-block transport migration | Update all three packers, portable receiver, crypto ports and integration checks together before claiming this revision is implemented |
+| Per-block transport migration | Migrate CLI packers, portable receiver, crypto ports and integration checks; dashboard encrypted output is experimental and incompatible with current firmware |
 | Encrypted producers | Enforce the shared AES-key lifetime invocation budget before enabling host encryption |
 | Conformance coverage | Implement and report the remaining revised catalogue cases for each supported strategy |
 | Register the family ID | Add 0x1E0424ED to the upstream UF2 list |

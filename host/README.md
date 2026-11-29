@@ -6,7 +6,8 @@ These prototypes use the previous transport draft:
 one 256-byte manifest, a 68-byte transport header in every block, and addressed
 256-byte image chunks, with flags 0 and a plaintext manifest. The revised
 [specification](../docs/spec/suf2-specification.md#13-open-items) requires flags
-2/3 and permits encrypted manifests; these tools have not migrated.
+2/3 and permits encrypted manifests. CLI tools have not migrated; the dashboard
+uses revised transport only for its experimental encryption choices.
 Compatibility tests cover the previous signed-only producer contract, not
 the revised transport or complete receiver and platform conformance catalogue.
 
@@ -19,7 +20,9 @@ the revised transport or complete receiver and platform conformance catalogue.
 | [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
 
 All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into the previous
-draft SUF2 layout. Authentication is mandatory.
+draft SUF2 layout by default. The dashboard additionally offers experimental
+revised encrypted output, which current firmware rejects, and ordinary UF2 input.
+Authentication is mandatory.
 No tool offers an unsigned option.
 
 Open the [public dashboard](https://djwinter29-oss.github.io/suf2/) to try
@@ -47,16 +50,26 @@ tools/host/run_python.sh pack --input app.elf --output app.suf2 \
 
 ## One conversion contract
 
-- Supply a 16-byte product ID as 32 hexadecimal digits, the intended execution
-  base, and a P-256 PKCS#8 PEM private signing key.
+- Supply a 16-byte product ID as 32 hexadecimal digits and a P-256 PKCS#8 PEM
+  private signing key. CLI tools require the intended execution base; the
+  dashboard asks for it only for BIN and infers it for HEX, ELF and ordinary UF2.
 - BIN has no address metadata; the supplied base identifies its execution base.
 - HEX records and ELF file-backed `PT_LOAD` segments retain their physical
-  addresses. The base must match the lowest loaded address.
+  addresses. The base must match the lowest loaded address. Dashboard UF2 input
+  similarly preserves target addresses and rejects unsupported blocks.
+- Intel HEX linear addressing (default zero base or type 04) carries across
+  64 KiB record boundaries. Type 02 wraps the record offset within its 64 KiB
+  segment, not into the next segment. All resulting bytes are retained;
+  overlaps and unfilled gaps still fail. Wrapping past the 32-bit address space
+  is unsupported and rejected.
 - ELF BSS (`memsz - filesz`) is not firmware data and is not copied into the image.
   Entry-point records do not override the execution base.
 - Every loaded byte is included. Overlaps are rejected, even identical ones.
-- Gaps require an explicit exclusive end and fill byte. No automatic gap filling,
-  address rebasing or dropping RAM/secondary regions.
+- CLI gap filling requires an explicit exclusive end and fill byte.
+  The dashboard additionally offers per-file HEX gap filling: the user opts in,
+  chooses a fill byte (default 0xFF), and reviews the detected range from the
+  lowest loaded address through the last loaded byte. Other sparse inputs fail.
+  No silent gap filling, address rebasing or dropping RAM/secondary regions.
 - Inputs and the resulting image are limited to 16 MiB; the device can enforce a
   smaller local limit. The selected range must fit 32-bit addresses.
 - The output is contiguous firmware with an authenticated manifest, SHA-256
@@ -79,10 +92,12 @@ not a trusted signing service.
 ## Current limits
 
 These are runnable prototypes, not security-reviewed production tools.
-Optional AES-GCM encryption is deliberately not implemented yet. The draft
+CLI encryption is not implemented. Dashboard AES-GCM encryption is experimental,
+using random nonces without shared lifetime accounting. The draft
 requires a lifetime invocation budget shared across every producer using an
 AES key; independent CLI processes and a static website cannot enforce that
-without a defined shared signing/provisioning service. Do not claim full
+without a defined shared signing/provisioning workflow. Documenting this
+limitation does not relax the draft's requirement. Do not claim full
 encrypted-producer conformance or add a local counter as a substitute.
 
 Key rotation, certificate trust-chain validation, remote signing, deployment

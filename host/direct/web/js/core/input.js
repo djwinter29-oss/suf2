@@ -40,6 +40,7 @@ export function parseIntelHex(input) {
   const lines = new TextDecoder().decode(bytes).split(/\r?\n/);
   const segments = [];
   let upper = 0;
+  let segmented = false;
   let eof = false;
   let startSeen = false;
   for (let index = 0; index < lines.length; index++) {
@@ -58,16 +59,18 @@ export function parseIntelHex(input) {
     const type = record[3];
     const data = record.subarray(4, 4 + count);
     if (type === 0) {
-      if (address + count > 0x10000) fail(`${label}: data crosses a 16-bit record address boundary.`);
       const absolute = upper + address;
-      if (absolute + count > ADDRESS_LIMIT) fail(`${label}: address overflow.`);
-      if (count) segments.push({ address: absolute, bytes: data });
+      const leading = segmented ? Math.min(count, 0x10000 - address) : count;
+      if (absolute + leading > ADDRESS_LIMIT) fail(`${label}: address overflow.`);
+      if (leading) segments.push({ address: absolute, bytes: data.subarray(0, leading) });
+      if (leading < count) segments.push({ address: upper, bytes: data.subarray(leading) });
     } else if (type === 1) {
       if (count !== 0 || address !== 0) fail(`${label}: EOF must have length and address zero.`);
       eof = true;
     } else if (type === 2 || type === 4) {
       if (count !== 2 || address !== 0) fail(`${label}: extended address must have length 2 and address zero.`);
       upper = (data[0] * 256 + data[1]) * (type === 2 ? 16 : 65536);
+      segmented = type === 2;
     } else if (type === 3 || type === 5) {
       if (count !== 4 || address !== 0) fail(`${label}: start address must have length 4 and address zero.`);
       if (startSeen) fail(`${label}: duplicate start address.`);
@@ -129,6 +132,53 @@ export function parseElf(input) {
   return segments;
 }
 
+export function parseUf2(input) {
+  const bytes = bytesOf(input);
+  if (bytes.length % 512) fail("UF2 input must contain complete 512-byte blocks.");
+  const count = bytes.length / 512;
+  const seen = new Uint8Array(count);
+  const segments = [];
+  let flags;
+  let familyOrSize;
+  for (let index = 0; index < count; index++) {
+    const offset = index * 512;
+    const view = new DataView(bytes.buffer, bytes.byteOffset + offset, 512);
+    const u32 = field => view.getUint32(field, true);
+    const label = `UF2 block ${index}`;
+    if (u32(0) !== 0x0a324655 || u32(4) !== 0x9e5d5157 || u32(508) !== 0x0ab16f30) {
+      fail(`${label}: invalid magic.`);
+    }
+    const blockFlags = u32(8);
+    const metadata = u32(28);
+    if ((blockFlags & 0x2000) && metadata === 0x1e0424ed) {
+      fail("SUF2 packages are not firmware input; select the original BIN, HEX, ELF or ordinary UF2.");
+    }
+    if (blockFlags !== 0 && blockFlags !== 0x2000) {
+      fail(`${label}: unsupported flags; only ordinary main-flash UF2 without metadata extensions is supported.`);
+    }
+    if (index === 0) {
+      flags = blockFlags;
+      familyOrSize = metadata;
+    } else if (blockFlags !== flags || metadata !== familyOrSize) {
+      fail(`${label}: inconsistent flags or family/file-size metadata.`);
+    }
+    const number = u32(20);
+    if (u32(24) !== count || number >= count) fail(`${label}: inconsistent block count or out-of-range block number.`);
+    if (seen[number]) fail(`${label}: duplicate block number.`);
+    seen[number] = 1;
+    const address = u32(12);
+    const size = u32(16);
+    if (!size || size > 476 || size % 4 || address % 4 || address + size > ADDRESS_LIMIT) {
+      fail(`${label}: payload must be 4 to 476 bytes, with 4-byte-aligned length/address and no address overflow.`);
+    }
+    if (bytes.subarray(offset + 32 + size, offset + 508).some(byte => byte !== 0)) {
+      fail(`${label}: nonzero content padding.`);
+    }
+    segments.push({ address, bytes: bytes.subarray(offset + 32, offset + 32 + size) });
+  }
+  return segments;
+}
+
 export function normalizeSegments(segments, { base, end, fill } = {}) {
   checkBase(base);
   const explicit = end !== undefined;
@@ -148,7 +198,7 @@ export function normalizeSegments(segments, { base, end, fill } = {}) {
   if (sorted[0].address !== base) fail("Base must equal the lowest included firmware address.");
   for (const segment of sorted) {
     if (segment.address < cursor) fail("Firmware contains overlapping address ranges.");
-    if (segment.address > cursor && !explicit) fail("Sparse firmware gaps require an explicit exclusive end and fill byte.");
+    if (segment.address > cursor && !explicit) fail("Firmware contains sparse address gaps. Provide a contiguous image or an explicit range and fill byte.");
     cursor = segment.address + segment.bytes.length;
     if (explicit && cursor > end) fail("Firmware bytes lie outside the explicit range; no bytes may be dropped.");
   }
@@ -160,13 +210,28 @@ export function normalizeSegments(segments, { base, end, fill } = {}) {
   return image;
 }
 
-export function parseFirmware(input, { format, base, end, fill } = {}) {
+export function parseFirmwareImage(input, { format, base, end, fill, fillGaps = false } = {}) {
   const bytes = bytesOf(input);
-  checkBase(base);
   let segments;
-  if (format === "bin") segments = [{ address: base, bytes }];
-  else if (format === "hex") segments = parseIntelHex(bytes);
+  if (format === "bin") {
+    checkBase(base);
+    segments = [{ address: base, bytes }];
+  } else if (format === "hex") segments = parseIntelHex(bytes);
   else if (format === "elf") segments = parseElf(bytes);
-  else fail("Select BIN, Intel HEX, or ELF.");
-  return normalizeSegments(segments, { base, end, fill });
+  else if (format === "uf2") segments = parseUf2(bytes);
+  else fail("Select BIN, Intel HEX, ELF or ordinary UF2.");
+  if (!segments.length) fail("Firmware contains no file-backed image bytes.");
+  if (typeof fillGaps !== "boolean") fail("Fill-gaps selection must be a boolean.");
+  if (fillGaps) {
+    if (format !== "hex" || end !== undefined || fill === undefined) {
+      fail("Automatic gap filling requires Intel HEX, a fill byte and no explicit end.");
+    }
+    end = segments.reduce((highest, segment) => Math.max(highest, segment.address + segment.bytes.length), 0);
+  }
+  if (base === undefined) base = segments.reduce((lowest, segment) => Math.min(lowest, segment.address), ADDRESS_LIMIT);
+  return { image: normalizeSegments(segments, { base, end, fill }), base };
+}
+
+export function parseFirmware(input, options = {}) {
+  return parseFirmwareImage(input, options).image;
 }

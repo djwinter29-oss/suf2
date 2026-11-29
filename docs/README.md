@@ -11,10 +11,12 @@ stage encrypted blocks or process chunks incrementally. The bootloader and
 platform must enforce authentication, safe commit and per-boot verification.
 
 The current contract is a draft. Its revised per-block encryption transport
-(flags 2/3 and optional encrypted manifests) is not implemented yet. Host
-producers and portable firmware still use the previous transport (flags 0/1 and
-plaintext manifests); their tests do not establish conformance to this revision
-or platform assurance. See [specification section 13](spec/suf2-specification.md#13-open-items).
+(flags 2/3 and optional encrypted manifests) is experimental in the dashboard,
+without shared AES-key lifetime accounting. CLI producers and portable firmware
+still use the previous transport (flags 0/1 and plaintext manifests).
+Dashboard **None** preserves that compatibility; encrypted output requires a
+revised receiver. Tests do not establish full conformance or platform assurance.
+See [specification section 13](spec/suf2-specification.md#13-open-items).
 
 ## Reusable security references
 

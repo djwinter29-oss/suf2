@@ -212,6 +212,7 @@ internal static class ImageReader
     {
         var segments = new List<Segment>();
         ulong upper = 0;
+        var segmented = false;
         var eof = false;
         var loaded = 0;
         using var file = File.OpenRead(path);
@@ -241,22 +242,27 @@ internal static class ImageReader
             {
                 case 0:
                     var physical = upper + address;
-                    if (address + count > 0x10000 || physical + count > Program.AddressLimit)
-                        throw new ArgumentException("Intel HEX data crosses a 64 KiB window or overflows 32 bits.");
+                    var leading = segmented ? Math.Min(count, 0x10000 - address) : count;
+                    if (physical + (ulong)leading > Program.AddressLimit)
+                        throw new ArgumentException("Intel HEX data overflows 32 bits.");
                     loaded = checked(loaded + count);
                     if (loaded > Program.MaxImageSize)
                         throw new ArgumentException("Loaded image exceeds 16 MiB.");
-                    if (count != 0)
-                        segments.Add(new Segment(physical, data.ToArray()));
+                    if (leading != 0)
+                        segments.Add(new Segment(physical, data[..leading].ToArray()));
+                    if (leading < count)
+                        segments.Add(new Segment(upper, data[leading..].ToArray()));
                     break;
                 case 1 when count == 0:
                     eof = true;
                     break;
                 case 2 when count == 2:
                     upper = (ulong)BinaryPrimitives.ReadUInt16BigEndian(data) << 4;
+                    segmented = true;
                     break;
                 case 4 when count == 2:
                     upper = (ulong)BinaryPrimitives.ReadUInt16BigEndian(data) << 16;
+                    segmented = false;
                     break;
                 case 3 or 5 when count == 4:
                     // Start-address records are entry points, not image mapping bases.

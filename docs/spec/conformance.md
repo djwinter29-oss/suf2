@@ -3,9 +3,10 @@
 Draft checks for the [SUF2 specification](suf2-specification.md). These are intended cases, not executed evidence. Test IDs are retained where applicable; obsolete cases are retired rather than reused.
 
 This catalogue follows the per-block encryption revision (transport flags 2/3,
-encrypted manifests and `SUF2-BLOCK-AEAD`). Current prototypes and their existing
-tests implement the previous transport draft; those results are not evidence
-that the revised cases pass.
+encrypted manifests and `SUF2-BLOCK-AEAD`). Current firmware and CLI packers
+implement the previous transport draft. Dashboard tests cover selected revised
+encrypted output behaviors, but not the shared lifetime budget or this complete
+catalogue. Neither set of results establishes full revised conformance.
 
 ## Reporting results
 

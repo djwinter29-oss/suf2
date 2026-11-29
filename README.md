@@ -13,8 +13,10 @@ encryption is required. The revised draft allows per-block encryption, including
 the manifest, with producer choices of none, firmware only or all blocks.
 The bootloader and platform must enforce the required checks.
 The prototypes still use the previous transport contract (flags 0/1 and a
-plaintext manifest), with signing-only host producers. Revised flags 2/3 and
-encrypted manifests are not implemented yet; see
+plaintext manifest), with signing-only CLI producers. Dashboard encrypted output
+experimentally uses revised flags 2/3, including encrypted manifests, but is
+incompatible with current firmware and lacks shared AES-key lifetime accounting.
+Dashboard None preserves current compatibility; see
 [specification section 13](docs/spec/suf2-specification.md#13-open-items).
 
 ## Host tools
@@ -22,8 +24,12 @@ encrypted manifests are not implemented yet; see
 [host/](host/README.md) contains Python and .NET command-line packers and a
 browser dashboard deployable to GitHub Pages. Each converts BIN, HEX or ELF
 firmware into a signed SUF2 package. Browser processing is local; firmware and
-keys are not sent to a server. These first prototypes support signing only,
-not optional encryption. The published development signing and AES keys are
+keys are not sent to a server. The dashboard also accepts ordinary UF2 input,
+infers addresses for HEX/ELF/UF2, and asks for a base only for BIN.
+CLI prototypes support signing only; the dashboard
+also offers experimental AES-GCM encryption with random nonces and documented
+lifetime-budget limitations, not full encrypted-producer conformance.
+The published development signing and AES keys are
 documented in [secret/](secret/README.md); they are only for exercising this
 repository and must never be used for a product.
 

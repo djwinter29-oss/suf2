@@ -5,20 +5,27 @@ SUF2 separates three decisions: whether a transport block is well formed, whethe
 The tables below map the [threat model](../reference/threat-model.md) to the [specification](../spec/suf2-specification.md). They describe design intent, not demonstrated protection. Platform assumptions are in [trust-chain.md](../reference/trust-chain.md), practical receiver choices in [design-guidelines.md](../implementers/design-guidelines.md), and planned checks in [conformance.md](../spec/conformance.md).
 
 The per-block encryption revision permits encrypted manifests and mixed
-plaintext/ciphertext blocks. Current prototypes still implement the previous
-transport contract; see [prototype support](../spec/suf2-specification.md#13-open-items).
+plaintext/ciphertext blocks. The dashboard experimentally emits revised
+encrypted transport; current receivers and CLI packers still implement the
+previous contract. See [prototype support](../spec/suf2-specification.md#13-open-items).
 
 ## Host packer boundary
 
 The [host prototypes](../../host/README.md) provide Python and .NET CLIs and a
-static browser dashboard. All three require signing; none currently implements
-optional encryption. Host tests do not establish receiver or platform assurance.
+static browser dashboard. All three require signing. CLI packers remain
+signing-only; the dashboard offers experimental firmware-only or all-block
+encryption, incompatible with current firmware. It generates random nonces and
+rejects repeats within a package, but has no shared AES-key lifetime accounting
+or cross-package nonce history. It is not a fully conformant encrypted producer;
+documenting or acknowledging that limitation does not satisfy the requirement.
+Host tests do not establish receiver or platform assurance.
 
 The dashboard reads selected firmware and private keys locally and downloads
 the package. It sends neither to a server and does not retain keys in browser
 storage. Its default demo mode bundles the intentionally public development
 signing key; anyone can sign with it, so it provides no product authorization.
-Users can instead supply their own key. That does not make browser signing
+The default encryption key is also public and provides no confidentiality.
+Users can instead supply their own signing and AES keys. That does not make browser signing
 inherently trusted: the deployed page, browser and extensions are part of the
 signing boundary. A compromised
 page could steal a selected key or sign different firmware. Production signing

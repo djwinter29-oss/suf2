@@ -2,8 +2,9 @@
 
 Use this guide to choose a receiver design for the [SUF2 specification](../spec/suf2-specification.md). SUF2 defines the package and required checks; your bootloader chooses when to process blocks, where to store them and how to recover after failure. Protecting the loader, keys and boot policy is a platform responsibility; see [trust-chain.md](../reference/trust-chain.md).
 
-This guide describes the revised per-block transport draft. Current prototypes
-have not migrated; see [specification section 13](../spec/suf2-specification.md#13-open-items).
+This guide describes the revised per-block transport draft. Current receiver
+prototypes have not migrated; dashboard encryption is experimental. See
+[specification section 13](../spec/suf2-specification.md#13-open-items).
 
 ## 1. Parsing untrusted input
 

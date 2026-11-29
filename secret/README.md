@@ -7,7 +7,7 @@ the repository's development examples:
 | --- | --- |
 | `signing-private.pem` | P-256 private signing key used by the Python and .NET packers |
 | `signing-public.pem` | Matching public key provisioned by the development loader |
-| `encryption-key.pem` | AES-256-GCM receiver test key provisioned by recovery firmware |
+| `encryption-key.pem` | Public AES-256-GCM fixture for firmware provisioning and experimental dashboard encryption |
 
 Both key files use PEM armor. The signing key is an asymmetric P-256 private
 key in PKCS#8 PEM. The AES key uses a SUF2-specific PEM block containing its
@@ -20,7 +20,7 @@ Use them only to build and exercise this repository's examples. Never use them
 for a product or real firmware.
 
 The CLI tools read signing keys from local files. The browser dashboard bundles
-this public signing fixture for its default demo mode. Choosing "Use my own
+the public signing and AES fixtures for its default demo key modes. Choosing "Use my own
 key" reads a user-selected key locally without uploading or persisting it, but
 the page code can access it. Do not put product keys in this repository or
 provide them to an untrusted web page.
@@ -31,8 +31,11 @@ with `SUF2_TRUSTED_KEYS`; provide project-specific AES PEM bundles with
 `SUF2_DECRYPTION_KEYS`. Keep product keys outside this repository and do not
 commit them. `SUF2_PRODUCTION=ON` rejects key material from this directory.
 
-The host packers currently use the PEM signing key and emit signed-only
-packages; they do not yet read the AES PEM bundle or create encrypted packages.
-Encrypted producers need to enforce the shared per-key invocation budget
-specified by SUF2. Do not publish firmware binaries or generated headers that
+CLI packers emit signed-only packages. The dashboard can read AES PEM bundles
+and experimentally encrypt firmware blocks or all blocks, including the
+manifest; those packages are incompatible with current firmware.
+The dashboard uses random nonces but does not enforce SUF2's shared per-key
+invocation budget and is not a fully conformant encrypted producer.
+Only these exact public fixtures are permitted in the published demo module;
+user keys must never be published. Do not publish firmware binaries or generated headers that
 embed AES keys.

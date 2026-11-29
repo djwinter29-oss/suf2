@@ -158,7 +158,22 @@ def main():
         pack("overflow.hex", (hex_record(0, 4, b"\xff\xff") +
                              hex_record(0xffff, 0, b"ab") + eof).encode(), base="0xffffffff")
         pack("window.hex", (hex_record(0, 4, b"\0\0") +
-                           hex_record(0xffff, 0, b"ab") + eof).encode(), base="0xffff")
+                           hex_record(0xffff, 0, b"ab") + eof).encode(), b"ab", base="0xffff")
+        pack("default-window.hex", (hex_record(0xffff, 0, b"ab") + eof).encode(), b"ab", base="0xffff")
+        pack("linear-window.hex", (hex_record(0, 4, b"\x08\0") +
+                                  hex_record(0xfffe, 0, b"abcd") + eof).encode(), b"abcd", base="0x0800fffe")
+        segmented = (hex_record(0, 2, b"\x01\0") + hex_record(0xffff, 0, b"ab") + eof).encode()
+        pack("segmented-gap.hex", segmented)
+        pack("segmented-window.hex", segmented, b"b" + bytes(65534) + b"a",
+             extra=("--end", "0x11000", "--fill", "0"))
+        mixed = (hex_record(0, 2, b"\x01\0") + hex_record(0xffff, 0, b"ab") +
+                 hex_record(0, 4, b"\0\x01") + hex_record(0xffff, 0, b"cd") + eof).encode()
+        mixed_image = bytearray(0x1f001)
+        mixed_image[0] = ord("b")
+        mixed_image[0xffff] = ord("a")
+        mixed_image[-2:] = b"cd"
+        pack("mixed-address-modes.hex", mixed, bytes(mixed_image),
+             extra=("--end", "0x20001", "--fill", "0"))
         for bits in (32, 64):
             pack(f"image{bits}.elf", elf(bits, [(0x1000, b"abcd", 128)]), b"abcd")
             pack(f"sparse{bits}.elf", elf(bits, [(0x1000, b"ab", 2), (0x1004, b"cd", 0)]))
