@@ -30,6 +30,7 @@ jobs:
         run: |
           npm --prefix host/direct run checks
           npm --prefix host/direct test
+          python3 tools/host/test_dashboard_site.py
 
       - name: Stage and verify public site
         run: |

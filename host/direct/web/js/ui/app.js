@@ -10,6 +10,13 @@ let downloadUrl;
 let selectionVersion = 0;
 let buildCheckVersion = 0;
 let firmwarePreview;
+let signingKeyConfirmed = false;
+let masterKeyConfirmed = false;
+let activeKeyKind;
+let keyEntryVersion = 0;
+let keyEntryRevertsToDemo = false;
+let keyEntryPreviousConfirmed = false;
+let keyEntryChanged = false;
 
 const addressText = address => `0x${address.toString(16).padStart(8, "0")}`;
 const fillText = fill => `0x${fill.toString(16).padStart(2, "0").toUpperCase()}`;
@@ -60,18 +67,7 @@ async function updateBuildAvailability() {
 
     const signingMode = element("key-mode").value;
     if (signingMode === "custom") {
-      const keyFile = element("key-file").files[0];
-      let keyPem = element("key-pem").value;
-      if (Boolean(keyFile) === Boolean(keyPem.trim())) {
-        throw new Error("Choose exactly one private key source: file or pasted PEM.");
-      }
-      if (keyFile) {
-        if (!keyFile.size || keyFile.size > 65536) throw new Error("Private key file must be 1 byte to 64 KiB.");
-        keyPem = await keyFile.text();
-      }
-      if (version !== buildCheckVersion) return;
-      await validateSigningKeyPem(keyPem);
-      keyPem = null;
+      if (!signingKeyConfirmed) throw new Error("Validate your custom signing key to continue.");
     } else if (signingMode !== "demo") {
       throw new Error("Choose a supported signing key option.");
     }
@@ -85,19 +81,7 @@ async function updateBuildAvailability() {
       parseIdentifier(element("master-key-id").value, "Encryption master-key ID");
       const masterKeyMode = element("master-key-mode").value;
       if (masterKeyMode === "custom") {
-        const keyFile = element("master-key-file").files[0];
-        let masterKeyPem = element("master-key-pem").value;
-        if (Boolean(keyFile) === Boolean(masterKeyPem.trim())) {
-          throw new Error("Choose exactly one master-key source: file or pasted PEM.");
-        }
-        if (keyFile) {
-          if (!keyFile.size || keyFile.size > 16384) throw new Error("Master-key file must be 1 byte to 16 KiB.");
-          masterKeyPem = await keyFile.text();
-        }
-        if (version !== buildCheckVersion) return;
-        const bundle = parseMasterKey(masterKeyPem);
-        bundle.key.fill(0);
-        masterKeyPem = null;
+        if (!masterKeyConfirmed) throw new Error("Validate your custom encryption key to continue.");
       } else if (masterKeyMode !== "demo") {
         throw new Error("Choose a supported master-key option.");
       }
@@ -110,7 +94,10 @@ async function updateBuildAvailability() {
   } catch (error) {
     if (version !== buildCheckVersion) return;
     if (!element("error").hidden || element("result").open) hint.textContent = "";
-    else if (!element("view-package").hidden) hint.textContent = "Package ready. Use View package to review or download.";
+    else if (!element("view-package").hidden) {
+      hint.textContent = `Package ready. Use View package to review or download. ${error instanceof Error
+        ? error.message : "Complete all required details to build another package."}`;
+    }
     else hint.textContent = error instanceof Error ? error.message : "Complete all required details to enable building.";
   }
 }
@@ -125,26 +112,193 @@ function clearMasterKey() {
   element("master-key-pem").value = "";
 }
 
+function refreshKeyEntryButtons() {
+  const signingCustom = element("key-mode").value === "custom";
+  const masterCustom = element("master-key-mode").value === "custom";
+  const signingButton = element("open-signing-key");
+  const masterButton = element("open-master-key");
+  signingButton.hidden = !signingCustom;
+  masterButton.hidden = !masterCustom;
+  signingButton.textContent = signingKeyConfirmed ? "Change signing key" : "Enter signing key";
+  masterButton.textContent = masterKeyConfirmed ? "Change encryption key" : "Enter encryption key";
+}
+
+function openKeyEntry(kind, revertsToDemo = false) {
+  activeKeyKind = kind;
+  keyEntryRevertsToDemo = revertsToDemo;
+  keyEntryChanged = false;
+  keyEntryPreviousConfirmed = kind === "master" ? masterKeyConfirmed : signingKeyConfirmed;
+  keyEntryVersion++;
+  const isMaster = kind === "master";
+  element("signing-key-fields").hidden = isMaster;
+  element("master-key-fields").hidden = !isMaster;
+  element("key-entry-title").textContent = isMaster
+    ? "Enter your own encryption key" : "Enter your own signing key";
+  element("key-entry-help").textContent = isMaster
+    ? "Choose one SUF2 master-key source. It is processed locally and validated before use."
+    : "Choose one private-key source. It is processed locally and validated before use.";
+  element("key-entry-error").hidden = true;
+  element("key-entry-error").textContent = "";
+  refreshKeyEntryButtons();
+  element("key-entry").showModal();
+  element(isMaster ? "master-key-file" : "key-file").focus();
+  return updateBuildAvailability();
+}
+
+function cancelKeyEntry() {
+  const kind = activeKeyKind;
+  if (!kind) return;
+  keyEntryVersion++;
+  activeKeyKind = undefined;
+  if (kind === "master") {
+    if (keyEntryRevertsToDemo) {
+      clearMasterKey();
+      masterKeyConfirmed = false;
+      element("master-key-mode").value = "demo";
+    } else if (keyEntryChanged) {
+      clearMasterKey();
+      masterKeyConfirmed = false;
+    } else {
+      masterKeyConfirmed = keyEntryPreviousConfirmed;
+    }
+  } else {
+    if (keyEntryRevertsToDemo) {
+      clearKey();
+      signingKeyConfirmed = false;
+      element("key-mode").value = "demo";
+    } else if (keyEntryChanged) {
+      clearKey();
+      signingKeyConfirmed = false;
+    } else {
+      signingKeyConfirmed = keyEntryPreviousConfirmed;
+    }
+  }
+  keyEntryRevertsToDemo = false;
+  keyEntryChanged = false;
+  element("key-entry-error").hidden = true;
+  element("key-entry-error").textContent = "";
+  if (element("key-entry").open) element("key-entry").close();
+  refreshKeyEntryButtons();
+  return updateBuildAvailability();
+}
+
+async function validateKeyEntry() {
+  const kind = activeKeyKind;
+  if (!kind) return;
+  const generation = keyEntryVersion;
+  const isMaster = kind === "master";
+  const file = element(isMaster ? "master-key-file" : "key-file").files[0];
+  let pem = element(isMaster ? "master-key-pem" : "key-pem").value;
+  const maxBytes = isMaster ? 16384 : 65536;
+  const label = isMaster ? "Master-key" : "Private key";
+  const error = element("key-entry-error");
+  const confirm = element("confirm-key-entry");
+  if (confirm.disabled) return;
+  confirm.disabled = true;
+  error.hidden = true;
+  error.textContent = "";
+  try {
+    if (Boolean(file) === Boolean(pem.trim())) {
+      throw new Error(`Choose exactly one ${isMaster ? "master key" : "private key"} source: file or pasted PEM.`);
+    }
+    if (file && (!file.size || file.size > maxBytes)) {
+      throw new Error(`${label} file must be 1 byte to ${isMaster ? "16" : "64"} KiB.`);
+    }
+    if (pem.length > maxBytes) {
+      throw new Error(`Pasted ${isMaster ? "master key" : "private key"} must be at most ${isMaster ? "16" : "64"} KiB.`);
+    }
+    if (file) pem = await file.text();
+    if (generation !== keyEntryVersion || activeKeyKind !== kind) return;
+    if (isMaster) {
+      const bundle = parseMasterKey(pem);
+      bundle.key.fill(0);
+      masterKeyConfirmed = true;
+    } else {
+      await validateSigningKeyPem(pem);
+      if (generation !== keyEntryVersion || activeKeyKind !== kind) return;
+      signingKeyConfirmed = true;
+    }
+    if (generation !== keyEntryVersion || activeKeyKind !== kind) return;
+    activeKeyKind = undefined;
+    keyEntryRevertsToDemo = false;
+    keyEntryChanged = false;
+    element("key-entry").close();
+    refreshKeyEntryButtons();
+    await updateBuildAvailability();
+  } catch (validationError) {
+    if (generation !== keyEntryVersion || activeKeyKind !== kind) return;
+    error.textContent = validationError instanceof Error ? validationError.message : "The selected key is invalid.";
+    error.hidden = false;
+  } finally {
+    pem = "";
+    confirm.disabled = false;
+  }
+}
+
 element("key-mode").addEventListener("change", () => {
   clearKey();
+  signingKeyConfirmed = false;
   clearResult();
-  element("custom-key").hidden = element("key-mode").value !== "custom";
+  refreshKeyEntryButtons();
+  if (element("key-mode").value === "custom") return openKeyEntry("signing", true);
   return updateBuildAvailability();
 });
 
 element("encryption-mode").addEventListener("change", () => {
   clearMasterKey();
+  masterKeyConfirmed = false;
   clearResult();
-  element("encryption-options").hidden = element("encryption-mode").value === "none";
+  const encrypted = element("encryption-mode").value !== "none";
+  element("encryption-options").hidden = !encrypted;
+  refreshKeyEntryButtons();
+  if (encrypted && element("master-key-mode").value === "custom") return openKeyEntry("master");
   return updateBuildAvailability();
 });
 
 element("master-key-mode").addEventListener("change", () => {
   clearMasterKey();
+  masterKeyConfirmed = false;
   clearResult();
-  element("custom-master-key").hidden = element("master-key-mode").value !== "custom";
+  refreshKeyEntryButtons();
+  if (element("master-key-mode").value === "custom") return openKeyEntry("master", true);
   return updateBuildAvailability();
 });
+
+element("cancel-key-entry").addEventListener("click", cancelKeyEntry);
+element("open-signing-key").addEventListener("click", () => {
+  clearResult();
+  return openKeyEntry("signing");
+});
+element("open-master-key").addEventListener("click", () => {
+  clearResult();
+  return openKeyEntry("master");
+});
+element("key-entry").addEventListener("cancel", event => {
+  event.preventDefault();
+  cancelKeyEntry();
+});
+element("confirm-key-entry").addEventListener("click", validateKeyEntry);
+
+for (const [kind, ids] of [
+  ["signing", ["key-file", "key-pem"]],
+  ["master", ["master-key-file", "master-key-pem"]]
+]) {
+  for (const id of ids) {
+    for (const eventName of ["input", "change"]) {
+      element(id).addEventListener(eventName, () => {
+        keyEntryVersion++;
+        if (activeKeyKind === kind) keyEntryChanged = true;
+        if (kind === "master") masterKeyConfirmed = false;
+        else signingKeyConfirmed = false;
+        element("key-entry-error").hidden = true;
+        element("key-entry-error").textContent = "";
+        clearResult();
+        refreshKeyEntryButtons();
+        return updateBuildAvailability();
+      });
+    }
+  }
+}
 
 function clearResult() {
   if (downloadUrl) URL.revokeObjectURL(downloadUrl);
@@ -274,13 +428,20 @@ element("base").addEventListener("change", previewFirmware);
 
 element("clear").addEventListener("click", () => {
   selectionVersion++;
+  keyEntryVersion++;
+  activeKeyKind = undefined;
   firmwarePreview = undefined;
   form.reset();
-  element("custom-key").hidden = true;
-  element("custom-master-key").hidden = true;
+  signingKeyConfirmed = false;
+  masterKeyConfirmed = false;
+  keyEntryRevertsToDemo = false;
+  keyEntryPreviousConfirmed = false;
+  keyEntryChanged = false;
   element("encryption-options").hidden = true;
   clearKey();
   clearMasterKey();
+  if (element("key-entry").open) element("key-entry").close();
+  refreshKeyEntryButtons();
   clearResult();
   element("base-input").hidden = true;
   element("hex-gap-controls").hidden = true;
@@ -396,6 +557,9 @@ form.addEventListener("submit", async event => {
     masterKeyFile = null;
     clearKey();
     clearMasterKey();
+    signingKeyConfirmed = false;
+    masterKeyConfirmed = false;
+    refreshKeyEntryButtons();
     for (const control of form.elements) control.disabled = false;
     await updateBuildAvailability();
   }
@@ -403,8 +567,17 @@ form.addEventListener("submit", async event => {
 
 window.addEventListener("pagehide", () => {
   selectionVersion++;
+  keyEntryVersion++;
+  activeKeyKind = undefined;
+  signingKeyConfirmed = false;
+  masterKeyConfirmed = false;
+  keyEntryRevertsToDemo = false;
+  keyEntryPreviousConfirmed = false;
+  keyEntryChanged = false;
   clearKey();
   clearMasterKey();
+  if (element("key-entry").open) element("key-entry").close();
+  refreshKeyEntryButtons();
   clearResult();
   void updateBuildAvailability();
 });

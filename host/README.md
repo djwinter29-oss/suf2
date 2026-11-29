@@ -45,7 +45,7 @@ Each script works from any directory and needs no install step:
 | --- | --- |
 | `tools/host/run_python.sh ARGS` | the Python CLI (needs the `cryptography` package) |
 | `tools/host/run_dotnet.sh ARGS` | the .NET CLI; builds it first if the sources changed |
-| `tools/host/run_dashboard.sh [PORT]` | serves the dashboard at `http://127.0.0.1:8000/` |
+| `tools/host/run_dashboard.sh [PORT]` | serves a temporary dashboard copy with its Git-derived version at `http://127.0.0.1:8000/` |
 | `tools/host/run_tests.sh` | every check listed under [Checks](#checks) |
 
 ```sh

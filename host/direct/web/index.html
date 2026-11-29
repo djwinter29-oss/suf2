@@ -7,14 +7,18 @@
   <meta name="referrer" content="no-referrer">
   <title>SUF2 Package Builder</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-  <link rel="stylesheet" href="./css/styles.css?v=13">
-  <script type="module" src="./js/ui/app.js?v=20"></script>
+  <link rel="stylesheet" href="./css/styles.css?v=15">
+  <script type="module" src="./js/ui/app.js?v=21"></script>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <img class="brand-mark" src="./favicon.svg" alt="">
-      <span class="brand-copy"><strong>SUF2</strong><small>App <span class="app-version">v0.0.0-debug</span></small></span>
+      <span class="brand-copy">
+        <strong>SUF2</strong>
+        <small>Package Builder</small>
+        <small class="app-version">App v0.0.0-debug</small>
+      </span>
     </div>
   </header>
   <main>
@@ -139,23 +143,12 @@
           <div>
             <label for="key-mode">Key selection</label>
             <select id="key-mode">
-              <option value="demo">Demo key (test only)</option>
+              <option value="demo">Public demo key</option>
               <option value="custom">My own key</option>
             </select>
           </div>
         </div>
-        <div id="custom-key" hidden>
-          <div class="field-label">
-            <label for="key-file">Private key file (.pem)</label>
-            <details class="field-help">
-              <summary aria-label="More about signing key format"><span aria-hidden="true">?</span></summary>
-              <div class="field-help-popover">Use an unencrypted P-256 PKCS#8 key that matches the signing key ID.</div>
-            </details>
-          </div>
-          <input id="key-file" type="file" accept=".pem,.key">
-          <label for="key-pem">Or paste your private key</label>
-          <textarea id="key-pem" rows="5" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-        </div>
+        <button id="open-signing-key" type="button" class="secondary key-entry-trigger" hidden>Enter signing key</button>
       </fieldset>
       <fieldset>
         <legend><span class="step">4</span> Encryption (optional)</legend>
@@ -186,23 +179,12 @@
             <div>
               <label for="master-key-mode">Key selection</label>
               <select id="master-key-mode">
-                <option value="demo">Demo key (test only)</option>
+                <option value="demo">Public demo key</option>
                 <option value="custom">My own master key</option>
               </select>
             </div>
           </div>
-          <div id="custom-master-key" hidden>
-            <div class="field-label">
-              <label for="master-key-file">SUF2 master-key file (.pem)</label>
-              <details class="field-help">
-                <summary aria-label="More about master-key format"><span aria-hidden="true">?</span></summary>
-                <div class="field-help-popover">Choose a SUF2 master-key bundle. Older direct AES key files are not supported.</div>
-              </details>
-            </div>
-            <input id="master-key-file" type="file" accept=".pem">
-            <label for="master-key-pem">Or paste the master-key bundle</label>
-            <textarea id="master-key-pem" rows="4" placeholder="-----BEGIN SUF2 AES-256 MASTER KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-          </div>
+          <button id="open-master-key" type="button" class="secondary key-entry-trigger" hidden>Enter encryption key</button>
         </div>
       </fieldset>
       <div class="actions">
@@ -213,6 +195,39 @@
       <p id="status" class="help" role="status" aria-live="polite">Select valid firmware and complete required details to enable building.</p>
     </form>
     <div id="error" class="error" role="alert" tabindex="-1" hidden></div>
+    <dialog id="key-entry" aria-labelledby="key-entry-title" aria-describedby="key-entry-help">
+      <h2 id="key-entry-title">Enter your own key</h2>
+      <p id="key-entry-help">Choose one key source. It is processed locally and validated before it can be used.</p>
+      <div id="signing-key-fields" class="key-entry-fields" hidden>
+        <div class="field-label">
+          <label for="key-file">Private key file (.pem)</label>
+          <details class="field-help">
+            <summary aria-label="More about signing key format"><span aria-hidden="true">?</span></summary>
+            <div class="field-help-popover">Use an unencrypted P-256 PKCS#8 key that matches the signing key ID.</div>
+          </details>
+        </div>
+        <input id="key-file" type="file" accept=".pem,.key">
+        <label for="key-pem">Or paste your private key</label>
+        <textarea id="key-pem" rows="5" placeholder="-----BEGIN PRIVATE KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      </div>
+      <div id="master-key-fields" class="key-entry-fields" hidden>
+        <div class="field-label">
+          <label for="master-key-file">SUF2 master-key file (.pem)</label>
+          <details class="field-help">
+            <summary aria-label="More about master-key format"><span aria-hidden="true">?</span></summary>
+            <div class="field-help-popover">Choose a SUF2 master-key bundle. Older direct AES key files are not supported.</div>
+          </details>
+        </div>
+        <input id="master-key-file" type="file" accept=".pem">
+        <label for="master-key-pem">Or paste the master-key bundle</label>
+        <textarea id="master-key-pem" rows="4" placeholder="-----BEGIN SUF2 AES-256 MASTER KEY-----" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      </div>
+      <p id="key-entry-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="cancel-key-entry" type="button" class="secondary">Cancel</button>
+        <button id="confirm-key-entry" type="button">Validate and use key</button>
+      </div>
+    </dialog>
     <dialog id="result" aria-labelledby="result-title" aria-describedby="result-help">
       <div class="result-heading">
         <div>

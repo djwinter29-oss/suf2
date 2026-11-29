@@ -32,12 +32,17 @@ copy in a trusted environment before using private material.
 From the repository root:
 
 ```sh
-python -m http.server 8000 --bind 127.0.0.1 --directory host/direct/web
+tools/host/run_dashboard.sh
 ```
 
-Open `http://localhost:8000` in a current browser with WebCrypto and ES-module
-support. HTTPS or localhost is required; opening `index.html` directly as a
-`file:` URL is not supported. No build or dependency installation is needed.
+Open the URL printed by the launcher in a current browser with WebCrypto and
+ES-module support. The launcher stages a temporary copy and stamps its
+top-left app version from Git tags, commit height and working-tree state. The
+version line shows the semantic version; its tooltip contains the full Git
+identity. In VS Code, run **SUF2: Run versioned dashboard** from Tasks to use
+the same launcher. A generic static server displays the source's debug marker.
+HTTPS or localhost is required; opening `index.html` directly as a `file:`
+URL is not supported. No dependency installation is needed.
 
 ## Build a package
 

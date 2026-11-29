@@ -27,6 +27,7 @@ body { margin: 0; min-height: 100vh; }
 .brand-copy { display: grid; line-height: 1.1; }
 .brand-copy strong { font-size: .9rem; letter-spacing: .02em; }
 .brand-copy small { margin-top: .2rem; color: #c1d9d3; font-size: .68rem; }
+.brand-copy .app-version { color: #a7c7c0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 main { max-width: 1120px; margin: 0 auto; padding: 1.5rem 1.25rem 2rem; }
 .page-header { margin-bottom: 1rem; }
 h1 { font-size: clamp(1.65rem, 4vw, 2.25rem); line-height: 1.2; margin: .25rem 0 .45rem; }
@@ -36,6 +37,7 @@ p { margin: .45rem 0 .9rem; }
 .notice p:last-child { margin-bottom: 0; }
 #pack-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 #pack-form > fieldset { border: 1px solid #d4dfdc; border-top: 3px solid #0a8278; border-radius: .5rem; margin: 0; padding: .85rem 1rem 1rem; background: #fff; min-width: 0; box-shadow: 0 1px 3px #183a3510; }
+#pack-form > fieldset:not(.full-width):not(.firmware-section) { align-self: start; }
 #pack-form > .full-width, #pack-form > .firmware-section, .actions { grid-column: 1 / -1; }
 .details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem 1.25rem; }
 .field-group { min-width: 0; }
@@ -54,9 +56,10 @@ label { display: block; font-weight: 600; margin: .65rem 0 .3rem; font-size: .9r
 .field-help:hover .field-help-popover, .field-help:focus-within .field-help-popover, .field-help[open] .field-help-popover { display: block; }
 .checkbox-row { display: flex; align-items: center; gap: .45rem; position: relative; }
 .checkbox-row .checkbox { margin: .65rem 0 .3rem; }
-.key-controls { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: end; gap: .75rem; }
+.key-controls { display: grid; grid-template-columns: minmax(7.5rem, .9fr) minmax(0, 1.1fr); align-items: end; gap: .75rem; }
 .key-controls > div { min-width: 0; }
 .key-controls .field-label { margin-top: .65rem; }
+.key-entry-trigger { margin-top: .75rem; }
 #status { grid-column: 1 / -1; justify-self: end; margin: -.65rem 0 0; text-align: right; }
 input, select, textarea, button { font: inherit; }
 input, select, textarea { display: block; width: 100%; color: #173331; background: #fff; padding: .58rem .7rem; border: 1px solid #aebfba; border-radius: .3rem; }
@@ -74,8 +77,15 @@ button:disabled { border-color: #b7c2bf; background: #b7c2bf; color: #536a65; cu
 :focus-visible { outline: 3px solid #b18128; outline-offset: 3px; }
 :disabled { opacity: .65; cursor: wait; }
 .error { padding: 1rem; background: #fff0f0; border: 2px solid #ac2530; border-radius: .4rem; color: #791a22; overflow-wrap: anywhere; }
-#result { width: min(44rem, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); overflow-y: auto; margin: auto; padding: 1.2rem; border: 1px solid #d4dfdc; border-top: 3px solid #0a8278; border-radius: .5rem; color: #173331; background: #fff; box-shadow: 0 12px 40px #123b3640; }
-#result::backdrop { background: #102f2d99; backdrop-filter: blur(2px); }
+#key-entry, #result { max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); overflow-y: auto; margin: auto; padding: 1.2rem; border: 1px solid #d4dfdc; border-top: 3px solid #0a8278; border-radius: .5rem; color: #173331; background: #fff; box-shadow: 0 12px 40px #123b3640; }
+#key-entry { width: min(36rem, calc(100vw - 2rem)); }
+#result { width: min(44rem, calc(100vw - 2rem)); }
+#key-entry::backdrop, #result::backdrop { background: #102f2d99; backdrop-filter: blur(2px); }
+#key-entry h2 { margin-bottom: .35rem; }
+#key-entry > p { margin: 0 0 .85rem; }
+#key-entry .field-label { margin-top: .5rem; }
+#key-entry-error { margin: .85rem 0 0; }
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
 .result-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
 .result-heading h2 { margin-bottom: .35rem; }
 .result-heading p { margin: 0 0 .75rem; }
@@ -103,4 +113,7 @@ dd { margin: 0; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
   dl { grid-template-columns: 1fr; }
   dl { gap: .2rem; }
   dd { margin-bottom: .7rem; }
+}
+@media (max-width: 420px) {
+  .key-controls { grid-template-columns: 1fr; gap: .3rem; }
 }

@@ -617,11 +617,20 @@ test("dashboard presents package details before firmware", async () => {
   assert.match(markup, /id="product-name" type="text" value="suf2 demo"/);
   assert.match(markup, /id="family-id" type="text" value="0x12345678"/);
   assert.match(markup, /id="creator" type="text" value="demo user"/);
+  assert.match(markup, /<small>Package Builder<\/small>/);
+  assert.match(markup, /<small class="app-version">App v0\.0\.0-debug<\/small>/);
+  assert.match(markup, /<option value="demo">Public demo key<\/option>/);
   assert.match(markup, /<fieldset class="firmware-section">/);
   assert.doesNotMatch(markup, /id="timestamp"/);
   assert.ok(markup.indexOf('id="signing-key-id"') < markup.indexOf('id="key-mode"'));
   assert.ok(markup.indexOf('id="master-key-id"') < markup.indexOf('id="master-key-mode"'));
   assert.equal((markup.match(/class="key-controls"/g) ?? []).length, 2);
+  assert.match(markup, /<dialog id="key-entry"/);
+  assert.match(markup, /id="cancel-key-entry"/);
+  assert.match(markup, /id="confirm-key-entry"/);
+  assert.match(markup, /id="open-signing-key"/);
+  assert.match(markup, /id="open-master-key"/);
+  assert.doesNotMatch(markup, /id="custom-key"|id="custom-master-key"/);
   assert.match(markup, /id="pack" type="submit" disabled/);
   assert.equal((markup.match(/role="status"/g) ?? []).length, 1);
 });
@@ -643,9 +652,11 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   const controls = new Map();
   const pageEvents = new Map();
   let lastBlob;
+  let focusedId;
   const initiallyHidden = new Set([
-    "base-input", "custom-key", "custom-master-key", "encryption-options",
-    "error", "gap-fill-options", "hex-gap-controls", "view-package"
+    "base-input", "signing-key-fields", "master-key-fields", "encryption-options",
+    "error", "gap-fill-options", "hex-gap-controls", "key-entry-error",
+    "open-signing-key", "open-master-key", "view-package"
   ]);
   const element = id => {
     if (!controls.has(id)) controls.set(id, {
@@ -659,7 +670,7 @@ test("dashboard submits sparse input as regions and clears key fields after buil
       dispatchEvent(event) { this.events.get(event.type)?.(event); return true; },
       showModal() { this.open = true; },
       close() { this.open = false; this.events.get("close")?.(); },
-      focus() {},
+      focus() { focusedId = id; },
       removeAttribute(name) { delete this[name]; }
     });
     return controls.get(id);
@@ -698,9 +709,9 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   await import("../web/js/ui/app.js?dom-test");
   Object.defineProperty(form, "elements", { get: () => [...controls.values()] });
   assert.equal(element("pack").disabled, true);
-  assert.equal(element("custom-key").hidden, true);
   assert.equal(element("encryption-options").hidden, true);
-  assert.equal(element("custom-master-key").hidden, true);
+  assert.equal(element("signing-key-fields").hidden, true);
+  assert.equal(element("master-key-fields").hidden, true);
   const sparse = ihex(record(0, 0x1000, [1]), record(0, 0x2000, [2]), eof);
   element("firmware").files = [{
     name: "sparse.hex", size: sparse.length, arrayBuffer: async () => sparse.buffer
@@ -755,23 +766,56 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   const custom = await createKey();
   element("key-mode").value = "custom";
   element("key-mode").events.get("change")();
-  assert.equal(element("custom-key").hidden, false);
+  assert.equal(element("key-entry").open, true);
+  assert.equal(element("signing-key-fields").hidden, false);
   assert.equal(element("pack").disabled, true);
   element("key-pem").value = "not a PEM";
-  await form.events.get("input")({ target: element("key-pem") });
+  await element("key-pem").events.get("input")();
   assert.equal(element("pack").disabled, true);
-  assert.match(element("status").textContent, /valid unencrypted PKCS#8 P-256/);
+  await element("confirm-key-entry").events.get("click")();
+  assert.equal(element("key-entry-error").hidden, false);
+  assert.match(element("key-entry-error").textContent, /valid unencrypted PKCS#8 P-256/);
+  element("cancel-key-entry").events.get("click")();
+  assert.equal(element("key-entry").open, false);
+  assert.equal(element("key-mode").value, "demo");
+  assert.equal(element("key-pem").value, "");
+
+  element("key-mode").value = "custom";
+  element("key-mode").events.get("change")();
   element("key-pem").value = custom.pem;
-  await form.events.get("input")({ target: element("key-pem") });
+  await element("key-pem").events.get("input")();
+  await element("confirm-key-entry").events.get("click")();
+  assert.equal(element("key-entry").open, false);
   assert.equal(element("pack").disabled, false);
   await submit({ preventDefault() {} });
   assert.equal(element("result").open, true);
+  assert.equal(focusedId, "download");
   assert.equal(element("key-pem").value, "");
   assert.equal(element("pack").disabled, true);
   assert.equal(element("status").textContent, "");
+  assert.equal(element("open-signing-key").hidden, false);
+  assert.equal(element("open-signing-key").textContent, "Enter signing key");
+  element("close-result").events.get("click")();
+  assert.match(element("status").textContent, /Package ready.*Validate your custom signing key/);
+  element("open-signing-key").events.get("click")();
+  assert.equal(element("key-entry").open, true);
+  assert.equal(focusedId, "key-file");
+  assert.equal(element("key-mode").value, "custom");
+  let defaultPrevented = false;
+  element("key-entry").events.get("cancel")({ preventDefault() { defaultPrevented = true; } });
+  assert.equal(defaultPrevented, true);
+  assert.equal(element("key-entry").open, false);
+  assert.equal(element("key-mode").value, "custom");
+  element("open-signing-key").events.get("click")();
+  assert.equal(element("key-entry").open, true);
+  element("key-pem").value = custom.pem;
+  await element("key-pem").events.get("input")();
+  await element("confirm-key-entry").events.get("click")();
+  assert.equal(element("pack").disabled, false);
+  assert.equal(element("open-signing-key").textContent, "Change signing key");
   element("key-mode").value = "demo";
   element("key-mode").events.get("change")();
-  assert.equal(element("custom-key").hidden, true);
+  assert.equal(element("open-signing-key").hidden, true);
   element("encryption-mode").value = "all";
   element("encryption-mode").events.get("change")();
   assert.equal(element("encryption-options").hidden, false);
@@ -782,15 +826,19 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   await form.events.get("input")({ target: element("master-key-id") });
   assert.equal(element("pack").disabled, false);
   element("master-key-mode").value = "custom";
-  await element("master-key-mode").events.get("change")();
-  assert.equal(element("custom-master-key").hidden, false);
+  element("master-key-mode").events.get("change")();
+  assert.equal(element("key-entry").open, true);
+  assert.equal(focusedId, "master-key-file");
+  assert.equal(element("master-key-fields").hidden, false);
   assert.equal(element("pack").disabled, true);
   element("master-key-pem").value = DEMO_MASTER_KEY_PEM;
-  await form.events.get("input")({ target: element("master-key-pem") });
+  await element("master-key-pem").events.get("input")();
+  await element("confirm-key-entry").events.get("click")();
+  assert.equal(element("key-entry").open, false);
   assert.equal(element("pack").disabled, false);
+  assert.equal(element("open-master-key").hidden, false);
   element("master-key-mode").value = "demo";
-  await element("master-key-mode").events.get("change")();
-  assert.equal(element("custom-master-key").hidden, true);
+  element("master-key-mode").events.get("change")();
   assert.equal(element("pack").disabled, false);
   await submit({ preventDefault() {} });
   assert.equal(element("result").open, true, element("error").textContent);
