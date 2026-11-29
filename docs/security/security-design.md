@@ -85,9 +85,11 @@ A recommended chunk size is not a security bound: validate the
 and protected local capacity before using bounded storage or decryption buffers.
 
 Manifest fragmentation removes a universal small region cap, not resource
-limits. Each system preconfigures its protected maximum region count and
-manifest capacity before reception and boot. File metadata cannot enlarge
-them. Fragment offsets are bounded local assembly positions; exact coverage
+limits. Each system establishes protected manifest-byte and fragment/metadata
+capacities before reception; file metadata cannot enlarge them. Count
+acceptance is local policy, not a format-prescribed maximum or equality rule,
+and installed manifests remain subject to current bounds and policy at boot.
+Fragment offsets are bounded local assembly positions; exact coverage
 and successful signature verification of the complete manifest remain required.
 
 The first magic identifies SUF2, while the outer family ID filters the target

@@ -71,12 +71,12 @@ SUF2 uses a dedicated manifest rather than wrapping an existing signed-image for
 
 Only used region entries are serialized. Larger manifests may span several transport blocks, so the file format does not impose a small universal region cap. The [manifest definition](spec/suf2-specification.md#6-manifest) owns the layout, encoding bounds and fragment rules.
 
-For a given system, the bootloader knows its protected maximum region count
-before receiving anything. That fixes its maximum manifest capacity; incoming
-or retained metadata cannot enlarge it. Packages may use fewer regions without
-changing the system's maximum. Board-specific starts and sizes may restrict
-acceptance further. None of these limits permits merging across gaps or
-discarding loaded bytes.
+For a given system, the bootloader establishes protected manifest-byte and
+fragment capacities before receiving anything; incoming or retained metadata
+cannot enlarge them. The file records its actual region count. Whether the
+system requires an expected count or permits several counts is local policy,
+as are board-specific starts and sizes. None of these choices permits merging
+across gaps or discarding loaded bytes.
 
 The signed security_version reserves a product security counter now,
 so an integrator can add separately specified rollback policy later without

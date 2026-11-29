@@ -30,14 +30,14 @@ Run duplicate cases under every declared comparison method. Authenticated readba
 | Product names | ASCII names `P1` and `P2` accepted; `P3` rejected; encode under [section 6](suf2-specification.md#6-manifest) |
 | Creation metadata | Timestamp zero and empty creator unless a case changes them; encode under [section 6.2](suf2-specification.md#62-informational-creation-metadata) |
 | Security version | Signed zero by default; no rollback enforcement unless a platform case explicitly configures separate policy |
-| Region capacity | Protected R_max = 4 by default, not a format cap; larger-region cases explicitly raise trusted fixture limits under [section 6](suf2-specification.md#6-manifest) |
+| Manifest capacity and count policy | Protected M_max = 280 bytes by default, with no additional count restriction; cases may change byte capacity or configure an expected/allowed count under [section 6](suf2-specification.md#6-manifest) |
 | Block types and indices | Default existing fixtures use one manifest at zero and images 1 ... N; fragmented/interleaved fixtures use [section 5](suf2-specification.md#5-package-layout) with no type/index restriction |
 | Target family | MCU family F1 expected in the signed manifest and every collected outer header; blocks for F2 are ignored unless a case changes protected target configuration |
 | Lowest image addresses B | `0x08000000` and `0x08010000` |
 | Allowed ranges | 8,192-byte application windows at each B, so length-policy failures can be isolated; an additional non-executable test-data window `0x1FFF0000`–`0x1FFF00FF` when a sparse case uses it |
 | Maximum image | 4,096 included bytes; a contiguous image needs 16 image chunks and one manifest block; sparse regions may need more chunks |
 | Local block limit | 33 including manifest; an 8,192-byte image uses exactly 33 blocks but exceeds image policy |
-| Storage | Capacity for 32 image slots with stride S = 432 and a validated global-index-to-slot map, bounded manifest storage derived from R_max and fragment descriptors; buffer-first fixtures retain up to 33 complete blocks unless a case raises trusted limits |
+| Storage | Capacity for 32 image slots with stride S = 432 and a validated global-index-to-slot map, manifest storage bounded by M_max and fragment descriptors; buffer-first fixtures retain up to 33 complete blocks unless a case raises trusted limits |
 | Chunk sizes | Local image C = 432 and manifest-fragment C_manifest = 432 unless changed by a case; apply independent manifest-range limits under [sections 5](suf2-specification.md#5-package-layout) and [6](suf2-specification.md#6-manifest) |
 | Payload size | Normally 300 for 256-byte content; use the declaration and padding rules in [section 3](suf2-specification.md#payload-size) unless a case mutates them |
 | Encryption policy | Optional encryption unless a case specifies firmware-required, all-block-required or signed-only policy; B19 changes policy after installation |
@@ -62,7 +62,7 @@ rejection; acceptance of sparse input alone is not a verified-boot claim.
 | Format | [Transport validation](suf2-specification.md#3-uf2-derived-transport-profile): explicit type, global index, role-specific ranges/lengths, encrypted key selection, canonical payload declaration, placeholders and padding |
 | Struct | M/R consistency, name encodings, sorted/maximal region table, exact manifest coverage, image index/address order and exact per-region coverage |
 | Session | Candidate association and duplicate conflicts |
-| Policy | Product, B, every included address range, included-byte/chunk/map/storage limits and encryption requirement |
+| Policy | Product, configured region-count/section policy, B, every included address range, included-byte/chunk/map/storage limits and encryption requirement |
 | SigKey / Sig | Provisioned signing-key selection / signature verification |
 | AESKey / GCM | Provisioned nonzero master-key selection and one cached HKDF derivation per encrypted session / per-block tag verification using the actual global index, irrespective of type or storage slot |
 | Plain | Raw SHA-256 of each region's actual stored plaintext versus its signed digest; no gaps or transport padding |
@@ -105,22 +105,23 @@ Transport bounds and session association precede buffering. Local image bounds, 
 | V29 | Adjacent chunks of 1, 257 and 432 bytes in one region, with payload sizes 48, 304 and 476 and shuffled delivery | Accept with N = 3 and L = 690; mixed lengths and adjacent short chunks are valid |
 | V30 | Signing and AES IDs both 1, then both 0xFFFFFFFF, with each mapped to its correct provisioned key | Accept; unsigned boundary values and separate key namespaces are valid |
 | V32 | Empty product name and a full 12-character printable ASCII name, each explicitly accepted by protected name policy | Accept; empty is 12 zero bytes and the full-width name has no null terminator |
-| V33 | One-to-four regions under one bootloader with R_max = 4, repeated with plaintext/encrypted single-fragment manifests | Accept within the same 280-byte manifest limit; M = 160/200/240/280 and canonical declarations 204/244/284/324 |
+| V33 | One-to-four regions under one bootloader with M_max = 280 bytes and no additional count restriction, repeated with plaintext/encrypted single-fragment manifests | Accept within the same manifest-byte limit; M = 160/200/240/280 and canonical declarations 204/244/284/324 |
 | V34 | Valid timestamp zero, 0xFFFFFFFF and 0x100000000; empty and 15-character terminated creator names | Accept with otherwise valid authorization; metadata does not provide freshness or user identity |
 | V35 | Re-chunk identical signed regions using different N and valid transport fields | Accept with the same signed manifest after exact coverage; boot needs no transport chunk boundaries |
 | V36 | Fixture CSPRNG yields an all-zero salt for an encrypted run with provisioned master-key ID 1, interleaved with plaintext zero placeholders | Accept; nonzero encrypted ID selects K1, zero salt is not an unset marker, and plaintext cannot change selection |
 | V37 | Encrypted image block arrives before the encrypted manifest under incremental processing | Derive K_pkg from that block's clear salt and verify its tag before provisional storage; manifest arrival is not required for decryption |
-| V40 | Change a correctly signed package from four regions to fewer maximal regions within protected address policy; repeat under R_max = 2 with one/two regions | Accept any 1 <= R <= R_max without resizing or changing the cap; no implicit filling or discarded bytes |
+| V40 | Change a correctly signed package from four regions to fewer maximal regions within protected address policy; repeat under M_max = 200 bytes with one/two regions and no additional count restriction | Accept within unchanged byte capacity and local policy; no implicit filling or discarded bytes |
 | V41 | Valid signed security_version 0, 1 and 0xFFFFFFFF, then an older/lower value, with no separately configured rollback policy | Accept; encode/retain exact u32 and verify signature; the field alone does not enforce freshness |
 | V42 | Mixed plaintext/encrypted blocks, manifest last, buffered/deferred processing, duplicates and local reset; repeat signed-only | Exactly one HKDF derivation per session processing encrypted content, none for signed-only; exact ID/salt checks precede cache use, plaintext leaves it unchanged and a new session derives anew |
 | V43 | Independently sign for F1 and F2, each matching its protected target and every outer header; repeat each signed manifest across encryption modes and shuffled delivery | Accept only on its configured family; signing authorization and retained familyID stay unchanged across encryption choices and boot checks |
 | V44 | Authenticated readback supported: repeat processed plaintext/encrypted image and manifest fragments with canonical declarations and alignment padding during collection; repeat with platform-encrypted storage | Accept qualifying duplicates without fingerprints; repeat GCM and compare exact original context/slice; never rewrite or advance completeness |
 | V45 | Combine originals/fingerprints for unprocessed blocks with qualifying readback during collection; repeat input after collection closes | No forced early processing; closed input is ignored without comparison; duplicate-only evidence may be released, but retained-work evidence remains |
-| V46 | Mixed image/manifest-fragment useful lengths 1, 12, 256, 257 and 432 with canonical declarations; configure R_max = 8 and adequate local limits for the larger manifest fragments | Accept; exact zero alignment/tail padding and unchanged physical block size |
+| V46 | Mixed image/manifest-fragment useful lengths 1, 12, 256, 257 and 432 with canonical declarations; configure M_max = 440 bytes and adequate local limits for the larger manifest fragments | Accept; exact zero alignment/tail padding and unchanged physical block size |
 | V47 | Trace incoming handling in Collected, Verifying and Committed; repeat identical, different and malformed blocks after duplicate-proof cleanup and permitted package-key cleanup | Ignore all without incoming-triggered GCM/HKDF/readback or state changes; local retained work continues, and cleanup cannot erase data still needed by it |
 | V48 | Raise trusted limits for 5, 7, 8 and 40 maximal one-byte regions; use single-fragment and fragmented manifests as their lengths permit | Accept without a format four-region cap; preserve every region and verify exact manifest/image coverage, signature and every digest |
 | V49 | Interleave types across global indices, including an image at zero and a manifest offset-zero fragment at a nonzero index; reverse/shuffle arrival | Accept; flags select type, offsets assemble the manifest and actual global indices select unique nonces |
 | V50 | Fragment across magic, R, region-entry and signature boundaries, including one-byte fragments and manifest offsets unordered by global index; repeat with mixed encryption | Accept under optional policy and declared limits; authenticate encrypted slices before use, validate R only when its bytes are available, and verify signature only after complete assembly |
+| V51 | M_max = 440 bytes: accept R = 4 under a local exact R_expected = 4 policy; then accept R = 1, 2 and 4 under an allowed-count policy, and R = 1 ... 8 with no additional count restriction | Accept only as configured; count acceptance is independent of byte capacity, with no extra manifest field or prescribed comparison rule |
 
 V27 is retired: larger padded payload declarations are no longer valid; V46 and T78 cover canonical sizing. V31 remains retired for encrypted key ID zero. V38/V39 remain retired from the single-block revision; V49/V50 cover the newly defined fragmented layout without reusing IDs. V36 retains all-zero-salt acceptance with a nonzero key ID.
 
@@ -157,12 +158,13 @@ Send the manifest first for the named-stage checks unless stated otherwise. Expe
 | S25 | Signing-key ID zero, even with an otherwise valid signature | Struct; no implicit default key or unsigned path |
 | S26b / S26c | Product-name field with a control/non-ASCII byte / a nonzero byte after its first null | Struct; bounded parsing and canonical encoding are required even with a valid signature |
 | S27 | Validly signed names `p1`, `P1 ` and the empty name under the ordinary fixture's accepted names `P1` / `P2` | Policy; no case folding, trimming, wildcard or default-name authorization |
-| S28 | R zero, above R_max, or permitted M inconsistent with R, such as M = 160 with R = 4 | Struct before calculating variable entry/signature offsets |
+| S28 | R zero, outside the encoding bound, or permitted M inconsistent with R, such as M = 160 with R = 4 | Struct before calculating variable entry/signature offsets |
 | S29 | Signed region entries overlap, are out of order, are adjacent, or have overflowing end addresses | Struct before reads or authorization |
 | S30 | Creator has no terminator, control/non-ASCII characters or nonzero bytes after its first null | Struct, even though the field is informational |
 | S31 | Mutate timestamp, creator, security_version or any region start/length/digest while retaining a valid original signature and otherwise valid structure | Sig |
 | S32 | Plaintext block with nonzero package salt | Format; no key derivation or encrypted-session selection |
 | S33 | Change signed manifest familyID F1 to F2 without re-signing; relabel all outer headers F2 and configure protected target F2 with the same accepted product, key and ranges; use signed-only transport | Sig; matching target/header labels cannot make the old signature authorize a different family |
+| S34 | Correctly signed R = 3 manifest within M_max = 440 bytes under a local exact R_expected = 4 policy | Policy; sufficient storage and a valid signature cannot override the configured count rule |
 
 S9a/S9b and B24 are retired: there are no reserved manifest bytes. S13a/S13b and S22 are retired: N is no longer a signed field. S26a is retired: a full 12-character product name needs no terminator.
 
@@ -251,7 +253,7 @@ I4 (stored-digest check preceding AES-key selection) is retired. I10 is retired:
 | T59 | SUF2-magic blocks for another MCU family, including during collection | Ignore without session change or candidate writes; family filtering is not product authorization |
 | T60 | Encrypted manifest or image selects master-key ID zero, even when a faulty fixture mapping offers a key under zero | Reject Format before lookup, derivation, plaintext release or writes; no default-key or plaintext fallback |
 | T62 | Missing bytes within one signed region and equal-count extra bytes in a gap or another range; total L still matches | Reject exact-coverage failure, even if old candidate bytes would give matching region digests |
-| T63 | Well-formed two/four-region manifest under protected R_max = 1/2; repeat with tiny fragments | Reject ranges above M_max or parsed R above R_max before unsafe use; input never raises protected limits |
+| T63 | Well-formed two/four-region manifest under protected M_max = 160/200 bytes respectively; repeat with tiny fragments | Reject ranges or derived M above M_max before unsafe use; input never raises protected limits |
 | T64 | A correctly signed region changes its start or exceeds a configured section length constraint while remaining within generic address bounds | Reject protected region policy; a permitted count and valid signature do not override section constraints |
 | T65 | First encrypted block establishes key ID 1 and an all-zero salt; plaintext placeholders intervene; a subsequent encrypted block has the same ID but another salt and a valid tag under its own key | Reject salt association before cache use; no second derivation/rekeying, and plaintext cannot reset the selection |
 | T68 | Manifest and image numbering restart separately and both claim the same global index | Reject conflicting original blocks; producers must reject index reuse before encryption; no per-type nonce namespace |
@@ -268,7 +270,7 @@ I4 (stored-digest check preceding AES-key selection) is retired. I10 is retired:
 | T81 | Distinct global indices cover overlapping manifest bytes, including equal content and valid tags | Reject observable overlap before accepting the conflicting fragment; equal bytes do not make a new index a duplicate |
 | T82 | All global indices received but manifest coverage has a gap or extends beyond M derived from R | Reject before signature authorization; withheld global indices instead remain Incomplete |
 | T83 | Complete global receipt contains only images or only manifest fragments | Reject missing required type/image coverage; no authorization from transport completeness alone |
-| T84 | Tiny fragments supply R above the encoding bound or protected R_max, or imply M inconsistent with retained coverage | Reject before table/signature offset use or data-driven resource expansion; checked arithmetic and protected bounds remain fixed |
+| T84 | Tiny fragments supply R above the encoding bound, imply M above M_max, or imply M inconsistent with retained coverage | Reject before table/signature offset use or data-driven resource expansion; checked arithmetic and protected bounds remain fixed |
 
 T5c, T61, T66, T67 and T69 are retired: offsets, partial manifest content and type-independent positions now have defined valid meanings. V49/V50 and T79–T84 cover that layout. T72 is retired because alternative valid payload declarations no longer exist; T78 covers their rejection.
 
@@ -354,8 +356,8 @@ These require platform fixtures and are not hardware evidence merely because sim
 | B34 | Change an included byte in a remote secondary region after installation | No boot; verification covers every included region |
 | B35 | Change an excluded gap byte | No region-digest effect; independently enforced gap policy still applies, and no unauthenticated executable gap may become authorized |
 | B36 | Layout leaves executable application content in an unverified gap without an independently trusted mechanism | Reject under platform boot policy; no verified-boot claim |
-| B37 | Discard reception chunk descriptors after verified installation; boot each valid R = 1 ... 4 manifest under one R_max = 4 fixture | Valid boot using only the signed region table within fixed capacity; inconsistent M/R or missing entries fail boot |
-| B38 | Correctly signed retained manifest exceeds R_max/M_max, has inconsistent M/R or violates configured section start/length constraints | No boot; the protected cap/policy does not change to match retained metadata |
+| B37 | Discard reception chunk descriptors after verified installation; boot each valid R = 1 ... 4 manifest under one M_max = 280-byte fixture with no additional count restriction | Valid boot using only the signed region table within fixed capacity; inconsistent M/R or missing entries fail boot |
+| B38 | Correctly signed retained manifest exceeds M_max, has inconsistent M/R or violates configured count/section constraints; include R = 3 within M_max = 440 bytes when current local policy requires R_expected = 4 | No boot; the protected capacity/policy does not change to match retained metadata |
 | B39 | Valid retained signed manifest for F1 presented at boot on protected target F2, with the same accepted product, signing key, bytes and ranges | No boot without transport headers; the signed familyID must match protected boot configuration |
 | B40 | Platform storage encryption supported: store the image and retained manifest encrypted, repeat with either one encrypted alone, across supported transit modes | Same signed fields and plaintext region digests; valid commit and boot through the exact decrypted manifest and installed execution view, without SUF2 transit keys at boot |
 | B41 | Platform storage encryption supported: supply stored image ciphertext rather than the decrypted execution view to hashing; then change an included decrypted byte or switch execution to a different decryption view after verification | No boot; ciphertext hashing cannot satisfy plaintext verification, modified plaintext fails its signed digest, and execution cannot use an unchecked view |
