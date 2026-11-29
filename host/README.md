@@ -2,14 +2,23 @@
 
 SUF2 has three host applications with the same signed-only package contract:
 
-These prototypes use the previous transport draft:
+These prototypes use earlier contiguous-image drafts:
 one 256-byte manifest, a 68-byte transport header in every block, and addressed
-256-byte image chunks, with flags 0 and a plaintext manifest. The revised
-[specification](../docs/spec/suf2-specification.md#13-open-items) requires flags
-2/3 and permits encrypted manifests. CLI tools have not migrated; the dashboard
-uses revised transport only for its experimental encryption choices.
-Compatibility tests cover the previous signed-only producer contract, not
-the revised transport or complete receiver and platform conformance catalogue.
+256-byte image chunks, with flags 0 and a plaintext manifest. All current
+packers use standard UF2 first magic `0x0A324655`, not the draft's `SUF2` magic. The revised
+[specification](../docs/spec/suf2-specification.md#13-open-items) requires
+target MCU family IDs, unsigned 32-bit signing/AES key IDs, a 40-byte header without a package identifier,
+variable image chunks up to 436 bytes, flags 4/5, a fixed-width 12-byte product name,
+informational timestamp/creator metadata and a 152-to-272-byte signed table of
+one to four region starts/lengths/raw digests. Boot uses that table without
+retaining transport chunk boundaries. No packer has migrated. Dashboard
+encryption uses earlier contiguous flags 2/3, not the region-table profile.
+Current key tooling still derives 16-byte signing IDs and uses opaque 16-byte
+AES IDs; it does not implement the draft's assigned integer selectors.
+Product inputs remain opaque 16-byte IDs entered as 32 hexadecimal digits,
+not the draft's printable ASCII names.
+Compatibility tests cover the earlier producer contracts, not region-table
+conformance or the complete receiver/platform catalogue.
 
 | Application | Use |
 | --- | --- |
@@ -21,7 +30,7 @@ the revised transport or complete receiver and platform conformance catalogue.
 
 All three pack BIN, Intel HEX and little-endian ELF32/ELF64 into the previous
 draft SUF2 layout by default. The dashboard additionally offers experimental
-revised encrypted output, which current firmware rejects, and ordinary UF2 input.
+earlier per-block encrypted output, which current firmware rejects, and ordinary UF2 input.
 Authentication is mandatory.
 No tool offers an unsigned option.
 

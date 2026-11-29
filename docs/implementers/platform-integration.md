@@ -4,12 +4,32 @@ These are preliminary notes for applying the generic [secure boot trust-chain re
 
 Reference integrations are in [firmware/](../../firmware/README.md). They show the update and boot checks; they do not provision chip security features.
 
-These integrations use the previous transport draft (flags 0/1, a plaintext
-manifest and image-only GCM), not the revised per-block encryption contract in
+These integrations use the previous contiguous transport draft (flags 0/1, a
+plaintext manifest and image-only GCM), not the sparse mapped-image contract in
 the [specification](../spec/suf2-specification.md#13-open-items). They use
 incremental chunk processing into separate plaintext staging. They verify
 the candidate, copy it, verify the installed image and commit last. They do not
 demonstrate every processing or storage option permitted by the specification.
+
+No integration currently implements target MCU family IDs in SUF2 packages,
+unsigned 32-bit signing/AES key IDs, the 40-byte header without a package identifier,
+variable image chunks up to 436 bytes, 12-byte product-name validation,
+creation metadata, flags 4/5 or the variable-length signed region manifest.
+Sparse support needs per-range write/read policy, exact region coverage,
+gap-preserving erase/program operations and durable region/image/manifest
+commit and verification of every included region on each boot. A package
+containing device configuration words is not permission to program them:
+special-region sequencing, stable readback and protection of boot/security
+configuration must be established for the exact device. Unchecked gaps cannot
+be treated as authorized executable firmware.
+
+For the revised profile, each bootloader defines a protected expected region
+count before receiving a package. This fixes its manifest size at
+112 + 40 x R_expected bytes; for two regions it is 192 bytes. Check the
+received count and size against those local constants. Where the board knows
+section starts or allowed/exact lengths, enforce those additional constraints
+in its region policy. All basic range, signature, coverage and digest checks
+remain mandatory; these integrations have not implemented the revised profile.
 
 ## RP2040
 

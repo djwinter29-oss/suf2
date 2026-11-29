@@ -10,12 +10,18 @@ not a secure bootloader architecture. Integrators may buffer complete packages,
 stage encrypted blocks or process chunks incrementally. The bootloader and
 platform must enforce authentication, safe commit and per-boot verification.
 
-The current contract is a draft. Its revised per-block encryption transport
-(flags 2/3 and optional encrypted manifests) is experimental in the dashboard,
-without shared AES-key lifetime accounting. CLI producers and portable firmware
-still use the previous transport (flags 0/1 and plaintext manifests).
-Dashboard **None** preserves that compatibility; encrypted output requires a
-revised receiver. Tests do not establish full conformance or platform assurance.
+The current contract is a draft. It uses a custom `SUF2` first magic in a
+UF2-derived block layout and permits one-to-four-region images with variable
+1-to-436-byte chunks (256 recommended), target MCU family IDs, unsigned
+32-bit signing/AES key IDs and a 40-byte header without a package identifier, flags 4/5,
+a fixed-width 12-byte ASCII product name, informational creation metadata and
+a 152-to-272-byte signed region manifest for boot verification. No current
+packer or receiver implements this revision. The dashboard experimentally uses
+an earlier contiguous per-block transport (flags 2/3 and optional encrypted
+manifests), without shared AES-key lifetime accounting. CLI producers and
+portable firmware still use contiguous flags 0/1 and plaintext manifests.
+Dashboard **None** preserves that older compatibility. Existing tests do not
+establish region-table conformance or platform assurance.
 See [specification section 13](spec/suf2-specification.md#13-open-items).
 
 ## Reusable security references
@@ -32,8 +38,8 @@ These documents describe general security considerations. They are intended as s
 
 | Folder | Document | Purpose |
 | --- | --- | --- |
-| docs | [why-suf2.md](why-suf2.md) | Why SUF2 uses UF2 transport, what it adds, and the design trade-offs |
-| [spec/](spec/) | [suf2-specification.md](spec/suf2-specification.md) | SUF2 v0.1 UF2 profile, package and manifest layout, cryptographic construction and receiver rules |
+| docs | [why-suf2.md](why-suf2.md) | Why SUF2 uses UF2-derived transport, what it adds, and the design trade-offs |
+| [spec/](spec/) | [suf2-specification.md](spec/suf2-specification.md) | SUF2 v0.1 UF2-derived format, package and manifest layout, cryptographic construction and receiver rules |
 | [spec/](spec/) | [conformance.md](spec/conformance.md) | Draft portable conformance cases, planned producer checks and platform assurance tests; vectors are future work |
 | [security/](security/) | [security-design.md](security/security-design.md) | What SUF2 v0.1 does about each threat, what it leaves to the platform, and what it accepts |
 | [implementers/](implementers/) | [design-guidelines.md](implementers/design-guidelines.md) | How to build a receiver and loader safely |

@@ -23,6 +23,12 @@ AES keys use a SUF2-specific PEM block. Its base64 payload contains the
 and the 32-byte AES key. The identifier is not derived from the key; producer
 and device must use the same identifier.
 
+This is the current prototype bundle format, not the
+[revised draft's](../../docs/spec/suf2-specification.md#61-identifiers)
+assigned unsigned 32-bit signing/AES IDs. The generator and provisioning tools
+have not migrated. Do not truncate existing IDs; the new selectors require
+matching producer/device assignments and corresponding tooling changes.
+
 AES provisioning does not enable encryption in the three host packers: those
 remain signing-only. An external encryption/signing pipeline must implement the
 specification's nonce generation and shared per-key invocation budget.

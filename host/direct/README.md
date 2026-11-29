@@ -8,8 +8,20 @@ uploads, analytics, cookies, service workers, or local/session storage.
 **Encryption is experimental, not full encrypted-producer conformance.**
 It uses fresh random 12-byte nonces and rejects repeats within one package, but
 does not enforce the draft's shared AES-key lifetime invocation budget.
-Encrypted output uses the revised transport and is rejected by current SUF2
+Encrypted output uses the earlier per-block transport and is rejected by current SUF2
 firmware. Leave encryption at **None** for current-loader compatibility.
+
+**Sparse region-table support is draft-only.** The current specification uses
+a custom `SUF2` first magic, target MCU family IDs, unsigned 32-bit signing/AES key IDs,
+a 40-byte header without a package identifier, variable image chunks up to 436 bytes,
+flags 4/5, a fixed-width 12-byte product name, informational creation metadata,
+and a 152-to-272-byte signed region manifest. Boot uses its region table without
+transport chunk boundaries. This dashboard still emits contiguous-image packages. Its
+explicit HEX gap-fill option creates included filler bytes; it does not emit
+sparse packages or implement the new manifest and cryptographic domains.
+It still uses the earlier 16-byte signing and AES key IDs.
+Its product input remains an opaque 16-byte ID entered as 32 hexadecimal
+digits, not the draft's printable ASCII name.
 
 The default signing option uses the intentionally public development key
 bundled with the page, on both localhost and GitHub Pages. It is only for
@@ -109,7 +121,7 @@ UF2 blocks with a 68-byte transport header and 256-byte image chunks. Block 0
 has address zero; image blocks carry their intended execution addresses.
 Transport flags, AES-key identifier, nonce and tag are zero in signed-only
 packages. The manifest contains one plaintext digest and no encryption fields.
-Encrypted output uses the revised draft's flags 2/3 and `SUF2-BLOCK-AEAD`,
+Encrypted output uses the earlier per-block draft's flags 2/3 and `SUF2-BLOCK-AEAD`,
 binding the actual block number, including 0 for the manifest. Plaintext blocks
 have zero AES-key ID, nonce and tag; encrypted blocks use one AES-key ID and
 carry their own nonce and tag. All useful lengths, addresses and signed fields
