@@ -7,10 +7,10 @@
 
 #include "hardware/flash.h"
 #include "hardware/sync.h"
-#include "image_check.h"
+#include "update/image_verify.h"
 #include "pico/platform.h"
 #include "suf2_board_config.h"
-#include "update_helpers.h"
+#include "update/internal.h"
 
 _Static_assert(FLASH_SECTOR_SIZE == BOOT_STORE_SECTOR_SIZE, "unsupported flash erase unit");
 _Static_assert(FLASH_PAGE_SIZE == BOOT_STORE_PAGE_SIZE, "unsupported flash program unit");

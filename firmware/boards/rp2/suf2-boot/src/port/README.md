@@ -28,12 +28,12 @@ Native verifier tests and ESP32-S3 recovery
 reuse the crypto adapter. The configurable native test-key provider
 is test-only; it is not linked into the RP2 loader.
 
-[suf2_disk_port.c](suf2_disk_port.c) implements the
+[suf2_disk_port.c](../usb/suf2_disk_port.c) lives with the USB sources and implements the
 [disk-write contract](../../../../../suf2/include/port/suf2_disk_port.h). It owns
 partial-sector assembly and forwards complete sectors to the demo receiver.
 The USB write callback lives with this adapter; the remaining USB callbacks
-stay in [msc_disk.c](../msc_disk.c). The reset declared in
-private [loader.h](../loader.h) discards incomplete writes on
+stay in [msc.c](../usb/msc.c). The reset declared in
+private [msc.h](../usb/msc.h) discards incomplete writes on
 initialization, eject and disconnect. This source is linked into the loader
 only, not the portable disk or crypto libraries. USB runtime validation is
 manual on the board.

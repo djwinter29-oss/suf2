@@ -1,8 +1,8 @@
 #pragma once
 
-#include "image_check.h"
+#include "update/image_verify.h"
 #ifndef BOOTLOADER_BUILD
-#include "receiver.h"
+#include "update/receiver.h"
 #endif
 
 typedef enum { META_EMPTY, META_PENDING, META_COMMITTED } meta_state_t;

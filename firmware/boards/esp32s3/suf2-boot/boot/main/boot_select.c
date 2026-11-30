@@ -1,9 +1,9 @@
 #include "bootloader_init.h"
 #include "bootloader_utility.h"
 #include "esp_log.h"
-#include "flash_store.h"
-#include "update_request.h"
-#include "suf2_config.h"
+#include "storage/flash_store.h"
+#include "boot/update_request.h"
+#include "suf2_board_config.h"
 
 static const char *TAG = "suf2_boot";
 

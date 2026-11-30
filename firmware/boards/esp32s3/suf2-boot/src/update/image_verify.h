@@ -1,6 +1,6 @@
 #pragma once
 
-#include "update_helpers.h"
+#include "internal.h"
 
 static inline uint32_t boot_region_start(const boot_manifest_t *manifest, uint32_t index)
 {

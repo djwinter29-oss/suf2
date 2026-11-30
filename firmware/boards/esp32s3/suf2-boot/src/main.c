@@ -8,10 +8,10 @@
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
-#include "flash_store.h"
-#include "suf2_config.h"
-#include "usb.h"
-#include "receiver.h"
+#include "storage/flash_store.h"
+#include "suf2_board_config.h"
+#include "usb/msc.h"
+#include "update/receiver.h"
 
 #define MAX_BLOCKS SUF2_MAX_PACKAGE_BLOCKS
 

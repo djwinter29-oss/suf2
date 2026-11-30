@@ -17,6 +17,21 @@ tests are manual on real hardware. PR9 and B43-B45 remain intended integration
 cases; the former retained demo fixtures are removed and are not current
 executed evidence.
 
+Run `python3 tests/firmware/native/report_conformance.py
+build/tests-firmware/native/suf2_verify_package` to execute the native package
+unittests and persist JSON evidence in the test build directory. The report
+lists every catalogue ID it finds, the related unittest result where mapped,
+and both an evidence disposition and a `full_case_disposition`. **Partial**
+means only the named related assertion passed; the full case remains **Not
+run**. Retired cases are **N/A**, and the report explicitly does not claim full
+conformance. `SUF2_TEST_MAX_REGIONS` selects the report suffix, so default and
+eight-region build trees retain separate
+`suf2-conformance-evidence-4.json` / `suf2-conformance-evidence-8.json`
+reports. The helper can be registered as one CTest test by passing the verifier
+target path and retaining the build's `SUF2_TEST_MAX_REGIONS` environment.
+The JSON `overall` is `partial` when the suite succeeds and `failure` otherwise;
+a failed suite also exits nonzero. Neither value establishes a full-case pass.
+
 ### Existing implementation coverage
 
 The following map identifies existing assertions related to catalogue cases.
@@ -38,13 +53,16 @@ reported; passing a subset must not upgrade the whole case to Pass.
 
 | Related IDs | Existing test / fixture | Verified library assertion |
 | --- | --- | --- |
-| V1, V4, V18, V22, V33, V48, V50 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; `dashboard.json` | Signed, firmware-encrypted and fully encrypted one/two/four-region vectors authenticate and match every region digest; eight-region fragmented vector rejects at the default bound and accepts in the enlarged build. Other counts and fragmentation boundaries remain separate cases |
-| V19-V21, V28, V30, V50 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; custom WebCrypto vectors | Selective and manifest-only encryption, full-capacity plaintext/encrypted image blocks, alternate/maximum key IDs, and mixed-encryption fragments splitting magic, count and region entries verify all digests. Other interleavings and fragmentation patterns remain separate cases |
+| V1, V4, V18, V22, V33 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; `dashboard.json` | Signed, firmware-encrypted and fully encrypted one/two/four-region vectors authenticate and match every region digest. Other counts and fragmentation boundaries remain separate cases |
+| V19-V21, V28, V30 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; custom WebCrypto vectors | Selective and manifest-only encryption, full-capacity plaintext/encrypted image blocks, alternate/maximum key IDs, and mixed-encryption fragments splitting magic, count and region entries verify all digests. Other interleavings and fragmentation patterns remain separate cases |
 | V30, E1, E3 | `test_alternate_key_ids_require_exact_authorized_mappings`, `test_full_capacity_image_last_byte_is_authenticated_or_hashed` | Unknown signing/master mappings reject even with the correct test key under another ID; changing the last useful byte of a full-capacity image block rejects in plaintext and encrypted transport |
-| V50 | `test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages` | A shortened plaintext fragment leaving a gap, or a relocated plaintext fragment causing overlap, cannot produce successful package verification |
+| V33 | `test_supported_region_count_boundaries_verify_frozen_packages` | Frozen one-region and highest available supported-count packages verify through the package utility; does not establish other counts or section policies |
+| I1 | `test_changed_plaintext_in_each_image_block_is_rejected_by_package_verification` | Each image block in the highest supported multi-region frozen package has a useful plaintext byte changed independently; verification rejects every mutation against the original signed region digests |
 | V5 | `test_reverse_arrival_uses_global_indices_not_address_sorting` | Reversed package-block arrival authenticates and verifies coverage/digests; no storage or boot assertions |
 | V53 | `test_manifest_hashes_the_domain_and_unsigned_bytes_once_before_verification`; `test_crypto_vectors.py` | Mocked exact domain/unsigned bytes and frozen WebCrypto message-hashing signature checked through the prehashed provider; other signature-construction variants remain separate cases |
-| V54, T51 | `test_image_index_order_is_not_repaired_by_sorting_addresses` | Valid signed-only two-chunk package accepts; swapping its image indices rejects canonical coverage |
+| T51 | `test_image_index_order_is_not_repaired_by_sorting_addresses` | Valid signed-only two-chunk package accepts; swapping its image indices rejects canonical coverage |
+| T18c, T18d, T18e, T36 | `test_package_block_count_boundaries_and_indices_are_enforced` | A frozen two-block package accepts; zero, one, mismatched and maximum counts or an out-of-range image index reject |
+| I9, T49, T54 | `test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages` | Shortening useful data rejects coverage; moving its address rejects exact coverage; moving it across the next chunk rejects overlap |
 | S2a-S2d, S3b | `test_manifest_signature_scalar_boundaries_reject_before_provider_calls` | Zero r/s, r/s equal to the order, and the smallest high-S reject without provider calls; maximum permitted r/low-S reach authentication; mocked provider |
 | S1, E1, E3 | `test_signature_plaintext_and_encrypted_tag_mutations_are_rejected` | Changed signature, image plaintext, GCM tag and ciphertext cannot produce a successful package verification |
 | S28-S30 | `test_manifest_requires_exact_length_and_bounded_regions`, `test_manifest_rejects_adjacent_overlapping_empty_and_wrapping_regions`, `test_manifest_validates_name_encodings` | Exact length, region ordering/bounds and name constraints reject before publishing views; portable API with mocked provider |

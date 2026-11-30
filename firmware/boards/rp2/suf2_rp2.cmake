@@ -164,15 +164,18 @@ endfunction()
 function(suf2_rp2_add_loader TARGET)
     set(src "${SUF2_RP2_DIR}/suf2-boot/src")
     add_executable(${TARGET}
-        ${src}/loader_main.c ${src}/flash_store.c ${src}/boot_jump.c
-        ${src}/msc_disk.c ${src}/usb_descriptors.c ${src}/port/suf2_disk_port.c
-        ${src}/receiver.c ${src}/image_check.c ${src}/port/suf2_key_port.c)
+        ${src}/main.c ${src}/boot/app_handoff.c
+        ${src}/storage/flash_store.c
+        ${src}/update/receiver.c ${src}/update/image_verify.c
+        ${src}/usb/msc.c ${src}/usb/descriptors.c ${src}/usb/suf2_disk_port.c
+        ${src}/port/suf2_key_port.c)
     # Keep only the deployable UF2 at the build root.
     set_target_properties(${TARGET} PROPERTIES
         OUTPUT_NAME "${SUF2_BOARD_NAME}"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-    target_include_directories(${TARGET} PRIVATE ${src}
+    # Generated key headers include the demo's update_types.h.
+    target_include_directories(${TARGET} PRIVATE ${src} "${src}/update" "${src}/usb"
         "${SUF2_GENERATED_DIR}")
     target_link_libraries(${TARGET} PRIVATE
         pico_stdlib pico_unique_id hardware_flash hardware_watchdog tinyusb_device suf2)

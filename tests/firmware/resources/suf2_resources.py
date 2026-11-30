@@ -180,8 +180,42 @@ def collect(build):
     }
 
 
+def check_limits(report, max_core_frame=None, max_disk_bytes=None):
+    """Check selected regression ceilings, never a complete runtime RAM budget."""
+    if max_core_frame is not None:
+        frames = [frame for frame in report["frames"] if frame["category"] == "core"]
+        if not frames:
+            raise ValueError("No core frames available for the requested regression limit")
+        for frame in frames:
+            if frame["kind"] != "static" or frame["bytes"] > max_core_frame:
+                raise ValueError(f"Core frame regression: {frame['function']} "
+                                 f"uses {frame['bytes']} bytes ({frame['kind']}), limit {max_core_frame}")
+    if max_disk_bytes is not None:
+        layouts = report["target_layouts"]
+        if not layouts or any("disk" not in layout["bytes"] for layout in layouts):
+            raise ValueError("No disk layout available for the requested regression limit")
+        for layout in layouts:
+            size = layout["bytes"]["disk"]
+            if size > max_disk_bytes:
+                raise ValueError(f"Disk storage regression: {size} bytes, limit {max_disk_bytes}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_directory", type=Path)
+    parser.add_argument("--max-core-frame", type=int, help="Regression ceiling for each static core frame, not total stack")
+    parser.add_argument("--max-disk-bytes", type=int, help="Regression ceiling for sizeof(suf2_disk_t)")
     args = parser.parse_args()
-    print(json.dumps(collect(args.build_directory.resolve()), indent=2))
+    for limit in (args.max_core_frame, args.max_disk_bytes):
+        if limit is not None and limit < 1:
+            parser.error("Resource regression limits must be positive")
+    try:
+        report = collect(args.build_directory.resolve())
+        check_limits(report, args.max_core_frame, args.max_disk_bytes)
+        report["regression_limits"] = {
+            "max_core_frame": args.max_core_frame, "max_disk_bytes": args.max_disk_bytes,
+            "whole_system_budget": False,
+        }
+    except ValueError as error:
+        parser.exit(1, f"Resource check failed: {error}\n")
+    print(json.dumps(report, indent=2))

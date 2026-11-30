@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-#include "image_check.h"
-#include "update_helpers.h"
+#include "image_verify.h"
+#include "internal.h"
 #include <string.h>
 
 suf2_status_t boot_package_id(const uint8_t *manifest, uint32_t length, uint8_t id[16])

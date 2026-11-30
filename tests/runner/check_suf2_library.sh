@@ -10,7 +10,7 @@ sanitizers=${SUF2_SANITIZERS:-address,undefined}
 cmake -S "$repo/firmware/suf2" -B "$build/core-only" -DSUF2_ENABLE_SANITIZERS=OFF
 cmake --build "$build/core-only" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 printf -v custom_info '%04096d' 0
-for profile in default compact sanitized custom-info empty-info; do
+for profile in default compact sanitized custom-info empty-info provider; do
     args=(-DSUF2_ENABLE_SANITIZERS=OFF)
     if [[ $profile == compact ]]; then
         args+=(-DSUF2_SHA256_CTX_SIZE=256 -DSUF2_GCM_CTX_SIZE=1024
@@ -22,6 +22,8 @@ for profile in default compact sanitized custom-info empty-info; do
               "-DSUF2_TEST_CUSTOM_DISK_INFO=$custom_info" -DSUF2_DISK_TEXT_SIZE=128)
     elif [[ $profile == empty-info ]]; then
         args+=(-DSUF2_TEST_CUSTOM_DISK_INFO= -DSUF2_DISK_TEXT_SIZE=128)
+    elif [[ $profile == provider ]]; then
+        args+=(-DSUF2_TEST_PROVIDER_CHECKS=ON)
     fi
     cmake -S "$repo/tests/firmware/consumer" -B "$build/consumer-$profile" \
         -DCMAKE_BUILD_TYPE=Release "${args[@]}"

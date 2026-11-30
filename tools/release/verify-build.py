@@ -33,7 +33,7 @@ ABSOLUTE_FAMILY = 0xE48BFF57
 
 
 def config(build: Path, board: str) -> dict[str, object]:
-    header = build / ("suf2-boot/generated/suf2_config.h" if board == "esp32s3" else "generated/suf2_board_config.h")
+    header = build / ("suf2-boot" if board == "esp32s3" else "") / "generated/suf2_board_config.h"
     text = header.read_text()
     values: dict[str, object] = {}
     names = ("SUF2_APP_OFFSET", "SUF2_SLOT_SIZE")

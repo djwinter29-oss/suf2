@@ -16,11 +16,11 @@
 #include "pico/stdlib.h"
 #include "tusb.h"
 
-#include "boot_jump.h"
-#include "flash_store.h"
-#include "loader.h"
-#include "image_check.h"
-#include "receiver.h"
+#include "boot/app_handoff.h"
+#include "storage/flash_store.h"
+#include "usb/msc.h"
+#include "update/image_verify.h"
+#include "update/receiver.h"
 #include "suf2_board_config.h"
 
 #define APP_BASE (XIP_BASE + SUF2_APP_OFFSET)

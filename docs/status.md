@@ -14,6 +14,10 @@ This file records what is and is not done. The [specification](spec/suf2-specifi
 - The catalogue now maps additional implementation assertions to related cases,
   with fixture/strategy differences stated explicitly. This mapping does not
   mark unexecuted full catalogue cases as passed.
+- Default and enlarged native builds emit a machine-readable catalogue
+  disposition report with executed package-assertion results. Partial evidence
+  is distinct from full-case passes; unexecuted cases remain Not run and
+  out-of-scope cases are explicitly N/A for this host-only reporting scope.
 
 ## Implementation status
 
@@ -60,7 +64,13 @@ Library checks do not execute the ESP32-S3 ROM crypto port or establish hardware
 
 The portable library now exports sanitizer runtime link requirements to
 consumers. Independent C/C++ checks cover default, compact and sanitized
-configurations. Local fuzz campaigns explicitly select UBSan: both GCC and
+configurations, empty/full-cluster disk messages, and reuse of provider
+qualification from an independent project. The provider-check helper links
+the selected crypto target directly; it does not inherit a second backend
+through the core library. Native CI also rejects core-frame or disk-layout
+growth beyond its explicit regression ceilings. These are not board RAM
+budgets or evidence that another provider has been qualified.
+Local fuzz campaigns explicitly select UBSan: both GCC and
 Clang ASan runtimes fail during allocator address-space initialization on the
 current AArch64 development host. Default CI campaigns retain ASan+UBSan;
 their results must be reported separately from local UBSan evidence.

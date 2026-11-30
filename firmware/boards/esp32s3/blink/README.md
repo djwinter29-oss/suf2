@@ -6,7 +6,8 @@ The app toggles an external LED on GPIO2 every 500 ms. Change
 suitable GPIO. Do not choose pins used for USB, flash or board peripherals.
 
 Type `u` on UART to set the one-shot RTC request and restart into SUF2 recovery.
-This helper uses IDF's reserved eight-byte custom RTC FAST region on CPU0;
+The shared [recovery-request helper](../suf2-boot/src/boot/update_request.h)
+uses IDF's reserved eight-byte custom RTC FAST region on CPU0;
 keep the shared reservation and CRC-exclusion settings.
 
 Install **`blink.suf2` through SUF2BOOT**. The native `blink.bin` is the signing

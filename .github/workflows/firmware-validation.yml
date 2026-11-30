@@ -47,6 +47,7 @@ jobs:
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           tools/firmware/build.sh --test-only
           python3 tests/firmware/resources/suf2_resources.py build/tests-firmware \
+            --max-core-frame 2048 --max-disk-bytes 4800 \
             > build/tests-firmware/resource-report.json
           python3 tests/firmware/native/test_crypto_vectors.py build/tests-firmware/native/suf2_crypto_vectors \
             > build/tests-firmware/crypto-allocations.jsonl
@@ -74,6 +75,8 @@ jobs:
           path: |
             build/tests-firmware/resource-report.json
             build/tests-firmware/crypto-allocations.jsonl
+            build/tests-firmware/native/conformance-report.json
+            build/validation/firmware-fuzz/native/conformance-report.json
             build/validation/firmware-fuzz/*-campaign.log
             build/validation/firmware-fuzz/*-reachability.log
           if-no-files-found: warn

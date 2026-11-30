@@ -55,6 +55,50 @@ class PackageVerification(unittest.TestCase):
                     "image_bytes": sum(len(bytes.fromhex(r["plaintext_hex"])) for r in vector["regions"])
                 })
 
+    def test_supported_region_count_boundaries_verify_frozen_packages(self):
+        supported = [v for v in FIXTURE["vectors"] if len(v["regions"]) <= MAX_REGIONS]
+        if not supported:
+            self.skipTest("build supports none of the frozen region-count fixtures")
+        for vector in (next(v for v in supported if len(v["regions"]) == 1),
+                       max(supported, key=lambda v: len(v["regions"]))):
+            with self.subTest(vector=vector["name"]):
+                result = self.run_vector(vector)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["regions"], len(vector["regions"]))
+
+    def test_changed_plaintext_in_each_image_block_is_rejected_by_package_verification(self):
+        supported = [v for v in FIXTURE["vectors"] if len(v["regions"]) <= MAX_REGIONS]
+        if not supported:
+            self.skipTest("build supports none of the frozen region-count fixtures")
+        vector = max(supported, key=lambda v: len(v["regions"]))
+        original = bytes.fromhex(vector["package_hex"])
+        baseline = self.run_vector(vector, original)
+        self.assertEqual(baseline.returncode, 0, baseline.stderr)
+        for block_index in range(1, len(original) // 512):
+            with self.subTest(block_index=block_index):
+                package = bytearray(original)
+                package[block_index * 512 + 76] ^= 1
+                self.assert_rejected(self.run_vector(vector, package))
+
+    def test_package_block_count_boundaries_and_indices_are_enforced(self):
+        vector = next(v for v in FIXTURE["vectors"] if v["name"] == "signed-short")
+        original = bytes.fromhex(vector["package_hex"])
+        result = self.run_vector(vector, original)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        for count in (0, 1, 3, 0xFFFFFFFF):
+            with self.subTest(num_blocks=count):
+                package = bytearray(original)
+                for offset in range(0, len(package), 512):
+                    struct.pack_into("<I", package, offset + 24, count)
+                self.assert_rejected(self.run_vector(vector, package))
+
+        for block_index in (2, 0xFFFFFFFF):
+            with self.subTest(block_index=block_index):
+                package = bytearray(original)
+                struct.pack_into("<I", package, 512 + 20, block_index)
+                self.assert_rejected(self.run_vector(vector, package))
+
     def test_reverse_arrival_uses_global_indices_not_address_sorting(self):
         for vector in FIXTURE["vectors"]:
             if len(vector["regions"]) > MAX_REGIONS:
@@ -66,14 +110,15 @@ class PackageVerification(unittest.TestCase):
 
     def test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages(self):
         vector = next(v for v in FIXTURE["vectors"] if v["name"] == "selective-fragmented")
-        for overlap in (False, True):
-            with self.subTest(overlap=overlap):
+        for mutation in ("shortened", "displaced", "overlap"):
+            with self.subTest(mutation=mutation):
                 package = bytearray.fromhex(vector["package_hex"])
-                if overlap:
-                    struct.pack_into("<I", package, 512 + 12, 2)
-                else:
+                if mutation == "shortened":
                     struct.pack_into("<I", package, 512 + 32, 15)
                     package[512 + 76 + 15:512 + 508] = bytes(432 - 15)
+                else:
+                    address = 2 if mutation == "displaced" else 4
+                    struct.pack_into("<I", package, 512 + 12, address)
                 self.assert_rejected(self.run_vector(vector, package))
 
     def test_full_capacity_image_last_byte_is_authenticated_or_hashed(self):

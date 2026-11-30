@@ -1,7 +1,7 @@
 #include <string.h>
 
 #include "tusb.h"
-#include "loader.h"
+#include "msc.h"
 #include "suf2/suf2_disk.h"
 
 static suf2_disk_t disk;

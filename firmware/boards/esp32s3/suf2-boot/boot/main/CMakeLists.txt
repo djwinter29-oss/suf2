@@ -1,13 +1,14 @@
-get_filename_component(_repo "${CMAKE_CURRENT_LIST_DIR}/../../../../../../.." REALPATH)
+get_filename_component(_repo "${CMAKE_CURRENT_LIST_DIR}/../../../../../.." REALPATH)
 get_filename_component(_generated "${SDKCONFIG}" DIRECTORY)
-set(_loader "${CMAKE_CURRENT_LIST_DIR}/../..")
+set(_loader "${CMAKE_CURRENT_LIST_DIR}/../../src")
 set(_port "${_loader}/port")
 idf_component_register(
     SRCS "boot_select.c" "${_port}/suf2_crypto_port.c" "${_port}/suf2_key_port.c"
         "${_repo}/firmware/suf2/src/suf2_status.c" "${_repo}/firmware/suf2/src/suf2_manifest.c"
         "${_repo}/firmware/suf2/src/suf2_region.c"
-        "${_loader}/image_check.c" "${_loader}/flash_store.c"
-    INCLUDE_DIRS "${_repo}/firmware/suf2/include" "${_loader}" "${_port}" "${_generated}/generated"
+        "${_loader}/update/image_verify.c" "${_loader}/storage/flash_store.c"
+    INCLUDE_DIRS "${_repo}/firmware/suf2/include" "${_loader}" "${_loader}/update"
+        "${_generated}/generated"
     PRIV_INCLUDE_DIRS "${_repo}/firmware/suf2/src"
     REQUIRES bootloader bootloader_support micro-ecc spi_flash)
 target_compile_features(${COMPONENT_LIB} PRIVATE c_std_11)

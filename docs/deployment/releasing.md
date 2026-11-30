@@ -17,9 +17,13 @@ reusable workflows.
   [tests/firmware/](../../tests/firmware/). System checks do not run demo boot,
   storage or USB code; bootloader runtime validation is manual on real hardware.
 - Uploads the unit-test reports, including JUnit XML.
+- Retains catalogue-disposition JSON from default and enlarged native builds.
+  Executed package assertions provide partial evidence, not full-case passes.
 - Retains compiler/layout resource reports for native and board builds and
   native requested-allocation samples. These do not replace target stack/heap
-  measurements or establish a whole-system RAM bound.
+  measurements or establish a whole-system RAM bound. The native default
+  profile enforces per-core-frame and disk-layout regression ceilings; see
+  [resource evidence](../../firmware/README.md#resource-evidence-and-remaining-platform-gates).
 - Builds the RP2040 and RP2350 loaders with the published development test keys.
 - Cross-builds the ESP32-S3 custom bootloader, USB recovery app and signed native
   blink example with the pinned ESP-IDF/TinyUSB libraries. Checks flash arguments,
@@ -53,6 +57,27 @@ You can run most of this locally with `tools/host/run_tests.sh`,
 `tools/firmware/build.sh all --test` and `tests/runner/syntax-check-shell.sh`.
 
 ## Cutting a release
+
+### Qualification claims
+
+Prototype host-tool releases do not establish product qualification. Before
+claiming a product integration is qualified, the product owner must record:
+
+- The exact library revision, wire profile, provider, configuration and producer
+  compatibility, with applicable conformance results and explicit exclusions.
+- Chosen static-RAM, stack and heap budgets, manual maximum-load measurements
+  on the actual device, and margin against each budget. Native compiler frames
+  and requested-allocation samples are not substitutes.
+- Manual install, interruption, recovery and per-boot checks on the actual
+  hardware and its intended trust/provisioning configuration.
+- An independent security assessment, its scope and disposition of findings.
+
+These are open gates until evidence is recorded. Do not mark them passed from
+CI builds, dry runs, host crypto tests or the native resource growth checks.
+Do not automate security provisioning or flash attached devices merely to
+complete this checklist.
+
+### Publication procedure
 
 For the first publication of a format, record its frozen contract, including
 the per-block discriminator, and identify the matching producer and receiver

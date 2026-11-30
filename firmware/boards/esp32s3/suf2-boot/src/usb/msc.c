@@ -6,7 +6,7 @@
 #include "esp_mac.h"
 #include "esp_private/usb_phy.h"
 #include "tusb.h"
-#include "usb.h"
+#include "msc.h"
 
 static suf2_disk_t *drive;
 static void (*on_unmount)(void);

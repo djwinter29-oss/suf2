@@ -14,8 +14,9 @@ add_test(NAME suf2_fuzz_runner
 add_test(NAME suf2_resource_reports
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../resources/test_resource_reports.py)
 add_test(NAME suf2_package_verification
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_package_verification.py
-        $<TARGET_FILE:suf2_verify_package>)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/report_conformance.py
+        $<TARGET_FILE:suf2_verify_package>
+        --output ${CMAKE_CURRENT_BINARY_DIR}/conformance-report.json)
 set_tests_properties(suf2_package_verification PROPERTIES
     ENVIRONMENT "SUF2_TEST_MAX_REGIONS=${SUF2_MAX_REGIONS}")
 
@@ -31,21 +32,8 @@ add_test(NAME suf2_crypto_seed_reachability
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../fuzz/check_seeds.py
         $<TARGET_FILE:suf2_fuzz_smoke>)
 
-add_executable(suf2_crypto_vectors test_crypto_vectors.c)
-target_link_libraries(suf2_crypto_vectors PRIVATE suf2_core)
-target_compile_options(suf2_crypto_vectors PRIVATE -Wall -Wextra -Werror)
-if (SUF2_REPORT_STACK_USAGE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_sources(suf2_crypto_vectors PRIVATE ../resources/crypto_allocations.c)
-    target_compile_definitions(suf2_crypto_vectors PRIVATE SUF2_MEASURE_ALLOCATIONS)
-    target_link_options(suf2_crypto_vectors PRIVATE -Wl,--wrap=calloc,--wrap=free)
-endif()
-if (SUF2_ENABLE_SANITIZERS)
-    target_compile_options(suf2_crypto_vectors PRIVATE -fsanitize=${SUF2_SANITIZERS} -fno-omit-frame-pointer)
-    target_link_options(suf2_crypto_vectors PRIVATE -fsanitize=${SUF2_SANITIZERS})
-endif()
-add_test(NAME suf2_independent_crypto_vectors
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_crypto_vectors.py
-        $<TARGET_FILE:suf2_crypto_vectors>)
+include(provider_checks.cmake)
+suf2_add_provider_checks(suf2_crypto_vectors suf2_crypto_mbedtls)
 
 if (SUF2_BUILD_FUZZER)
     get_target_property(_core_sources suf2_core SOURCES)

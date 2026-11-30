@@ -1,6 +1,6 @@
 #include "receiver.h"
-#include "image_check.h"
-#include "update_helpers.h"
+#include "image_verify.h"
+#include "internal.h"
 
 #include <string.h>
 

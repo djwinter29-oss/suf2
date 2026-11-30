@@ -5,7 +5,7 @@
 
 #include <string.h>
 
-#include "suf2_config.h"
+#include "suf2_board_config.h"
 
 #ifdef BOOTLOADER_BUILD
 #include "bootloader_flash_priv.h"

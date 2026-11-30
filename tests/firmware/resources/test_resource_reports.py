@@ -63,6 +63,24 @@ class ResourceReports(unittest.TestCase):
             report = resources.collect(self.build)
         self.assertEqual(report["compiler"], "idf-fixture-gcc version")
 
+    def test_regression_limits_accept_boundary_and_reject_growth_or_dynamic_frames(self):
+        report = {"frames": [{"category": "core", "function": "hash", "bytes": 48, "kind": "static"}],
+                  "target_layouts": [{"bytes": {"disk": 128}}]}
+        resources.check_limits(report, 48, 128)
+        with self.assertRaisesRegex(ValueError, "Core frame regression"):
+            resources.check_limits(report, 47, 128)
+        with self.assertRaisesRegex(ValueError, "Disk storage regression"):
+            resources.check_limits(report, 48, 127)
+        report["frames"][0]["kind"] = "dynamic"
+        with self.assertRaisesRegex(ValueError, "Core frame regression"):
+            resources.check_limits(report, 48, 128)
+
+    def test_requested_limits_require_measurement_evidence(self):
+        with self.assertRaisesRegex(ValueError, "No core frames"):
+            resources.check_limits({"frames": []}, max_core_frame=48)
+        with self.assertRaisesRegex(ValueError, "No disk layout"):
+            resources.check_limits({"target_layouts": [{"bytes": {"region": 144}}]}, max_disk_bytes=128)
+
 
 if __name__ == "__main__":
     unittest.main()

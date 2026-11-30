@@ -6,7 +6,7 @@
 
 #include <stdint.h>
 
-#include "receiver.h"
+#include "update/receiver.h"
 
 typedef enum { META_EMPTY, META_PENDING, META_COMMITTED } meta_state_t;
 

@@ -8,14 +8,28 @@ Collection and installation are private to this demo, not library APIs.
 Implementation files and private headers live under [src/](src/).
 Project CMake configuration and this guide stay at the top level.
 
-- [receiver.c](src/receiver.c): collection, duplicate checks and coverage.
-- [image_check.c](src/image_check.c): local image policy, region reads and digest comparison.
-- [flash_store.c](src/flash_store.c): direct hardware writes, retained-manifest
+- [main.c](src/main.c): top-level boot/update flow and status reporting.
+- [app_handoff.c](src/boot/app_handoff.c): vector-table checks and application
+  handoff.
+- [update/](src/update/): receiver collection, duplicate/coverage checks,
+  [image verification](src/update/image_verify.c), region hashing and private
+  [update internals](src/update/internal.h).
+- [flash_store.c](src/storage/flash_store.c): direct hardware writes, retained-manifest
   journal and commit. The demo streams into its single application slot;
   there is no generic storage configuration or buffered copy-install path.
-- `src/port/`: the example Mbed TLS backend,
-  [bundled-key implementation](src/port/suf2_key_port.c), and
-  [disk-write implementation](src/port/suf2_disk_port.c).
+- [usb/](src/usb/): TinyUSB configuration, descriptors, mass-storage callbacks
+  and the [disk-write implementation](src/usb/suf2_disk_port.c).
+  [msc.c](src/usb/msc.c) binds the virtual drive to TinyUSB;
+  [descriptors.c](src/usb/descriptors.c) defines USB device identity and interfaces.
+- [port/](src/port/): the reusable example Mbed TLS backend and RP2
+  [bundled-key implementation](src/port/suf2_key_port.c).
+
+[msc.h](src/usb/msc.h) is the private contract between the main loop and USB
+mass storage. Only [main.c](src/main.c) remains at the source root.
+The loader uses one explicit CMake source list; these folders do not introduce
+additional libraries or change update/boot behavior.
+Port source names match their external contract headers; `update_types.h`
+keeps the name used by generated key headers.
 
 Runtime validation belongs to the board or product integrator and is manual on
 real hardware. See the [manual checklist](../../../README.md#manual-bootloader-validation).

@@ -1,7 +1,7 @@
 get_filename_component(SUF2_ESP32_DIR "${CMAKE_CURRENT_LIST_DIR}" REALPATH)
 get_filename_component(SUF2_REPO_DIR "${SUF2_ESP32_DIR}/../../.." REALPATH)
 set(SDKCONFIG "${CMAKE_BINARY_DIR}/sdkconfig" CACHE FILEPATH "Generated ESP-IDF configuration")
-set(SDKCONFIG_DEFAULTS "${SUF2_ESP32_DIR}/sdkconfig.defaults" CACHE STRING "ESP-IDF defaults")
+set(SDKCONFIG_DEFAULTS "${SUF2_ESP32_DIR}/config/sdkconfig.defaults" CACHE STRING "ESP-IDF defaults")
 set(SUF2_PRODUCT_NAME "SUF2ESP32S3" CACHE STRING "Product name, 1 to 12 printable ASCII characters")
 set(SUF2_FAMILY_ID 0xc47e5767 CACHE STRING "UF2 family ID the loader accepts (default: ESP32-S3)")
 set(SUF2_TRUSTED_KEYS "" CACHE STRING "Semicolon-separated ID:PATH entries: a nonzero signing-key ID and a PEM public key or certificate")
@@ -66,7 +66,7 @@ set(SUF2_HAS_DECRYPTION_KEY OFF)
 if (SUF2_DECRYPTION_KEYS)
     set(SUF2_HAS_DECRYPTION_KEY ON)
 endif()
-configure_file("${SUF2_ESP32_DIR}/suf2_config.h.in" "${SUF2_GENERATED_DIR}/suf2_config.h")
+configure_file("${SUF2_ESP32_DIR}/suf2_board_config.h.in" "${SUF2_GENERATED_DIR}/suf2_board_config.h")
 
 function(suf2_esp32_validate_config)
     if (CMAKE_CURRENT_SOURCE_DIR STREQUAL "${SUF2_ESP32_DIR}/suf2-boot" AND

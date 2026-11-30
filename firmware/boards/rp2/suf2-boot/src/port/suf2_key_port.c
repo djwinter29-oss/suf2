@@ -1,6 +1,6 @@
 #include <string.h>
 
-#include "../update_helpers.h"
+#include "update/internal.h"
 #include "port/suf2_key_port.h"
 #include "port/suf2_crypto_port.h"
 #include "suf2_keys.h"

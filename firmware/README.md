@@ -178,8 +178,8 @@ and policy/target APIs have been removed. Bootloader integrations provide their
 own orchestration; they may use the demos as examples but must not skip
 coverage, image hashing, destination checks, or authentication.
 
-- The private [RP2 flash store](boards/rp2/suf2-boot/src/flash_store.c) and
-  [ESP32-S3 flash store](boards/esp32s3/suf2-boot/src/flash_store.c) implement
+- The private [RP2 flash store](boards/rp2/suf2-boot/src/storage/flash_store.c) and
+  [ESP32-S3 flash store](boards/esp32s3/suf2-boot/src/storage/flash_store.c) implement
   retained-manifest journaling and commit. These prototypes support 4 KiB erase sectors
   and 256-byte programming units. RP2 directly uses its fixed, compile-time
   checked flash layout and streams into the application slot. ESP32-S3 verifies
@@ -269,7 +269,19 @@ format/provider configuration; consumers rebuild from matching sources.
 The region accessors are additive APIs; borrowed-view ownership and all
 existing verification requirements remain unchanged.
 Before promising a stable API, record its compatibility policy and test its
-supported configurations. The shared `suf2_status_t` retains historical demo
+supported configurations. During prototype stabilization:
+
+- The supported source set is one repository revision with matching core,
+  provider and caller configuration. No cross-revision binary ABI is promised.
+- Preserve existing numeric diagnostics and existing successful-call ownership
+  and failure-output contracts. Additive APIs must retain existing behavior.
+- Any intentional source/behavior break needs an explicit release-note migration
+  entry and consumer checks for the replacement contract before release.
+- Keep integration-only diagnostics out of new library APIs. Moving the existing
+  compatibility values into demo-owned enums is deferred to an explicitly
+  breaking API release with conversion guidance, not an incidental cleanup.
+
+The shared `suf2_status_t` retains historical demo
 diagnostics to avoid breaking existing integrations. Session and manifest
 results remain module-specific; new collection/storage diagnostics belong to
 the integration, not the shared enum. No diagnostic or configuration option
@@ -332,12 +344,56 @@ measure requested bytes, not allocator metadata or MCU-provider peaks.
 Measure actual task/interrupt stack high-water marks, allocation peaks and
 recovery behavior on the target before accepting a product RAM budget.
 
+The native CI `MinSizeRel` profile now enforces regression ceilings of 2048
+bytes per static core frame and 4800 bytes for `suf2_disk_t`:
+
+```sh
+python3 tests/firmware/resources/suf2_resources.py build/tests-firmware \
+    --max-core-frame 2048 --max-disk-bytes 4800
+```
+
+These are conservative growth guardrails above the observed default-profile
+sizes, not MCU stack allocations or complete RAM budgets. Reports retain the
+compiler, flags, layouts and selected limits. Missing measurement evidence,
+nonstatic core frames and exceeded limits fail explicitly. Review a compiler or
+configuration change before adjusting a ceiling; do not silently raise it to
+make CI pass.
+
+Product qualification remains open until the integration owner records its
+board/provider/configuration, chosen stack/heap/static-RAM ceilings, and manual
+measurements at maximum supported reception load. Include caller buffers,
+receipt/duplicate metadata, task and interrupt nesting, provider allocation
+peaks, boot verification and recovery paths. Record measured peaks and margin
+against each ceiling. An absent measurement is **Not run**, not a zero budget.
+Do not treat these native regression ceilings as supported board budgets.
+
 No signed-only build profile is added: local rejection of encrypted input does
 not remove GCM code or provider requirements from the normal block-processing
 object. The evidence supports keeping the existing build and making disk
 scratch optional, not introducing another crypto configuration. A dedicated
 signed-only build would need explicit encrypted-input rejection and its own
 provider/link/test contract before being offered.
+
+### Qualifying a crypto provider
+
+The reusable [provider checks](../tests/firmware/native/provider_checks.cmake)
+link the selected provider directly, rather than inheriting the demo backend
+through `suf2_core`. In a native test project that has added the SUF2 library,
+enabled testing and defined its provider target:
+
+```cmake
+include(path/to/suf2/tests/firmware/native/provider_checks.cmake)
+suf2_add_provider_checks(my_crypto_checks my_crypto_port)
+```
+
+The provider target must implement the crypto-port contract and use the same
+build options. The helper supplies the public region API implementation and
+registers a uniquely named CTest check. It reuses the frozen signature, SHA
+known answer, split/tail GCM checks, invalid-point/tag cases and repeated
+cleanup checks without linking another backend. Linux allocation sampling
+under `SUF2_REPORT_STACK_USAGE` wraps `calloc`/`free`; providers using other
+allocation APIs need their own peak/leak measurement. These native tests do
+not qualify a ROM/hardware provider or replace manual target checks.
 
 ### Documenting the SUF2 C code
 
@@ -702,14 +758,14 @@ A power cut during reception leaves a partial application and no commit, so
 the loader stays in update mode and you copy the file again. A cut after the
 journal is finished on the next boot. The loader itself is never written.
 
-The RP2 [flash store](boards/rp2/suf2-boot/src/flash_store.c) owns hardware
+The RP2 [flash store](boards/rp2/suf2-boot/src/storage/flash_store.c) owns hardware
 writes, the retained-manifest journal and commit flow. It has one streaming
 destination and no generic storage callbacks or alternative copy-install path.
-[msc_disk.c](boards/rp2/suf2-boot/src/msc_disk.c) supplies TinyUSB callbacks and
-forwards writes to [suf2_disk_port.c](boards/rp2/suf2-boot/src/port/suf2_disk_port.c),
+[msc.c](boards/rp2/suf2-boot/src/usb/msc.c) supplies TinyUSB callbacks and
+forwards writes to [suf2_disk_port.c](boards/rp2/suf2-boot/src/usb/suf2_disk_port.c),
 which assembles partial writes and routes complete sectors to the demo receiver.
 The ESP32-S3 recovery application has its own
-[write port](boards/esp32s3/suf2-boot/src/port/suf2_disk_port.c).
+[write port](boards/esp32s3/suf2-boot/src/usb/suf2_disk_port.c).
 [suf2_disk.c](suf2/src/suf2_disk.c) only renders the volume.
 Board-specific USB descriptors,
 boot-vector checks, update-request handling and the main loop stay in RP2.
