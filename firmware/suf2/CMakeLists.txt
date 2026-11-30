@@ -14,10 +14,13 @@ if (CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 add_library(suf2 STATIC
-    ${CMAKE_CURRENT_LIST_DIR}/src/suf2.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/suf2_format.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/suf2_verify.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/suf2_session.c
     ${CMAKE_CURRENT_LIST_DIR}/src/suf2_store.c
     ${CMAKE_CURRENT_LIST_DIR}/src/suf2_disk.c)
 target_include_directories(suf2 PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
+target_include_directories(suf2 PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src)
 
 if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(suf2 PRIVATE -ffunction-sections -fdata-sections)

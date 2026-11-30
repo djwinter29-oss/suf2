@@ -3,8 +3,12 @@
 #include "unity.h"
 #include "suf2/suf2.h"
 #include "mock_suf2_crypto.h"
+#include "suf2_format_private.h"
+#include "suf2_verify.h"
 
-TEST_SOURCE_FILE("suf2.c")
+TEST_SOURCE_FILE("suf2_format.c")
+TEST_SOURCE_FILE("suf2_verify.c")
+TEST_SOURCE_FILE("suf2_session.c")
 
 #define BASE 0x10020000u
 
@@ -126,7 +130,7 @@ void test_hash_reader_failure_is_not_reported_as_a_valid_digest(void)
     uint8_t digest[SUF2_DIGEST_SIZE];
     suf2_sha256_start_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_sha256_finish_ExpectAnyArgsAndReturn(SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, suf2_hash_range(&reader, 0, 1, digest));
+    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, suf2_internal_hash_range(&reader, 0, 1, digest));
 }
 
 /* ---- Receiver session with mocked crypto ------------------------------- */
@@ -174,6 +178,25 @@ static void start_session(void)
     memset(staged, 0x55, sizeof staged);
     staged_writes = 0;
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_init(&session, &config));
+}
+
+void test_session_accessors_hide_storage_and_report_abort_cause(void)
+{
+    suf2_session_info_t info;
+    const uint8_t *manifest = NULL;
+    uint32_t manifest_length = 0;
+    start_session();
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
+    TEST_ASSERT_EQUAL(SUF2_STATE_IDLE, info.state);
+    TEST_ASSERT_EQUAL_UINT32(0, info.received);
+    TEST_ASSERT_EQUAL_UINT32(0, info.num_blocks);
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_session_get_manifest(&session, &manifest, &manifest_length));
+    TEST_ASSERT_NULL(manifest);
+    TEST_ASSERT_EQUAL_UINT32(0, manifest_length);
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_abort(&session, SUF2_E_STORAGE));
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
+    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, info.state);
+    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, info.error);
 }
 
 /* An encrypted 17-byte image block: index `no` of `total`, at BASE. */
@@ -275,7 +298,9 @@ void test_failed_tag_never_releases_plaintext_and_keeps_the_session_failed(void)
     expect_decryption(block, 1, SUF2_E_GCM_TAG);
     TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL(SUF2_E_GCM_TAG, reported);
-    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, session.state);
+    suf2_session_info_t info;
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
+    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, info.state);
     TEST_ASSERT_EQUAL_UINT32(0, staged_writes);
     TEST_ASSERT_EQUAL_HEX8(0x55, staged[0]);
     /* Later blocks are reported and dropped, and K_pkg is not derived again. */
@@ -330,7 +355,8 @@ void test_a_failed_derivation_is_never_retried(void)
     suf2_hkdf_sha256_ExpectAnyArgsAndReturn(SUF2_E_CRYPTO_BACKEND);
     TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL(SUF2_E_CRYPTO_BACKEND, reported);
-    TEST_ASSERT_TRUE(session.key_derived);
-    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, session.state);
+    suf2_session_info_t info;
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
+    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, info.state);
     TEST_ASSERT_EQUAL_UINT32(0, staged_writes);
 }

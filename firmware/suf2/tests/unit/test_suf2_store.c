@@ -3,8 +3,11 @@
 #include "unity.h"
 #include "suf2/suf2_store.h"
 #include "mock_suf2_crypto.h"
+#include "suf2_format_private.h"
 
-TEST_SOURCE_FILE("suf2.c")
+TEST_SOURCE_FILE("suf2_format.c")
+TEST_SOURCE_FILE("suf2_verify.c")
+TEST_SOURCE_FILE("suf2_session.c")
 TEST_SOURCE_FILE("suf2_store.c")
 
 #define BASE 0x10020000u

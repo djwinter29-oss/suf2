@@ -81,10 +81,17 @@ static size_t status_text(void *ctx, char *buf, size_t size)
 {
     (void)ctx;
     xSemaphoreTake(lock, portMAX_DELAY);
-    int n = snprintf(buf, size, "State: %s\r\nReceived: %lu of %lu blocks\r\nLast error: %s\r\n"
-        "After a failed copy, eject the drive and copy again\r\n",
-        installing ? "installing" : session.state == SUF2_STATE_FAILED ? "failed" : "ready/receiving",
-        (unsigned long)session.received, (unsigned long)session.num_blocks, suf2_status_name(last_error));
+    suf2_session_info_t info;
+    suf2_status_t status = suf2_session_get_info(&session, &info);
+    int n;
+    if (status != SUF2_OK) {
+        n = snprintf(buf, size, "Session status unavailable: %s\r\n", suf2_status_name(status));
+    } else {
+        n = snprintf(buf, size, "State: %s\r\nReceived: %lu of %lu blocks\r\nLast error: %s\r\n"
+            "After a failed copy, eject the drive and copy again\r\n",
+            installing ? "installing" : info.state == SUF2_STATE_FAILED ? "failed" : "ready/receiving",
+            (unsigned long)info.received, (unsigned long)info.num_blocks, suf2_status_name(last_error));
+    }
     xSemaphoreGive(lock);
     return n < 0 ? size : (size_t)n < size ? (size_t)n : size - 1;
 }
@@ -93,12 +100,26 @@ static void on_sector(void *ctx, const uint8_t sector[SUF2_BLOCK_SIZE])
 {
     (void)ctx;
     xSemaphoreTake(lock, portMAX_DELAY);
-    bool idle = session.state == SUF2_STATE_IDLE;
-    suf2_status_t status;
-    suf2_sector_result_t result = suf2_session_write(&session, sector, &status);
-    if (idle && result == SUF2_SECTOR_STAGED) last_error = SUF2_OK;
-    if (result == SUF2_SECTOR_REJECTED && session.state == SUF2_STATE_FAILED) last_error = session.error;
-    if (result == SUF2_SECTOR_REJECTED) ESP_LOGW(TAG, "receiver: %s", suf2_status_name(status));
+    suf2_session_info_t info;
+    suf2_status_t status = suf2_session_get_info(&session, &info);
+    if (status != SUF2_OK) {
+        last_error = status;
+        ESP_LOGE(TAG, "session status: %s", suf2_status_name(status));
+        xSemaphoreGive(lock);
+        return;
+    }
+    bool idle = info.state == SUF2_STATE_IDLE;
+    suf2_status_t write_status;
+    suf2_sector_result_t result = suf2_session_write(&session, sector, &write_status);
+    status = suf2_session_get_info(&session, &info);
+    if (status != SUF2_OK) {
+        last_error = status;
+        ESP_LOGE(TAG, "session status: %s", suf2_status_name(status));
+    } else {
+        if (idle && result == SUF2_SECTOR_STAGED) last_error = SUF2_OK;
+        if (result == SUF2_SECTOR_REJECTED && info.state == SUF2_STATE_FAILED) last_error = info.error;
+    }
+    if (result == SUF2_SECTOR_REJECTED) ESP_LOGW(TAG, "receiver: %s", suf2_status_name(write_status));
     xSemaphoreGive(lock);
 }
 
@@ -157,17 +178,29 @@ void app_main(void)
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(100));
         xSemaphoreTake(lock, portMAX_DELAY);
-        if (session.state == SUF2_STATE_COMPLETE && last_error == SUF2_OK) {
+        suf2_session_info_t info;
+        status = suf2_session_get_info(&session, &info);
+        if (status != SUF2_OK) {
+            last_error = status;
+            ESP_LOGE(TAG, "session status: %s", suf2_status_name(status));
+        } else if (info.state == SUF2_STATE_COMPLETE && last_error == SUF2_OK) {
             installing = true;
             /* Authenticate the whole cached package first; flash is untouched until it passes. */
             status = suf2_verify_candidate(&session, &policy);
-            if (status == SUF2_OK) status = check_profile(session.manifest, session.manifest_length);
+            const uint8_t *manifest = NULL;
+            uint32_t manifest_length = 0;
             if (status == SUF2_OK)
-                status = suf2_store_install(&store, session.manifest, session.manifest_length, &policy, &candidate);
+                status = suf2_session_get_manifest(&session, &manifest, &manifest_length);
+            if (status == SUF2_OK) status = check_profile(manifest, manifest_length);
+            if (status == SUF2_OK)
+                status = suf2_store_install(&store, manifest, manifest_length, &policy, &candidate);
             if (status == SUF2_OK) esp_restart();
             last_error = status;
-            session.state = SUF2_STATE_FAILED;
-            session.error = status;
+            if (status != SUF2_OK) {
+                suf2_status_t abort_status = suf2_session_abort(&session, status);
+                if (abort_status != SUF2_OK)
+                    ESP_LOGE(TAG, "session abort: %s", suf2_status_name(abort_status));
+            }
             installing = false;
             ESP_LOGE(TAG, "install: %s", suf2_status_name(status));
         }

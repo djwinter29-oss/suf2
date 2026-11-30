@@ -24,8 +24,9 @@ USB loaders for Raspberry Pi RP2040/RP2350 and an experimental ESP32-S3 integrat
 ```
 firmware/
 ├── suf2/                 portable C library: receive, verify, boot-check
-│   ├── include/suf2/     firmware-facing API and porting contracts
-│   ├── src/              verifier, staged installer and virtual FAT16 drive (no heap or platform code)
+│   ├── include/suf2/     public firmware API and crypto porting contract
+│   ├── src/              private format, verification, receiver, store and disk modules
+│   │   ├── suf2_common.h, suf2_verify.h private implementation headers
 │   └── tests/            Ceedling unit tests and native crypto tests
 ├── boards/
 │   ├── rp2/              one CMake project for both Raspberry Pi chips
@@ -53,14 +54,18 @@ the RP2 boards. ESP32-S3 setup is described below. Ceedling unit tests also need
 
 ## The library
 
-`suf2.h` defines the receiver/verifier API. You give it a staging backend (write a
-256-byte chunk, read bytes back) and a policy (product ID, the one load
+The public headers define the receiver/verifier API and the crypto porting
+contract. You give the receiver a staging backend (write a 256-byte chunk,
+read bytes back) and a policy (product ID, the one load
 address the device accepts, the largest image, the trusted keys). Session
 configuration also supplies a completeness bitmap and 32 bytes of caller-owned
 fingerprint storage per block, including the manifest. This prototype keeps
 those fingerprints in RAM to detect changes to any original block field after
 decryption. A 1 MiB image needs 131,104 fingerprint bytes; it does not need an
 image-sized RAM cache. Account for this metadata when sizing a board integration.
+Session and block-descriptor types are opaque caller-owned storage. Query
+progress with `suf2_session_get_info`; obtain the retained manifest with
+`suf2_session_get_manifest` only after candidate verification succeeds.
 Then:
 
 1. Feed every 512-byte sector the host writes to `suf2_session_write`. It

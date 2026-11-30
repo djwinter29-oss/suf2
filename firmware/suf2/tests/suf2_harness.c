@@ -215,21 +215,30 @@ int main(int argc, char **argv)
     static const char *meta_names[] = {"EMPTY", "PENDING", "COMMITTED"};
     const char *verify = "-", *boot = "-", *install = "-", *retry = "-", *meta_name = "-";
     unsigned install_mutations = 0;
-    if (session.state == SUF2_STATE_COMPLETE) {
+    suf2_session_info_t session_info;
+    if (suf2_session_get_info(&session, &session_info) != SUF2_OK) {
+        fprintf(stderr, "could not query receiver session\n");
+        return 2;
+    }
+    if (session_info.state == SUF2_STATE_COMPLETE) {
         suf2_status_t st = suf2_verify_candidate(&session, &policy);
         verify = suf2_status_name(st);
         if (st == SUF2_OK) {
             uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
             uint32_t manifest_length;
+            const uint8_t *session_manifest;
+            st = suf2_session_get_manifest(&session, &session_manifest, &manifest_length);
             suf2_meta_state_t meta;
             suf2_reader_t candidate_reader = {&candidate, ram_read};
             mutations = 0;
             fail_after = inject;
-            if (!ram_strategy) {
-                st = suf2_store_commit(&store, session.manifest, session.manifest_length, &policy);
-            } else {
-                st = suf2_store_install(&store, session.manifest, session.manifest_length, &policy,
-                                        &candidate_reader);
+            if (st == SUF2_OK) {
+                if (!ram_strategy) {
+                    st = suf2_store_commit(&store, session_manifest, manifest_length, &policy);
+                } else {
+                    st = suf2_store_install(&store, session_manifest, manifest_length, &policy,
+                                            &candidate_reader);
+                }
             }
             install = suf2_status_name(st);
             install_mutations = mutations;
@@ -267,10 +276,14 @@ int main(int argc, char **argv)
         if (meta_name[0] == '-' && suf2_store_read_meta(&store, manifest, &manifest_length, &meta) == SUF2_OK)
             meta_name = meta_names[meta];
     }
+    if (suf2_session_get_info(&session, &session_info) != SUF2_OK) {
+        fprintf(stderr, "could not query receiver session\n");
+        return 2;
+    }
     printf("{\"results\":\"%s\",\"reports\":[%s],\"state\":\"%s\",\"error\":\"%s\","
            "\"verify\":\"%s\",\"boot\":\"%s\",\"install\":\"%s\",\"retry\":\"%s\","
            "\"meta\":\"%s\",\"mutations\":%u,\"reception_mutations\":%u}\n",
-           results, reports, states[session.state], suf2_status_name(session.error), verify, boot,
+           results, reports, states[session_info.state], suf2_status_name(session_info.error), verify, boot,
            install, retry, meta_name, install_mutations, reception_mutations);
     free(flash.data);
     free(candidate.data);

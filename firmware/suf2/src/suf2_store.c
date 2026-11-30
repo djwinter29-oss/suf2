@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "suf2_format_private.h"
+
 #define SECTOR SUF2_STORE_SECTOR_SIZE
 #define PAGE SUF2_STORE_PAGE_SIZE
 #define JOURNAL_MAGIC 0x4C4A3253u

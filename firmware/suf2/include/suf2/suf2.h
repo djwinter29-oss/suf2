@@ -32,33 +32,14 @@ extern "C" {
 #define SUF2_SALT_SIZE 16u
 #define SUF2_TAG_SIZE 16u
 #define SUF2_PRODUCT_NAME_SIZE 12u
-#define SUF2_CREATOR_SIZE 16u
-
-/* Block layout (sections 3 and 5). */
-#define SUF2_MAGIC_START0 0x32465553u /* "SUF2" */
-#define SUF2_MAGIC_START1 0x9E5D5157u
-#define SUF2_MAGIC_END 0x0AB16F30u
-#define SUF2_UF2_FLAG_FAMILY_ID 0x00002000u
-#define SUF2_BLOCK_FLAGS 0x00002001u
-#define SUF2_ENVELOPE_SIZE 44u
-#define SUF2_MAX_CONTENT 432u
-#define SUF2_CONTENT_OFFSET (32u + SUF2_ENVELOPE_SIZE)
-
-#define SUF2_TRANSPORT_IMAGE 8u
-#define SUF2_TRANSPORT_IMAGE_ENCRYPTED 9u
-#define SUF2_TRANSPORT_MANIFEST 10u
-#define SUF2_TRANSPORT_MANIFEST_ENCRYPTED 11u
-
-/* Manifest layout (section 6). */
-#define SUF2_MANIFEST_HEADER_SIZE 56u
-#define SUF2_REGION_ENTRY_SIZE 40u
-#define SUF2_MANIFEST_FIXED_SIZE (SUF2_MANIFEST_HEADER_SIZE + SUF2_SIGNATURE_SIZE) /* 120 */
 
 /* Largest region count this build can hold; a policy may accept fewer. */
 #ifndef SUF2_MAX_REGIONS
 #define SUF2_MAX_REGIONS 4u
 #endif
-#define SUF2_MAX_MANIFEST_SIZE (SUF2_MANIFEST_FIXED_SIZE + SUF2_REGION_ENTRY_SIZE * SUF2_MAX_REGIONS)
+#define SUF2_MAX_MANIFEST_SIZE (120u + 40u * SUF2_MAX_REGIONS)
+#define SUF2_SESSION_STORAGE_SIZE \
+    (SUF2_MAX_MANIFEST_SIZE + ((SUF2_MAX_MANIFEST_SIZE + 7u) / 8u) + 192u)
 
 /*
  * Status codes, grouped so a host can tell malformed input, policy rejection,
@@ -196,18 +177,10 @@ typedef enum {
     SUF2_SECTOR_REJECTED,     /* caused a failure, or was reported and dropped */
 } suf2_sector_result_t;
 
-typedef enum {
-    SUF2_BLOCK_NONE = 0,
-    SUF2_BLOCK_IMAGE,
-    SUF2_BLOCK_MANIFEST,
-} suf2_block_type_t;
-
-/* What the session remembers about each received block (section 8.4). */
-typedef struct {
-    uint32_t target;  /* image address or manifest offset */
-    uint16_t useful;
-    uint8_t type;     /* suf2_block_type_t */
-    uint8_t reserved;
+/* Caller-owned opaque storage for one received-block descriptor. */
+typedef union {
+    uint64_t alignment;
+    uint8_t storage[sizeof(uint64_t)];
 } suf2_block_t;
 
 typedef struct {
@@ -221,41 +194,38 @@ typedef struct {
     uint32_t blocks_capacity;    /* entries */
 } suf2_session_config_t;
 
-typedef struct {
-    suf2_session_config_t cfg;
-    uint32_t max_blocks;
-    suf2_state_t state;
-    suf2_status_t error;         /* cause of the failure that ended the session */
-    uint32_t num_blocks;         /* T */
-    uint32_t received;
-    uint32_t manifest_blocks;    /* F */
-    uint32_t image_blocks;       /* N */
-    uint64_t image_bytes;        /* sum of image useful lengths */
-    bool began;                  /* the destination was made ineligible */
-
-    /* Encryption context (section 7.2). */
-    bool key_bound;              /* master-key ID and salt are fixed */
-    bool key_derived;            /* K_pkg was derived; never derive again */
-    uint32_t master_key_id;
-    uint8_t salt[SUF2_SALT_SIZE];
-    uint8_t package_key[SUF2_AES_KEY_SIZE];
-
-    /* Provisional manifest (section 6.4). */
-    uint32_t manifest_length;    /* M, zero until R is known */
-    uint32_t manifest_covered;   /* unique manifest bytes held */
-    uint8_t manifest_cover[(SUF2_MAX_MANIFEST_SIZE + 7u) / 8u];
-    uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
+typedef union {
+    uint64_t alignment;
+    void *pointer_alignment;
+    uint8_t storage[SUF2_SESSION_STORAGE_SIZE];
 } suf2_session_t;
+
+typedef struct {
+    suf2_state_t state;
+    suf2_status_t error;
+    uint32_t received;
+    uint32_t num_blocks;
+} suf2_session_info_t;
 
 suf2_status_t suf2_session_init(suf2_session_t *s, const suf2_session_config_t *cfg);
 
-/* Local reset: discards any session and its key state (section 8.2). */
+/* Initialize before any other session operation. Reset retains configuration but discards session data. */
 void suf2_session_reset(suf2_session_t *s);
+
+/* Read session state and progress without exposing receiver implementation storage. */
+suf2_status_t suf2_session_get_info(const suf2_session_t *s, suf2_session_info_t *info);
+
+/* Borrow the complete manifest after candidate verification succeeds. */
+suf2_status_t suf2_session_get_manifest(const suf2_session_t *s, const uint8_t **manifest,
+                                        uint32_t *length);
+
+/* Mark a candidate failed when a platform-specific validation or install step fails. */
+suf2_status_t suf2_session_abort(suf2_session_t *s, suf2_status_t cause);
 
 /*
  * Offer one 512-byte sector. `status` (may be NULL) receives the reported
- * cause for rejected sectors. Once s->state is SUF2_STATE_COMPLETE the
- * candidate is frozen: call suf2_verify_candidate.
+ * cause for rejected sectors. Once the session is complete, the candidate is
+ * frozen: call suf2_verify_candidate.
  */
 suf2_sector_result_t suf2_session_write(suf2_session_t *s, const uint8_t sector[SUF2_BLOCK_SIZE],
                                         suf2_status_t *status);
@@ -268,8 +238,8 @@ suf2_reader_t suf2_session_staged_image(const suf2_session_t *s);
 /*
  * Section 9.1 steps 1-3 on a complete session: exact manifest and image
  * coverage, signature, policy, then every region digest from stored plaintext.
- * On failure the session moves to SUF2_STATE_FAILED with the cause in s->error.
- * On success s->manifest holds the exact manifest to retain.
+ * On failure the session moves to SUF2_STATE_FAILED. On success the exact
+ * manifest is available through suf2_session_get_manifest.
  */
 suf2_status_t suf2_verify_candidate(suf2_session_t *s, const suf2_policy_t *policy);
 
@@ -284,10 +254,6 @@ suf2_status_t suf2_verify_stored(const uint8_t *manifest, uint32_t length, const
 /* Section 9.2: the same checks on the retained manifest and installed image. */
 suf2_status_t suf2_verify_boot(const uint8_t *manifest, uint32_t length, const suf2_policy_t *policy,
                                const suf2_reader_t *image, suf2_manifest_t *info);
-
-/* SHA-256 over `length` bytes read from `offset` through `reader`. */
-suf2_status_t suf2_hash_range(const suf2_reader_t *reader, uint32_t offset, uint32_t length,
-                              uint8_t digest[SUF2_DIGEST_SIZE]);
 
 #ifdef __cplusplus
 }

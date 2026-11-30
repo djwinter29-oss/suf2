@@ -130,7 +130,13 @@ void loader_on_sector(const uint8_t sector[512])
     if (r == SUF2_SECTOR_IGNORED) return;
     last_write_ms = now_ms();
     if (r == SUF2_SECTOR_STAGED && phase == PHASE_WAITING) phase = PHASE_RECEIVING;
-    if (session.state == SUF2_STATE_FAILED && phase != PHASE_FAILED) fail("receive", session.error);
+    suf2_session_info_t info;
+    st = suf2_session_get_info(&session, &info);
+    if (st != SUF2_OK) {
+        fail("session status", st);
+    } else if (info.state == SUF2_STATE_FAILED && phase != PHASE_FAILED) {
+        fail("receive", info.error);
+    }
 }
 
 void loader_on_unmount(void)
@@ -177,13 +183,17 @@ size_t loader_status_text(char *buf, size_t size)
 {
     char id[2 * PACKAGE_ID_SIZE + 1];
     int n;
+    suf2_session_info_t info;
+    suf2_status_t status = suf2_session_get_info(&session, &info);
+    if (status != SUF2_OK)
+        return (size_t)snprintf(buf, size, "Session status unavailable: %s\r\n", suf2_status_name(status));
     switch (phase) {
     case PHASE_WAITING:
         n = snprintf(buf, size, "Ready: copy a .suf2 file to this drive\r\n");
         break;
     case PHASE_RECEIVING:
-        n = snprintf(buf, size, "Receiving: %lu of %lu blocks\r\n", (unsigned long)session.received,
-                     (unsigned long)session.num_blocks);
+        n = snprintf(buf, size, "Receiving: %lu of %lu blocks\r\n", (unsigned long)info.received,
+                     (unsigned long)info.num_blocks);
         break;
     case PHASE_COMMITTING:
         n = snprintf(buf, size, "Verifying and committing\r\n");
@@ -267,7 +277,13 @@ static void update_mode(void)
         uint32_t t = now_ms();
         led_update(t);
 
-        if (session.state == SUF2_STATE_COMPLETE && phase != PHASE_FAILED) {
+        suf2_session_info_t info;
+        st = suf2_session_get_info(&session, &info);
+        if (st != SUF2_OK) {
+            fail("session status", st);
+            continue;
+        }
+        if (info.state == SUF2_STATE_COMPLETE && phase != PHASE_FAILED) {
             tud_task(); /* let the host see the last write complete */
             st = suf2_verify_candidate(&session, &policy);
             if (st != SUF2_OK) {
@@ -275,8 +291,13 @@ static void update_mode(void)
                 continue;
             }
             phase = PHASE_COMMITTING;
-            st = flash_store_commit(session.manifest, session.manifest_length, &policy);
+            const uint8_t *manifest;
+            uint32_t manifest_length;
+            st = suf2_session_get_manifest(&session, &manifest, &manifest_length);
+            if (st == SUF2_OK) st = flash_store_commit(manifest, manifest_length, &policy);
             if (st == SUF2_OK) reboot();
+            suf2_status_t abort_status = suf2_session_abort(&session, st);
+            if (abort_status != SUF2_OK) note_error("session abort", abort_status);
             fail("commit", st);
             last_write_ms = now_ms();
         }

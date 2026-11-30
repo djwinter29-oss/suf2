@@ -18,6 +18,7 @@
   :include:
     - include
     - include/suf2
+    - src
 
 :flags:
   :test:

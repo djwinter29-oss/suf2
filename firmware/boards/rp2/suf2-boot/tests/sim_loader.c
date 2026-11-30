@@ -93,8 +93,12 @@ size_t loader_info_text(char *buf, size_t size)
 
 size_t loader_status_text(char *buf, size_t size)
 {
-    return (size_t)snprintf(buf, size, "Session state %d, %u of %u blocks\r\n", (int)session.state,
-                            (unsigned)session.received, (unsigned)session.num_blocks);
+    suf2_session_info_t info;
+    suf2_status_t status = suf2_session_get_info(&session, &info);
+    if (status != SUF2_OK)
+        return (size_t)snprintf(buf, size, "Session status unavailable: %s\r\n", suf2_status_name(status));
+    return (size_t)snprintf(buf, size, "Session state %d, %u of %u blocks\r\n", (int)info.state,
+                            (unsigned)info.received, (unsigned)info.num_blocks);
 }
 
 static int hex_bytes(const char *s, uint8_t *out, size_t n)
@@ -155,14 +159,19 @@ static int cmd_copy(const char *path)
     }
     tud_msc_write10_cb(0, 65, 0, meta, sizeof meta);
 
+    suf2_session_info_t info;
+    if (suf2_session_get_info(&session, &info) != SUF2_OK) return 3;
     char report[160];
-    int n = snprintf(report, sizeof report, "{\"state\":%d,\"error\":\"%s\"", (int)session.state,
-                     suf2_status_name(session.error));
-    if (session.state == SUF2_STATE_COMPLETE) {
+    int n = snprintf(report, sizeof report, "{\"state\":%d,\"error\":\"%s\"", (int)info.state,
+                     suf2_status_name(info.error));
+    if (info.state == SUF2_STATE_COMPLETE) {
         suf2_status_t st = suf2_verify_candidate(&session, &policy);
         n += snprintf(report + n, sizeof report - n, ",\"verify\":\"%s\"", suf2_status_name(st));
         if (st == SUF2_OK) {
-            st = flash_store_commit(session.manifest, session.manifest_length, &policy);
+            const uint8_t *manifest;
+            uint32_t manifest_length;
+            st = suf2_session_get_manifest(&session, &manifest, &manifest_length);
+            if (st == SUF2_OK) st = flash_store_commit(manifest, manifest_length, &policy);
             n += snprintf(report + n, sizeof report - n, ",\"commit\":\"%s\"", suf2_status_name(st));
         }
     }
