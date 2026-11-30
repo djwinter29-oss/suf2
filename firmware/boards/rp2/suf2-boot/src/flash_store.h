@@ -6,18 +6,12 @@
 
 #include <stdint.h>
 
-#include "slot_store.h"
+#include "receiver.h"
 
-typedef boot_meta_state_t meta_state_t;
-#define META_EMPTY BOOT_META_EMPTY
-#define META_PENDING BOOT_META_PENDING
-#define META_COMMITTED BOOT_META_COMMITTED
+typedef enum { META_EMPTY, META_PENDING, META_COMMITTED } meta_state_t;
 
 /* Session staging callback: programs the application slot as blocks arrive. */
-extern boot_staging_t flash_staging;
-
-/* Must succeed before using any storage API. */
-suf2_status_t flash_store_init(void);
+extern const boot_staging_t flash_staging;
 
 boot_reader_t flash_store_app_reader(void);
 

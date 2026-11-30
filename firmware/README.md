@@ -86,8 +86,11 @@ the library, provider and callers.
   leaves the output buffers unchanged.
 - `suf2_manifest_verify` takes the exact assembled manifest and trusted manifest
   policy. It authenticates the signature and returns borrowed creator,
-  timestamp, and region views only on success. Decode integer bytes explicitly;
-  keep the signed backing buffer unchanged while using the views.
+  timestamp, and region views only on success. Use
+  `suf2_manifest_region_start`, `suf2_manifest_region_length` and
+  `suf2_manifest_region_digest` for region fields without copying or repeating
+  wire offsets. Keep the signed backing buffer unchanged while using the views;
+  the accessors do not authenticate arbitrary bytes or authorize destinations.
 - The integration implements `suf2_get_public_key` and
   `suf2_get_encryption_key`, selecting only locally authorized keys. Master keys
   remain in that backend; the second operation returns a derived package key.
@@ -175,18 +178,45 @@ and policy/target APIs have been removed. Bootloader integrations provide their
 own orchestration; they may use the demos as examples but must not skip
 coverage, image hashing, destination checks, or authentication.
 
-- The private [RP2 slot store](boards/rp2/suf2-boot/src/slot_store.c) and
-  [ESP32-S3 slot store](boards/esp32s3/suf2-boot/src/slot_store.c) implement
+- The private [RP2 flash store](boards/rp2/suf2-boot/src/flash_store.c) and
+  [ESP32-S3 flash store](boards/esp32s3/suf2-boot/src/flash_store.c) implement
   retained-manifest journaling and commit. These prototypes support 4 KiB erase sectors
-  and 256-byte programming units; provide read, erase and verified-program
-  callbacks and disjoint region offsets. Sector updates preserve bytes outside
-  signed regions, and candidate slot mappings are checked before installation
-  invalidates metadata. Initialization validates the layout; the caller owns
-  the store state.
+  and 256-byte programming units. RP2 directly uses its fixed, compile-time
+  checked flash layout and streams into the application slot. ESP32-S3 verifies
+  the PSRAM candidate before invalidating eligibility and copying to its fixed
+  application partition. Neither demo exposes a generic storage configuration.
+  Sector updates preserve bytes outside signed regions.
 - [suf2_disk.h](suf2/include/suf2/suf2_disk.h): virtual FAT16 drive with
-  `SUF2INFO.TXT` and `STATUS.TXT`. The library implements initialization and
-  generated reads; provide the two text renderers. It does not buffer host
-  writes or dispatch receiver blocks.
+  `INDEX.HTM`, `INFO_SUF2.TXT` and `STATUS.TXT`. Opening `INDEX.HTM` redirects
+  to the SUF2 GitHub repository, with a clickable link as a fallback.
+  `INFO_SUF2.TXT` uses a fixed VFAT long-name entry and the short alias
+  `INFO_S~1.TXT`. The library implements initialization and generated reads;
+  provide the two text renderers for information and status. It does not
+  buffer host writes or dispatch receiver blocks. The demo status renderers
+  space-pad to a fixed length of 511 bytes with the default scratch capacity,
+  so changing counters and errors do not change the directory's file size.
+  With smaller scratch, the fixed length is the scratch capacity minus one.
+  Both information and status renderers report insufficient capacity as a
+  read error rather than accepting truncated text.
+
+  To replace only `INFO_SUF2.TXT` with fixed instructions, define this macro in
+  a project configuration header preincluded when compiling the disk library:
+
+  ```c
+  #define SUF2_DISK_INFO_TEXT "My device updater\r\nCopy a signed .suf2 file here.\r\n"
+  ```
+
+  Leave it undefined to retain the current information renderer and content.
+  When defined, the literal replaces that renderer, which may be `NULL`.
+  The message may be empty or contain up to 4096 bytes, excluding its terminating
+  NUL; larger messages fail compilation. Static messages do not use the text
+  scratch buffer. `STATUS.TXT` still requires its renderer, and `INDEX.HTM`
+  keeps its existing project link. For a CMake consumer, the equivalent is:
+
+  ```cmake
+  target_compile_definitions(suf2_disk PRIVATE
+      "SUF2_DISK_INFO_TEXT=\"My device updater\\r\\n\"")
+  ```
 - [suf2_disk_port.h](suf2/include/port/suf2_disk_port.h): host-write contract
   implemented by the bootloader, not linked from the portable disk library.
   The RP2 and ESP32-S3 USB integrations own partial-sector buffers and forward
@@ -236,6 +266,8 @@ both renderers' longest output, and retain their stable-length contract.
 These remain prototype source APIs, not a frozen binary ABI or an installed
 library package. Release notes must identify API changes and the matching
 format/provider configuration; consumers rebuild from matching sources.
+The region accessors are additive APIs; borrowed-view ownership and all
+existing verification requirements remain unchanged.
 Before promising a stable API, record its compatibility policy and test its
 supported configurations. The shared `suf2_status_t` retains historical demo
 diagnostics to avoid breaking existing integrations. Session and manifest
@@ -447,7 +479,9 @@ transport receiver's duplicate-handling contract. The requested image window
 is checked without rebasing, gap filling or discarding bytes.
 
 Independent C/C++ consumer profiles run separately through
-`tests/runner/check_suf2_library.sh`. Board CI retains cross-build,
+`tests/runner/check_suf2_library.sh`. They also check empty and full-cluster
+information overrides, callback precedence and oversized-message rejection.
+Board CI retains cross-build,
 configuration, partition/size and signed-package checks; none of these prove
 hardware runtime behavior. `tools/release/verify-build.py --verifier` selects
 the native package utility, not a bootloader harness.
@@ -479,7 +513,11 @@ SUF2_SANITIZERS=undefined tests/runner/fuzz_suf2.sh
 
 Their default remains ASan+UBSan. They do not silently retry with weaker
 instrumentation. Fuzz logs record the selected sanitizers, compiler, bounded
-campaign settings, seed reachability and final libFuzzer statistics. ASan's
+campaign settings, seed reachability and final libFuzzer statistics. They also
+record the revision and tracked-file status, including staged and unstaged
+changes; the status columns use Git's porcelain format. Release qualification
+requires a clean checkout of the recorded revision, not a dirty development
+run. ASan's
 allocator cannot initialize its requested address space on the current
 AArch64 development host with either GCC or Clang; UBSan campaigns are local
 evidence, and ASan execution remains a separate environment/CI gate.
@@ -524,8 +562,7 @@ It fetches missing submodules and signs the example app with the published
 development key set in [secret/](../secret/README.md). By hand, the same build is:
 
 ```sh
-cmake -S firmware/boards/rp2 -B build/rp2040 -G Ninja -DSUF2_BOARD=rp2040 \
-   -DSUF2_SIGNING_KEY=$PWD/secret/signing-private.pem
+cmake -S firmware/boards/rp2 -B build/rp2040 -G Ninja -DSUF2_BOARD=rp2040
 cmake --build build/rp2040
 ```
 
@@ -534,26 +571,31 @@ For RP2350, use the same source folder with `-DSUF2_BOARD=rp2350` and
 The script accepts `rp2040`, `rp2350`, `esp32s3`, or `all`; `all` includes
 ESP32-S3 and requires its installed SDK tools. After upgrading from the old RP2
 source folders, use `--clean` on each selected board to recreate its build cache.
-Loader artifacts are written directly to `build/<board>/`; the signed example
-stays in `blink/`. The build produces:
+The two deployable images are written directly to `build/<board>/`:
 
 | File | What it is |
 | --- | --- |
-| `suf2_loader.uf2` | the loader, for the chip's own BOOTSEL drive |
-| `suf2_loader.elf` / `.bin` / `.hex` | the same, for a debug probe |
-| `blink/blink.suf2` | the example app, signed with your test key |
+| `rp2040.uf2` or `rp2350.uf2` | the SUF2 loader, for that chip's ROM BOOTSEL drive |
+| `blink.suf2` | the signed example app, for SUF2BOOT |
+
+ELF, BIN and map intermediates stay in `suf2-boot/` and `blink/`.
+The demo does not generate HEX or disassembly copies. Use `--clean` when
+upgrading from the old artifact layout so stale files do not cause confusion.
+Direct CMake development builds also select the published signing test key
+by default. Set `SUF2_SIGNING_KEY` empty or use `--no-sign` to skip packaging;
+this never enables unsigned installation.
 
 The first configure downloads and builds `picotool`, which the SDK needs to
-make `.uf2` files. Set `-DSUF2_LOADER_UF2=OFF` to skip it, or install
-picotool 2.3 yourself.
+make `.uf2` files, unless a suitable picotool 2.3 is already installed.
 
 ### Trying it
 
-1. Hold BOOTSEL, plug the board in and copy `suf2_loader.uf2` to the RPI-RP2
+1. Hold BOOTSEL, plug the board in and copy `rp2040.uf2` (or `rp2350.uf2`) to the RPI-RP2
    (or RP2350) drive.
 2. With no application installed, the loader shows a drive called
-   **SUF2BOOT**. `SUF2INFO.TXT` lists the product ID, the application address
-   and the trusted key IDs. `STATUS.TXT` shows progress and the last error.
+   **SUF2BOOT**. Open `INDEX.HTM` for the SUF2 project page.
+   `INFO_SUF2.TXT` lists the product ID, the application address and the
+   trusted key IDs. `STATUS.TXT` shows progress and the last error.
 3. Copy `blink.suf2` to SUF2BOOT. The loader checks it, installs it, checks
    the installed copy and reboots into it. The LED blinks.
 4. Open the board's USB serial port and type `u`. The app reboots into the
@@ -660,9 +702,9 @@ A power cut during reception leaves a partial application and no commit, so
 the loader stays in update mode and you copy the file again. A cut after the
 journal is finished on the next boot. The loader itself is never written.
 
-The RP2 [flash adapter](boards/rp2/suf2-boot/src/flash_store.c) supplies hardware flash
-callbacks and wiring; its private [slot store](boards/rp2/suf2-boot/src/slot_store.c)
-owns the journal and commit flow.
+The RP2 [flash store](boards/rp2/suf2-boot/src/flash_store.c) owns hardware
+writes, the retained-manifest journal and commit flow. It has one streaming
+destination and no generic storage callbacks or alternative copy-install path.
 [msc_disk.c](boards/rp2/suf2-boot/src/msc_disk.c) supplies TinyUSB callbacks and
 forwards writes to [suf2_disk_port.c](boards/rp2/suf2-boot/src/port/suf2_disk_port.c),
 which assembles partial writes and routes complete sectors to the demo receiver.
@@ -694,7 +736,8 @@ Reboot-to-update behavior is application-specific: the
 [blink example](boards/rp2/blink/blink.c) writes the one-shot watchdog request
 and reboots directly when the user types `u`. No application helper code is
 injected by the build function.
-`suf2_rp2_add_app` also packs the app at build time when `SUF2_SIGNING_KEY` is set.
+`suf2_rp2_add_app` also packs the app at build time when `SUF2_SIGNING_KEY` is set,
+writing `<target>.suf2` at the build root.
 To pack by hand, use the same product name, family ID and signing-key ID with the
 dashboard or `tools/firmware/suf2_region_pack.py`:
 
@@ -724,10 +767,16 @@ tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink --dry-run
 It has separate `suf2-boot/` and `blink/` ESP-IDF projects. The custom second-stage
 bootloader verifies committed SUF2 metadata and the installed image on every
 boot, then exposes only one authorized partition to IDF's fallback search.
-The recovery application owns its receiver and slot store, uses the portable
+The two deployable files are `build/esp32s3/esp32s3.bin` for initial serial
+provisioning at `0x0`, and `build/esp32s3/blink.suf2` for SUF2BOOT.
+The merged loader combines only the custom second stage, partition table and
+recovery app; its padding resets intervening gaps such as NVS/PHY data but stops
+before META and the installed application.
+The recovery application owns its receiver and flash store, uses the portable
 block/manifest APIs and disk reader, and reuses the RP2 Mbed TLS backend source.
-The bootloader shares this demo's private image checks and slot store, using
-ROM SHA and micro-ecc.
+The bootloader shares this demo's private image checks and read-only flash
+access, using ROM SHA and micro-ecc. There is no generic storage callback layer
+or unused streaming install path in this buffered demo.
 
 This is an experimental native-container profile: sign the complete ESP-IDF
 application BIN with execution-window base `0x42000000`, not a physical partition

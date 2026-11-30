@@ -10,7 +10,9 @@ Project CMake configuration and this guide stay at the top level.
 
 - [receiver.c](src/receiver.c): collection, duplicate checks and coverage.
 - [image_check.c](src/image_check.c): local image policy, region reads and digest comparison.
-- [slot_store.c](src/slot_store.c): candidate writes, retained-manifest journal and commit.
+- [flash_store.c](src/flash_store.c): direct hardware writes, retained-manifest
+  journal and commit. The demo streams into its single application slot;
+  there is no generic storage configuration or buffered copy-install path.
 - `src/port/`: the example Mbed TLS backend,
   [bundled-key implementation](src/port/suf2_key_port.c), and
   [disk-write implementation](src/port/suf2_disk_port.c).
@@ -25,7 +27,9 @@ Configure through the [RP2 project](../README.md), then build the loader:
 cmake --build build/rp2040 --target suf2_loader
 ```
 
-Artifacts remain at `build/<board>/suf2_loader.*`.
+The deployable loader is `build/<board>/<board>.uf2`, for example
+`build/rp2040/rp2040.uf2`. Debug intermediates are under
+`build/<board>/suf2-boot/`.
 See the [firmware guide](../../../README.md) for keys, flash layout and
 security limits. This example does not configure hardware secure boot or OTP.
 

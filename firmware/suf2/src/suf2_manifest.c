@@ -57,6 +57,24 @@ static bool name_ok(const uint8_t *p, size_t size, bool terminated)
     return (!terminated || i < size) && suf2_internal_all_zero(p + i, size - i);
 }
 
+/** @brief Decode an authenticated region's start without native alignment. */
+uint32_t suf2_manifest_region_start(const suf2_manifest_region_view_t region)
+{
+    return suf2_internal_rd32(region);
+}
+
+/** @brief Decode an authenticated region's exact plaintext length. */
+uint32_t suf2_manifest_region_length(const suf2_manifest_region_view_t region)
+{
+    return suf2_internal_rd32(region + 4);
+}
+
+/** @brief Borrow the digest bytes from an authenticated serialized region. */
+const uint8_t *suf2_manifest_region_digest(const suf2_manifest_region_view_t region)
+{
+    return region + 8;
+}
+
 /**
  * @brief Validate manifest structure and policy, then authenticate its low-S signature.
  * @param m Readable serialized manifest buffer, unchanged during verification.

@@ -21,17 +21,26 @@ The project CMake entry point and this guide stay at the top level.
   [receiver](src/main/receiver.c) uses the SUF2 block and manifest APIs, caches the
   candidate in PSRAM, and exposes the optional `suf2_disk` drive. It resumes pending installs, serializes receiver/store access with a
   FreeRTOS mutex, and reports errors on UART and the virtual drive.
-- `src/port/` contains bounded flash access, aligned bootloader read adapters,
-  ROM SHA/micro-ecc verification and the RTC update-request helper. Its private
-  [image checks](src/image_check.c) and [slot store](src/slot_store.c) live directly
-  under `src/` and are used by this demo's recovery application and second stage,
-  not by a shared board-common bootloader layer.
+- `src/port/` contains ROM SHA/micro-ecc verification, authorized key access
+  and the RTC update-request helper. Bounded flash access and aligned bootloader
+  reads belong to the flash store.
+- The private [image checks](src/image_check.c) and
+  [flash store](src/flash_store.c) live directly under `src/`. They implement
+  the fixed single-region native-image profile and fixed flash layout, without
+  generic storage configuration or an unused flash-streaming receiver.
+  Bootloader builds include only the store's read operations; recovery owns
+  installation, journaling and commit.
+
+The default build creates `build/esp32s3/esp32s3.bin`, merging this project's
+custom second stage, partition table and recovery app for serial provisioning
+at `0x0`. Intermediate BIN/ELF files stay under `build/esp32s3/suf2-boot/`.
 
 The recovery application reuses the existing RP2 Mbed TLS source with IDF's
 Mbed TLS library, rather than maintaining a duplicate backend. The second-stage
 bootloader uses IDF's ROM SHA implementation and micro-ecc to avoid a heap-based
 crypto port. Both stages use the same generated public-key table and product
-policy; their authorized key getters live in the key adapter. The SUF2 public APIs
+policy; their authorized key getters live in the key adapter, not in image
+policy structures or either main loop. The SUF2 public APIs
 remain in [include/suf2/](../../../suf2/include/suf2/); collection, image checks
 and installation belong to this demo. Collection state is directly owned by
 the recovery application; image checks borrow authenticated region views from

@@ -157,9 +157,9 @@ jobs:
         with:
           name: suf2-dev-${{ matrix.board }}
           path: |
-            build/${{ matrix.board }}/suf2_loader.uf2
-            build/${{ matrix.board }}/suf2_loader.elf
-            build/${{ matrix.board }}/blink/blink.suf2
+            build/${{ matrix.board }}/${{ matrix.board }}.uf2
+            build/${{ matrix.board }}/suf2-boot/${{ matrix.board }}.elf
+            build/${{ matrix.board }}/blink.suf2
             build/${{ matrix.board }}/resource-report.json
           if-no-files-found: error
           retention-days: 14
@@ -235,14 +235,10 @@ jobs:
         with:
           name: suf2-dev-esp32s3
           path: |
-            build/esp32s3/suf2-boot/bootloader/bootloader.bin
+            build/esp32s3/esp32s3.bin
+            build/esp32s3/blink.suf2
             build/esp32s3/suf2-boot/bootloader/bootloader.elf
-            build/esp32s3/suf2-boot/suf2_boot.bin
             build/esp32s3/suf2-boot/suf2_boot.elf
-            build/esp32s3/suf2-boot/partition_table/partition-table.bin
-            build/esp32s3/suf2-boot/flasher_args.json
-            build/esp32s3/suf2-boot/flash_args
-            build/esp32s3/blink/blink.suf2
             build/esp32s3/suf2-boot/resource-report.json
           if-no-files-found: error
           retention-days: 14

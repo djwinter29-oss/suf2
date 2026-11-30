@@ -39,8 +39,30 @@ cmake --build build/rp2040 --target suf2_loader
 cmake --build build/rp2040 --target blink
 ```
 
-Output paths stay unchanged: `build/<board>/suf2_loader.*` for the loader and
-`build/<board>/blink/` for the application.
+The default development build produces two deployable images at the build root:
+
+| RP2040 | RP2350 | Install on |
+| --- | --- | --- |
+| `build/rp2040/rp2040.uf2` | `build/rp2350/rp2350.uf2` | The chip's ROM BOOTSEL drive |
+| `build/rp2040/blink.suf2` | `build/rp2350/blink.suf2` | The loader's SUF2BOOT drive |
+
+1. Hold BOOTSEL while connecting a board with no installed application, then
+   copy its loader UF2 to the ROM drive.
+2. The board restarts as **SUF2BOOT**. Copy `blink.suf2` to that drive.
+3. After successful authentication and installation, the loader restarts and
+   runs blink. Type `u` on blink's USB serial port to return to SUF2BOOT.
+
+The loader is an application bootloader entered after ROM/SDK startup, not
+a replacement for the chip's ROM or the SDK's flash startup code.
+The development build signs blink with the intentionally public test key;
+never use that trust configuration for a product. Set `SUF2_SIGNING_KEY` to
+an empty value to skip development packaging, or use the build script's
+`--no-sign` option. Signing is still required to install an application.
+
+ELF, BIN and linker-map intermediates stay under `suf2-boot/` and `blink/`
+inside the selected build directory. HEX and disassembly copies are not
+generated. After switching from the previous output layout, use `--clean`
+with the build script to remove obsolete artifacts.
 
 How it works, and how to build, is in the [firmware README](../../README.md).
 The portable block, manifest, crypto/key-port and FAT16 contracts live in

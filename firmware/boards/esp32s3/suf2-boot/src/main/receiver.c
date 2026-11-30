@@ -47,7 +47,6 @@ suf2_status_t boot_session_abort(boot_session_t *s, suf2_status_t cause)
 {
     if (!s || cause == SUF2_OK) return SUF2_E_ARGUMENT;
     suf2_package_crypto_session_clear(&s->crypto);
-    s->verified = false;
     s->state = BOOT_STATE_FAILED;
     s->error = cause;
     return SUF2_OK;
@@ -146,7 +145,7 @@ static boot_sector_result_t receive(boot_session_t *s, const uint8_t *packet,
     if (processed == SUF2_SESSION_PROCESS_IGNORED) return BOOT_SECTOR_IGNORED;
     *status = process_status(processed);
     if (*status != SUF2_OK) {
-        if (processed == SUF2_SESSION_KEY_UNAVAILABLE && !s->cfg.policy->master_key_count)
+        if (processed == SUF2_SESSION_KEY_UNAVAILABLE && !s->cfg.policy->has_decryption_key)
             *status = SUF2_E_NO_DECRYPTION_KEY;
         return BOOT_SECTOR_REJECTED;
     }
@@ -173,12 +172,7 @@ static boot_sector_result_t receive(boot_session_t *s, const uint8_t *packet,
         if (s->image_bytes + block.useful > target->max_image_size) {
             *status = SUF2_E_POLICY_SIZE;
         } else {
-            if (!s->began) {
-                s->began = true;
-                if (staging->begin) *status = staging->begin(staging->ctx);
-            }
-            if (*status == SUF2_OK &&
-                staging->write(staging->ctx, block.target - target->execution_base, plaintext, block.useful) != SUF2_OK)
+            if (staging->write(staging->ctx, block.target - target->execution_base, plaintext, block.useful) != SUF2_OK)
                 *status = SUF2_E_STORAGE;
         }
     }
@@ -253,9 +247,6 @@ suf2_status_t boot_verify_candidate(boot_session_t *s, boot_manifest_t *out)
         status = boot_internal_verify_regions(&info, target, &image);
     }
     if (status != SUF2_OK) boot_session_abort(s, status);
-    else {
-        s->verified = true;
-        if (out) *out = info;
-    }
+    else if (out) *out = info;
     return status;
 }

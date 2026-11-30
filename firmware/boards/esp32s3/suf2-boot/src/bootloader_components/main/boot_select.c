@@ -1,19 +1,15 @@
 #include "bootloader_init.h"
 #include "bootloader_utility.h"
 #include "esp_log.h"
-#include "flash_port.h"
+#include "flash_store.h"
 #include "update_request.h"
 #include "suf2_config.h"
-#include "suf2_keys.h"
-#include "slot_store.h"
 
 static const char *TAG = "suf2_boot";
-static boot_store_t store;
 
 static const boot_policy_t policy = {
     .product_name = SUF2_PRODUCT_NAME_INIT, .family_id = SUF2_FAMILY_ID,
     .max_regions = 1,
-    .keys = suf2_trusted_keys, .key_count = SUF2_TRUSTED_KEY_COUNT,
 };
 static const boot_target_t target = {
     .execution_base = SUF2_EXECUTION_BASE,
@@ -34,21 +30,18 @@ void __attribute__((noreturn)) call_start_cpu0(void)
     bool requested = suf2_esp32_take_update_request();
     uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
     uint32_t length = 0;
-    boot_meta_state_t state = BOOT_META_EMPTY;
-    suf2_status_t status = suf2_esp32_store_init(&store);
-    if (status == SUF2_OK) status = boot_store_read_meta(&store, manifest, &length, &state);
+    meta_state_t state = META_EMPTY;
+    suf2_status_t status = flash_store_read_meta(manifest, &length, &state);
     bootloader_state_t allowed = {0};
     allowed.factory = partitions.factory;
-    if (!requested && status == SUF2_OK && state == BOOT_META_COMMITTED) {
-        boot_reader_t app = boot_store_app_reader(&store);
+    if (!requested && status == SUF2_OK && state == META_COMMITTED) {
+        boot_reader_t app = flash_store_app_reader();
         boot_manifest_t info = {0};
         status = boot_verify_image(manifest, length, &policy, &target, &app, &info);
-        if (status == SUF2_OK && !(info.region_count == 1 && boot_region_start(&info, 0) == SUF2_EXECUTION_BASE))
-            status = SUF2_E_POLICY_ADDRESS;
         if (status == SUF2_OK) {
             esp_image_metadata_t image = {0};
             esp_partition_pos_t candidate = {.offset = SUF2_APP_OFFSET, .size = boot_region_length(&info, 0)};
-            if (status == SUF2_OK && esp_image_verify(ESP_IMAGE_VERIFY, &candidate, &image) == ESP_OK) {
+            if (esp_image_verify(ESP_IMAGE_VERIFY, &candidate, &image) == ESP_OK) {
                 allowed.factory = candidate;
                 ESP_LOGI(TAG, "authenticated application selected");
             } else {

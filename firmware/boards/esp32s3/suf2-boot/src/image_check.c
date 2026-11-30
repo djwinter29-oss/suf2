@@ -36,19 +36,8 @@ suf2_status_t boot_internal_hash_range(const boot_reader_t *reader, uint32_t off
 suf2_status_t boot_internal_check_policy_arguments(const boot_policy_t *p, const boot_target_t *target)
 {
     if (!p || !target || !target->max_image_size || !p->max_regions || p->max_regions > SUF2_MAX_REGIONS ||
-        (p->key_count && !p->keys) || (p->master_key_count && !p->master_keys) ||
         (uint64_t)target->execution_base + target->max_image_size > SUF2_ADDRESS_LIMIT)
         return SUF2_E_ARGUMENT;
-    for (size_t i = 0; i < p->key_count; i++) {
-        if (!p->keys[i].id) return SUF2_E_ARGUMENT;
-        for (size_t j = 0; j < i; j++)
-            if (p->keys[i].id == p->keys[j].id) return SUF2_E_ARGUMENT;
-    }
-    for (size_t i = 0; i < p->master_key_count; i++) {
-        if (!p->master_keys[i].id) return SUF2_E_ARGUMENT;
-        for (size_t j = 0; j < i; j++)
-            if (p->master_keys[i].id == p->master_keys[j].id) return SUF2_E_ARGUMENT;
-    }
     return SUF2_OK;
 }
 
@@ -83,6 +72,8 @@ suf2_status_t boot_internal_verify_manifest(const uint8_t *m, uint32_t length, c
     uint32_t count;
     st = manifest_status(suf2_manifest_verify(m, length, &policy, &creator, &timestamp, &regions, &count));
     if (st != SUF2_OK) return st;
+    if (count != 1 || suf2_manifest_region_start(regions[0]) != target->execution_base)
+        return SUF2_E_POLICY_ADDRESS;
     *info = (boot_manifest_t){.regions = regions, .region_count = count};
     uint64_t window_end = (uint64_t)target->execution_base + target->max_image_size;
     for (uint32_t i = 0; i < count; i++) {
@@ -93,7 +84,7 @@ suf2_status_t boot_internal_verify_manifest(const uint8_t *m, uint32_t length, c
              (start - target->execution_base) % target->region_alignment))
             return SUF2_E_POLICY_ADDRESS;
     }
-    return p->profile_check ? p->profile_check(p->profile_ctx, info, target) : SUF2_OK;
+    return SUF2_OK;
 }
 
 suf2_status_t boot_internal_verify_regions(const boot_manifest_t *info, const boot_target_t *target,
@@ -104,7 +95,8 @@ suf2_status_t boot_internal_verify_regions(const boot_manifest_t *info, const bo
         suf2_status_t st = boot_internal_hash_range(image, boot_region_start(info, i) - target->execution_base,
                                                    boot_region_length(info, i), digest);
         if (st != SUF2_OK) return st;
-        if (!boot_internal_equal_ct(digest, info->regions[i] + 8, sizeof digest)) return SUF2_E_PLAINTEXT_DIGEST;
+        if (!boot_internal_equal_ct(digest, suf2_manifest_region_digest(info->regions[i]), sizeof digest))
+            return SUF2_E_PLAINTEXT_DIGEST;
     }
     return SUF2_OK;
 }

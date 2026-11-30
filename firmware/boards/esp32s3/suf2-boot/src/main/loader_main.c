@@ -8,17 +8,14 @@
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
-#include "flash_port.h"
+#include "flash_store.h"
 #include "suf2_config.h"
-#include "suf2_keys.h"
-#include "suf2_master_keys.h"
 #include "usb.h"
 #include "receiver.h"
 
 #define MAX_BLOCKS SUF2_MAX_PACKAGE_BLOCKS
 
 static const char *TAG = "suf2";
-static boot_store_t store;
 static boot_session_t session;
 static suf2_disk_t disk;
 static boot_staging_t staging;
@@ -29,22 +26,11 @@ static SemaphoreHandle_t lock;
 static bool installing;
 static suf2_status_t last_error;
 
-static suf2_status_t check_profile(void *ctx, const boot_manifest_t *manifest,
-                                   const boot_target_t *profile_target)
-{
-    (void)ctx;
-    return manifest->region_count == 1 && boot_region_start(manifest, 0) == profile_target->execution_base
-               ? SUF2_OK
-               : SUF2_E_POLICY_ADDRESS;
-}
-
 /* Native-container profile: one region, the whole BIN at the execution window base. */
 static const boot_policy_t policy = {
     .product_name = SUF2_PRODUCT_NAME_INIT, .family_id = SUF2_FAMILY_ID,
     .max_regions = 1,
-    .keys = suf2_trusted_keys, .key_count = SUF2_TRUSTED_KEY_COUNT,
-    .master_keys = suf2_master_keys, .master_key_count = SUF2_MASTER_KEY_COUNT,
-    .profile_check = check_profile,
+    .has_decryption_key = SUF2_HAS_DECRYPTION_KEY,
 };
 static const boot_target_t target = {
     .execution_base = SUF2_EXECUTION_BASE,
@@ -82,22 +68,26 @@ static size_t info_text(void *ctx, char *buf, size_t size)
     int n = snprintf(buf, size, "SUF2 ESP32-S3 development loader\r\n"
         "Product: %.12s\r\nFamily ID: 0x%08lx\r\nExecution window: 0x%08lx\r\nLargest image: %lu bytes\r\n"
         "Authenticated ESP-IDF BIN images, cached in PSRAM and verified before flashing; "
-        "master keys: %u\r\n",
+        "decryption: %s\r\n",
         (const char *)policy.product_name, (unsigned long)SUF2_FAMILY_ID, (unsigned long)SUF2_EXECUTION_BASE,
-        (unsigned long)SUF2_SLOT_SIZE, (unsigned)policy.master_key_count);
-    return n < 0 ? size : (size_t)n < size ? (size_t)n : size - 1;
+        (unsigned long)SUF2_SLOT_SIZE, policy.has_decryption_key ? "available" : "no keys");
+    return n < 0 ? size : (size_t)n;
 }
 
 static size_t status_text(void *ctx, char *buf, size_t size)
 {
     (void)ctx;
+    size_t capacity = size < SUF2_BLOCK_SIZE ? size : SUF2_BLOCK_SIZE;
     xSemaphoreTake(lock, portMAX_DELAY);
-    int n = snprintf(buf, size, "State: %s\r\nReceived: %lu of %lu blocks\r\nLast error: %s\r\n"
+    int n = snprintf(buf, capacity, "State: %s\r\nReceived: %lu of %lu blocks\r\nLast error: %s\r\n"
         "After a failed copy, eject the drive and copy again\r\n",
         installing ? "installing" : session.state == BOOT_STATE_FAILED ? "failed" : "ready/receiving",
         (unsigned long)session.received, (unsigned long)session.num_blocks, suf2_status_name(last_error));
     xSemaphoreGive(lock);
-    return n < 0 ? size : (size_t)n < size ? (size_t)n : size - 1;
+    if (n < 0 || (size_t)n >= capacity) return size;
+    memset(buf + n, ' ', capacity - 1 - (size_t)n);
+    buf[capacity - 1] = '\0';
+    return capacity - 1;
 }
 
 static void on_sector(const uint8_t sector[SUF2_BLOCK_SIZE])
@@ -128,14 +118,13 @@ void app_main(void)
     image = heap_caps_calloc(1, SUF2_SLOT_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     blocks = heap_caps_calloc(MAX_BLOCKS, sizeof *blocks, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!image || !blocks) { ESP_LOGE(TAG, "PSRAM allocation failed"); abort(); }
-    check(suf2_esp32_store_init(&store));
     uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
     uint32_t length = 0;
-    boot_meta_state_t meta;
-    suf2_status_t status = boot_store_read_meta(&store, manifest, &length, &meta);
-    if (status == SUF2_OK && meta == BOOT_META_PENDING) {
+    meta_state_t meta;
+    suf2_status_t status = flash_store_read_meta(manifest, &length, &meta);
+    if (status == SUF2_OK && meta == META_PENDING) {
         /* Power was lost after the copy but before the commit record. */
-        status = boot_store_commit(&store, manifest, length, &policy, &target);
+        status = flash_store_commit(manifest, length, &policy, &target);
         if (status == SUF2_OK) esp_restart();
     }
     if (status != SUF2_OK) {
@@ -158,7 +147,7 @@ void app_main(void)
         if (session.state == BOOT_STATE_COMPLETE && last_error == SUF2_OK) {
             installing = true;
             /* Authenticate the whole cached package first; flash is untouched until it passes. */
-            status = boot_store_finish(&store, &session);
+            status = flash_store_finish(&session);
             if (status == SUF2_OK) esp_restart();
             last_error = status;
             if (status != SUF2_OK) {

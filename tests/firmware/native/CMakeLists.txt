@@ -7,6 +7,10 @@ if (SUF2_ENABLE_SANITIZERS)
 endif()
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_test(NAME suf2_build_artifacts
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_build_artifacts.py)
+add_test(NAME suf2_fuzz_runner
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../fuzz/test_campaign_runner.py)
 add_test(NAME suf2_resource_reports
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../resources/test_resource_reports.py)
 add_test(NAME suf2_package_verification

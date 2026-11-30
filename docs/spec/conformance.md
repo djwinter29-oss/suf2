@@ -23,9 +23,12 @@ The following map identifies existing assertions related to catalogue cases.
 It is not a substitute for a per-case result report. The native tests use
 prototype fixtures rather than the standard fixtures below: product
 `suf2 test`, target family `0x12345678`, application base `0x10020000`, a
-64 KiB image window unless a test overrides it. The frozen dashboard fixtures
-use the published signing key at ID 1 and the public test-only
-`bytes(range(32))` master at ID 1.
+64 KiB image window unless a test overrides it. The frozen fixtures use
+dashboard/WebCrypto signing, with test-only WebCrypto transport reblocking for
+choices the dashboard UI does not offer. They use the published signing key
+and public test-only `bytes(range(32))` master. Per-vector IDs are recorded in
+the fixture: signing IDs 1, 7 and 0xFFFFFFFF, and master IDs 1, 13 and 0xFFFFFFFF.
+These are alternate test mappings of public material, not production provisioning.
 
 These are current-format host checks of package bytes, not `flash` or `ram`
 installation strategies. They do not execute the ESP ROM crypto provider or
@@ -36,6 +39,9 @@ reported; passing a subset must not upgrade the whole case to Pass.
 | Related IDs | Existing test / fixture | Verified library assertion |
 | --- | --- | --- |
 | V1, V4, V18, V22, V33, V48, V50 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; `dashboard.json` | Signed, firmware-encrypted and fully encrypted one/two/four-region vectors authenticate and match every region digest; eight-region fragmented vector rejects at the default bound and accepts in the enlarged build. Other counts and fragmentation boundaries remain separate cases |
+| V19-V21, V28, V30, V50 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; custom WebCrypto vectors | Selective and manifest-only encryption, full-capacity plaintext/encrypted image blocks, alternate/maximum key IDs, and mixed-encryption fragments splitting magic, count and region entries verify all digests. Other interleavings and fragmentation patterns remain separate cases |
+| V30, E1, E3 | `test_alternate_key_ids_require_exact_authorized_mappings`, `test_full_capacity_image_last_byte_is_authenticated_or_hashed` | Unknown signing/master mappings reject even with the correct test key under another ID; changing the last useful byte of a full-capacity image block rejects in plaintext and encrypted transport |
+| V50 | `test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages` | A shortened plaintext fragment leaving a gap, or a relocated plaintext fragment causing overlap, cannot produce successful package verification |
 | V5 | `test_reverse_arrival_uses_global_indices_not_address_sorting` | Reversed package-block arrival authenticates and verifies coverage/digests; no storage or boot assertions |
 | V53 | `test_manifest_hashes_the_domain_and_unsigned_bytes_once_before_verification`; `test_crypto_vectors.py` | Mocked exact domain/unsigned bytes and frozen WebCrypto message-hashing signature checked through the prehashed provider; other signature-construction variants remain separate cases |
 | V54, T51 | `test_image_index_order_is_not_repaired_by_sorting_addresses` | Valid signed-only two-chunk package accepts; swapping its image indices rejects canonical coverage |
@@ -51,9 +57,14 @@ Sources: [portable manifest cases](../../firmware/suf2/tests/test_suf2_manifest.
 [native package cases](../../tests/firmware/native/test_package_verification.py),
 [prehashed provider checks](../../tests/firmware/native/test_crypto_vectors.py)
 and [frozen dashboard vectors](../../tests/firmware/vectors/dashboard.json).
+The provider checks also exercise malformed/off-curve public points and
+repeated valid/invalid GCM tags at several update splits; allocation-instrumented
+builds check cleanup after every operation. They do not execute platform ROM.
 The [fuzz entry](../../tests/firmware/fuzz/fuzz_suf2.c) also checks raw
 manifests, block sequences and region hashing. Its fixed-key smoke test
-requires successful signature verification and GCM authentication. Bounded
+requires successful signature verification and GCM authentication. Assertions
+check unchanged outputs on failure, unchanged session state for invalid
+arguments/ignored traffic, and rejection latching until explicit clear. Bounded
 campaigns are robustness evidence, not conformance-case passes.
 
 Run common cases under every supported strategy. Buffer-first reception is conformant: general cases must not require decryption or plaintext writes before the receiver chooses to process blocks. Mark strategy-specific cases N/A only when that strategy is not supported.

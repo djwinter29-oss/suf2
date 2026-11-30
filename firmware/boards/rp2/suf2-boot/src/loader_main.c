@@ -146,57 +146,61 @@ size_t loader_info_text(char *buf, size_t size)
 {
     int n = snprintf(buf, size,
                      "SUF2 loader %s for %s\r\n"
-                     "Product: ",
-                     SUF2_LOADER_VERSION, SUF2_BOARD_NAME);
-    n += snprintf(buf + n, size - n,
-                  "%.12s\r\n"
-                  "Family ID: 0x%08lx\r\n"
-                  "Application base: 0x%08lx\r\n"
-                  "Largest image: %lu bytes\r\n"
-                  "Encryption: %s\r\n"
-                  "Trusted signing key ID: %lu\r\n",
-                  (const char *)policy.product_name, (unsigned long)policy.family_id,
-                  (unsigned long)target.execution_base, (unsigned long)target.max_image_size,
-                  policy.has_decryption_key ? "AES-256-GCM packages accepted" : "no decryption keys, plaintext only",
-                  (unsigned long)SUF2_SIGNING_KEY_ID);
-#if !SUF2_PRODUCTION
-    if ((size_t)n < size) n += snprintf(buf + n, size - n, "DEVELOPMENT BUILD: not for production devices\r\n");
-#endif
-    return (size_t)n < size ? (size_t)n : size - 1;
+                     "Product: %.12s\r\n"
+                     "Family ID: 0x%08lx\r\n"
+                     "Application base: 0x%08lx\r\n"
+                     "Largest image: %lu bytes\r\n"
+                     "Encryption: %s\r\n"
+                     "Trusted signing key ID: %lu\r\n%s",
+                     SUF2_LOADER_VERSION, SUF2_BOARD_NAME,
+                     (const char *)policy.product_name, (unsigned long)policy.family_id,
+                     (unsigned long)target.execution_base, (unsigned long)target.max_image_size,
+                     policy.has_decryption_key ? "AES-256-GCM packages accepted" : "no decryption keys, plaintext only",
+                     (unsigned long)SUF2_SIGNING_KEY_ID,
+                     SUF2_PRODUCTION ? "" : "DEVELOPMENT BUILD: not for production devices\r\n");
+    return n < 0 ? size : (size_t)n;
 }
 
 size_t loader_status_text(char *buf, size_t size)
 {
+    size_t capacity = size < SUF2_BLOCK_SIZE ? size : SUF2_BLOCK_SIZE;
     char id[2 * PACKAGE_ID_SIZE + 1];
     int n;
     switch (phase) {
     case PHASE_WAITING:
-        n = snprintf(buf, size, "Ready: copy a .suf2 file to this drive\r\n");
+        n = snprintf(buf, capacity, "Ready: copy a .suf2 file to this drive\r\n");
         break;
     case PHASE_RECEIVING:
-        n = snprintf(buf, size, "Receiving: %lu of %lu blocks\r\n", (unsigned long)session.received,
+        n = snprintf(buf, capacity, "Receiving: %lu of %lu blocks\r\n", (unsigned long)session.received,
                      (unsigned long)session.num_blocks);
         break;
     case PHASE_COMMITTING:
-        n = snprintf(buf, size, "Verifying and committing\r\n");
+        n = snprintf(buf, capacity, "Verifying and committing\r\n");
         break;
     default:
-        n = snprintf(buf, size, "Failed: copy the file again after the drive reappears\r\n");
+        n = snprintf(buf, capacity, "Failed: copy the file again after the drive reappears\r\n");
         break;
     }
-    if ((size_t)n < size && last_error != SUF2_OK)
-        n += snprintf(buf + n, size - n, "Last error: %s during %s\r\n", suf2_status_name(last_error),
-                      last_error_where);
-    if ((size_t)n < size) n += snprintf(buf + n, size - n, "Update mode reason: %s\r\n", entry_reason);
-    if ((size_t)n < size) {
-        if (boot_meta == META_COMMITTED) {
-            hex(id, installed_id, PACKAGE_ID_SIZE);
-            n += snprintf(buf + n, size - n, "Installed package: %s\r\n", id);
-        } else {
-            n += snprintf(buf + n, size - n, "Installed package: none\r\n");
-        }
+    if (n < 0 || (size_t)n >= capacity) return size;
+    size_t used = (size_t)n;
+    if (last_error != SUF2_OK) {
+        n = snprintf(buf + used, capacity - used, "Last error: %s during %s\r\n", suf2_status_name(last_error),
+                     last_error_where);
+        if (n < 0 || (size_t)n >= capacity - used) return size;
+        used += (size_t)n;
     }
-    return (size_t)n < size ? (size_t)n : size - 1;
+    const char *installed = "none";
+    if (boot_meta == META_COMMITTED) {
+        hex(id, installed_id, PACKAGE_ID_SIZE);
+        installed = id;
+    }
+    n = snprintf(buf + used, capacity - used, "Update mode reason: %s\r\nInstalled package: %s\r\n",
+                 entry_reason, installed);
+    if (n < 0 || (size_t)n >= capacity - used) return size;
+    used += (size_t)n;
+    memset(buf + used, ' ', capacity - 1 - used);
+    buf[capacity - 1] = '\0';
+    return capacity - 1;
 }
 
 static void led_init(void)
@@ -284,8 +288,7 @@ int main(void)
     uint32_t manifest_length = 0;
     bool requested = take_update_request();
 
-    suf2_status_t startup = flash_store_init();
-    if (startup == SUF2_OK) startup = flash_store_read_meta(manifest, &manifest_length, &boot_meta);
+    suf2_status_t startup = flash_store_read_meta(manifest, &manifest_length, &boot_meta);
     if (startup != SUF2_OK) {
         note_error("storage startup", startup);
         if (startup == SUF2_E_ARGUMENT) {

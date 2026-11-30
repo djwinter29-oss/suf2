@@ -49,10 +49,51 @@ void test_disk_reads_generated_fat16_without_a_write_handler(void)
     TEST_ASSERT_EQUAL_HEX8(0x55, data[510]);
     TEST_ASSERT_EQUAL_HEX8(0xaa, data[511]);
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 65, 0, data, sizeof data));
-    TEST_ASSERT_EQUAL_MEMORY("SUF2INFOTXT", data + 32, 11);
-    TEST_ASSERT_EQUAL_MEMORY("STATUS  TXT", data + 64, 11);
+    TEST_ASSERT_EQUAL_MEMORY("INFO_S~1TXT", data + 64, 11);
+    TEST_ASSERT_EQUAL_MEMORY("STATUS  TXT", data + 96, 11);
+    TEST_ASSERT_EQUAL_MEMORY("INDEX   HTM", data + 128, 11);
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 69, 0, data, sizeof data));
     TEST_ASSERT_EQUAL_MEMORY("Ready\r\n", data, 7);
+}
+
+void test_disk_information_file_has_a_valid_vfat_long_name(void)
+{
+    uint8_t data[SUF2_BLOCK_SIZE];
+    const uint8_t expected[] = {
+        0x41, 'I', 0, 'N', 0, 'F', 0, 'O', 0, '_', 0, 0x0f, 0, 0x77,
+        'S', 0, 'U', 0, 'F', 0, '2', 0, '.', 0, 'T', 0, 0, 0, 'X', 0, 'T', 0
+    };
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 65, 0, data, sizeof data));
+    TEST_ASSERT_EQUAL_MEMORY(expected, data + 32, sizeof expected);
+    TEST_ASSERT_EQUAL_HEX8(0x01, data[64 + 11]);
+    TEST_ASSERT_EQUAL_HEX8(2, data[64 + 26]);
+    TEST_ASSERT_EQUAL_HEX8(7, data[64 + 28]);
+}
+
+void test_disk_index_redirect_and_fallback_match_directory_size_without_text_rendering(void)
+{
+    uint8_t data[SUF2_BLOCK_SIZE], slice[32];
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 65, 0, data, sizeof data));
+    uint32_t size = (uint32_t)data[156] | (uint32_t)data[157] << 8 |
+                    (uint32_t)data[158] << 16 | (uint32_t)data[159] << 24;
+    TEST_ASSERT_GREATER_THAN(0, size);
+    TEST_ASSERT_LESS_THAN(sizeof data, size);
+    TEST_ASSERT_EQUAL_HEX8(4, data[128 + 26]);
+    render_calls = 0;
+    render_failure = true;
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 85, 0, data, sizeof data));
+    TEST_ASSERT_NOT_NULL(strstr((const char *)data,
+        "http-equiv=\"refresh\" content=\"0;url=https://github.com/djwinter29-oss/suf2\""));
+    TEST_ASSERT_NOT_NULL(strstr((const char *)data,
+        "href=\"https://github.com/djwinter29-oss/suf2\""));
+    TEST_ASSERT_EQUAL_UINT32(size, strlen((const char *)data));
+    for (size_t i = size; i < sizeof data; i++) TEST_ASSERT_EQUAL_HEX8(0, data[i]);
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 85, 23, slice, sizeof slice));
+    TEST_ASSERT_EQUAL_MEMORY(data + 23, slice, sizeof slice);
+    TEST_ASSERT_EQUAL_UINT32(0, render_calls);
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 1, 0, data, sizeof data));
+    TEST_ASSERT_EQUAL_HEX8(0xff, data[8]);
+    TEST_ASSERT_EQUAL_HEX8(0xff, data[9]);
 }
 
 void test_disk_rejects_out_of_range_and_overflowing_transfers(void)
@@ -136,8 +177,8 @@ void test_disk_routes_each_text_file_and_directory_length_to_its_configured_rend
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_init(&disk, &cfg));
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 65, 0, data, sizeof data));
     const uint8_t info_size[4] = {7}, status_size[4] = {12};
-    TEST_ASSERT_EQUAL_MEMORY(info_size, data + 60, sizeof info_size);
-    TEST_ASSERT_EQUAL_MEMORY(status_size, data + 92, sizeof status_size);
+    TEST_ASSERT_EQUAL_MEMORY(info_size, data + 92, sizeof info_size);
+    TEST_ASSERT_EQUAL_MEMORY(status_size, data + 124, sizeof status_size);
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 69, 0, data, sizeof data));
     TEST_ASSERT_EQUAL_MEMORY(rendered, data, text_length);
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 77, 0, data, sizeof data));
@@ -163,7 +204,7 @@ void test_disk_mirrors_fat_and_zero_fills_unused_sectors_without_rendering_text(
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 1, 0, first, sizeof first));
     TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 33, 0, second, sizeof second));
     TEST_ASSERT_EQUAL_MEMORY(first, second, sizeof first);
-    const uint32_t unused[] = {2, 34, 66, 85, SUF2_DISK_SECTOR_COUNT - 1};
+    const uint32_t unused[] = {2, 34, 66, 86, 93, SUF2_DISK_SECTOR_COUNT - 1};
     for (unsigned i = 0; i < sizeof unused / sizeof unused[0]; i++) {
         memset(first, 0xa5, sizeof first);
         TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, unused[i], 0, first, sizeof first));

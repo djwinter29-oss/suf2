@@ -24,16 +24,31 @@ firmware/lib/esp-idf/install.sh esp32s3
 tools/firmware/build.sh esp32s3
 ```
 
-The runner exports ESP-IDF for its process, uses the published development keys
-in `secret/`, builds both projects and signs `build/esp32s3/blink/blink.bin` into
-`blink.suf2`. Build output, generated key/configuration headers and `sdkconfig`
+The runner exports ESP-IDF for its process and builds both projects. The build
+produces two deployable files:
+
+| File | Install on |
+| --- | --- |
+| `build/esp32s3/esp32s3.bin` | ROM serial downloader, at physical flash offset `0x0` |
+| `build/esp32s3/blink.suf2` | The recovery application's SUF2BOOT drive |
+
+The merged loader BIN contains only the recovery project's custom second stage,
+partition table and USB recovery app. It is not a SUF2 package and must never be
+used as the blink signing input. The blink project signs its complete native
+`blink.bin` with the published development test key by default, including when
+built directly through ESP-IDF. The SDK's `merge-bin` target creates the loader
+image; no separate shell-side packer or header parsing is needed.
+Intermediate files, generated key/configuration headers and `sdkconfig`
 remain in ignored `build/esp32s3/{suf2-boot,blink}/`. An existing `IDF_PATH` is
 honored; the repository pins ESP-IDF v5.5.6 and standalone TinyUSB 0.19.0.
 `build.sh all` now includes all three chips and therefore requires both SDKs.
 
 `--no-sign`, `--clean`, `--key` and extra CMake arguments work as on RP2.
 For a custom signing key, also pass the matching public key with
-`-- -DSUF2_TRUSTED_KEYS=1:/absolute/path/public.pem` (`ID:PATH`). `SUF2_PRODUCT_NAME`
+`-- -DSUF2_TRUSTED_KEYS=1:/absolute/path/public.pem` (`ID:PATH`). Development
+packaging selects the first configured signing-key ID; supply its matching
+private key. An empty `SUF2_SIGNING_KEY` skips packaging, not authentication.
+`SUF2_PRODUCT_NAME`
 is 1 to 12 printable ASCII characters (default `SUF2ESP32S3`) and `SUF2_FAMILY_ID`
 defaults to `0xc47e5767`.
 `SUF2_PRODUCTION=ON` requires a non-default product name, provisioned public keys
@@ -93,7 +108,7 @@ The fixed layout is in [partitions.csv](partitions.csv):
 | Authenticated application (`test` subtype) | `0x140000` | 1 MiB |
 
 Both app partitions are 64 KiB aligned so IDF's native mapping is valid. No OTA
-slots or OTA-selection metadata are used. Flash callbacks only erase/program
+slots or OTA-selection metadata are used. The flash store only erases/programs
 META and the candidate, and verify programmed bytes by reading them back.
 The updater never overwrites the bootloader, partition table or recovery app.
 
@@ -112,12 +127,15 @@ tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink --dry-run
 tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink
 
 # Already in recovery mode:
-tools/firmware/flash.sh esp32s3 --app-only build/esp32s3/blink/blink.suf2
+tools/firmware/flash.sh esp32s3 --app-only build/esp32s3/blink.suf2
 ```
 
-The serial method flashes only the **recovery project's** bootloader, partition
-table and recovery application, then optionally copies a signed update to the
-native USB drive. **Never run `idf.py flash` in the blink project**: IDF's printed
+The serial method writes `esp32s3.bin` at `0x0`, then optionally copies
+`blink.suf2` to the native USB drive. The merged image is for initial provisioning:
+its erased-value padding also resets gaps between its components, including
+NVS/PHY data. It ends before META and the installed application, which are not
+overwritten. Subsequent application updates need only `blink.suf2` through
+SUF2BOOT. **Never run `idf.py flash` in the blink project**: IDF's printed
 default flash command would replace the recovery app and custom bootloader.
 
 With no committed image, the loader exposes SUF2BOOT. Copy `blink.suf2`; the
@@ -144,6 +162,8 @@ requires a fresh copy. An older correctly signed application remains acceptable.
 ## Validation and limits
 
 CI cross-builds both projects, checks partition/image sizes and flash arguments,
+verifies that the merged loader contains exactly the three intended components
+and does not reach META,
 checks key-table consistency, verifies `blink.suf2` with the library-only package utility,
 compares its authenticated payload to the complete BIN, checks native ESP image
 metadata, and checks production-key rejection. Portable Ceedling and native

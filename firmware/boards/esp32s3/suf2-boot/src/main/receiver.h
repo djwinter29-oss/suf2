@@ -29,7 +29,6 @@ typedef struct {
     suf2_status_t error;
     uint32_t num_blocks, received, manifest_blocks, image_blocks;
     uint64_t image_bytes;
-    bool began, verified;
     suf2_package_crypto_session_t crypto;
     uint32_t manifest_length, manifest_covered, manifest_extent;
     uint8_t manifest_cover[(SUF2_MAX_MANIFEST_SIZE + 7u) / 8u];

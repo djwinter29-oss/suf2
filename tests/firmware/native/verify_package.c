@@ -16,11 +16,6 @@ typedef struct {
     uint8_t plaintext[SUF2_BLOCK_PLAINTEXT_MAX];
 } block_t;
 
-static uint32_t read32(const uint8_t *p)
-{
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
-}
-
 static uint32_t number(const char *text, const char **end)
 {
     char *tail;
@@ -65,8 +60,8 @@ static bool verify_images(const block_t *blocks, size_t count,
     size_t next = 0;
     uint32_t total = 0;
     for (uint32_t r = 0; r < region_count; r++) {
-        uint64_t address = read32(regions[r]);
-        uint32_t remaining = read32(regions[r] + 4);
+        uint64_t address = suf2_manifest_region_start(regions[r]);
+        uint32_t remaining = suf2_manifest_region_length(regions[r]);
         if (address < base || address + remaining > (uint64_t)base + capacity) {
             fprintf(stderr, "region %u outside the requested image window\n", r);
             return false;
@@ -99,7 +94,7 @@ static bool verify_images(const block_t *blocks, size_t count,
         }
         uint8_t digest[SUF2_DIGEST_SIZE];
         status = suf2_region_finish(&region, digest);
-        if (status != SUF2_OK || memcmp(digest, regions[r] + 8, sizeof digest)) {
+        if (status != SUF2_OK || memcmp(digest, suf2_manifest_region_digest(regions[r]), sizeof digest)) {
             fprintf(stderr, "region %u digest/coverage verification failed\n", r);
             return false;
         }

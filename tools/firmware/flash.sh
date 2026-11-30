@@ -6,24 +6,24 @@ usage() {
     cat <<'EOF'
 Usage: tools/firmware/flash.sh [options] [rp2040|rp2350|esp32s3]
 
-Writes build/<board>/suf2_loader to the board, then optionally installs an app.
+Writes the board's loader to the board, then optionally installs an app.
 Build first with tools/firmware/build.sh.
 
 Loader methods (--method):
-  uf2       copy suf2_loader.uf2 to the BOOTSEL drive (default).
+  uf2       copy <board>.uf2 to the BOOTSEL drive (default).
             Hold BOOTSEL while plugging the board in first.
-  picotool  load suf2_loader.uf2 with picotool over USB (board in BOOTSEL)
-  swd       program suf2_loader.elf with OpenOCD and a CMSIS-DAP probe
+  picotool  load <board>.uf2 with picotool over USB (board in BOOTSEL)
+  swd       program suf2-boot/<board>.elf with OpenOCD and a CMSIS-DAP probe
             (for example the Raspberry Pi Debug Probe)
-  serial    ESP32-S3 only: flash the custom bootloader, partition table and
-            recovery app using ESP-IDF; requires --port (default for esp32s3)
+  serial    ESP32-S3 only: flash esp32s3.bin (merged bootloader, partition
+            table and recovery app) at 0x0; requires --port
 
 Options:
   --method M      uf2, picotool, swd or serial
   --port PORT     explicit ESP32-S3 serial device (for example /dev/ttyUSB0)
   --app FILE      after the loader, copy FILE (.suf2) to the SUF2BOOT drive
   --app-only FILE only copy FILE to SUF2BOOT; do not touch the loader
-  --blink         same as --app build/<board>/blink/blink.suf2
+  --blink         install the board's built blink.suf2 example
   --timeout SEC   how long to wait for a drive (default 30)
   --dry-run       print what would be done without writing anything
   -h, --help      show this help
@@ -64,7 +64,7 @@ done
 
 dir=$repo/build/$board
 [[ -n $method ]] || { if [[ $board == esp32s3 ]]; then method=serial; else method=uf2; fi; }
-[[ $blink == 1 ]] && app=$dir/blink/blink.suf2
+[[ $blink == 1 ]] && app=$dir/blink.suf2
 
 die() { echo "error: $*" >&2; exit 1; }
 
@@ -110,7 +110,7 @@ copy_to() {
 }
 
 flash_loader() {
-    local uf2=$dir/suf2_loader.uf2 elf=$dir/suf2_loader.elf
+    local uf2=$dir/$board.uf2 elf=$dir/suf2-boot/$board.elf
     if [[ $board == esp32s3 && $method != serial ]]; then
         die "ESP32-S3 requires --method serial"
     fi
@@ -118,12 +118,12 @@ flash_loader() {
         serial)
             [[ $board == esp32s3 ]] || die "serial is supported for ESP32-S3 only"
             [[ -n $port ]] || die "ESP32-S3 flashing requires an explicit --port"
-            [[ -f $dir/suf2-boot/flasher_args.json ]] || die "build ESP32-S3 first"
+            [[ -f $dir/esp32s3.bin ]] || die "build ESP32-S3 first"
             # shellcheck source=tools/firmware/esp_idf_env.sh
             source "$repo/tools/firmware/esp_idf_env.sh"
             suf2_esp32_environment "$repo"
-            run idf.py -C "$repo/firmware/boards/esp32s3/suf2-boot" \
-                -B "$dir/suf2-boot" -p "$port" flash
+            run python -m esptool --chip esp32s3 --port "$port" \
+                write_flash 0x0 "$dir/esp32s3.bin"
             ;;
         uf2)
             [[ -f $uf2 ]] || die "$uf2 not found; run tools/firmware/build.sh $board"
@@ -139,7 +139,7 @@ flash_loader() {
             local pt
             pt=$(command -v picotool || true)
             [[ -z $pt && -x $dir/_deps/picotool/picotool ]] && pt=$dir/_deps/picotool/picotool
-            [[ -n $pt ]] || die "picotool not found; install it or build with SUF2_LOADER_UF2=ON"
+            [[ -n $pt ]] || die "picotool not found; install it or build the loader first"
             run "$pt" load -v -x "$uf2"
             ;;
         swd)

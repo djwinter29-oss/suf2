@@ -29,13 +29,16 @@ set(SUF2_PRODUCT_NAME "" CACHE STRING "Product name, 1 to 12 printable ASCII cha
 set(SUF2_FAMILY_ID "" CACHE STRING "UF2 family ID the loader accepts (default: ${SUF2_DEFAULT_FAMILY_ID})")
 set(SUF2_MAX_IMAGE_SIZE 0x100000 CACHE STRING "Largest accepted image in bytes; sizes the receiver RAM tables")
 set(SUF2_TRUSTED_KEYS "" CACHE STRING "One ID:PATH entry: a nonzero signing-key ID and a PEM public key or certificate")
-set(SUF2_SIGNING_KEY "" CACHE FILEPATH "Private key used to pack example apps at build time (development only)")
+set(_default_signing_key "")
+if (NOT SUF2_PRODUCTION)
+    set(_default_signing_key "${SUF2_REPO_DIR}/secret/signing-private.pem")
+endif()
+set(SUF2_SIGNING_KEY "${_default_signing_key}" CACHE FILEPATH "Private key used to pack example apps at build time (development only)")
 set(SUF2_USB_VID 0x1209 CACHE STRING "USB vendor ID (default: pid.codes test VID)")
 set(SUF2_USB_PID 0x0001 CACHE STRING "USB product ID (default: pid.codes test PID)")
 set(SUF2_USB_MANUFACTURER "SUF2 project" CACHE STRING "USB manufacturer string")
 set(SUF2_USB_PRODUCT "SUF2 loader (${SUF2_BOARD_NAME})" CACHE STRING "USB product string")
 set(SUF2_MAX_PACKAGE_BLOCKS 4200 CACHE STRING "Maximum package blocks retained by the receiver")
-option(SUF2_LOADER_UF2 "Also produce loader.uf2 (the SDK fetches and builds picotool)" ON)
 if (NOT SUF2_MAX_PACKAGE_BLOCKS MATCHES "^[0-9]+$")
     message(FATAL_ERROR "SUF2_MAX_PACKAGE_BLOCKS must be an integer of at least 2")
 endif()
@@ -146,11 +149,8 @@ configure_file("${SUF2_RP2_DIR}/suf2_board_config.h.in" "${SUF2_GENERATED_DIR}/s
 # ---- Libraries -------------------------------------------------------------
 
 add_subdirectory("${SUF2_REPO_DIR}/firmware/suf2" "${CMAKE_BINARY_DIR}/suf2")
-option(SUF2_CRYPTO_MBEDTLS "Use the RP2 example's Mbed TLS crypto port" ON)
-if (SUF2_CRYPTO_MBEDTLS)
-    add_subdirectory("${SUF2_RP2_DIR}/suf2-boot/src/port" "${CMAKE_BINARY_DIR}/suf2-port")
-    target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
-endif()
+add_subdirectory("${SUF2_RP2_DIR}/suf2-boot/src/port" "${CMAKE_BINARY_DIR}/suf2-port")
+target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
 
 # Point the linker's FLASH region at [ORIGIN, ORIGIN + LENGTH).
 function(suf2_rp2_flash_region TARGET ORIGIN LENGTH)
@@ -166,10 +166,11 @@ function(suf2_rp2_add_loader TARGET)
     add_executable(${TARGET}
         ${src}/loader_main.c ${src}/flash_store.c ${src}/boot_jump.c
         ${src}/msc_disk.c ${src}/usb_descriptors.c ${src}/port/suf2_disk_port.c
-        ${src}/receiver.c ${src}/image_check.c ${src}/slot_store.c ${src}/port/suf2_key_port.c)
-    # The SDK uses the archive directory for UF2 and the runtime directory for ELF/BIN.
+        ${src}/receiver.c ${src}/image_check.c ${src}/port/suf2_key_port.c)
+    # Keep only the deployable UF2 at the build root.
     set_target_properties(${TARGET} PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        OUTPUT_NAME "${SUF2_BOARD_NAME}"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
     target_include_directories(${TARGET} PRIVATE ${src}
         "${SUF2_GENERATED_DIR}")
@@ -185,33 +186,33 @@ function(suf2_rp2_add_loader TARGET)
     pico_set_program_name(${TARGET} "SUF2 loader")
     pico_set_program_version(${TARGET} "${SUF2_LOADER_VERSION}")
     suf2_rp2_flash_region(${TARGET} 0x10000000 ${SUF2_LOADER_SIZE})
-    pico_add_hex_output(${TARGET})
     pico_add_bin_output(${TARGET})
-    pico_add_dis_output(${TARGET})
     pico_add_map_output(${TARGET})
-    if (SUF2_LOADER_UF2)
-        pico_add_uf2_output(${TARGET})
-    endif()
+    pico_add_uf2_output(${TARGET})
 endfunction()
 
 function(suf2_rp2_add_app TARGET)
     target_include_directories(${TARGET} PRIVATE "${SUF2_GENERATED_DIR}")
     suf2_rp2_flash_region(${TARGET} ${SUF2_APP_BASE} ${SUF2_SLOT_SIZE})
     pico_add_bin_output(${TARGET})
-    pico_add_dis_output(${TARGET})
     pico_add_map_output(${TARGET})
+    set(out "${CMAKE_BINARY_DIR}/${TARGET}.suf2")
     if (SUF2_SIGNING_KEY)
         if (SUF2_PRODUCTION)
             message(FATAL_ERROR "Do not pack with SUF2_SIGNING_KEY in a production build; sign releases offline")
         endif()
-        set(out "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.suf2")
+        set(packer "${SUF2_REPO_DIR}/tools/firmware/suf2_region_pack.py")
+        set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${SUF2_SIGNING_KEY}" "${packer}")
         add_custom_command(TARGET ${TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E rm -f "${out}"
-            COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/tools/firmware/suf2_region_pack.py"
+            COMMAND ${Python3_EXECUTABLE} "${packer}"
                 --region "${SUF2_APP_BASE}:${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.bin"
                 --output "${out}" --key "${SUF2_SIGNING_KEY}" --key-id "${SUF2_SIGNING_KEY_ID}"
                 --product "${_name}" --family ${SUF2_FAMILY_ID_VALUE}
             COMMENT "Packing ${TARGET}.suf2"
+            BYPRODUCTS "${out}"
             VERBATIM)
+    else()
+        file(REMOVE "${out}")
     endif()
 endfunction()

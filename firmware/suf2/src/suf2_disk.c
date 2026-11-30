@@ -5,8 +5,8 @@
  * @file suf2_disk.c
  * @brief Virtual FAT16 update-drive implementation.
  *
- * A FAT16 read view built on the fly, holding two text files. Host writes and
- * receiver dispatch belong to the bootloader integration, not this module.
+ * A FAT16 read view built on the fly, holding information, status and a project
+ * link. Host writes and receiver dispatch belong to the bootloader integration.
  */
 #include <string.h>
 
@@ -44,10 +44,27 @@ _Static_assert(TOTAL_SECTORS == SUF2_DISK_SECTOR_COUNT, "disk capacity mismatch"
 /** @brief Fixed DOS date for synthetic directory entries, not the package timestamp. */
 #define FAT_DATE ((uint16_t)(((2025u - 1980u) << 9) | (1u << 5) | 1u))
 
-/** @brief Fixed-width FAT names for the information and status files. */
-static const char files[][11] = {"SUF2INFOTXT", "STATUS  TXT"};
-/** @brief Number of text files exposed in the root directory. */
+/** @brief Short FAT names; the information file also has a long-name entry. */
+static const char files[][11] = {"INFO_S~1TXT", "STATUS  TXT", "INDEX   HTM"};
+/** @brief Number of files exposed in the root directory. */
 #define FILE_COUNT (sizeof files / sizeof files[0])
+
+/** @brief Project redirect with a clickable fallback for browsers. */
+static const char index_html[] =
+    "<!doctype html>\r\n"
+    "<html><head><meta charset=\"utf-8\"><title>SUF2</title>\r\n"
+    "<meta http-equiv=\"refresh\" content=\"0;url=https://github.com/djwinter29-oss/suf2\">\r\n"
+    "</head><body><a href=\"https://github.com/djwinter29-oss/suf2\">"
+    "SUF2 project on GitHub</a></body></html>\r\n";
+
+_Static_assert(sizeof index_html - 1 <= SECTORS_PER_CLUSTER * SECTOR_SIZE,
+               "project link exceeds its FAT cluster");
+
+#ifdef SUF2_DISK_INFO_TEXT
+static const char info_text[] = SUF2_DISK_INFO_TEXT;
+_Static_assert(sizeof info_text - 1 <= SECTORS_PER_CLUSTER * SECTOR_SIZE,
+               "SUF2_DISK_INFO_TEXT exceeds its FAT cluster");
+#endif
 
 /**
  * @brief Encode a 16-bit value in little-endian order.
@@ -102,18 +119,49 @@ static void fat_sector(uint32_t index, uint8_t *s)
 }
 
 /**
- * @brief Render one configured text file into the disk's scratch buffer.
+ * @brief Obtain static content or render one configured text file.
  * @param disk Initialized virtual disk.
  * @param file Zero-based index into @c files; the caller ensures it is below FILE_COUNT.
- * @param len Receives the number of rendered text bytes.
- * @return SUF2_OK when the reported length is below the scratch-buffer capacity;
- *         otherwise SUF2_E_ARGUMENT.
+ * @param content Receives the readable file bytes.
+ * @param len Receives the number of file bytes.
+ * @return SUF2_OK, or SUF2_E_ARGUMENT if a renderer exceeds its scratch capacity.
  */
-static suf2_status_t render_text(suf2_disk_t *disk, uint32_t file, size_t *len)
+static suf2_status_t file_content(suf2_disk_t *disk, uint32_t file,
+                                  const char **content, size_t *len)
 {
+#ifdef SUF2_DISK_INFO_TEXT
+    if (file == 0) {
+        *content = info_text;
+        *len = sizeof info_text - 1;
+        return SUF2_OK;
+    }
+#endif
+    if (file == 2) {
+        *content = index_html;
+        *len = sizeof index_html - 1;
+        return SUF2_OK;
+    }
+    *content = disk->text;
     *len = file == 0 ? disk->cfg.info_text(disk->cfg.ctx, disk->text, sizeof disk->text) :
                       disk->cfg.status_text(disk->cfg.ctx, disk->text, sizeof disk->text);
     return *len < sizeof disk->text ? SUF2_OK : SUF2_E_ARGUMENT;
+}
+
+/**
+ * @brief Emit the single VFAT entry for INFO_SUF2.TXT and its short-name checksum.
+ * @param e Zero-initialized directory entry preceding the information file.
+ */
+static void info_name_entry(uint8_t *e)
+{
+    static const char name[] = "INFO_SUF2.TXT";
+    static const uint8_t offsets[] = {1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30};
+    uint8_t checksum = 0;
+    for (unsigned i = 0; i < sizeof files[0]; i++)
+        checksum = (uint8_t)((checksum >> 1) | (checksum << 7)) + (uint8_t)files[0][i];
+    e[0] = 0x41;
+    e[11] = 0x0f;
+    e[13] = checksum;
+    for (unsigned i = 0; i < sizeof name - 1; i++) put16(e + offsets[i], (uint8_t)name[i]);
 }
 
 /**
@@ -129,10 +177,12 @@ static suf2_status_t root_sector(suf2_disk_t *disk, uint32_t index, uint8_t *s)
     memcpy(s, "SUF2BOOT   ", 11);
     s[11] = 0x08; /* volume label */
     put16(s + 24, FAT_DATE);
+    info_name_entry(s + 32);
     for (uint32_t i = 0; i < FILE_COUNT; i++) {
-        uint8_t *e = s + 32 * (1 + i);
+        uint8_t *e = s + 32 * (2 + i);
+        const char *content;
         size_t len;
-        suf2_status_t st = render_text(disk, i, &len);
+        suf2_status_t st = file_content(disk, i, &content, &len);
         if (st != SUF2_OK) return st;
         memcpy(e, files[i], 11);
         e[11] = 0x01;
@@ -157,10 +207,11 @@ static suf2_status_t data_sector(suf2_disk_t *disk, uint32_t index, uint8_t *s)
     uint32_t cluster = index / SECTORS_PER_CLUSTER;
     uint32_t within = (index % SECTORS_PER_CLUSTER) * SECTOR_SIZE;
     if (cluster >= FILE_COUNT) return SUF2_OK;
+    const char *content;
     size_t len;
-    suf2_status_t st = render_text(disk, cluster, &len);
+    suf2_status_t st = file_content(disk, cluster, &content, &len);
     if (st != SUF2_OK) return st;
-    if (within < len) memcpy(s, disk->text + within, len - within < SECTOR_SIZE ? len - within : SECTOR_SIZE);
+    if (within < len) memcpy(s, content + within, len - within < SECTOR_SIZE ? len - within : SECTOR_SIZE);
     return SUF2_OK;
 }
 
@@ -189,7 +240,10 @@ static suf2_status_t render_sector(suf2_disk_t *disk, uint32_t lba, uint8_t *s)
  */
 suf2_status_t suf2_disk_init(suf2_disk_t *disk, const suf2_disk_config_t *cfg)
 {
-    if (!disk || !cfg || !cfg->info_text || !cfg->status_text) return SUF2_E_ARGUMENT;
+    if (!disk || !cfg || !cfg->status_text) return SUF2_E_ARGUMENT;
+#ifndef SUF2_DISK_INFO_TEXT
+    if (!cfg->info_text) return SUF2_E_ARGUMENT;
+#endif
     disk->cfg = *cfg;
     return SUF2_OK;
 }

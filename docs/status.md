@@ -6,7 +6,10 @@ This file records what is and is not done. The [specification](spec/suf2-specifi
 
 - The specification text is treated as final for this version of the format.
 - It has not had an independent security review and has not been validated on hardware.
-- The [conformance catalogue](spec/conformance.md) lists intended test cases. Focused portable regression tests execute PR9 and B43-B45; the remaining catalogue cases have not been executed against the current-format implementation.
+- The [conformance catalogue](spec/conformance.md) maps current portable
+  assertions to related intended cases; it does not report complete conformance.
+  PR9 and B43-B45 have no current executed integration evidence: their former
+  demo fixtures were removed, and bootloader runtime validation is manual on hardware.
 - Documentation checks and cryptographic models used while writing the specification are not implementation conformance and are not hardware evidence.
 - The catalogue now maps additional implementation assertions to related cases,
   with fixture/strategy differences stated explicitly. This mapping does not
@@ -37,11 +40,19 @@ Ceedling tests cover the portable contracts. Native real-crypto tests reuse the
 RP2 Mbed TLS port without running demo receiver, storage, USB or boot-flow code.
 The package utility checks block processing, manifest authentication, coverage
 and exact region digests; it does not install images or establish boot eligibility.
-Frozen WebCrypto vectors cover signed-only, firmware-only and fully encrypted
-transport, sparse regions and an enlarged eight-region fragmented manifest.
+Frozen WebCrypto vectors cover signed-only, firmware-only, fully encrypted,
+selective and manifest-only transport, sparse regions, full-capacity image
+blocks, alternate/maximum key IDs and an enlarged eight-region manifest.
+Test-only WebCrypto reblocking of dashboard-signed manifests exercises fragments
+through header and region fields without changing the dashboard UI's modes.
 Frozen message-hashing signatures are checked by the prehashed provider;
-portable mocks also check the exact signature-domain/prefix inputs. Seed checks require
-successful signature verification and GCM authentication, not just parser reachability.
+portable mocks also check the exact signature-domain/prefix inputs. Native
+provider checks reject malformed/off-curve public points and repeat chunked
+GCM with correct/incorrect tags, checking wrapped allocation cleanup where
+instrumented. These qualify the example Mbed TLS adapter, not the ESP ROM port.
+Seed checks require successful signature verification and GCM authentication,
+not just parser reachability. Fuzz assertions also check unchanged failure
+outputs, invalid-argument/ignored-input state preservation and failure-latch reset.
 Bootloader installation, excluded-sector preservation, interruption, recovery
 and boot enforcement require manual checks on real hardware. The former demo
 simulations and retained Ceedling regressions are removed, not current coverage.
@@ -76,7 +87,7 @@ The current format rejects the flag values 0 through 7 before any content is pro
 | Provision product key IDs | Development ID maps exist; define protected production maps for signing and dedicated master keys. Reject zero IDs, unknown IDs and ambiguous mappings |
 | Encrypted producer validation | The dashboard and reference firmware producer implement package encryption. Expand independent coverage of fresh salts, one encryption per block number and changed-run rebuilds; assess salt-collision risk for each deployment |
 | Conformance coverage | Implement the catalogue cases and report results for each supported processing strategy |
-| Test vectors | Frozen dashboard signed/encrypted sparse and fragmented vectors are checked by the native receiver. Extend selective-encryption, changed-region attack and additional count/reordering variants; do not infer complete vector coverage |
+| Test vectors | Frozen dashboard/WebCrypto vectors include selective encryption, manifest-only encryption, arbitrary field fragmentation and key-ID boundaries. Extend changed-region attacks and additional count/reordering variants; do not infer complete vector coverage |
 | Resource measurements | Compiler/layout and sample native-allocation reports exist. Measure task/interrupt high-water marks, provider allocation peaks, reception limits, flash alignment and short-region overhead on real boards |
 | Product storage integrations | Adapt the demo storage to product layouts and validate sparse mappings, excluded-byte preservation and interruption-safe commit on hardware. Authorize any special configuration regions separately |
 | Independent review | Commission a security review of the format and of the first implementation before making assurance claims |

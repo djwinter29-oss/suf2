@@ -13,3 +13,8 @@ Install **`blink.suf2` through SUF2BOOT**. The native `blink.bin` is the signing
 input, not a loader-provisioning file. Never flash this project's generated
 bootloader or run its default `idf.py flash` command: that replaces the SUF2
 bootstrap chain.
+
+Both the build script and direct ESP-IDF development builds create
+`build/esp32s3/blink.suf2`, using the public development test key by default.
+The ELF and native BIN stay under `build/esp32s3/blink/`. An empty
+`SUF2_SIGNING_KEY` skips packaging; unsigned applications are never accepted.

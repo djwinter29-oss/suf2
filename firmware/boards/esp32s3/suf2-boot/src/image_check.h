@@ -4,12 +4,12 @@
 
 static inline uint32_t boot_region_start(const boot_manifest_t *manifest, uint32_t index)
 {
-    return boot_internal_rd32(manifest->regions[index]);
+    return suf2_manifest_region_start(manifest->regions[index]);
 }
 
 static inline uint32_t boot_region_length(const boot_manifest_t *manifest, uint32_t index)
 {
-    return boot_internal_rd32(manifest->regions[index] + 4);
+    return suf2_manifest_region_length(manifest->regions[index]);
 }
 
 suf2_status_t boot_internal_check_policy_arguments(const boot_policy_t *, const boot_target_t *);

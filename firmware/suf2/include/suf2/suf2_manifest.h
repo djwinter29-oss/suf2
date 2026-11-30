@@ -30,6 +30,27 @@ extern "C" {
 typedef uint8_t suf2_manifest_region_view_t[40u];
 
 /**
+ * @brief Decode the start address of an authenticated borrowed region.
+ * @param region Non-NULL entry from a successful manifest verification.
+ * @return Signed region start address, decoded without alignment assumptions.
+ */
+uint32_t suf2_manifest_region_start(const suf2_manifest_region_view_t region);
+
+/**
+ * @brief Decode the plaintext length of an authenticated borrowed region.
+ * @param region Non-NULL entry from a successful manifest verification.
+ * @return Signed region plaintext length in bytes.
+ */
+uint32_t suf2_manifest_region_length(const suf2_manifest_region_view_t region);
+
+/**
+ * @brief Borrow the signed SHA-256 digest of an authenticated region.
+ * @param region Non-NULL entry from a successful manifest verification.
+ * @return Pointer to SUF2_DIGEST_SIZE bytes, valid while the manifest is unchanged.
+ */
+const uint8_t *suf2_manifest_region_digest(const suf2_manifest_region_view_t region);
+
+/**
  * @brief Trusted local acceptance policy for manifest verification.
  *
  * Supply values from protected local configuration, never manifest input.
@@ -110,7 +131,9 @@ typedef enum {
  * Both fields are informational, not proof of identity or freshness.
  * After success, region[i] (where region is the returned array pointer and
  * i < *region_count) selects one serialized entry containing its start address,
- * plaintext length, and SHA-256 digest. Decode integer bytes explicitly;
+ * plaintext length, and SHA-256 digest. Use the region accessors to read these
+ * fields without copying or depending on serialized offsets.
+ * Decode other integer bytes explicitly;
  * do not cast timestamp or region bytes to native integer or decoded-region
  * struct pointers. Such casts assume alignment, host byte order, and native layout
  * that this interface does not guarantee.

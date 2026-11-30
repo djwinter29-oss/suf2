@@ -25,8 +25,14 @@ for mode in crypto structural; do
         printf 'mode=%s seconds=%s max_len=16384 rss_limit_mb=256 sanitizers=%s\n' \
             "$mode" "$seconds" "$sanitizers"
         clang --version | head -n 1
-        printf 'revision=%s\n' "$(git -C "$repo" rev-parse HEAD)"
-        git -C "$repo" diff --quiet && printf 'tracked_worktree=clean\n' || printf 'tracked_worktree=modified\n'
+        revision=$(git -C "$repo" rev-parse HEAD)
+        printf 'revision=%s\n' "$revision"
+        tracked_status=$(git -C "$repo" status --porcelain --untracked-files=no)
+        if [[ -z $tracked_status ]]; then
+            printf 'tracked_worktree=clean\n'
+        else
+            printf 'tracked_worktree=modified\ntracked_status:\n%s\n' "$tracked_status"
+        fi
     } > "$dir/$mode-campaign.log"
     "$dir/native/$executable" "$corpus" "-max_total_time=$seconds" -max_len=16384 \
         -rss_limit_mb=256 -timeout=5 -print_final_stats=1 "-artifact_prefix=$dir/$mode-crashes/" \

@@ -22,14 +22,20 @@ class PackageVerification(unittest.TestCase):
         self.master = self.directory / "master.key"
         self.master.write_bytes(bytes.fromhex(FIXTURE["test_master_hex"]))
 
-    def run_package(self, package, *, master=True, extra=()):
+    def run_package(self, package, *, master=True, extra=(),
+                    signing_id=FIXTURE["signing_key_id"], master_id=FIXTURE["master_key_id"]):
         path = self.directory / "package.suf2"
         path.write_bytes(package)
         command = [str(VERIFIER), "--stream", str(path), "--key",
-                   f'{FIXTURE["signing_key_id"]}:{FIXTURE["public_key_hex"]}']
+                   f'{signing_id}:{FIXTURE["public_key_hex"]}']
         if master:
-            command += ["--master-file", f'{FIXTURE["master_key_id"]}:{self.master}']
+            command += ["--master-file", f'{master_id}:{self.master}']
         return subprocess.run(command + list(extra), capture_output=True, text=True, check=False)
+
+    def run_vector(self, vector, package=None):
+        return self.run_package(
+            bytes.fromhex(vector["package_hex"]) if package is None else package,
+            signing_id=vector["signing_key_id"], master_id=vector["master_key_id"])
 
     def assert_rejected(self, result):
         self.assertNotEqual(result.returncode, 0, result.stdout)
@@ -39,7 +45,7 @@ class PackageVerification(unittest.TestCase):
     def test_frozen_packages_verify_every_region_without_boot_or_install_results(self):
         for vector in FIXTURE["vectors"]:
             with self.subTest(vector=vector["name"]):
-                result = self.run_package(bytes.fromhex(vector["package_hex"]))
+                result = self.run_vector(vector)
                 if len(vector["regions"]) > MAX_REGIONS:
                     self.assert_rejected(result)
                     continue
@@ -55,8 +61,37 @@ class PackageVerification(unittest.TestCase):
                 continue
             package = bytes.fromhex(vector["package_hex"])
             blocks = [package[i:i + 512] for i in range(0, len(package), 512)]
-            result = self.run_package(b"".join(reversed(blocks)))
+            result = self.run_vector(vector, b"".join(reversed(blocks)))
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages(self):
+        vector = next(v for v in FIXTURE["vectors"] if v["name"] == "selective-fragmented")
+        for overlap in (False, True):
+            with self.subTest(overlap=overlap):
+                package = bytearray.fromhex(vector["package_hex"])
+                if overlap:
+                    struct.pack_into("<I", package, 512 + 12, 2)
+                else:
+                    struct.pack_into("<I", package, 512 + 32, 15)
+                    package[512 + 76 + 15:512 + 508] = bytes(432 - 15)
+                self.assert_rejected(self.run_vector(vector, package))
+
+    def test_full_capacity_image_last_byte_is_authenticated_or_hashed(self):
+        for name in ("signed-full-image", "encrypted-full-image"):
+            vector = next(v for v in FIXTURE["vectors"] if v["name"] == name)
+            package = bytearray.fromhex(vector["package_hex"])
+            package[512 + 507] ^= 1
+            with self.subTest(vector=name):
+                self.assert_rejected(self.run_vector(vector, package))
+
+    def test_alternate_key_ids_require_exact_authorized_mappings(self):
+        for name in ("alternate-key-ids", "maximum-key-ids"):
+            vector = next(v for v in FIXTURE["vectors"] if v["name"] == name)
+            package = bytes.fromhex(vector["package_hex"])
+            with self.subTest(vector=name, missing="signing"):
+                self.assert_rejected(self.run_package(package, master_id=vector["master_key_id"]))
+            with self.subTest(vector=name, missing="master"):
+                self.assert_rejected(self.run_package(package, signing_id=vector["signing_key_id"]))
 
     def test_signature_plaintext_and_encrypted_tag_mutations_are_rejected(self):
         signed = bytearray.fromhex(FIXTURE["vectors"][0]["package_hex"])

@@ -13,7 +13,7 @@ TEST_SOURCE_FILE("suf2_manifest.c")
 #define FAMILY 0x12345678u
 #define BASE 0x10020000u
 
-static uint8_t storage[201];
+static _Alignas(uint32_t) uint8_t storage[201];
 static uint8_t *manifest;
 static suf2_manifest_policy_t manifest_policy;
 static const char *creator;
@@ -110,6 +110,19 @@ void test_manifest_failure_never_publishes_views(void)
     manifest[200 - 32] = 0x80; /* Above the permitted low-S range. */
     TEST_ASSERT_EQUAL(SUF2_MANIFEST_INVALID_SIGNATURE, verify(200));
     assert_manifest_outputs_unchanged();
+}
+
+void test_manifest_region_accessors_read_unaligned_borrowed_entries_without_copying(void)
+{
+    for (unsigned i = 0; i < SUF2_DIGEST_SIZE; i++) manifest[104 + i] = (uint8_t)(0x80 + i);
+    expect_signature(SUF2_OK);
+    TEST_ASSERT_EQUAL(SUF2_MANIFEST_OK, verify(200));
+    TEST_ASSERT_EQUAL_HEX32(BASE, suf2_manifest_region_start(regions[0]));
+    TEST_ASSERT_EQUAL_UINT32(100, suf2_manifest_region_length(regions[0]));
+    TEST_ASSERT_EQUAL_HEX32(BASE + 0x2000, suf2_manifest_region_start(regions[1]));
+    TEST_ASSERT_EQUAL_UINT32(50, suf2_manifest_region_length(regions[1]));
+    TEST_ASSERT_EQUAL_PTR(manifest + 104, suf2_manifest_region_digest(regions[1]));
+    TEST_ASSERT_EQUAL_MEMORY(manifest + 104, suf2_manifest_region_digest(regions[1]), SUF2_DIGEST_SIZE);
 }
 
 void test_manifest_policy_rejects_family_version_and_invalid_configuration(void)

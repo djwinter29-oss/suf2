@@ -82,7 +82,7 @@ suf2_status_t boot_internal_verify_manifest(const uint8_t *m, uint32_t length, c
              (start - target->execution_base) % target->region_alignment))
             return SUF2_E_POLICY_ADDRESS;
     }
-    return p->profile_check ? p->profile_check(p->profile_ctx, info, target) : SUF2_OK;
+    return SUF2_OK;
 }
 
 suf2_status_t boot_internal_verify_regions(const boot_manifest_t *info, const boot_target_t *target,
@@ -93,7 +93,8 @@ suf2_status_t boot_internal_verify_regions(const boot_manifest_t *info, const bo
         suf2_status_t st = boot_internal_hash_range(image, boot_region_start(info, i) - target->execution_base,
                                                    boot_region_length(info, i), digest);
         if (st != SUF2_OK) return st;
-        if (!boot_internal_equal_ct(digest, info->regions[i] + 8, sizeof digest)) return SUF2_E_PLAINTEXT_DIGEST;
+        if (!boot_internal_equal_ct(digest, suf2_manifest_region_digest(info->regions[i]), sizeof digest))
+            return SUF2_E_PLAINTEXT_DIGEST;
     }
     return SUF2_OK;
 }

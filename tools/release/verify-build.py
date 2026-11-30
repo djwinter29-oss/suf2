@@ -53,36 +53,36 @@ def config(build: Path, board: str) -> dict[str, object]:
         raise SystemExit(f"SUF2_FAMILY_ID missing from {header}")
     values["family"] = int(match.group(1), 16)
     values["base"] = values["SUF2_EXECUTION_BASE"] if board == "esp32s3" else XIP_BASE + values["SUF2_APP_OFFSET"]
-    if board != "esp32s3":
-        match = re.search(r"#define SUF2_SIGNING_KEY_ID ([0-9]+)u", text)
-        if not match:
-            raise SystemExit(f"SUF2_SIGNING_KEY_ID missing from {header}")
-        values["signing_key_id"] = int(match.group(1))
+    match = re.search(r"#define SUF2_SIGNING_KEY_ID ([0-9]+)u", text)
+    if not match:
+        raise SystemExit(f"SUF2_SIGNING_KEY_ID missing from {header}")
+    values["signing_key_id"] = int(match.group(1))
     return values
 
 
 def check_loader(build: Path, board: str, loader_size: int) -> None:
-    binary = build / "suf2_loader.bin"
+    binary = build / f"suf2-boot/{board}.bin"
     if binary.stat().st_size > loader_size:
         raise SystemExit(f"{binary}: {binary.stat().st_size} bytes exceeds the {loader_size:#x} loader region")
 
-    data = (build / "suf2_loader.uf2").read_bytes()
+    uf2 = build / f"{board}.uf2"
+    data = uf2.read_bytes()
     if not data or len(data) % 512:
-        raise SystemExit("suf2_loader.uf2: not a whole number of 512-byte blocks")
+        raise SystemExit(f"{uf2.name}: not a whole number of 512-byte blocks")
     absolute = 0
     for offset in range(0, len(data), 512):
         m0, m1, flags, address, size, _, _, family = struct.unpack_from("<8I", data, offset)
         if (m0, m1, struct.unpack_from("<I", data, offset + 508)[0]) != UF2_MAGIC or not flags & FLAG_FAMILY:
-            raise SystemExit(f"suf2_loader.uf2: bad block at offset {offset}")
+            raise SystemExit(f"{uf2.name}: bad block at offset {offset}")
         if family == ABSOLUTE_FAMILY and board == "rp2350":
             absolute += 1
             continue
         if family != FAMILY[board]:
-            raise SystemExit(f"suf2_loader.uf2: family {family:#x}, expected {FAMILY[board]:#x}")
+            raise SystemExit(f"{uf2.name}: family {family:#x}, expected {FAMILY[board]:#x}")
         if not (XIP_BASE <= address and address + size <= XIP_BASE + loader_size):
-            raise SystemExit(f"suf2_loader.uf2: block at {address:#x} is outside the loader region")
+            raise SystemExit(f"{uf2.name}: block at {address:#x} is outside the loader region")
     if absolute > 1:
-        raise SystemExit("suf2_loader.uf2: more than one absolute-family block")
+        raise SystemExit(f"{uf2.name}: more than one absolute-family block")
     print(f"loader: {binary.stat().st_size} of {loader_size} bytes, {len(data) // 512} UF2 blocks")
 
 
@@ -93,6 +93,16 @@ def check_esp32(build: Path, values: dict[str, object]) -> None:
                 "0x30000": "suf2_boot.bin"}
     if flash["flash_files"] != expected or flash["extra_esptool_args"]["chip"] != "esp32s3":
         raise SystemExit("ESP32-S3 flashing must include only the bootloader, partition table and recovery app")
+    merged = (build / "esp32s3.bin").read_bytes()
+    position = 0
+    for offset, name in sorted(expected.items(), key=lambda entry: int(entry[0], 16)):
+        start = int(offset, 16)
+        data = (loader / name).read_bytes()
+        if merged[position:start] != b"\xff" * (start - position) or merged[start:start + len(data)] != data:
+            raise SystemExit(f"esp32s3.bin: incorrect padding or contents for {name}")
+        position = start + len(data)
+    if len(merged) != position or len(merged) > values["SUF2_META_OFFSET"]:
+        raise SystemExit("esp32s3.bin: unexpected length or overlap with retained META/application")
     for file, limit in (("bootloader/bootloader.bin", 0x20000),
                         ("suf2_boot.bin", values["SUF2_RECOVERY_SIZE"])):
         data = (loader / file).read_bytes()
@@ -121,11 +131,11 @@ def check_esp32(build: Path, values: dict[str, object]) -> None:
 def check_app(build: Path, values: dict[str, object], verifier: Path, public_key: Path, board: str) -> None:
     from cryptography.hazmat.primitives import serialization
 
-    package = build / "blink/blink.suf2"
+    package = build / "blink.suf2"
     key = serialization.load_pem_public_key(public_key.read_bytes())
     point = key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
     slot = values["SUF2_SLOT_SIZE"] if board == "esp32s3" else values["SUF2_MAX_IMAGE_SIZE"]
-    key_id = 1 if board == "esp32s3" else values["signing_key_id"]
+    key_id = values["signing_key_id"]
     result = subprocess.run(
         [str(verifier), "--stream", str(package), "--product", values["product"],
          "--family", hex(values["family"]), "--base", hex(values["base"]), "--key", f"{key_id}:{point.hex()}",
@@ -140,18 +150,17 @@ def check_app(build: Path, values: dict[str, object], verifier: Path, public_key
         raise SystemExit(f"verifier failed: {result.stderr or result.stdout}") from None
     if report.get("verify") != "OK":
         raise SystemExit(f"blink.suf2 rejected: {report}")
-    if board == "esp32s3":
-        # Chunks are stored in block order after the manifest; the image must be the whole BIN.
-        raw = package.read_bytes()
-        image = (build / "blink/blink.bin").read_bytes()
-        content = b""
-        for off in range(0, len(raw), 512):
-            kind, = struct.unpack_from("<I", raw, off + 36)
-            used, = struct.unpack_from("<I", raw, off + 32)
-            if kind == 8:
-                content += raw[off + 76:off + 76 + used]
-        if content != image:
-            raise SystemExit("blink.suf2 does not contain the complete native ESP-IDF blink.bin")
+    # Build examples are plaintext transport over the complete application BIN.
+    raw = package.read_bytes()
+    image = (build / "blink/blink.bin").read_bytes()
+    content = b""
+    for off in range(0, len(raw), 512):
+        kind, = struct.unpack_from("<I", raw, off + 36)
+        used, = struct.unpack_from("<I", raw, off + 32)
+        if kind == 8:
+            content += raw[off + 76:off + 76 + used]
+    if content != image:
+        raise SystemExit("blink.suf2 does not contain the complete application blink.bin")
     print(f"blink.suf2: accepted at {values['base']:#x}")
 
 
@@ -168,7 +177,10 @@ def main() -> int:
         check_esp32(arguments.build_dir, values)
     else:
         check_loader(arguments.build_dir, arguments.board, values["SUF2_LOADER_SIZE"])
-    if (arguments.build_dir / "blink/blink.suf2").is_file():
+    package = arguments.build_dir / "blink.suf2"
+    if arguments.verifier and arguments.public_key and not package.is_file():
+        raise SystemExit(f"{package}: signed example is missing")
+    if package.is_file():
         if not (arguments.verifier and arguments.public_key):
             print("blink.suf2: not checked (needs --verifier and --public-key)", file=sys.stderr)
         else:

@@ -24,7 +24,7 @@ boot policy or storage types.
 `suf2_mbedtls_config.h` selects the minimal verification/decryption Mbed TLS build.
 The CMake project produces `suf2_crypto_mbedtls` and `suf2_mbedtls` targets;
 the board integration links the crypto target to `suf2`.
-Native verifier tests, library-side RP2 integration tests and ESP32-S3 recovery
+Native verifier tests and ESP32-S3 recovery
 reuse the crypto adapter. The configurable native test-key provider
 is test-only; it is not linked into the RP2 loader.
 
@@ -35,8 +35,8 @@ The USB write callback lives with this adapter; the remaining USB callbacks
 stay in [msc_disk.c](../msc_disk.c). The reset declared in
 private [loader.h](../loader.h) discards incomplete writes on
 initialization, eject and disconnect. This source is linked into the loader
-and the library-side RP2 integration fixtures, not the portable disk or crypto
-libraries.
+only, not the portable disk or crypto libraries. USB runtime validation is
+manual on the board.
 
 For a different platform, select and link a suitable maintained crypto
 provider, platform ROM service, or hardware-accelerated implementation, then
@@ -50,7 +50,7 @@ platform headers in `firmware/suf2/include/`.
 Include port contracts only in the matching adapter sources; ordinary
 bootloader code uses the public APIs without importing those contracts.
 
-To replace the crypto port in the RP2 example, configure with
-`-DSUF2_CRYPTO_MBEDTLS=OFF` and link your adapter/provider. Disabling the port
-alone is not a working build: the linker must resolve all required crypto
-functions, including signature verification that rejects invalid public keys.
+The RP2 demo always links this Mbed TLS adapter. To use another provider in a
+product integration, replace that build wiring and link your adapter/provider.
+The linker must resolve all required crypto functions, including signature
+verification that rejects invalid public keys.

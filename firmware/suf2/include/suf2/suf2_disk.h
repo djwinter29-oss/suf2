@@ -9,6 +9,11 @@
  * Host writes are handled by the integration through suf2_disk_port.h.
  * The host-facing volume must still be advertised as writable for updates;
  * generated read data does not persist filesystem changes made by the host.
+ * INDEX.HTM redirects to the SUF2 GitHub repository. INFO_SUF2.TXT (with short
+ * alias INFO_S~1.TXT) and STATUS.TXT use the configured text renderers.
+ * Define SUF2_DISK_INFO_TEXT as a C string literal when compiling the library
+ * to replace INFO_SUF2.TXT with a fixed message (at most 4096 content bytes).
+ * When undefined, the information renderer supplies the existing content.
  */
 #ifndef SUF2_DISK_H
 #define SUF2_DISK_H
@@ -33,7 +38,8 @@ typedef struct {
     void *ctx; /**< Opaque value passed unchanged to each callback; may be NULL. */
 
     /**
-     * @brief Render the SUF2INFO.TXT file into a caller-provided buffer.
+     * @brief Render the INFO_SUF2.TXT file into a caller-provided buffer.
+     * Ignored and may be NULL when the library is built with SUF2_DISK_INFO_TEXT.
      * @param ctx Opaque context configured in this callback structure.
      * @param buf Destination buffer with capacity @p size bytes.
      * @param size Capacity of @p buf; never larger than @ref SUF2_DISK_TEXT_SIZE.
@@ -86,7 +92,9 @@ typedef struct {
 /**
  * @brief Configure a virtual FAT16 update drive.
  * @param disk Caller-owned drive state to initialize.
- * @param cfg Callback configuration; both text callbacks must be non-NULL.
+ * @param cfg Callback configuration; status_text must be non-NULL. info_text
+ *        must also be non-NULL unless SUF2_DISK_INFO_TEXT was defined when
+ *        compiling the library.
  * @return SUF2_OK on success, or SUF2_E_ARGUMENT if an argument or required
  *         callback is NULL.
  *
