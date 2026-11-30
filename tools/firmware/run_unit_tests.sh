@@ -4,10 +4,6 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 project="$repo/firmware/suf2"
-if [[ ${1:-} == --integration ]]; then
-    project="$repo/tests/firmware"
-    shift
-fi
 command -v ruby >/dev/null || {
     echo "error: Ruby not found; install Ruby to run Ceedling" >&2
     exit 1

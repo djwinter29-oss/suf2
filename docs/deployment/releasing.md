@@ -17,6 +17,9 @@ reusable workflows.
   [tests/firmware/](../../tests/firmware/), including a separate Ceedling project
   for retained integration regressions.
 - Uploads the unit-test reports, including JUnit XML.
+- Retains compiler/layout resource reports for native and board builds and
+  native requested-allocation samples. These do not replace target stack/heap
+  measurements or establish a whole-system RAM bound.
 - Builds the RP2040 and RP2350 loaders with the published development test keys.
 - Cross-builds the ESP32-S3 custom bootloader, USB recovery app and signed native
   blink example with the pinned ESP-IDF/TinyUSB libraries. Checks flash arguments,

@@ -65,6 +65,8 @@ void test_disk_rejects_out_of_range_and_overflowing_transfers(void)
 void test_disk_init_requires_both_text_renderers(void)
 {
     suf2_disk_config_t cfg = {.info_text = text};
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_disk_init(NULL, &cfg));
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_disk_init(&disk, NULL));
     TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_disk_init(&disk, &cfg));
     cfg.info_text = NULL;
     cfg.status_text = text;
@@ -115,4 +117,57 @@ void test_disk_renderer_failure_keeps_prior_sectors_but_does_not_publish_the_fai
     TEST_ASSERT_EQUAL_MEMORY(rendered, data, SUF2_BLOCK_SIZE);
     for (size_t i = SUF2_BLOCK_SIZE; i < sizeof data; i++)
         TEST_ASSERT_EQUAL_HEX8(0xa5, data[i]);
+}
+
+static size_t status_text(void *ctx, char *buf, size_t size)
+{
+    const char *status = ctx;
+    size_t length = strlen(status);
+    TEST_ASSERT_LESS_THAN(size, length);
+    memcpy(buf, status, length);
+    return length;
+}
+
+void test_disk_routes_each_text_file_and_directory_length_to_its_configured_renderer(void)
+{
+    char status[] = "Installing\r\n";
+    const suf2_disk_config_t cfg = {.info_text = text, .status_text = status_text, .ctx = status};
+    uint8_t data[SUF2_BLOCK_SIZE];
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_init(&disk, &cfg));
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 65, 0, data, sizeof data));
+    const uint8_t info_size[4] = {7}, status_size[4] = {12};
+    TEST_ASSERT_EQUAL_MEMORY(info_size, data + 60, sizeof info_size);
+    TEST_ASSERT_EQUAL_MEMORY(status_size, data + 92, sizeof status_size);
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 69, 0, data, sizeof data));
+    TEST_ASSERT_EQUAL_MEMORY(rendered, data, text_length);
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 77, 0, data, sizeof data));
+    TEST_ASSERT_EQUAL_MEMORY(status, data, sizeof status - 1);
+    for (size_t i = sizeof status - 1; i < sizeof data; i++) TEST_ASSERT_EQUAL_HEX8(0, data[i]);
+}
+
+void test_disk_zero_length_and_invalid_reads_do_not_invoke_renderers_or_modify_output(void)
+{
+    uint8_t data[8];
+    memset(data, 0xa5, sizeof data);
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 69, 0, NULL, 0));
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_disk_read(NULL, 69, 0, data, sizeof data));
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_disk_read(&disk, 69, 0, NULL, 1));
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_disk_read(&disk, 69, UINT32_MAX, data, sizeof data));
+    TEST_ASSERT_EQUAL_UINT32(0, render_calls);
+    for (unsigned i = 0; i < sizeof data; i++) TEST_ASSERT_EQUAL_HEX8(0xa5, data[i]);
+}
+
+void test_disk_mirrors_fat_and_zero_fills_unused_sectors_without_rendering_text(void)
+{
+    uint8_t first[SUF2_BLOCK_SIZE], second[SUF2_BLOCK_SIZE];
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 1, 0, first, sizeof first));
+    TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, 33, 0, second, sizeof second));
+    TEST_ASSERT_EQUAL_MEMORY(first, second, sizeof first);
+    const uint32_t unused[] = {2, 34, 66, 85, SUF2_DISK_SECTOR_COUNT - 1};
+    for (unsigned i = 0; i < sizeof unused / sizeof unused[0]; i++) {
+        memset(first, 0xa5, sizeof first);
+        TEST_ASSERT_EQUAL(SUF2_OK, suf2_disk_read(&disk, unused[i], 0, first, sizeof first));
+        for (unsigned j = 0; j < sizeof first; j++) TEST_ASSERT_EQUAL_HEX8(0, first[j]);
+    }
+    TEST_ASSERT_EQUAL_UINT32(0, render_calls);
 }

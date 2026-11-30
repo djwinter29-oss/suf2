@@ -166,7 +166,8 @@ flash was requested. Do not present simulation or dry-run results as hardware
 validation. Documentation-only changes need no build unless they change a
 testable contract.
 
-Portable unit tests live in `firmware/suf2/tests/unit/` and use Ceedling,
+Portable unit tests live directly in `firmware/suf2/tests/`, with one
+`test_<source-name>.c` per portable C implementation, and use Ceedling,
 Unity and CMock. Use the latest Ceedling release without Gemfile/Bundler or a
 version pin; CI installs it on each run. Mock the crypto contract for isolated tests; retain native
 tests with real crypto and the board simulation for integration evidence.

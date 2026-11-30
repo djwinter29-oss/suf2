@@ -12,7 +12,7 @@ these intended cases from tests of earlier implementations.
 
 Record each case as **Pass**, **Fail**, **N/A** with a reason, or **Not run**. Report portable checks (sections 1-5), platform checks (section 6) and producer-pipeline checks (section 7) separately. Record the exact contract, processing strategy and destination policy.
 
-The portable firmware's focused regression suite executes PR9 and B43-B45.
+The retained firmware integration regressions execute PR9 and B43-B45.
 This is partial coverage; it does not mark the remaining catalogue cases as
 passed.
 
@@ -43,14 +43,16 @@ reported; passing a subset must not upgrade the whole case to Pass.
 | S2a-S2c, S3a | `test_signature_range_and_malleability` | Zero r/s, r equal to the order, and reflected high-S reject; flash. Remaining scalar boundary variants are not covered by this test |
 | S1, S31 | `test_signed_manifest_covers_every_field` | Changed signed metadata/digest bytes never install or commit; flash. Some mutations reject at structure/policy, so this does not establish every named signature-stage case |
 | S28-S30 | `test_manifest_requires_exact_length_and_bounded_regions`, `test_manifest_rejects_adjacent_overlapping_empty_and_wrapping_regions`, `test_manifest_validates_name_encodings` | Exact length, region ordering/bounds and name constraints reject before publishing views; portable API with mocked provider |
-| V36, V42, T32b | `test_encrypted_contexts_derive_independently_and_bind_zero_salt`, `test_failed_derivation_is_not_retried_until_explicit_reset`; retained `test_package_key_is_derived_once_for_the_whole_session` | Zero salt is not unset; contexts bind independently; derivation failures latch and are not retried; portable API and retained receiver with mocked provider |
+| V36, V42 | `test_encrypted_contexts_derive_independently_and_bind_zero_salt`, `test_failed_derivation_is_not_retried_until_explicit_reset`; retained `test_package_key_is_derived_once_for_the_whole_session` | Zero salt is not unset; contexts bind independently; derivation failures latch and are not retried; portable API and retained receiver with mocked provider |
+| T32b | `test_package_salt_and_key_id_are_fixed_by_the_first_encrypted_block` | Changed encrypted key ID or salt rejects association conflict before reuse; flash |
 | E1, E3, E6 | `test_authentication_covers_every_bound_field`, `test_require_encryption_rejects_plaintext_image_blocks_early` | Changed tag/ciphertext or forbidden plaintext rejects without commit; flash. Other AAD fields and all-block-required policy remain separate cases |
 | PR9 | `test_policy_rejects_duplicate_or_zero_key_identifiers` | Ambiguous test-provider signing/master namespaces reject; retained Ceedling integration fixture |
 | B43 | `test_sink_sector_update_preserves_unwritten_bytes_across_erase` | Read-modify-erase-program retains excluded and previously staged bytes; retained simulated flash fixture |
 | B44 | `test_install_preserves_bytes_after_a_partial_region_sector` | Installing a short region preserves excluded sector bytes; retained simulated flash fixture |
 | B45 | `test_install_preflights_every_region_before_invalidating_metadata` | Invalid later mapping rejects before metadata invalidation or application changes; retained simulated flash fixture |
 
-Sources: [portable API cases](../../firmware/suf2/tests/unit/test_suf2_api.c),
+Sources: [portable manifest cases](../../firmware/suf2/tests/test_suf2_manifest.c),
+[portable session cases](../../firmware/suf2/tests/test_suf2_session.c),
 [native receiver cases](../../tests/firmware/native/test_suf2_core.py),
 [frozen dashboard vectors](../../tests/firmware/vectors/dashboard.json),
 [key fixtures](../../tests/firmware/integration/test_boot_keys.c),

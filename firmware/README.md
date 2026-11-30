@@ -30,7 +30,7 @@ firmware/
 │   │   ├── suf2_status.c   shared status names
 │   │   ├── suf2_disk.c     generated FAT16 reads
 │   │   └── suf2_common.h, suf2_format.h private helpers and format constants
-│   └── tests/unit/       Ceedling tests of portable library sources only
+│   └── tests/            flat Ceedling tests matching portable source filenames
 ├── boards/
 │   ├── rp2/              one CMake project for both Raspberry Pi chips
 │   │   ├── suf2-boot/    bootloader and ports
@@ -266,6 +266,31 @@ static storage, not runtime RAM peaks. The explicit-source ESP build has no
 separate core archive, so its report does not claim an archive-level heap check.
 CI retains these reports and native allocator samples.
 
+One local development-key build snapshot used GCC 14.2.0 (native), Arm GCC
+14.2.1 (RP2) and Xtensa GCC 14.2.0 (ESP32-S3), all with actual `-Os` flags.
+These are compiler observations, not supported product budgets:
+
+| Image | Session / manifest partial direct-chain bytes | Unresolved calls, respectively | Linked data+BSS bytes |
+| --- | ---: | ---: | ---: |
+| Native test build | 1,712 / 2,688 | 6 / 10 | Not reported |
+| RP2040 loader | 2,040 / 1,416 | 5 / 10 | 60,908 |
+| RP2350 loader | 2,008 / 1,352 | 4 / 8 | 61,388 |
+| ESP32-S3 recovery | 1,712 / 624 | 16 / 18 | 23,668 |
+| ESP32-S3 second stage | Not linked / 1,232 | Not applicable / 7 | 4,424 |
+
+The same snapshot measured session storage at 64 bytes; SHA/region storage
+at 128/144 bytes except recovery's 256/272; and GCM storage at 512 bytes.
+Disk storage was 4,632 bytes on native and 4,620 on the targets, with the
+default scratch. A layout probe does not prove every measured type is linked
+or allocated by an image.
+
+The native requested-allocation sample measured SHA at zero, GCM at a
+288-byte peak with one allocation, and P-256 at a 1,456-byte peak across
+5,016 allocation calls in the sampled valid/invalid verification sequence.
+No wrapped requested bytes remained afterward. These values exclude allocator
+metadata and do not describe the ROM provider. ESP data+BSS totals also
+exclude IRAM, reservations, task stacks and runtime heap.
+
 Direct-call stack estimates include known compiler-reported frames only.
 Unresolved calls, indirect calls, ROM/libc routines, recursion and nonstatic
 frames prevent treating them as whole-system bounds. Native allocator samples
@@ -353,14 +378,19 @@ From the repository root:
 
 ```sh
 tools/firmware/run_unit_tests.sh                              # portable source tests
-tools/firmware/run_unit_tests.sh test:suf2_api                 # SUF2 contracts
+tools/firmware/run_unit_tests.sh test:suf2_session             # one source module
 tools/firmware/run_unit_tests.sh --integration test:boot_store # retained demo regressions
 tools/firmware/run_unit_tests.sh clobber                       # clear portable test outputs
 tools/firmware/run_unit_tests.sh --integration clobber         # clear integration test outputs
 tools/firmware/build.sh --test-only                           # both Ceedling projects + system checks
 ```
 
-Only Ceedling tests of portable sources live in [suf2/tests/unit/](suf2/tests/unit/).
+Only Ceedling tests of portable sources live directly in [suf2/tests/](suf2/tests/).
+Each C implementation has a matching `test_<source-name>.c`: session,
+manifest, region, disk and status. Private headers are exercised through these
+modules rather than standalone header test files. Module fixtures and mocks
+remain independent; generated runners, mocks and reports stay in the build tree.
+Pass multiple `test:<source-name>` tasks to select several modules in one run.
 Retained demo regression fixtures live in
 [tests/firmware/integration/](../tests/firmware/integration/), with their own
 [Ceedling project](../tests/firmware/project.yml).

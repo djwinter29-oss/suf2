@@ -11,7 +11,7 @@ sanitizers=${SUF2_SANITIZERS:-address,undefined}
 }
 cmake -S "$repo/tests/firmware" -B "$dir" -DCMAKE_C_COMPILER=clang \
     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSUF2_BUILD_FUZZER=ON -DSUF2_MAX_REGIONS=8 \
-    -DSUF2_TEST_RP2=OFF "-DSUF2_SANITIZERS=$sanitizers"
+    "-DSUF2_SANITIZERS=$sanitizers"
 cmake --build "$dir" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-2}"
 ctest --test-dir "$dir" --output-on-failure
 for mode in crypto structural; do

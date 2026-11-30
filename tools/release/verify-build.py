@@ -8,9 +8,9 @@ Checks that:
 - every loader UF2 block uses the board's family ID and lands inside the
   loader region (RP2350 builds may carry picotool's single erratum-E10
   absolute block);
-- blink.suf2, if present and a native harness is given, passes the same
-  receive, verify and boot checks the loader runs, using the board's product
-  name, family ID, application address, slot size and configured RP2 signing ID.
+- blink.suf2, if present and a native verifier is given, passes portable
+  package authentication, coverage and digest checks with the build's product,
+  family, image window and signing ID; this does not test installation or boot.
 - ESP32-S3 checks native image sizes, provisioning files, fixed partitions,
   shared key tables and preservation of the complete signed application BIN.
 """
@@ -118,31 +118,28 @@ def check_esp32(build: Path, values: dict[str, object]) -> None:
     print("ESP32-S3 flash layout and generated key tables: OK")
 
 
-def check_app(build: Path, values: dict[str, object], harness: Path, public_key: Path, board: str) -> None:
+def check_app(build: Path, values: dict[str, object], verifier: Path, public_key: Path, board: str) -> None:
     from cryptography.hazmat.primitives import serialization
 
     package = build / "blink/blink.suf2"
     key = serialization.load_pem_public_key(public_key.read_bytes())
     point = key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
     slot = values["SUF2_SLOT_SIZE"] if board == "esp32s3" else values["SUF2_MAX_IMAGE_SIZE"]
-    blocks = slot // 256 + 8
     key_id = 1 if board == "esp32s3" else values["signing_key_id"]
     result = subprocess.run(
-        [str(harness), "--stream", str(package), "--product", values["product"],
+        [str(verifier), "--stream", str(package), "--product", values["product"],
          "--family", hex(values["family"]), "--base", hex(values["base"]), "--key", f"{key_id}:{point.hex()}",
-         "--strategy", "ram" if board == "esp32s3" else "flash", "--max-regions", "1" if board == "esp32s3" else "4",
-         "--max-size", str(slot), "--capacity", str(slot), "--bitmap-bytes", str((blocks + 7) // 8)],
+         "--max-regions", "1" if board == "esp32s3" else "4", "--max-size", str(slot)],
         capture_output=True, text=True, check=False,
     )
     if result.returncode != 0:
-        raise SystemExit(f"harness exited {result.returncode}: {result.stderr or result.stdout}")
+        raise SystemExit(f"verifier exited {result.returncode}: {result.stderr or result.stdout}")
     try:
         report = json.loads(result.stdout)
     except json.JSONDecodeError:
-        raise SystemExit(f"harness failed: {result.stderr or result.stdout}") from None
-    if (report.get("state"), report.get("verify"), report.get("boot")) != ("COMPLETE", "OK", "OK"):
-        raise SystemExit(f"blink.suf2 rejected: "
-                         f"{ {name: report.get(name) for name in ('state', 'error', 'verify', 'boot')} }")
+        raise SystemExit(f"verifier failed: {result.stderr or result.stdout}") from None
+    if report.get("verify") != "OK":
+        raise SystemExit(f"blink.suf2 rejected: {report}")
     if board == "esp32s3":
         # Chunks are stored in block order after the manifest; the image must be the whole BIN.
         raw = package.read_bytes()
@@ -162,7 +159,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir", type=Path, required=True)
     parser.add_argument("--board", choices=sorted([*FAMILY, "esp32s3"]), required=True)
-    parser.add_argument("--harness", type=Path, help="suf2_harness from the native library build")
+    parser.add_argument("--verifier", type=Path, help="suf2_verify_package from the native library build")
     parser.add_argument("--public-key", type=Path, help="PEM public key blink.suf2 was signed with")
     arguments = parser.parse_args()
 
@@ -172,10 +169,10 @@ def main() -> int:
     else:
         check_loader(arguments.build_dir, arguments.board, values["SUF2_LOADER_SIZE"])
     if (arguments.build_dir / "blink/blink.suf2").is_file():
-        if not (arguments.harness and arguments.public_key):
-            print("blink.suf2: not checked (needs --harness and --public-key)", file=sys.stderr)
+        if not (arguments.verifier and arguments.public_key):
+            print("blink.suf2: not checked (needs --verifier and --public-key)", file=sys.stderr)
         else:
-            check_app(arguments.build_dir, values, arguments.harness, arguments.public_key, arguments.board)
+            check_app(arguments.build_dir, values, arguments.verifier, arguments.public_key, arguments.board)
     return 0
 
 

@@ -13,7 +13,7 @@ Options:
   --key FILE      private key used to sign blink.suf2
                                     (default: secret/signing-private.pem, development only)
   --no-sign       do not pack blink.suf2
-  --test          also run Ceedling, native library and RP2 integration tests
+  --test          also run portable Ceedling and native library checks
   --test-only     run the tests and build no board
   --clean         delete the build folder first
   --debug         Debug build instead of MinSizeRel
@@ -82,11 +82,8 @@ run_tests() {
     echo "==> Ceedling portable source tests"
     if [[ $clean == 1 ]]; then
         "$repo/tools/firmware/run_unit_tests.sh" clobber
-        "$repo/tools/firmware/run_unit_tests.sh" --integration clobber
     fi
     "$repo/tools/firmware/run_unit_tests.sh"
-    echo "==> Ceedling retained integration regressions"
-    "$repo/tools/firmware/run_unit_tests.sh" --integration
     need_submodules core
     local dir=$repo/build/tests-firmware
     [[ $clean == 1 ]] && rm -rf "$dir"

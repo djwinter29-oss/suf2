@@ -12,7 +12,7 @@
 
 :paths:
   :test:
-    - tests/unit/**
+    - tests
   :source:
     - src/**
   :include:
