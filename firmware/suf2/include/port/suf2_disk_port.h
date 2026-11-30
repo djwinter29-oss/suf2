@@ -8,6 +8,9 @@
  * The bootloader implements this operation and calls it from its host-write
  * callback. The portable disk library implements reads only and does not
  * call, implement, or require this symbol for read-only use.
+ *
+ * Include this contract in the host-write adapter source, not application
+ * code. Keep the transport write callback with that adapter.
  */
 #ifndef SUF2_DISK_PORT_H
 #define SUF2_DISK_PORT_H

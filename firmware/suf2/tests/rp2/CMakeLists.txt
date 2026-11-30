@@ -1,16 +1,17 @@
 cmake_minimum_required(VERSION 3.13)
 
 # Host simulation of the RP2 loader's flash and USB drive code.
-#   cmake -S firmware/boards/rp2/suf2-boot/tests -B build/rp2-sim
-#   cmake --build build/rp2-sim && ctest --test-dir build/rp2-sim --output-on-failure
+#   cmake -S firmware/suf2/tests/rp2 -B build/tests-rp2
+#   cmake --build build/tests-rp2 && ctest --test-dir build/tests-rp2 --output-on-failure
 
 project(suf2_rp2_sim C)
 set(CMAKE_C_STANDARD 11)
 enable_testing()
 
-get_filename_component(SUF2_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../.." REALPATH)
+get_filename_component(SUF2_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../.." REALPATH)
+set(loader "${SUF2_REPO_DIR}/firmware/boards/rp2/suf2-boot/src")
 add_subdirectory("${SUF2_REPO_DIR}/firmware/suf2" suf2)
-add_subdirectory(../src/port suf2-port)
+add_subdirectory("${loader}/port" suf2-port)
 target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
 
 # The default RP2040 layout: 2 MB flash, 64 KB loader.
@@ -31,16 +32,15 @@ set(SUF2_USB_PID 0x0001)
 set(SUF2_PRODUCTION OFF)
 set(SUF2_SIGNING_KEY_ID 1)
 set(_master_key_count 0)
-configure_file(../src/suf2_board_config.h.in generated/suf2_board_config.h)
+configure_file("${SUF2_REPO_DIR}/firmware/boards/rp2/suf2_board_config.h.in" generated/suf2_board_config.h)
 
-set(loader ${CMAKE_CURRENT_LIST_DIR}/../src)
 add_executable(sim_loader sim_loader.c ${loader}/flash_store.c ${loader}/msc_disk.c
     ${loader}/receiver.c ${loader}/image_check.c ${loader}/slot_store.c
     ${SUF2_REPO_DIR}/firmware/suf2/tests/key_lookup.c
-    ${loader}/key_validation.c ${loader}/port/suf2_disk_port.c)
+    ${loader}/port/suf2_disk_port.c)
 target_include_directories(sim_loader PRIVATE stubs ${loader} ${CMAKE_CURRENT_BINARY_DIR}/generated
     ${SUF2_REPO_DIR}/firmware/suf2/tests)
-target_link_libraries(sim_loader PRIVATE suf2 suf2_mbedtls)
+target_link_libraries(sim_loader PRIVATE suf2)
 target_compile_options(sim_loader PRIVATE -Wall -Wextra -Werror)
 set(SUF2_SIM_SANITIZERS "address,undefined" CACHE STRING "Native loader simulation sanitizers")
 if (SUF2_SIM_SANITIZERS)

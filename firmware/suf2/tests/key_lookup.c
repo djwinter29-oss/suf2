@@ -3,6 +3,7 @@
 
 #include "key_lookup.h"
 #include "update_helpers.h"
+#include "port/suf2_crypto_port.h"
 #include <string.h>
 
 suf2_status_t boot_key_config_check(const boot_test_keys_t *p)
@@ -27,9 +28,8 @@ suf2_key_result_t boot_key_public(const boot_test_keys_t *p, uint32_t id, uint8_
     if (!p || !id || !out || (p->key_count && !p->keys)) return SUF2_KEY_INVALID_ARGUMENT;
     for (size_t i = 0; i < p->key_count; i++) {
         if (p->keys[i].id != id) continue;
-        suf2_key_result_t result = boot_validate_public_key(p->keys[i].public_key);
-        if (result == SUF2_KEY_OK) memcpy(out, p->keys[i].public_key, SUF2_PUBLIC_KEY_SIZE);
-        return result;
+        memcpy(out, p->keys[i].public_key, SUF2_PUBLIC_KEY_SIZE);
+        return SUF2_KEY_OK;
     }
     return SUF2_KEY_NOT_FOUND;
 }

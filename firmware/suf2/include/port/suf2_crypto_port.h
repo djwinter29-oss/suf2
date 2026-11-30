@@ -16,6 +16,10 @@
  * not required providers. This interface specifies required behavior, not
  * which library or acceleration mechanism an integration must use.
  *
+ * Include this contract in crypto/key adapter sources, not application code.
+ * The library implementation and provider tests also include it directly.
+ * Normal API headers do not expose these operations.
+ *
  * The context-size macros affect public structure layout. Any override must
  * be identical when compiling the SUF2 core, the backend, and every consumer
  * of these types. The standard @c suf2_core target includes encrypted-block
@@ -34,30 +38,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-#ifndef SUF2_SHA256_CTX_SIZE
-/**
- * @brief Storage capacity, in bytes, reserved for the selected SHA-256 context.
- *
- * Override when the chosen provider needs more storage. The provider context
- * must fit and satisfy its alignment within @ref suf2_sha256_t.
- */
-#define SUF2_SHA256_CTX_SIZE 128u
-#endif
-
-/**
- * @brief Caller-owned opaque context for incremental SHA-256.
- *
- * The integration maps its selected provider's SHA-256 context to this
- * storage. That context must fit and satisfy its alignment. Do not inspect or
- * modify the bytes directly outside the backend.
- */
-typedef struct {
-    union {
-        uint64_t align; /**< Alignment provided to the backend context. */
-        uint8_t bytes[SUF2_SHA256_CTX_SIZE]; /**< Private backend context storage. */
-    } u; /**< Opaque aligned storage. */
-} suf2_sha256_t;
 
 #ifndef SUF2_GCM_CTX_SIZE
 /**

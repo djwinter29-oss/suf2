@@ -20,17 +20,20 @@ USB loaders for Raspberry Pi RP2040/RP2350 and an experimental ESP32-S3 integrat
 ```
 firmware/
 ├── suf2/                 portable C library: blocks, manifests and optional disk
-│   ├── include/suf2/     public firmware API and crypto porting contract
+│   ├── include/
+│   │   ├── suf2/         public firmware APIs and shared opaque types
+│   │   └── port/         integration-provided crypto, key and write contracts
 │   ├── src/              private implementation
 │   │   ├── suf2_session.c  block processing and package crypto state
 │   │   ├── suf2_manifest.c manifest authentication and borrowed views
+│   │   ├── suf2_region.c   incremental exact-length plaintext hashing
 │   │   ├── suf2_format.c   shared status names
 │   │   ├── suf2_disk.c     generated FAT16 reads
 │   │   └── suf2_common.h, suf2_format.h private helpers and format constants
 │   └── tests/            portable unit tests and demo integration regressions
 ├── boards/
 │   ├── rp2/              one CMake project for both Raspberry Pi chips
-│   │   ├── suf2-boot/    bootloader, app helper, crypto port and simulation tests
+│   │   ├── suf2-boot/    bootloader and ports
 │   │   └── blink/        example application
 │   └── esp32s3/          shared ESP-IDF configuration and partition layout
 │       ├── suf2-boot/    custom second-stage bootloader, USB recovery app and ports
@@ -38,9 +41,11 @@ firmware/
 └── lib/                  git submodules: pico-sdk, mbedtls, esp-idf, tinyusb
 ```
 
-Each demo bootloader keeps implementation files, private headers, application
-helpers and ports under `suf2-boot/src/`. Project CMake entry points and guides
-stay at the top level; RP2 simulation tests remain in `suf2-boot/tests/`.
+Each demo bootloader keeps implementation files, private headers and ports
+under `suf2-boot/src/`. Example applications live in the board's `blink/` folder.
+Project CMake entry points and guides stay at the top level. Library-side RP2 integration fixtures live in
+[suf2/tests/rp2/](suf2/tests/rp2/), outside the demo projects; hardware validation
+belongs to board and product integrators.
 
 ## Getting the libraries
 
@@ -59,8 +64,15 @@ the RP2 boards. ESP32-S3 setup is described below. Ceedling unit tests also need
 ## The library
 
 The [public headers](suf2/include/suf2/) expose block processing, manifest
-authentication, crypto/key ports, and the optional FAT16 reader/write port.
-`suf2.h` is an umbrella include for these contracts only.
+authentication, incremental region hashing and the optional FAT16 reader.
+`suf2.h` includes these APIs, not the backend contracts.
+The [port headers](suf2/include/port/) declare integration-provided
+crypto, key and disk-write operations. Include them directly in the matching
+`*_port.c` adapters, not application logic or ordinary API headers. The library
+implementation and its provider tests necessarily include these contracts too.
+Shared opaque hash storage lives in `suf2_types.h` so the region API does not
+expose raw provider operations. Context-size overrides must still agree across
+the library, provider and callers.
 
 - `suf2_session_process` takes a caller-owned package crypto context, trusted
   per-call block policy, packet, plaintext buffer, and metadata output. It
@@ -75,11 +87,25 @@ authentication, crypto/key ports, and the optional FAT16 reader/write port.
 - The integration implements `suf2_get_public_key` and
   `suf2_get_encryption_key`, selecting only locally authorized keys. Master keys
   remain in that backend; the second operation returns a derived package key.
-  Crypto primitives are supplied through `suf2_crypto_port.h`.
+  Crypto primitives are supplied through the
+  [crypto port contract](suf2/include/port/suf2_crypto_port.h).
+
+The [region API](suf2/include/suf2/suf2_region.h) provides
+`suf2_region_init`, `suf2_region_update` and `suf2_region_finish`.
+Initialize with the exact validated region length, feed consecutive plaintext
+chunks, then request the digest. Short or excess input and provider failures
+never publish a digest. Finish with a NULL digest to cancel after a storage
+read failure and release provider resources. The caller-owned context must stay
+at the same address until it is finished or cancelled.
+The integration still validates the signed table and storage mapping, reads
+the bytes and compares the result with the authenticated region digest.
+The [specification](../docs/spec/suf2-specification.md#71-whole-image-authorization)
+defines region hashes over plaintext only; addresses and lengths are bound
+by the signed manifest, not appended to region hash input.
 
 Collection, duplicate detection, destination authorization, complete coverage,
-region hashing, installation, journaling, and per-boot checks are bootloader
-responsibilities, not SUF2 library APIs. The [RP2 demo](boards/rp2/suf2-boot/)
+storage reads, digest comparison, installation, journaling, and per-boot checks
+are bootloader responsibilities, not SUF2 library APIs. The [RP2 demo](boards/rp2/suf2-boot/)
 streams candidate bytes into its application slot; the
 [ESP32-S3 demo](boards/esp32s3/suf2-boot/) collects its candidate in PSRAM before
 installation. Each owns its private receiver, installed-image checks and flash
@@ -91,6 +117,13 @@ RP2 bundles one verification public key and at most one master key. Its
 ID against that single entry; key tables are not part of its receiver/image
 policy. Slot zero is internal, not a permitted wire ID. The
 [configurable native key provider](suf2/tests/key_lookup.c) is test-only.
+
+Both demos' public-key getters select the authorized bundled bytes without
+repeating P-256 point validation. Their crypto backends reject invalid points
+during signature verification. Protection of the loader, recovery stages,
+bundled keys and policy belongs to the platform, not key lookup or a generic
+CRC/SHA self-check. These demos do not provision hardware trust; see the
+[platform requirements](../docs/implementers/platform-integration.md).
 ESP32-S3 retains its own key-table backend.
 
 The demo receiver configuration supplies a receipt bitmap and one compact block
@@ -112,6 +145,8 @@ not opaque contexts copied on every operation. Image checks use the SUF2 API's
 authenticated borrowed region views directly; they do not decode another
 manifest representation. Keep the signed backing bytes unchanged until all
 checks, installation and commit operations using those views finish.
+Both demos use the region API for the actual hash calculation while retaining
+their own storage-read loops and authenticated digest comparisons.
 The receivers prepare their trusted `suf2_block_policy_t` once at initialization
 and pass it directly to `suf2_session_process`. Compact block descriptors retain
 the API's content kind without introducing a second block-type enumeration.
@@ -146,7 +181,7 @@ coverage, image hashing, destination checks, or authentication.
   `SUF2INFO.TXT` and `STATUS.TXT`. The library implements initialization and
   generated reads; provide the two text renderers. It does not buffer host
   writes or dispatch receiver blocks.
-- [suf2_disk_port.h](suf2/include/suf2/suf2_disk_port.h): host-write contract
+- [suf2_disk_port.h](suf2/include/port/suf2_disk_port.h): host-write contract
   implemented by the bootloader, not linked from the portable disk library.
   The RP2 and ESP32-S3 USB integrations own partial-sector buffers and forward
   complete sectors to their receiver. Their writes must be in order without
@@ -236,7 +271,7 @@ tools/firmware/run_unit_tests.sh                 # all unit tests
 tools/firmware/run_unit_tests.sh test:suf2_api    # new SUF2 contracts
 tools/firmware/run_unit_tests.sh test:boot_store  # retained demo storage regressions
 tools/firmware/run_unit_tests.sh clobber         # clear generated test outputs
-tools/firmware/build.sh --test-only              # Ceedling + native + simulation
+tools/firmware/build.sh --test-only              # Ceedling + native + RP2 integration
 ```
 
 SUF2 unit tests are in `suf2/tests/unit/`; retained demo regression fixtures
@@ -278,12 +313,12 @@ If the host cannot initialize AddressSanitizer's memory mapping, rerun with
 `-DSUF2_SANITIZERS=undefined` and report it as UBSan-only; it is not an
 AddressSanitizer result.
 
-### Loader simulation
+### Library-side RP2 integration checks
 
 ```sh
-cmake -S firmware/boards/rp2/suf2-boot/tests -B build/rp2-sim
-cmake --build build/rp2-sim
-ctest --test-dir build/rp2-sim --output-on-failure
+cmake -S firmware/suf2/tests/rp2 -B build/tests-rp2
+cmake --build build/tests-rp2
+ctest --test-dir build/tests-rp2 --output-on-failure
 ```
 
 AddressSanitizer and UndefinedBehaviorSanitizer are enabled by default. If the
@@ -299,7 +334,7 @@ The quick way:
 
 ```sh
 tools/firmware/build.sh rp2040          # or rp2350
-tools/firmware/build.sh rp2350 --test   # also run the library and simulation tests
+tools/firmware/build.sh rp2350 --test   # also run library-side regression checks
 tools/firmware/build.sh --help
 ```
 
@@ -446,7 +481,7 @@ journal is finished on the next boot. The loader itself is never written.
 The RP2 [flash adapter](boards/rp2/suf2-boot/src/flash_store.c) supplies hardware flash
 callbacks and wiring; its private [slot store](boards/rp2/suf2-boot/src/slot_store.c)
 owns the journal and commit flow.
-[msc_disk.c](boards/rp2/suf2-boot/msc_disk.c) supplies TinyUSB callbacks and
+[msc_disk.c](boards/rp2/suf2-boot/src/msc_disk.c) supplies TinyUSB callbacks and
 forwards writes to [suf2_disk_port.c](boards/rp2/suf2-boot/src/port/suf2_disk_port.c),
 which assembles partial writes and routes complete sectors to the demo receiver.
 The ESP32-S3 recovery application has its own
@@ -455,14 +490,14 @@ The ESP32-S3 recovery application has its own
 Board-specific USB descriptors,
 boot-vector checks, update-request handling and the main loop stay in RP2.
 
-The flash simulation in `boards/rp2/suf2-boot/tests` runs these adapters, the
+The library-side flash simulation in [suf2/tests/rp2/](suf2/tests/rp2/) runs these adapters, the
 private receiver/store and the portable disk reader against simulated NOR flash, including a power cut at every
 install step:
 
 ```sh
-cmake -S firmware/boards/rp2/suf2-boot/tests -B build/rp2-sim -G Ninja
-cmake --build build/rp2-sim
-ctest --test-dir build/rp2-sim --output-on-failure
+cmake -S firmware/suf2/tests/rp2 -B build/tests-rp2 -G Ninja
+cmake --build build/tests-rp2
+ctest --test-dir build/tests-rp2 --output-on-failure
 ```
 
 ### Writing your own application
@@ -475,8 +510,14 @@ target_link_libraries(my_app PRIVATE pico_stdlib)
 suf2_rp2_add_app(my_app)
 ```
 
-`suf2_rp2_add_app` links the app to the application slot and adds
-`suf2_app.h`. Call `suf2_app_request_update()` to reboot into update mode.
+`suf2_rp2_add_app` links the app to the application slot and makes the generated
+`suf2_board_config.h` available. Its shared layout and update-request definitions
+come from the board-level
+[configuration template](boards/rp2/suf2_board_config.h.in).
+Reboot-to-update behavior is application-specific: the
+[blink example](boards/rp2/blink/blink.c) writes the one-shot watchdog request
+and reboots directly when the user types `u`. No application helper code is
+injected by the build function.
 `suf2_rp2_add_app` also packs the app at build time when `SUF2_SIGNING_KEY` is set.
 To pack by hand, use the same product name, family ID and signing-key ID with the
 dashboard or `tools/firmware/suf2_region_pack.py`:

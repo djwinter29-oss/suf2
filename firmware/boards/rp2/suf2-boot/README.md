@@ -6,16 +6,18 @@ manifest-authentication and FAT16 APIs in [firmware/suf2](../../../suf2).
 Collection and installation are private to this demo, not library APIs.
 
 Implementation files and private headers live under [src/](src/).
-Project CMake configuration, this guide and simulation tests stay at the top level.
+Project CMake configuration and this guide stay at the top level.
 
 - [receiver.c](src/receiver.c): collection, duplicate checks and coverage.
-- [image_check.c](src/image_check.c): local image policy and region hashing.
+- [image_check.c](src/image_check.c): local image policy, region reads and digest comparison.
 - [slot_store.c](src/slot_store.c): candidate writes, retained-manifest journal and commit.
 - `src/port/`: the example Mbed TLS backend,
   [bundled-key implementation](src/port/suf2_key_port.c), and
   [disk-write implementation](src/port/suf2_disk_port.c).
-- `src/app/`: the RP2 application's reboot-to-update helper.
-- `tests/`: host simulation, including interrupted-install recovery.
+
+Hardware validation belongs to the board or product integrator. Existing
+host regression fixtures are maintained outside the demo in
+[library tests](../../../suf2/tests/rp2/); they are not hardware evidence.
 
 Configure through the [RP2 project](../README.md), then build the loader:
 
@@ -27,14 +29,31 @@ Artifacts remain at `build/<board>/suf2_loader.*`.
 See the [firmware guide](../../../README.md) for keys, flash layout and
 security limits. This example does not configure hardware secure boot or OTP.
 
+The bootloader reads each region through its local storage mapping and feeds
+the library's [incremental region API](../../../suf2/include/suf2/suf2_region.h).
+The library owns hash length and provider lifecycle; the bootloader compares
+the digest with the authenticated manifest and makes the boot decision.
+
+Shared layout and update-request definitions live in the board-level
+[configuration template](../suf2_board_config.h.in). The reboot sequence belongs
+to the [blink application](../blink/blink.c), not a bootloader helper library.
+
 The image contains one verification public key and, when enabled, one
 encryption master key. Both occupy internal slot zero in their separate
 namespaces; their wire IDs remain nonzero provisioning labels. The key port
-compares the requested ID directly with the bundled entry and rejects other
-IDs. There is no generic key-table lookup in the main loop or image policy.
+compares the requested ID directly with the bundled entry, copies the public
+key, and rejects other IDs. The crypto backend validates the P-256 point during
+signature verification, rather than repeating that work during lookup.
+There is no generic key-table lookup in the main loop or image policy.
 Signing private keys are never embedded. Native tests keep their configurable
 key provider in [test fixtures](../../../suf2/tests/key_lookup.c), not this
 bootloader.
+
+Protection of the loader, bundled keys and policy is a platform responsibility:
+the verifier must be immutable or authenticated by an earlier trusted stage.
+This demo does not establish that protection with a loader CRC or SHA self-check.
+RP2040 has no ROM secure boot; RP2350 provisioning is separate and is not
+automated. See the [platform requirements](../../../../docs/implementers/platform-integration.md).
 
 The main loop finalizes a complete collection in one serialized operation,
 authenticating the manifest once and checking staged and installed region

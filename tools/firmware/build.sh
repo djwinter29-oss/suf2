@@ -13,7 +13,7 @@ Options:
   --key FILE      private key used to sign blink.suf2
                                     (default: secret/signing-private.pem, development only)
   --no-sign       do not pack blink.suf2
-  --test          also run Ceedling, native library and loader simulation tests
+  --test          also run Ceedling, native library and RP2 integration tests
   --test-only     run the tests and build no board
   --clean         delete the build folder first
   --debug         Debug build instead of MinSizeRel
@@ -84,7 +84,7 @@ run_tests() {
     "$repo/tools/firmware/run_unit_tests.sh"
     need_submodules core
     local dir
-    for src in firmware/suf2 firmware/boards/rp2/suf2-boot/tests; do
+    for src in firmware/suf2 firmware/suf2/tests/rp2; do
         dir=$repo/build/$(basename "$(dirname "$src")")-$(basename "$src")
         [[ $clean == 1 ]] && rm -rf "$dir"
         echo "==> testing $src"

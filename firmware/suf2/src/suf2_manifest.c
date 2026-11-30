@@ -10,7 +10,7 @@
  * See the [cryptographic construction](../../../docs/spec/suf2-specification.md#7-cryptographic-construction).
  */
 #include "suf2/suf2_manifest.h"
-#include "suf2/suf2_key_port.h"
+#include "port/suf2_key_port.h"
 #include "suf2_common.h"
 #include "suf2_format.h"
 

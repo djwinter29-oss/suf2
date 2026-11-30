@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 
 #include "suf2/suf2.h"
+#include "port/suf2_key_port.h"
 
 suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
 {

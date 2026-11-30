@@ -20,6 +20,7 @@ set(SUF2_SANITIZERS "address,undefined" CACHE STRING "Sanitizers enabled for nat
 set(SUF2_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/suf2_format.c
     ${CMAKE_CURRENT_LIST_DIR}/src/suf2_manifest.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/suf2_region.c
     ${CMAKE_CURRENT_LIST_DIR}/src/suf2_session.c)
 add_library(suf2_core STATIC ${SUF2_CORE_SOURCES})
 add_library(suf2_disk STATIC ${CMAKE_CURRENT_LIST_DIR}/src/suf2_disk.c)

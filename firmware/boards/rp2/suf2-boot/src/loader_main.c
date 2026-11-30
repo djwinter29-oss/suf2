@@ -21,7 +21,6 @@
 #include "loader.h"
 #include "image_check.h"
 #include "receiver.h"
-#include "suf2_app.h"
 #include "suf2_board_config.h"
 
 #define APP_BASE (XIP_BASE + SUF2_APP_OFFSET)

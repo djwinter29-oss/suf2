@@ -10,6 +10,9 @@
  * implementation. Never select keys supplied by a package or silently fall
  * back to another key when a requested key is unavailable.
  *
+ * Include this contract in key adapter sources, not application code.
+ * The library implementation and provider tests also include it directly.
+ *
  * Public keys may be returned as bytes. The backend maps key IDs to trusted
  * provisioned keys, allowing non-exportable hardware master keys. Derived
  * package keys are returned as bytes for the current crypto-port interface;
@@ -48,8 +51,10 @@ typedef enum {
  * Return only keys authorized by the bootloader for manifest verification;
  * return SUF2_KEY_NOT_FOUND for IDs outside that authorized set, even if a
  * broader provider stores those keys.
- * Reject invalid points. The caller owns the copied bytes. Leave output
- * unchanged on failure.
+ * Provisioning determines the authorized set; the crypto backend must reject
+ * invalid P-256 points when verifying a signature. This getter need not repeat
+ * that mathematical validation for each lookup. The caller owns the copied
+ * bytes. Leave output unchanged on failure.
  */
 suf2_key_result_t suf2_get_public_key(uint32_t key_id, uint8_t *public_key);
 

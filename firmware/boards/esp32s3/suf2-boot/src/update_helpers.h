@@ -30,12 +30,13 @@ static inline bool boot_internal_equal_ct(const uint8_t *a, const uint8_t *b, si
 static inline suf2_status_t boot_internal_sha256(const uint8_t *a, uint32_t alen, const uint8_t *b,
                                                  uint32_t blen, uint8_t digest[SUF2_DIGEST_SIZE])
 {
-    suf2_sha256_t ctx;
-    suf2_status_t st = suf2_sha256_start(&ctx);
+    if (alen > UINT32_MAX - blen) return SUF2_E_ARGUMENT;
+    suf2_region_t ctx = SUF2_REGION_INITIALIZER;
+    suf2_status_t st = suf2_region_init(&ctx, alen + blen);
     if (st != SUF2_OK) return st;
-    st = suf2_sha256_update(&ctx, a, alen);
-    if (st == SUF2_OK && blen) st = suf2_sha256_update(&ctx, b, blen);
-    suf2_status_t fin = suf2_sha256_finish(&ctx, digest);
+    st = suf2_region_update(&ctx, a, alen);
+    if (st == SUF2_OK && blen) st = suf2_region_update(&ctx, b, blen);
+    suf2_status_t fin = suf2_region_finish(&ctx, st == SUF2_OK ? digest : NULL);
     return st != SUF2_OK ? st : fin;
 }
 

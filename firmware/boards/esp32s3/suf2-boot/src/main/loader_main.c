@@ -13,7 +13,6 @@
 #include "suf2_keys.h"
 #include "suf2_master_keys.h"
 #include "usb.h"
-#include "key_lookup.h"
 #include "receiver.h"
 
 #define MAX_BLOCKS SUF2_MAX_PACKAGE_BLOCKS
@@ -52,16 +51,6 @@ static const boot_target_t target = {
     .max_image_size = SUF2_SLOT_SIZE,
     .region_alignment = BOOT_STORE_SECTOR_SIZE,
 };
-
-suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
-{
-    return boot_key_public(&policy, id, key);
-}
-
-suf2_key_result_t suf2_get_encryption_key(uint32_t id, const uint8_t *salt, uint8_t *key)
-{
-    return boot_key_encryption(&policy, id, salt, key);
-}
 
 static suf2_status_t ram_write(void *ctx, uint32_t offset, const uint8_t *data, uint32_t len)
 {

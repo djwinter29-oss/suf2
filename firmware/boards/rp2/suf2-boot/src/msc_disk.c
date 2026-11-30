@@ -3,7 +3,6 @@
 #include "tusb.h"
 #include "loader.h"
 #include "suf2/suf2_disk.h"
-#include "suf2/suf2_disk_port.h"
 
 static suf2_disk_t disk;
 
@@ -70,11 +69,6 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, boo
 int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buffer, uint32_t size)
 {
     return transfer_result(lun, suf2_disk_read(&disk, lba, offset, buffer, size), size);
-}
-
-int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t size)
-{
-    return transfer_result(lun, suf2_disk_write(lba, offset, buffer, size), size);
 }
 
 int32_t tud_msc_scsi_cb(uint8_t lun, const uint8_t cmd[16], void *buffer, uint16_t size)

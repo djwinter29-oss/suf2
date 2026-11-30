@@ -306,6 +306,17 @@ fs.writeFileSync(process.argv[1], r.bytes);
         r = self.run_stream(self.build(), key=other)
         self.assertEqual(r["verify"], "SIGNATURE", r)
 
+    def test_crypto_backend_rejects_malformed_authorized_public_keys(self):
+        blocks = self.build()
+        for name, point in (("encoding", b"\x02" + bytes(64)),
+                            ("off-curve", b"\x04" + bytes(64))):
+            for strategy in ("flash", "ram"):
+                with self.subTest(point=name, strategy=strategy):
+                    r = self.run_stream(blocks, strategy, key_id=KEY_ID + 1,
+                                        extra=["--key", f"{KEY_ID}:{point.hex()}"])
+                    self.assertEqual((r["state"], r["verify"], r["meta"]),
+                                     ("FAILED", "CRYPTO_BACKEND", "EMPTY"), r)
+
     def test_signature_range_and_malleability(self):
         blocks = self.build()
         manifest = bytearray(blocks[0][76:76 + 160])

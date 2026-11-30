@@ -18,18 +18,18 @@ suf2_status_t boot_internal_hash_range(const boot_reader_t *reader, uint32_t off
                                        uint8_t digest[SUF2_DIGEST_SIZE])
 {
     uint8_t buf[256];
-    suf2_sha256_t ctx;
+    suf2_region_t ctx = SUF2_REGION_INITIALIZER;
     if (!reader || !reader->read || !digest || offset > UINT32_MAX - length) return SUF2_E_ARGUMENT;
-    suf2_status_t st = suf2_sha256_start(&ctx);
+    suf2_status_t st = suf2_region_init(&ctx, length);
     if (st != SUF2_OK) return st;
     for (uint32_t done = 0; done < length && st == SUF2_OK;) {
         uint32_t n = length - done < sizeof buf ? length - done : (uint32_t)sizeof buf;
         st = reader->read(reader->ctx, offset + done, buf, n);
         if (st != SUF2_OK) st = SUF2_E_STORAGE;
-        else st = suf2_sha256_update(&ctx, buf, n);
+        else st = suf2_region_update(&ctx, buf, n);
         done += n;
     }
-    suf2_status_t fin = suf2_sha256_finish(&ctx, digest);
+    suf2_status_t fin = suf2_region_finish(&ctx, st == SUF2_OK ? digest : NULL);
     return st != SUF2_OK ? st : fin;
 }
 

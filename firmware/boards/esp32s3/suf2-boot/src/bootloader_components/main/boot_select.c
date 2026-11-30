@@ -5,7 +5,7 @@
 #include "update_request.h"
 #include "suf2_config.h"
 #include "suf2_keys.h"
-#include "key_lookup.h"
+#include "slot_store.h"
 
 static const char *TAG = "suf2_boot";
 static boot_store_t store;
@@ -20,11 +20,6 @@ static const boot_target_t target = {
     .max_image_size = SUF2_SLOT_SIZE,
     .region_alignment = BOOT_STORE_SECTOR_SIZE,
 };
-
-suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
-{
-    return boot_key_public(&policy, id, key);
-}
 
 void __attribute__((noreturn)) call_start_cpu0(void)
 {

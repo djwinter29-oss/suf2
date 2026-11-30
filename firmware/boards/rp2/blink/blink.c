@@ -5,7 +5,9 @@
 #include <stdio.h>
 
 #include "pico/stdlib.h"
-#include "suf2_app.h"
+#include "hardware/sync.h"
+#include "hardware/watchdog.h"
+#include "suf2_board_config.h"
 
 int main(void)
 {
@@ -24,7 +26,11 @@ int main(void)
             printf("Rebooting into SUF2 update mode\n");
             stdio_flush();
             sleep_ms(50);
-            suf2_app_request_update();
+            (void)save_and_disable_interrupts();
+            watchdog_hw->scratch[0] = SUF2_UPDATE_REQUEST_MAGIC;
+            watchdog_hw->scratch[1] = ~SUF2_UPDATE_REQUEST_MAGIC;
+            watchdog_reboot(0, 0, 0);
+            for (;;) __wfi();
         }
         if (c != PICO_ERROR_TIMEOUT) printf("SUF2 blink example: type 'u' to update\n");
     }

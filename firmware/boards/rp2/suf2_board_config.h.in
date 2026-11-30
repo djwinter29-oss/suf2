@@ -4,6 +4,9 @@
 #define SUF2_BOARD_NAME "@SUF2_BOARD_NAME@"
 #define SUF2_LOADER_VERSION "@SUF2_LOADER_VERSION@"
 
+/* One-shot update request: watchdog scratch[0] magic, scratch[1] inverse. */
+#define SUF2_UPDATE_REQUEST_MAGIC 0x53554632u
+
 /* Flash offsets (from the start of flash, not XIP addresses). */
 #define SUF2_FLASH_SIZE @SUF2_FLASH_SIZE@u
 #define SUF2_LOADER_SIZE @SUF2_LOADER_SIZE@u

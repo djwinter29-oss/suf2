@@ -1,7 +1,8 @@
 #include <string.h>
 
-#include "../key_validation.h"
 #include "../update_helpers.h"
+#include "port/suf2_key_port.h"
+#include "port/suf2_crypto_port.h"
 #include "suf2_keys.h"
 #include "suf2_master_keys.h"
 
@@ -12,9 +13,8 @@ suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
 {
     if (!id || !key) return SUF2_KEY_INVALID_ARGUMENT;
     if (id != suf2_trusted_keys[0].id) return SUF2_KEY_NOT_FOUND;
-    suf2_key_result_t result = boot_validate_public_key(suf2_trusted_keys[0].public_key);
-    if (result == SUF2_KEY_OK) memcpy(key, suf2_trusted_keys[0].public_key, SUF2_PUBLIC_KEY_SIZE);
-    return result;
+    memcpy(key, suf2_trusted_keys[0].public_key, SUF2_PUBLIC_KEY_SIZE);
+    return SUF2_KEY_OK;
 }
 
 suf2_key_result_t suf2_get_encryption_key(uint32_t id, const uint8_t *salt, uint8_t *key)

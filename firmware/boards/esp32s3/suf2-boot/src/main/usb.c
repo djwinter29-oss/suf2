@@ -7,7 +7,6 @@
 #include "esp_private/usb_phy.h"
 #include "tusb.h"
 #include "usb.h"
-#include "suf2/suf2_disk_port.h"
 
 static suf2_disk_t *drive;
 static void (*on_unmount)(void);
@@ -65,10 +64,6 @@ static int32_t result(uint8_t lun, suf2_status_t status, uint32_t size)
 int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buffer, uint32_t size)
 {
     return result(lun, suf2_disk_read(drive, lba, offset, buffer, size), size);
-}
-int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t size)
-{
-    return result(lun, suf2_disk_write(lba, offset, buffer, size), size);
 }
 int32_t tud_msc_scsi_cb(uint8_t lun, const uint8_t cmd[16], void *buffer, uint16_t size)
 {

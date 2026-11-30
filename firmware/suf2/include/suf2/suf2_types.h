@@ -24,7 +24,30 @@ extern "C" {
 #define SUF2_MAX_REGIONS 4u
 #define SUF2_MAX_MANIFEST_SIZE (120u + 40u * SUF2_MAX_REGIONS)
 
-/** @brief Low-level crypto/disk status and bootloader diagnostic codes. */
+#ifndef SUF2_SHA256_CTX_SIZE
+/**
+ * @brief Storage capacity, in bytes, reserved for the selected SHA-256 context.
+ *
+ * Overrides must agree between the library, provider and every caller.
+ * The provider context must fit and satisfy its alignment within
+ * @ref suf2_sha256_t.
+ */
+#define SUF2_SHA256_CTX_SIZE 128u
+#endif
+
+/**
+ * @brief Opaque SHA-256 storage shared by the region API and its provider.
+ *
+ * Only the crypto port may inspect or modify the provider bytes directly.
+ */
+typedef struct {
+    union {
+        uint64_t align; /**< Alignment provided to the backend context. */
+        uint8_t bytes[SUF2_SHA256_CTX_SIZE]; /**< Private backend context storage. */
+    } u; /**< Opaque aligned storage. */
+} suf2_sha256_t;
+
+/** @brief Firmware API status and bootloader diagnostic codes. */
 typedef enum {
     SUF2_OK = 0,
     SUF2_E_BLOCK_FORMAT = 10,

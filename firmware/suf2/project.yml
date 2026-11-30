@@ -21,6 +21,7 @@
   :include:
     - include
     - include/suf2
+    - include/port
     - src
     - tests
     - ../boards/rp2/suf2-boot/src

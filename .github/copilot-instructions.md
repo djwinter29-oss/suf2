@@ -57,8 +57,8 @@ copies or another format-summary file.
   crypto-port contract. Keep the
   core heap-free and independent of board/platform code and crypto libraries.
 - `firmware/boards/rp2/`: one CMake project for both chips, with two application
-  folders: `suf2-boot/` (boot flow, hardware adapters, app helper, port and
-  simulation tests) and `blink/` (example app). Keep reusable logic in
+  folders: `suf2-boot/` (boot flow, hardware adapters, app helper and ports)
+  and `blink/` (example app). Keep reusable logic in
   `firmware/suf2/`. Select `SUF2_BOARD=rp2040`
   or `rp2350`; keep separate `build/rp2040` and `build/rp2350` caches.
 - `firmware/boards/rp2/suf2-boot/src/port/`: example Mbed TLS backend, configuration, and
@@ -69,8 +69,9 @@ copies or another format-summary file.
   Keep separate `build/esp32s3/{suf2-boot,blink}/` caches. The recovery app reuses
   the RP2 Mbed TLS source; the bootloader uses IDF ROM SHA/micro-ecc.
 - Both demo bootloaders keep implementation files, private headers, app helpers
-  and ports under `suf2-boot/src/`; project CMake entry points, guides and RP2
-  simulation tests remain at the top level.
+  and ports under `suf2-boot/src/`; project CMake entry points and guides remain
+  at the top level. Retained RP2 integration fixtures live outside the demos in
+  `firmware/suf2/tests/rp2/`.
 - `firmware/lib/`: pinned third-party git submodules. Do not edit vendored
   sources or change their revisions as a side effect of another task.
 - `tools/host/`: `run_python.sh`, `run_dotnet.sh`, `run_dashboard.sh`, and

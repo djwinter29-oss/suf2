@@ -1,7 +1,7 @@
 #pragma once
 
 #include "update_types.h"
-#include "key_validation.h"
+#include "port/suf2_key_port.h"
 
 typedef struct {
     const boot_signing_key_t *keys;

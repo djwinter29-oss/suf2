@@ -8,20 +8,13 @@
 
 TEST_SOURCE_FILE("key_lookup.c")
 
-static suf2_key_result_t validation;
-static boot_signing_key_t signing = {.id = 1, .public_key = {[0] = 4}};
+static const boot_signing_key_t signing = {.id = 1, .public_key = {[0] = 4}};
 static const boot_master_key_t master = {.id = 3, .key = {[0] = 0x42}};
 static const boot_test_keys_t policy = {
     .keys = &signing, .key_count = 1, .master_keys = &master, .master_key_count = 1,
 };
 
-suf2_key_result_t boot_validate_public_key(const uint8_t *key)
-{
-    TEST_ASSERT_EQUAL_PTR(signing.public_key, key);
-    return validation;
-}
-
-void setUp(void) { validation = SUF2_KEY_OK; }
+void setUp(void) {}
 void tearDown(void) {}
 
 void test_policy_rejects_duplicate_or_zero_key_identifiers(void)
@@ -45,17 +38,13 @@ void test_policy_rejects_duplicate_or_zero_key_identifiers(void)
     TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_key_config_check(&keys));
 }
 
-void test_public_lookup_returns_only_authorized_valid_keys_and_preserves_failures(void)
+void test_public_lookup_copies_authorized_bytes_and_preserves_missing_key_output(void)
 {
     uint8_t output[SUF2_PUBLIC_KEY_SIZE], expected[sizeof output];
     memset(output, 0xa5, sizeof output);
     memcpy(expected, output, sizeof expected);
     TEST_ASSERT_EQUAL(SUF2_KEY_NOT_FOUND, boot_key_public(&policy, 2, output));
     TEST_ASSERT_EQUAL_MEMORY(expected, output, sizeof output);
-    validation = SUF2_KEY_INVALID;
-    TEST_ASSERT_EQUAL(SUF2_KEY_INVALID, boot_key_public(&policy, 1, output));
-    TEST_ASSERT_EQUAL_MEMORY(expected, output, sizeof output);
-    validation = SUF2_KEY_OK;
     TEST_ASSERT_EQUAL(SUF2_KEY_OK, boot_key_public(&policy, 1, output));
     TEST_ASSERT_EQUAL_MEMORY(signing.public_key, output, sizeof output);
 }

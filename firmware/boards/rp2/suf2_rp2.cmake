@@ -141,7 +141,7 @@ endif()
 include("${SUF2_REPO_DIR}/tools/firmware/suf2_decryption_keys.cmake")
 list(LENGTH SUF2_DECRYPTION_KEYS _master_key_count)
 
-configure_file("${SUF2_RP2_DIR}/suf2-boot/src/suf2_board_config.h.in" "${SUF2_GENERATED_DIR}/suf2_board_config.h")
+configure_file("${SUF2_RP2_DIR}/suf2_board_config.h.in" "${SUF2_GENERATED_DIR}/suf2_board_config.h")
 
 # ---- Libraries -------------------------------------------------------------
 
@@ -151,11 +151,6 @@ if (SUF2_CRYPTO_MBEDTLS)
     add_subdirectory("${SUF2_RP2_DIR}/suf2-boot/src/port" "${CMAKE_BINARY_DIR}/suf2-port")
     target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
 endif()
-
-add_library(suf2_app INTERFACE)
-target_sources(suf2_app INTERFACE "${SUF2_RP2_DIR}/suf2-boot/src/app/suf2_app.c")
-target_include_directories(suf2_app INTERFACE "${SUF2_RP2_DIR}/suf2-boot/src/app")
-target_link_libraries(suf2_app INTERFACE hardware_watchdog hardware_sync)
 
 # Point the linker's FLASH region at [ORIGIN, ORIGIN + LENGTH).
 function(suf2_rp2_flash_region TARGET ORIGIN LENGTH)
@@ -172,15 +167,11 @@ function(suf2_rp2_add_loader TARGET)
         ${src}/loader_main.c ${src}/flash_store.c ${src}/boot_jump.c
         ${src}/msc_disk.c ${src}/usb_descriptors.c ${src}/port/suf2_disk_port.c
         ${src}/receiver.c ${src}/image_check.c ${src}/slot_store.c ${src}/port/suf2_key_port.c)
-    if (SUF2_CRYPTO_MBEDTLS)
-        target_sources(${TARGET} PRIVATE ${src}/key_validation.c)
-        target_link_libraries(${TARGET} PRIVATE suf2_mbedtls)
-    endif()
     # The SDK uses the archive directory for UF2 and the runtime directory for ELF/BIN.
     set_target_properties(${TARGET} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-    target_include_directories(${TARGET} PRIVATE ${src} "${src}/app"
+    target_include_directories(${TARGET} PRIVATE ${src}
         "${SUF2_GENERATED_DIR}")
     target_link_libraries(${TARGET} PRIVATE
         pico_stdlib pico_unique_id hardware_flash hardware_watchdog tinyusb_device suf2)
@@ -204,7 +195,7 @@ function(suf2_rp2_add_loader TARGET)
 endfunction()
 
 function(suf2_rp2_add_app TARGET)
-    target_link_libraries(${TARGET} PRIVATE suf2_app)
+    target_include_directories(${TARGET} PRIVATE "${SUF2_GENERATED_DIR}")
     suf2_rp2_flash_region(${TARGET} ${SUF2_APP_BASE} ${SUF2_SLOT_SIZE})
     pico_add_bin_output(${TARGET})
     pico_add_dis_output(${TARGET})

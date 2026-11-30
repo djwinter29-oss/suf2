@@ -1,11 +1,19 @@
 #include <string.h>
 
 #include "../loader.h"
-#include "suf2/suf2_disk_port.h"
+#include "tusb.h"
+#include "port/suf2_disk_port.h"
 
 static uint8_t write_buf[SUF2_BLOCK_SIZE];
 static uint32_t write_used;
 static uint32_t write_lba;
+
+int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t size)
+{
+    if (suf2_disk_write(lba, offset, buffer, size) == SUF2_OK) return (int32_t)size;
+    tud_msc_set_sense(lun, SCSI_SENSE_ILLEGAL_REQUEST, 0x24, 0x00);
+    return -1;
+}
 
 void boot_disk_write_reset(void)
 {

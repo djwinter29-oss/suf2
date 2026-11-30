@@ -17,6 +17,7 @@
 TEST_SOURCE_FILE("suf2_format.c")
 TEST_SOURCE_FILE("image_check.c")
 TEST_SOURCE_FILE("suf2_manifest.c")
+TEST_SOURCE_FILE("suf2_region.c")
 TEST_SOURCE_FILE("suf2_session.c")
 TEST_SOURCE_FILE("receiver.c")
 

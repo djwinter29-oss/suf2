@@ -27,8 +27,9 @@ boot or program OTP. See the [security limits](../../README.md#security-limits).
 | --- | --- |
 | `CMakeLists.txt` | chip selection, SDK defaults, loader and example targets |
 | `suf2_rp2.cmake` | flash layout, key table, `suf2_rp2_add_loader()` and `suf2_rp2_add_app()` |
+| [suf2_board_config.h.in](suf2_board_config.h.in) | shared generated layout, provisioning metadata and update-request definitions |
 | `pico_sdk_import.cmake` | uses the pico-sdk submodule unless `PICO_SDK_PATH` is set |
-| [suf2-boot/](suf2-boot/README.md) | bootloader, flash/USB adapters, crypto port, app helper and simulation tests |
+| [suf2-boot/](suf2-boot/README.md) | bootloader, flash/USB adapters and crypto port |
 | [blink/](blink/README.md) | example application that runs under the loader |
 
 Build either target independently after configuring:

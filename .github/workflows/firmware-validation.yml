@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   library:
-    name: Library and loader simulation
+    name: Library and integration checks
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -40,7 +40,7 @@ jobs:
       - name: Install latest Ceedling
         run: gem install ceedling --no-document
 
-      - name: Library and loader simulation tests
+      - name: Library and RP2 integration tests
         run: tools/firmware/build.sh --test-only
 
       - name: Upload unit test reports

@@ -5,7 +5,8 @@ set(_port "${_loader}/port")
 idf_component_register(
     SRCS "boot_select.c" "${_port}/suf2_crypto_port.c" "${_port}/suf2_key_port.c" "${_port}/flash_port.c"
         "${_repo}/firmware/suf2/src/suf2_format.c" "${_repo}/firmware/suf2/src/suf2_manifest.c"
-        "${_loader}/image_check.c" "${_loader}/slot_store.c" "${_loader}/key_lookup.c"
+        "${_repo}/firmware/suf2/src/suf2_region.c"
+        "${_loader}/image_check.c" "${_loader}/slot_store.c"
     INCLUDE_DIRS "${_repo}/firmware/suf2/include" "${_loader}" "${_port}" "${_generated}/generated"
     PRIV_INCLUDE_DIRS "${_repo}/firmware/suf2/src"
     REQUIRES bootloader bootloader_support micro-ecc spi_flash)
