@@ -61,13 +61,16 @@ copies or another format-summary file.
   simulation tests) and `blink/` (example app). Keep reusable logic in
   `firmware/suf2/`. Select `SUF2_BOARD=rp2040`
   or `rp2350`; keep separate `build/rp2040` and `build/rp2350` caches.
-- `firmware/boards/rp2/suf2-boot/port/`: example Mbed TLS backend, configuration, and
+- `firmware/boards/rp2/suf2-boot/src/port/`: example Mbed TLS backend, configuration, and
   build wiring. Implementations belong to board integrations, not the public
   headers or portable core. Native tests explicitly reuse this example port.
 - `firmware/boards/esp32s3/`: two ESP-IDF projects, `suf2-boot/` (custom
   second-stage boot selection plus USB recovery app and ports) and `blink/`.
   Keep separate `build/esp32s3/{suf2-boot,blink}/` caches. The recovery app reuses
   the RP2 Mbed TLS source; the bootloader uses IDF ROM SHA/micro-ecc.
+- Both demo bootloaders keep implementation files, private headers, app helpers
+  and ports under `suf2-boot/src/`; project CMake entry points, guides and RP2
+  simulation tests remain at the top level.
 - `firmware/lib/`: pinned third-party git submodules. Do not edit vendored
   sources or change their revisions as a side effect of another task.
 - `tools/host/`: `run_python.sh`, `run_dotnet.sh`, `run_dashboard.sh`, and

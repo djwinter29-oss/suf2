@@ -1,4 +1,4 @@
-get_filename_component(_mbedtls_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../lib/mbedtls" ABSOLUTE)
+get_filename_component(_mbedtls_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../../lib/mbedtls" ABSOLUTE)
 set(SUF2_MBEDTLS_DIR "${_mbedtls_dir}"
     CACHE PATH "Mbed TLS source tree (git submodule)")
 if (NOT EXISTS "${SUF2_MBEDTLS_DIR}/library/ecdsa.c")
@@ -14,7 +14,7 @@ target_include_directories(suf2_mbedtls
     PRIVATE ${SUF2_MBEDTLS_DIR}/library)
 target_compile_definitions(suf2_mbedtls PUBLIC MBEDTLS_CONFIG_FILE="suf2_mbedtls_config.h")
 
-add_library(suf2_crypto_mbedtls STATIC suf2_crypto_mbedtls.c)
+add_library(suf2_crypto_mbedtls STATIC suf2_crypto_port.c)
 target_include_directories(suf2_crypto_mbedtls PRIVATE
     "$<TARGET_PROPERTY:suf2,INTERFACE_INCLUDE_DIRECTORIES>")
 target_link_libraries(suf2_crypto_mbedtls PRIVATE suf2_mbedtls)

@@ -41,7 +41,7 @@ _Static_assert((CLUSTERS + 2u) * 2u <= FAT_SECTORS * SECTOR_SIZE, "FAT too small
 _Static_assert(TOTAL_SECTORS < 0x10000u, "use the 16-bit sector count");
 _Static_assert(TOTAL_SECTORS == SUF2_DISK_SECTOR_COUNT, "disk capacity mismatch");
 
-/** @brief DOS date value used for the volume's static directory entries. */
+/** @brief Fixed DOS date for synthetic directory entries, not the package timestamp. */
 #define FAT_DATE ((uint16_t)(((2025u - 1980u) << 9) | (1u << 5) | 1u))
 
 /** @brief Fixed-width FAT names for the information and status files. */
@@ -66,6 +66,7 @@ static void put16(uint8_t *p, uint16_t v)
  */
 static void boot_sector(uint8_t *s)
 {
+    /** @brief Boot-sector jump instruction and OEM identifier. */
     static const uint8_t head[] = {0xEB, 0x3C, 0x90, 'M', 'S', 'W', 'I', 'N', '4', '.', '1'};
     memcpy(s, head, sizeof head);
     put16(s + 11, SECTOR_SIZE);
@@ -103,10 +104,10 @@ static void fat_sector(uint32_t index, uint8_t *s)
 /**
  * @brief Render one configured text file into the disk's scratch buffer.
  * @param disk Initialized virtual disk.
- * @param file Zero-based index into @c files.
+ * @param file Zero-based index into @c files; the caller ensures it is below FILE_COUNT.
  * @param len Receives the number of rendered text bytes.
- * @return SUF2_OK when the renderer fits in the scratch buffer; otherwise
- *         SUF2_E_ARGUMENT.
+ * @return SUF2_OK when the reported length is below the scratch-buffer capacity;
+ *         otherwise SUF2_E_ARGUMENT.
  */
 static suf2_status_t render_text(suf2_disk_t *disk, uint32_t file, size_t *len)
 {
@@ -197,12 +198,15 @@ suf2_status_t suf2_disk_init(suf2_disk_t *disk, const suf2_disk_config_t *cfg)
  * @brief Read an arbitrary byte range from the synthesized FAT16 volume.
  * @param disk Initialized virtual disk.
  * @param lba Starting logical block address.
- * @param offset Starting byte offset within the first sector.
- * @param buffer Destination for @p size bytes.
+ * @param offset Starting byte offset from @p lba; may span multiple sectors.
+ * @param buffer Destination for @p size bytes; may be NULL only for a zero-length read.
  * @param size Number of bytes to read; the complete range must remain within
  *        the virtual volume.
  * @return SUF2_OK on success, SUF2_E_ARGUMENT for an invalid range, or a
  *         text-renderer error.
+ *
+ * Reads use and modify the disk's scratch buffers; the caller serializes access.
+ * A renderer failure may leave earlier sectors of the transfer in @p buffer.
  */
 suf2_status_t suf2_disk_read(suf2_disk_t *disk, uint32_t lba, uint32_t offset,
                              uint8_t *buffer, uint32_t size)

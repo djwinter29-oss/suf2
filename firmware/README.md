@@ -8,22 +8,26 @@ cryptographic construction and receiver requirements. See
 [prototype support](../docs/status.md) for what the current implementation
 does and what remains unverified.
 
-Two receive strategies share one core. RP2 **programs each block into flash as it
-arrives**; ESP32-S3 **caches the whole package in PSRAM, verifies it, then writes
-flash**. Both are validated by host tests, a flash simulation and cross-builds
+Two receive strategies share one core. RP2 **programs image blocks into flash as
+they arrive**; ESP32-S3 **buffers the plaintext candidate image in PSRAM,
+verifies it, then writes flash**. Both are validated by host tests, a flash simulation and cross-builds
 only, not on hardware, and give no evidence of full conformance, encrypted
 conformance or hardware security.
 
-This folder holds the device side of SUF2: a portable verifier library, and a
+This folder holds the device side of SUF2: a portable verifier library and
 USB loaders for Raspberry Pi RP2040/RP2350 and an experimental ESP32-S3 integration.
 
 ```
 firmware/
 ├── suf2/                 portable C library: blocks, manifests and optional disk
 │   ├── include/suf2/     public firmware API and crypto porting contract
-│   ├── src/              private format, verification, receiver, store and disk modules
-│   │   ├── suf2_common.h, boot_verification_internal.h private implementation headers
-│   └── tests/            Ceedling unit tests and native crypto tests
+│   ├── src/              private implementation
+│   │   ├── suf2_session.c  block processing and package crypto state
+│   │   ├── suf2_manifest.c manifest authentication and borrowed views
+│   │   ├── suf2_format.c   shared status names
+│   │   ├── suf2_disk.c     generated FAT16 reads
+│   │   └── suf2_common.h, suf2_format.h private helpers and format constants
+│   └── tests/            portable unit tests and demo integration regressions
 ├── boards/
 │   ├── rp2/              one CMake project for both Raspberry Pi chips
 │   │   ├── suf2-boot/    bootloader, app helper, crypto port and simulation tests
@@ -33,6 +37,10 @@ firmware/
 │       └── blink/        native ESP-IDF example application
 └── lib/                  git submodules: pico-sdk, mbedtls, esp-idf, tinyusb
 ```
+
+Each demo bootloader keeps implementation files, private headers, application
+helpers and ports under `suf2-boot/src/`. Project CMake entry points and guides
+stay at the top level; RP2 simulation tests remain in `suf2-boot/tests/`.
 
 ## Getting the libraries
 
@@ -78,6 +86,13 @@ installation. Each owns its private receiver, installed-image checks and flash
 journal. There is no separate bootloader library or board-common orchestration
 layer. Their local types and callbacks are not alternate SUF2 contracts.
 
+RP2 bundles one verification public key and at most one master key. Its
+[key port](boards/rp2/suf2-boot/src/port/suf2_key_port.c) directly checks the requested
+ID against that single entry; key tables are not part of its receiver/image
+policy. Slot zero is internal, not a permitted wire ID. The
+[configurable native key provider](suf2/tests/key_lookup.c) is test-only.
+ESP32-S3 retains its own key-table backend.
+
 The demo receiver configuration supplies a receipt bitmap and one compact block
 descriptor per configured package block. Duplicate identity uses authenticated
 readback rather than retaining a digest for every block: image bytes must stay
@@ -119,8 +134,8 @@ and policy/target APIs have been removed. Bootloader integrations provide their
 own orchestration; they may use the demos as examples but must not skip
 coverage, image hashing, destination checks, or authentication.
 
-- The private [RP2 slot store](boards/rp2/suf2-boot/slot_store.c) and
-  [ESP32-S3 slot store](boards/esp32s3/suf2-boot/port/slot_store.c) implement
+- The private [RP2 slot store](boards/rp2/suf2-boot/src/slot_store.c) and
+  [ESP32-S3 slot store](boards/esp32s3/suf2-boot/src/slot_store.c) implement
   retained-manifest journaling and commit. These prototypes support 4 KiB erase sectors
   and 256-byte programming units; provide read, erase and verified-program
   callbacks and disjoint region offsets. Sector updates preserve bytes outside
@@ -180,20 +195,21 @@ implementation or Mbed TLS dependency. Each platform integrator must select
 and link a provider, then supply the contract functions by adapting a
 maintained crypto library, a platform ROM service, or hardware acceleration
 where available. If writing the adapter, use an established cryptographic
-implementation rather than custom primitives. The [RP2 example port](boards/rp2/suf2-boot/port/README.md)
+implementation rather than custom primitives. The [RP2 example port](boards/rp2/suf2-boot/src/port/README.md)
 shows one Mbed TLS adapter; the ESP32-S3 bootloader uses ROM SHA and
 micro-ecc. These are examples, not required providers. Native tests reuse the
 RP2 example's crypto port.
 
-The library requires signatures for all packages. With a provisioned master
-key it also accepts encrypted packages: the per-package key is derived once per
-session, each block's GCM tag must pass before its plaintext reaches the staging
-sink, and the manifest signature and every region digest must pass before the
-package is accepted. Local product, family, address, size and region policy
-apply even when the manifest arrives last. Every boot re-checks the signature
-and installed region digests without an AES key. This is transport encryption,
-not encryption at rest, and no encrypted conformance is claimed. The Python and
-.NET packers can sign but not yet encrypt; use the dashboard or
+Both demos require a signed manifest for every package. With a provisioned
+master key, they also accept encrypted packages: the library derives the
+package key once per session and checks each block's GCM tag before publishing
+plaintext. The bootloader checks the manifest signature, complete coverage,
+every region digest and its local product, family, address, size and region
+policy before accepting the candidate, even when the manifest arrives last.
+Every boot re-checks the signature and installed region digests without an AES
+key. This is transport encryption, not encryption at rest, and no encrypted
+conformance is claimed. Python and .NET CLI packers still emit an earlier
+signed-only profile that these demos reject; use the dashboard or
 `tools/firmware/suf2_region_pack.py` to produce region-table packages.
 
 ### Unit tests with Ceedling
@@ -348,8 +364,8 @@ credentials are intentionally disclosed and are not suitable for products.
 
 | CMake option | Default | Meaning |
 | --- | --- | --- |
-| `SUF2_TRUSTED_KEYS` | `1:secret/signing-public.pem` | `;`-separated `ID:PATH` entries: a nonzero signing-key ID and a PEM public key or certificate |
-| `SUF2_DECRYPTION_KEYS` | `1:secret/master-key.pem` | `;`-separated `ID:PATH` master-key bundles; an explicit empty value provisions none |
+| `SUF2_TRUSTED_KEYS` | `1:secret/signing-public.pem` | Exactly one `ID:PATH` entry: a nonzero signing-key ID and a PEM public key or certificate |
+| `SUF2_DECRYPTION_KEYS` | `1:secret/master-key.pem` | At most one `ID:PATH` master-key bundle; an explicit empty value provisions none |
 | `SUF2_PRODUCT_NAME` | `SUF2RP2040` / `SUF2RP2350` | 1 to 12 printable ASCII characters; must match the packer's product name |
 | `SUF2_FAMILY_ID` | `0xe48bff56` / `0xe48bff59` | UF2 family ID the loader accepts |
 | `SUF2_MAX_IMAGE_SIZE` | `0x100000` | largest image; sizes the RAM tables (capped to the slot) |
@@ -365,15 +381,17 @@ if a certificate says "TEST ONLY", if the product name is the default, or if
 
 `tools/firmware/suf2_keys_header.py` turns the keys into the C table the
 loader is built with.
-`tools/firmware/suf2_aes_keys_header.py` builds a separate owner-only AES header.
+`tools/firmware/suf2_master_keys_header.py` builds a separate owner-only master-key header.
 Signing private keys are never compiled into the loader. The RP2 loader reserves
 4 KiB of stack for the verification/decryption paths and retains its 64 KiB flash region.
+RP2 rejects multi-key configurations during configure. Example app packaging
+uses the configured signing-key ID, not a separate hardcoded selection.
 
 For example, select decryption keys with:
 
 ```sh
-tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.pem
-tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=/protected/device-key.pem
+tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
+tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
 ```
 
 Use [tools/keys/](../tools/keys/README.md) only to generate local test keys. Production defaults
@@ -392,10 +410,11 @@ and debug protection; this demo does not provision those protections.
 
 The application is linked to run at `0x10011000` (XIP address), and packages
 must use that load address. There is no staging area: blocks are programmed into
-the slot as they arrive. The first accepted block invalidates the previous
-application, so a failed or interrupted copy leaves the loader in update mode.
-A package rejected at its first block, before anything is written, leaves the
-old application intact.
+the slot as they arrive. The first image write invalidates the previous
+application's boot eligibility, so a failed or interrupted copy after that
+point leaves the loader in update mode. Manifest fragments alone do not modify
+application flash; rejection before the first image write leaves the old
+application and metadata intact.
 
 ### What the loader does
 
@@ -424,12 +443,15 @@ A power cut during reception leaves a partial application and no commit, so
 the loader stays in update mode and you copy the file again. A cut after the
 journal is finished on the next boot. The loader itself is never written.
 
-The RP2 [flash adapter](boards/rp2/suf2-boot/flash_store.c) supplies hardware flash
-callbacks and wiring; its private [slot store](boards/rp2/suf2-boot/slot_store.c)
+The RP2 [flash adapter](boards/rp2/suf2-boot/src/flash_store.c) supplies hardware flash
+callbacks and wiring; its private [slot store](boards/rp2/suf2-boot/src/slot_store.c)
 owns the journal and commit flow.
-[msc_disk.c](boards/rp2/suf2-boot/msc_disk.c) supplies TinyUSB callbacks,
-assembles partial writes and routes complete sectors to the demo receiver,
-while [suf2_disk.c](suf2/src/suf2_disk.c) only renders the volume.
+[msc_disk.c](boards/rp2/suf2-boot/msc_disk.c) supplies TinyUSB callbacks and
+forwards writes to [suf2_disk_port.c](boards/rp2/suf2-boot/src/port/suf2_disk_port.c),
+which assembles partial writes and routes complete sectors to the demo receiver.
+The ESP32-S3 recovery application has its own
+[write port](boards/esp32s3/suf2-boot/src/port/suf2_disk_port.c).
+[suf2_disk.c](suf2/src/suf2_disk.c) only renders the volume.
 Board-specific USB descriptors,
 boot-vector checks, update-request handling and the main loop stay in RP2.
 
@@ -485,8 +507,10 @@ tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink --dry-run
 It has separate `suf2-boot/` and `blink/` ESP-IDF projects. The custom second-stage
 bootloader verifies committed SUF2 metadata and the installed image on every
 boot, then exposes only one authorized partition to IDF's fallback search.
-The recovery application reuses the portable store/disk and the RP2 Mbed TLS
-backend source; the bootloader uses ROM SHA and micro-ecc.
+The recovery application owns its receiver and slot store, uses the portable
+block/manifest APIs and disk reader, and reuses the RP2 Mbed TLS backend source.
+The bootloader shares this demo's private image checks and slot store, using
+ROM SHA and micro-ecc.
 
 This is an experimental native-container profile: sign the complete ESP-IDF
 application BIN with execution-window base `0x42000000`, not a physical partition
@@ -505,7 +529,9 @@ Read these before relying on the loader.
   Locking a device needs OTP programming, which is irreversible; it is your
   decision and is not automated here. See
   [platform integration](../docs/implementers/platform-integration.md).
-- **Signed only.** Encrypted packages are refused.
+- **Authentication is mandatory.** Transit decryption is optional and requires
+  provisioned master keys. Installed firmware remains plaintext; the demos
+  do not configure encryption at rest or claim encrypted conformance.
 - **ESP32-S3 hardware security is not configured.** No eFuses are burned. ROM
   download, debug and flash access can replace the bootstrap chain and keys;
   the build rejects automatic provisioning and validation-bypass configurations.

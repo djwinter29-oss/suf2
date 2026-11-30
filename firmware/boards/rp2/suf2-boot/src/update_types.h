@@ -31,10 +31,7 @@ typedef struct {
     uint8_t product_name[SUF2_PRODUCT_NAME_SIZE];
     uint32_t family_id, max_regions;
     bool require_encryption;
-    const boot_signing_key_t *keys;
-    size_t key_count;
-    const boot_master_key_t *master_keys;
-    size_t master_key_count;
+    bool has_decryption_key;
     boot_profile_check_fn profile_check;
     void *profile_ctx;
 } boot_policy_t;

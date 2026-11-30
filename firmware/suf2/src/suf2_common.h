@@ -18,6 +18,13 @@
 /** @brief Exclusive upper bound of the 32-bit address space. */
 #define SUF2_ADDRESS_LIMIT 0x100000000ull
 
+/**
+ * @brief Clear a byte range through volatile writes.
+ * @param data Writable storage with room for @p length bytes.
+ * @param length Number of bytes to erase.
+ *
+ * Used to discard retained keys, crypto contexts, and temporary plaintext.
+ */
 static inline void suf2_internal_erase(void *data, size_t length)
 {
     volatile uint8_t *bytes = data;

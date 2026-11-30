@@ -45,18 +45,19 @@ static boot_session_t session;
 static uint8_t bitmap[BOOT_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
 static boot_block_t blocks[MAX_BLOCKS];
 static boot_signing_key_t keys[MAX_KEYS];
-static boot_policy_t policy = {.max_regions = SUF2_MAX_REGIONS, .keys = keys};
+static boot_policy_t policy = {.max_regions = SUF2_MAX_REGIONS};
+static boot_test_keys_t key_config = {.keys = keys};
 static boot_target_t target = {.execution_base = APP_BASE, .max_image_size = SUF2_MAX_IMAGE_SIZE,
                                .region_alignment = 4096};
 
 suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
 {
-    return boot_key_public(&policy, id, key);
+    return boot_key_public(&key_config, id, key);
 }
 
 suf2_key_result_t suf2_get_encryption_key(uint32_t id, const uint8_t *salt, uint8_t *key)
 {
-    return boot_key_encryption(&policy, id, salt, key);
+    return boot_key_encryption(&key_config, id, salt, key);
 }
 
 static bool cut_next(void)
@@ -254,10 +255,10 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--cut-style")) cut_clean = !strcmp(v, "clean");
         else if (!strcmp(a, "--key")) {
             char *colon;
-            if (policy.key_count == MAX_KEYS) usage();
-            keys[policy.key_count].id = (uint32_t)strtoul(v, &colon, 10);
-            if (*colon != ':' || hex_bytes(colon + 1, keys[policy.key_count].public_key, SUF2_PUBLIC_KEY_SIZE)) usage();
-            policy.key_count++;
+            if (key_config.key_count == MAX_KEYS) usage();
+            keys[key_config.key_count].id = (uint32_t)strtoul(v, &colon, 10);
+            if (*colon != ':' || hex_bytes(colon + 1, keys[key_config.key_count].public_key, SUF2_PUBLIC_KEY_SIZE)) usage();
+            key_config.key_count++;
         } else usage();
     }
     if (!flash_path || i >= argc) usage();
@@ -269,7 +270,8 @@ int main(int argc, char **argv)
         fclose(f);
     }
 
-    suf2_status_t init_status = flash_store_init();
+    suf2_status_t init_status = boot_key_config_check(&key_config);
+    if (init_status == SUF2_OK) init_status = flash_store_init();
     if (init_status == SUF2_OK) init_status = msc_disk_init();
     if (init_status != SUF2_OK) {
         fprintf(stderr, "storage initialization failed: %s\n", suf2_status_name(init_status));

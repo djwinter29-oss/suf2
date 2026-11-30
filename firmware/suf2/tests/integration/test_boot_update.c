@@ -65,7 +65,7 @@ void test_target_window_accepts_multiple_regions_and_rejects_one_outside(void)
 {
     const boot_signing_key_t signing = {.id = 1};
     boot_policy_t policy = {
-        .family_id = 0x12345678, .max_regions = 2, .keys = &signing, .key_count = 1,
+        .family_id = 0x12345678, .max_regions = 2,
     };
     boot_target_t target = {.execution_base = BASE, .max_image_size = 0x2032, .region_alignment = 1};
     boot_manifest_t parsed;
@@ -98,28 +98,6 @@ void test_target_configuration_rejects_empty_or_wrapping_windows(void)
     TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
 }
 
-void test_policy_rejects_duplicate_or_zero_key_identifiers(void)
-{
-    const boot_signing_key_t signing[] = {{.id = 1}, {.id = 1}};
-    const boot_master_key_t masters[] = {{.id = 2}, {.id = 2}};
-    const boot_target_t target = {.execution_base = BASE, .max_image_size = 1};
-    boot_policy_t policy = {.max_regions = 1, .keys = signing, .key_count = 2};
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
-
-    policy.keys = NULL;
-    policy.key_count = 0;
-    policy.master_keys = masters;
-    policy.master_key_count = 2;
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
-
-    const boot_signing_key_t zero_id = {.id = 0};
-    policy.keys = &zero_id;
-    policy.key_count = 1;
-    policy.master_keys = NULL;
-    policy.master_key_count = 0;
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
-}
-
 typedef struct {
     uint32_t expected_regions;
     unsigned calls;
@@ -141,7 +119,7 @@ void test_profile_callback_applies_to_authenticated_manifest_validation(void)
     const boot_signing_key_t signing = {.id = 1};
     profile_test_context_t profile = {.expected_regions = 2};
     boot_policy_t policy = {
-        .family_id = 0x12345678, .max_regions = 2, .keys = &signing, .key_count = 1,
+        .family_id = 0x12345678, .max_regions = 2,
         .profile_check = check_test_profile, .profile_ctx = &profile,
     };
     boot_target_t target = {.execution_base = BASE, .max_image_size = 0x2032, .region_alignment = 1};
@@ -239,7 +217,7 @@ static boot_session_t session;
 static void start_session(void)
 {
     policy = (boot_policy_t){.family_id = 0x12345678, .max_regions = 1,
-        .master_keys = &master, .master_key_count = 1};
+        .has_decryption_key = true};
     target = (boot_target_t){.execution_base = BASE, .max_image_size = sizeof staged};
     const boot_session_config_t config = {
         .staging = &staging, .policy = &policy, .target = &target,

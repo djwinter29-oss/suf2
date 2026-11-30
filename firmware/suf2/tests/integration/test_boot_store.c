@@ -266,10 +266,8 @@ void test_install_preserves_bytes_after_a_partial_region_sector(void)
     memset(flash + cfg.app_offset, 0x00, BOOT_STORE_SECTOR_SIZE);
     const candidate_image_t candidate_image = {.bytes = candidate_bytes, .size = sizeof candidate_bytes};
     const boot_reader_t candidate = {.ctx = (void *)&candidate_image, .read = candidate_read};
-    const boot_signing_key_t signing = {.id = 1};
     const boot_policy_t policy = {
         .product_name = "unit", .family_id = 0x12345678, .max_regions = 1,
-        .keys = &signing, .key_count = 1,
         .profile_check = require_one_base_region,
     };
     const boot_target_t target = {
@@ -299,10 +297,8 @@ void test_install_preflights_every_region_before_invalidating_metadata(void)
     memcpy(flash_before, flash, sizeof flash);
     const candidate_image_t candidate_image = {.bytes = candidate_bytes, .size = sizeof candidate_bytes};
     const boot_reader_t candidate = {.ctx = (void *)&candidate_image, .read = candidate_read};
-    const boot_signing_key_t signing = {.id = 1};
     const boot_policy_t policy = {
         .product_name = "unit", .family_id = 0x12345678, .max_regions = 2,
-        .keys = &signing, .key_count = 1,
     };
     const boot_target_t target = {
         .execution_base = BASE, .max_image_size = sizeof candidate_bytes,
@@ -325,9 +321,8 @@ void test_commit_journals_only_after_the_installed_image_verifies(void)
 {
     uint8_t manifest[SUF2_MANIFEST_FIXED_SIZE + SUF2_REGION_ENTRY_SIZE], read_back[SUF2_MAX_MANIFEST_SIZE];
     static const uint8_t id_digest[SUF2_DIGEST_SIZE] = {1, 2, 3};
-    const boot_signing_key_t signing = {.id = 1};
     const boot_policy_t policy = {.product_name = "unit", .family_id = 0x12345678,
-        .max_regions = 1, .keys = &signing, .key_count = 1};
+        .max_regions = 1};
     const boot_target_t target = {.execution_base = BASE, .max_image_size = 8192,
         .region_alignment = 4096};
     uint32_t length;

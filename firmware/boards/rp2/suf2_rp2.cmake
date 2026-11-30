@@ -28,7 +28,7 @@ option(SUF2_PRODUCTION "Refuse test keys and the default product name" OFF)
 set(SUF2_PRODUCT_NAME "" CACHE STRING "Product name, 1 to 12 printable ASCII characters (default: ${SUF2_DEFAULT_PRODUCT_NAME})")
 set(SUF2_FAMILY_ID "" CACHE STRING "UF2 family ID the loader accepts (default: ${SUF2_DEFAULT_FAMILY_ID})")
 set(SUF2_MAX_IMAGE_SIZE 0x100000 CACHE STRING "Largest accepted image in bytes; sizes the receiver RAM tables")
-set(SUF2_TRUSTED_KEYS "" CACHE STRING "Semicolon-separated ID:PATH entries: a nonzero signing-key ID and a PEM public key or certificate")
+set(SUF2_TRUSTED_KEYS "" CACHE STRING "One ID:PATH entry: a nonzero signing-key ID and a PEM public key or certificate")
 set(SUF2_SIGNING_KEY "" CACHE FILEPATH "Private key used to pack example apps at build time (development only)")
 set(SUF2_USB_VID 0x1209 CACHE STRING "USB vendor ID (default: pid.codes test VID)")
 set(SUF2_USB_PID 0x0001 CACHE STRING "USB product ID (default: pid.codes test PID)")
@@ -107,6 +107,14 @@ elseif (NOT _keys)
     endif()
 endif()
 
+list(LENGTH _keys _key_count)
+if (NOT _key_count EQUAL 1)
+    message(FATAL_ERROR "RP2 requires exactly one SUF2_TRUSTED_KEYS ID:PATH entry")
+endif()
+list(GET _keys 0 _signing_key)
+string(REGEX REPLACE ":.*$" "" SUF2_SIGNING_KEY_ID "${_signing_key}")
+string(REGEX REPLACE "^0+" "" SUF2_SIGNING_KEY_ID "${SUF2_SIGNING_KEY_ID}")
+
 set(SUF2_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 set(_keys_args)
 if (SUF2_PRODUCTION)
@@ -126,22 +134,27 @@ foreach (_entry ${_keys})
     string(REGEX REPLACE "^[0-9]+:" "" _entry_path "${_entry}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_entry_path}")
 endforeach()
+list(LENGTH SUF2_DECRYPTION_KEYS _master_key_count)
+if (_master_key_count GREATER 1)
+    message(FATAL_ERROR "RP2 supports at most one SUF2_DECRYPTION_KEYS ID:PATH entry")
+endif()
 include("${SUF2_REPO_DIR}/tools/firmware/suf2_decryption_keys.cmake")
+list(LENGTH SUF2_DECRYPTION_KEYS _master_key_count)
 
-configure_file("${SUF2_RP2_DIR}/suf2-boot/suf2_board_config.h.in" "${SUF2_GENERATED_DIR}/suf2_board_config.h")
+configure_file("${SUF2_RP2_DIR}/suf2-boot/src/suf2_board_config.h.in" "${SUF2_GENERATED_DIR}/suf2_board_config.h")
 
 # ---- Libraries -------------------------------------------------------------
 
 add_subdirectory("${SUF2_REPO_DIR}/firmware/suf2" "${CMAKE_BINARY_DIR}/suf2")
 option(SUF2_CRYPTO_MBEDTLS "Use the RP2 example's Mbed TLS crypto port" ON)
 if (SUF2_CRYPTO_MBEDTLS)
-    add_subdirectory("${SUF2_RP2_DIR}/suf2-boot/port" "${CMAKE_BINARY_DIR}/suf2-port")
+    add_subdirectory("${SUF2_RP2_DIR}/suf2-boot/src/port" "${CMAKE_BINARY_DIR}/suf2-port")
     target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
 endif()
 
 add_library(suf2_app INTERFACE)
-target_sources(suf2_app INTERFACE "${SUF2_RP2_DIR}/suf2-boot/app/suf2_app.c")
-target_include_directories(suf2_app INTERFACE "${SUF2_RP2_DIR}/suf2-boot/app")
+target_sources(suf2_app INTERFACE "${SUF2_RP2_DIR}/suf2-boot/src/app/suf2_app.c")
+target_include_directories(suf2_app INTERFACE "${SUF2_RP2_DIR}/suf2-boot/src/app")
 target_link_libraries(suf2_app INTERFACE hardware_watchdog hardware_sync)
 
 # Point the linker's FLASH region at [ORIGIN, ORIGIN + LENGTH).
@@ -154,20 +167,20 @@ function(suf2_rp2_flash_region TARGET ORIGIN LENGTH)
 endfunction()
 
 function(suf2_rp2_add_loader TARGET)
-    set(src "${SUF2_RP2_DIR}/suf2-boot")
+    set(src "${SUF2_RP2_DIR}/suf2-boot/src")
     add_executable(${TARGET}
         ${src}/loader_main.c ${src}/flash_store.c ${src}/boot_jump.c
-        ${src}/msc_disk.c ${src}/usb_descriptors.c
-        ${src}/receiver.c ${src}/image_check.c ${src}/slot_store.c ${src}/key_lookup.c)
+        ${src}/msc_disk.c ${src}/usb_descriptors.c ${src}/port/suf2_disk_port.c
+        ${src}/receiver.c ${src}/image_check.c ${src}/slot_store.c ${src}/port/suf2_key_port.c)
     if (SUF2_CRYPTO_MBEDTLS)
-        target_sources(${TARGET} PRIVATE ${src}/port/suf2_key_mbedtls.c)
+        target_sources(${TARGET} PRIVATE ${src}/key_validation.c)
         target_link_libraries(${TARGET} PRIVATE suf2_mbedtls)
     endif()
     # The SDK uses the archive directory for UF2 and the runtime directory for ELF/BIN.
     set_target_properties(${TARGET} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-    target_include_directories(${TARGET} PRIVATE ${src} "${SUF2_RP2_DIR}/suf2-boot/app"
+    target_include_directories(${TARGET} PRIVATE ${src} "${src}/app"
         "${SUF2_GENERATED_DIR}")
     target_link_libraries(${TARGET} PRIVATE
         pico_stdlib pico_unique_id hardware_flash hardware_watchdog tinyusb_device suf2)
@@ -205,7 +218,7 @@ function(suf2_rp2_add_app TARGET)
             COMMAND ${CMAKE_COMMAND} -E rm -f "${out}"
             COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/tools/firmware/suf2_region_pack.py"
                 --region "${SUF2_APP_BASE}:${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.bin"
-                --output "${out}" --key "${SUF2_SIGNING_KEY}" --key-id 1
+                --output "${out}" --key "${SUF2_SIGNING_KEY}" --key-id "${SUF2_SIGNING_KEY_ID}"
                 --product "${_name}" --family ${SUF2_FAMILY_ID_VALUE}
             COMMENT "Packing ${TARGET}.suf2"
             VERBATIM)

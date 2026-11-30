@@ -10,7 +10,7 @@ Checks that:
   absolute block);
 - blink.suf2, if present and a native harness is given, passes the same
   receive, verify and boot checks the loader runs, using the board's product
-  name, family ID, application address and slot size.
+  name, family ID, application address, slot size and configured RP2 signing ID.
 - ESP32-S3 checks native image sizes, provisioning files, fixed partitions,
   shared key tables and preservation of the complete signed application BIN.
 """
@@ -53,6 +53,11 @@ def config(build: Path, board: str) -> dict[str, object]:
         raise SystemExit(f"SUF2_FAMILY_ID missing from {header}")
     values["family"] = int(match.group(1), 16)
     values["base"] = values["SUF2_EXECUTION_BASE"] if board == "esp32s3" else XIP_BASE + values["SUF2_APP_OFFSET"]
+    if board != "esp32s3":
+        match = re.search(r"#define SUF2_SIGNING_KEY_ID ([0-9]+)u", text)
+        if not match:
+            raise SystemExit(f"SUF2_SIGNING_KEY_ID missing from {header}")
+        values["signing_key_id"] = int(match.group(1))
     return values
 
 
@@ -121,9 +126,10 @@ def check_app(build: Path, values: dict[str, object], harness: Path, public_key:
     point = key.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
     slot = values["SUF2_SLOT_SIZE"] if board == "esp32s3" else values["SUF2_MAX_IMAGE_SIZE"]
     blocks = slot // 256 + 8
+    key_id = 1 if board == "esp32s3" else values["signing_key_id"]
     result = subprocess.run(
         [str(harness), "--stream", str(package), "--product", values["product"],
-         "--family", hex(values["family"]), "--base", hex(values["base"]), "--key", f"1:{point.hex()}",
+         "--family", hex(values["family"]), "--base", hex(values["base"]), "--key", f"{key_id}:{point.hex()}",
          "--strategy", "ram" if board == "esp32s3" else "flash", "--max-regions", "1" if board == "esp32s3" else "4",
          "--max-size", str(slot), "--capacity", str(slot), "--bitmap-bytes", str((blocks + 7) // 8)],
         capture_output=True, text=True, check=False,

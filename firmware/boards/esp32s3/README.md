@@ -6,9 +6,11 @@ disable ROM download/debug access, or burn eFuses.
 
 The two projects are [suf2-boot](suf2-boot/README.md), containing the custom
 second-stage bootloader and USB recovery application, and [blink](blink/README.md),
-the signed example application. They reuse the portable receiver, installer and
-virtual disk in [firmware/suf2](../../suf2/). Hardware and crypto adapters remain
-in the board integration; no board unit-test suites are added.
+the signed example application. The boot/recovery project uses the portable
+block, manifest and virtual-disk APIs in [firmware/suf2](../../suf2/).
+Collection, image checks, installation and journals are private to this demo.
+Hardware and crypto adapters remain in the board integration; validation uses
+cross-builds and the existing host suites, not a new board unit-test suite.
 
 ## Setup and build
 
@@ -38,12 +40,13 @@ defaults to `0xc47e5767`.
 outside `secret`, `tools/keys` and legacy `host/shared`, and `--no-sign`; sign releases offline. This build guard
 does not make the device secure or provision hardware security.
 
-`SUF2_DECRYPTION_KEYS` selects SUF2 AES-256 KEY PEM bundles for the recovery
-application, defaulting to the published development AES key. An explicit empty
+`SUF2_DECRYPTION_KEYS` selects `ID:PATH` entries for dedicated SUF2 AES-256 MASTER
+KEY PEM bundles for the recovery application, defaulting to the published
+development master key. An explicit empty
 value disables provisioning; production never defaults to test keys. The
 custom second-stage bootloader embeds only public signing keys and verifies
 installed plaintext without AES access. See
-[key provisioning](../../README.md#keys-and-product-id).
+[key provisioning](../../README.md#keys-product-name-and-family).
 Do not publish recovery binaries containing AES secrets. The recovery application
 needs PSRAM (`CONFIG_SPIRAM=y`, quad mode by default; octal-PSRAM modules need an
 override in `sdkconfig.defaults`) and the configure step fails without it. Recovery requires an 8 KiB main-task stack;
@@ -57,7 +60,7 @@ container. This experimental integration signs the **complete BIN**, including
 its entry point, segment headers, checksum and appended digest. Do not sign a
 merged flash image, the ELF, or a flat ELF/HEX conversion for this board.
 
-The manifest's `load_address` is **`0x42000000`, the IROM execution-mapping
+The signed region starts at **`0x42000000`, the IROM execution-mapping
 window**, not physical partition offset `0x140000`. ESP-IDF interprets the signed
 segment headers to map IROM/DROM and load RAM segments. SUF2 hashes the entire
 container; it does not flatten, rebase, or discard any segments.
@@ -120,8 +123,9 @@ default flash command would replace the recovery app and custom bootloader.
 With no committed image, the loader exposes SUF2BOOT. Copy `blink.suf2`; the
 recovery application caches the whole image in PSRAM (up to 1 MiB), verifies the
 signature and the region digest there, and only then erases and programs flash,
-journals, verifies the installed bytes and commits. A rejected package never
-touches flash.
+verifies the installed bytes, journals and commits. Rejection during collection
+or candidate verification leaves application flash untouched. A failure after
+installation starts can invalidate the old image and require recovery.
 The next boot checks the retained manifest and image again. Type `u` on the
 blink UART console to request recovery on the next software reset.
 
@@ -153,4 +157,6 @@ The recovery app and custom bootloader are trusted parts of the demo's bootstrap
 boundary, installed by serial provisioning. Without deliberately provisioned
 hardware secure boot and protected recovery/debug paths, an attacker can replace
 them or their keys. Package authentication is not a hardware root of trust.
-Encryption and anti-rollback are not implemented.
+Recovery supports transit decryption with provisioned master keys, but installed
+firmware remains plaintext. Hardware flash encryption and anti-rollback
+enforcement are not configured.

@@ -4,6 +4,9 @@
 /**
  * @file suf2_format.h
  * @brief Private wire-format constants for the SUF2 implementation.
+ *
+ * The [specification](../../../docs/spec/suf2-specification.md) owns the wire
+ * format; these constants support block processing and manifest verification.
  */
 #ifndef SUF2_FORMAT_H
 #define SUF2_FORMAT_H
@@ -13,9 +16,9 @@
 /** @brief Fixed-width manifest creator-name field size. */
 #define SUF2_CREATOR_SIZE SUF2_CREATOR_NAME_SIZE
 
-/** @brief First UF2 block start marker. */
+/** @brief First SUF2 transport block start marker. */
 #define SUF2_MAGIC_START0 0x32465553u
-/** @brief Second UF2 block start marker. */
+/** @brief Second SUF2 transport block start marker. */
 #define SUF2_MAGIC_START1 0x9E5D5157u
 /** @brief UF2 block end marker. */
 #define SUF2_MAGIC_END 0x0AB16F30u

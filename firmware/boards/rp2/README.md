@@ -42,5 +42,7 @@ Output paths stay unchanged: `build/<board>/suf2_loader.*` for the loader and
 `build/<board>/blink/` for the application.
 
 How it works, and how to build, is in the [firmware README](../../README.md).
-The reusable installer/journal and FAT16 drive live in
-[firmware/suf2](../../suf2); their public contracts are in `include/suf2/`.
+The portable block, manifest, crypto/key-port and FAT16 contracts live in
+[firmware/suf2](../../suf2); only external APIs are under `include/suf2/`.
+Collection, image checks and installation/journaling are private modules in
+this board's [demo bootloader](suf2-boot/README.md).

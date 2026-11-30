@@ -146,7 +146,7 @@ static boot_sector_result_t receive(boot_session_t *s, const uint8_t *packet,
     if (processed == SUF2_SESSION_PROCESS_IGNORED) return BOOT_SECTOR_IGNORED;
     *status = process_status(processed);
     if (*status != SUF2_OK) {
-        if (processed == SUF2_SESSION_KEY_UNAVAILABLE && !s->cfg.policy->master_key_count)
+        if (processed == SUF2_SESSION_KEY_UNAVAILABLE && !s->cfg.policy->has_decryption_key)
             *status = SUF2_E_NO_DECRYPTION_KEY;
         return BOOT_SECTOR_REJECTED;
     }

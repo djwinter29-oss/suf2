@@ -6,6 +6,7 @@
 #include "suf2/suf2.h"
 
 suf2_status_t msc_disk_init(void);
+void boot_disk_write_reset(void);
 
 /* Called for every 512-byte sector the host writes. */
 void loader_on_sector(const uint8_t sector[512]);

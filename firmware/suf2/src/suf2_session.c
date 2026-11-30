@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
+/**
+ * @file suf2_session.c
+ * @brief Transport-block validation, package binding, and authenticated decryption.
+ *
+ * The bootloader owns collection, duplicate detection, image authorization,
+ * and installation. This module retains only package crypto state.
+ * See the [cryptographic construction](../../../docs/spec/suf2-specification.md#7-cryptographic-construction).
+ */
 #include "suf2/suf2_session.h"
 #include "suf2/suf2_key_port.h"
 #include "suf2_common.h"
@@ -8,26 +16,49 @@
 
 #include <string.h>
 
+/** @brief Block-AAD domain separator, including its terminating NUL byte. */
 static const char k_aad_domain[] = "SUF2-PACKAGE-BLOCK-AEAD";
 
+/** @brief Private crypto state copied into and out of caller-owned opaque storage. */
 typedef struct {
-    uint8_t key[SUF2_AES_KEY_SIZE];
-    uint8_t salt[SUF2_SALT_SIZE];
-    uint32_t key_id;
-    uint32_t family;
-    uint32_t count;
-    bool bound;
-    bool failed;
+    uint8_t key[SUF2_AES_KEY_SIZE]; /**< Derived package key; erased on rejection or clear. */
+    uint8_t salt[SUF2_SALT_SIZE]; /**< Salt bound by the first encrypted block. */
+    uint32_t key_id; /**< Encryption-key identifier bound with the salt. */
+    uint32_t family; /**< Family bound by a validated transport header. */
+    uint32_t count; /**< Bound declared block count; zero before header binding. */
+    bool bound; /**< Key derivation has been attempted for the bound identifier and salt. */
+    bool failed; /**< Matching-input failure latch, retained until the session is cleared. */
 } crypto_session_t;
 
 _Static_assert(sizeof(crypto_session_t) <= SUF2_PACKAGE_CRYPTO_SESSION_STORAGE_SIZE,
                "package crypto state exceeds public storage");
 
+/**
+ * @brief Erase package crypto storage and reset its binding and failure latch.
+ * @param session Caller-owned crypto state; NULL is accepted as a no-op.
+ *
+ * The caller clears the state when a collection ends or fails, before using it
+ * for a new package. This does not reset bootloader-owned collection state.
+ */
 void suf2_package_crypto_session_clear(suf2_package_crypto_session_t *session)
 {
     if (session) suf2_internal_erase(session->storage, sizeof session->storage);
 }
 
+/**
+ * @brief Authenticate and decrypt one previously validated encrypted block.
+ * @param s Mutable private package state loaded by the block processor.
+ * @param b Complete transport block with a validated header and padding.
+ * @param useful Validated content length in bytes, at most SUF2_BLOCK_PLAINTEXT_MAX.
+ * @param plaintext Destination with room for @p useful bytes; written only on success.
+ * @return SUF2_SESSION_PROCESS_READY on successful authentication, or a package,
+ *         key-lookup, tag, or crypto-backend failure result.
+ *
+ * Binds the first key identifier and salt before attempting derivation, so a
+ * failed derivation is not retried. Temporary plaintext is erased on every
+ * crypto-backend path. The enclosing processor latches failures and erases the
+ * retained package key.
+ */
 static suf2_session_result_t decrypt(crypto_session_t *s, const uint8_t *b,
                                      uint32_t useful, uint8_t *plaintext)
 {
@@ -78,6 +109,25 @@ static suf2_session_result_t decrypt(crypto_session_t *s, const uint8_t *b,
            st == SUF2_E_GCM_TAG ? SUF2_SESSION_INVALID_TAG : SUF2_SESSION_BACKEND_FAILED;
 }
 
+/**
+ * @brief Validate one transport block and publish its authenticated or plaintext content.
+ * @param session Caller-owned crypto state, initially zeroed or cleared.
+ * @param policy Trusted limits and family selection, unchanged throughout a package.
+ * @param packet Readable SUF2_BLOCK_SIZE-byte input block.
+ * @param plaintext Destination with capacity SUF2_BLOCK_PLAINTEXT_MAX bytes.
+ * @param metadata Receives the content kind, location, length, and block identity.
+ * @return SUF2_SESSION_PROCESS_READY when outputs are available,
+ *         SUF2_SESSION_PROCESS_IGNORED for foreign traffic, or a specific failure result.
+ *
+ * All pointers are required. The caller keeps input, outputs, and crypto state
+ * non-overlapping and serializes calls using the same state.
+ * Outputs are changed only on PROCESS_READY. Invalid arguments and foreign
+ * traffic leave crypto state unchanged; rejected matching traffic latches
+ * failure and erases the key until the caller clears the state.
+ *
+ * Plaintext blocks are not authenticated here. Manifest authentication, image
+ * coverage and digest checks, and destination authorization remain separate.
+ */
 suf2_session_result_t suf2_session_process(suf2_package_crypto_session_t *session,
                                           const suf2_block_policy_t *policy,
                                           const uint8_t *packet, uint8_t *plaintext,

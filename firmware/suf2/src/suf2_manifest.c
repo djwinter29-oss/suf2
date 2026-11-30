@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
+/**
+ * @file suf2_manifest.c
+ * @brief Serialized manifest validation and authentication with borrowed outputs.
+ *
+ * Authenticated views refer to the unchanged input buffer. Image coverage,
+ * region digest checks, and destination authorization belong to the caller.
+ * See the [cryptographic construction](../../../docs/spec/suf2-specification.md#7-cryptographic-construction).
+ */
 #include "suf2/suf2_manifest.h"
 #include "suf2/suf2_key_port.h"
 #include "suf2_common.h"
@@ -8,14 +16,23 @@
 
 #include <string.h>
 
+/** @brief Manifest-signature domain separator, including its terminating NUL byte. */
 static const char k_sign_domain[] = "SUF2-REGION-MANIFEST";
+/** @brief Big-endian P-256 subgroup order minus one, the maximum valid r scalar. */
 static const uint8_t k_n_minus_1[32] = {
     0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
     0xBC, 0xE6, 0xFA, 0xAD, 0xA7, 0x17, 0x9E, 0x84, 0xF3, 0xB9, 0xCA, 0xC2, 0xFC, 0x63, 0x25, 0x50};
+/** @brief Big-endian floor of half the P-256 subgroup order, the maximum low-S scalar. */
 static const uint8_t k_half_n[32] = {
     0x7F, 0xFF, 0xFF, 0xFF, 0x80, 0x00, 0x00, 0x00, 0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
     0xDE, 0x73, 0x7D, 0x56, 0xD3, 0x8B, 0xCF, 0x42, 0x79, 0xDC, 0xE5, 0x61, 0x7E, 0x31, 0x92, 0xA8};
 
+/**
+ * @brief Compare public big-endian scalars with data-dependent early exit.
+ * @param a First readable 32-byte scalar.
+ * @param b Second readable 32-byte scalar.
+ * @return -1, 0, or 1 when @p a is less than, equal to, or greater than @p b.
+ */
 static int cmp32(const uint8_t *a, const uint8_t *b)
 {
     for (size_t i = 0; i < 32; i++)
@@ -23,6 +40,16 @@ static int cmp32(const uint8_t *a, const uint8_t *b)
     return 0;
 }
 
+/**
+ * @brief Validate a printable-ASCII name followed only by zero padding.
+ * @param p Readable fixed-width name field.
+ * @param size Field capacity in bytes.
+ * @param terminated Whether a NUL byte must occur within the field.
+ * @return true for a printable prefix with valid padding; false otherwise.
+ *
+ * An empty name is accepted. A completely printable field is accepted only
+ * when @p terminated is false.
+ */
 static bool name_ok(const uint8_t *p, size_t size, bool terminated)
 {
     size_t i = 0;
@@ -30,6 +57,23 @@ static bool name_ok(const uint8_t *p, size_t size, bool terminated)
     return (!terminated || i < size) && suf2_internal_all_zero(p + i, size - i);
 }
 
+/**
+ * @brief Validate manifest structure and policy, then authenticate its low-S signature.
+ * @param m Readable serialized manifest buffer, unchanged during verification.
+ * @param length Available manifest length in bytes.
+ * @param p Trusted family, optional product/version policy, and region-count limit.
+ * @param creator Receives a borrowed NUL-terminated creator-name pointer.
+ * @param timestamp Receives a borrowed pointer to the serialized timestamp.
+ * @param regions Receives a borrowed view of the serialized region table.
+ * @param region_count Receives the authenticated number of region entries.
+ * @return SUF2_MANIFEST_OK on successful authentication and policy checks;
+ *         otherwise the specific argument, format, policy, key, or crypto error.
+ *
+ * All pointers are required. Output values remain unchanged on failure.
+ * The caller keeps output storage separate from the input and retains the
+ * manifest buffer unchanged for the lifetime of the borrowed views.
+ * Authentication does not verify image bytes or authorize their destination.
+ */
 suf2_manifest_result_t suf2_manifest_verify(const uint8_t *m, uint32_t length,
                                             const suf2_manifest_policy_t *p,
                                             const char **creator, const uint8_t **timestamp,

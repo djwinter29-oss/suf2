@@ -10,7 +10,7 @@ enable_testing()
 
 get_filename_component(SUF2_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../.." REALPATH)
 add_subdirectory("${SUF2_REPO_DIR}/firmware/suf2" suf2)
-add_subdirectory(../port suf2-port)
+add_subdirectory(../src/port suf2-port)
 target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
 
 # The default RP2040 layout: 2 MB flash, 64 KB loader.
@@ -29,13 +29,17 @@ set(SUF2_FAMILY_ID_VALUE 0xe48bff56)
 set(SUF2_USB_VID 0x1209)
 set(SUF2_USB_PID 0x0001)
 set(SUF2_PRODUCTION OFF)
-configure_file(../suf2_board_config.h.in generated/suf2_board_config.h)
+set(SUF2_SIGNING_KEY_ID 1)
+set(_master_key_count 0)
+configure_file(../src/suf2_board_config.h.in generated/suf2_board_config.h)
 
-set(loader ${CMAKE_CURRENT_LIST_DIR}/..)
+set(loader ${CMAKE_CURRENT_LIST_DIR}/../src)
 add_executable(sim_loader sim_loader.c ${loader}/flash_store.c ${loader}/msc_disk.c
-    ${loader}/receiver.c ${loader}/image_check.c ${loader}/slot_store.c ${loader}/key_lookup.c
-    ${loader}/port/suf2_key_mbedtls.c)
-target_include_directories(sim_loader PRIVATE stubs ${loader} ${CMAKE_CURRENT_BINARY_DIR}/generated)
+    ${loader}/receiver.c ${loader}/image_check.c ${loader}/slot_store.c
+    ${SUF2_REPO_DIR}/firmware/suf2/tests/key_lookup.c
+    ${loader}/key_validation.c ${loader}/port/suf2_disk_port.c)
+target_include_directories(sim_loader PRIVATE stubs ${loader} ${CMAKE_CURRENT_BINARY_DIR}/generated
+    ${SUF2_REPO_DIR}/firmware/suf2/tests)
 target_link_libraries(sim_loader PRIVATE suf2 suf2_mbedtls)
 target_compile_options(sim_loader PRIVATE -Wall -Wextra -Werror)
 set(SUF2_SIM_SANITIZERS "address,undefined" CACHE STRING "Native loader simulation sanitizers")

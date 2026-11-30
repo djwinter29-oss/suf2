@@ -33,7 +33,7 @@
 #include "slot_store.h"
 #include "key_lookup.h"
 
-static const boot_policy_t *key_policy;
+static const boot_test_keys_t *key_policy;
 static unsigned public_key_lookups;
 
 suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
@@ -133,14 +133,13 @@ int main(int argc, char **argv)
     boot_signing_key_t keys[4];
     boot_master_key_t masters[4];
     boot_policy_t policy = {0};
+    boot_test_keys_t key_config = {.keys = keys, .master_keys = masters};
     boot_target_t target = {0};
     uint32_t capacity = 64 * 1024, bitmap_bytes = 64;
     long tamper = -1, inject = -1;
     bool ram_strategy = false;
     target.max_image_size = 64 * 1024;
     policy.max_regions = SUF2_MAX_REGIONS;
-    policy.keys = keys;
-    policy.master_keys = masters;
     memcpy(policy.product_name, "suf2 test\0\0\0", SUF2_PRODUCT_NAME_SIZE);
     policy.family_id = 0x12345678;
     target.execution_base = 0x10020000;
@@ -176,24 +175,29 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--installed-out")) installed_out = v;
         else if (!strcmp(a, "--strategy")) ram_strategy = !strcmp(v, "ram");
         else if (!strcmp(a, "--master-file")) {
-            if (policy.master_key_count == 4) usage();
-            boot_master_key_t *k = &masters[policy.master_key_count];
+            if (key_config.master_key_count == 4) usage();
+            boot_master_key_t *k = &masters[key_config.master_key_count];
             const char *path = split_id(v, &k->id);
             FILE *key_file = fopen(path, "rb");
             if (!key_file) { perror(path); return 2; }
             int valid = fread(k->key, 1, sizeof k->key, key_file) == sizeof k->key && fgetc(key_file) == EOF;
             fclose(key_file);
             if (!valid) usage();
-            policy.master_key_count++;
+            key_config.master_key_count++;
         } else if (!strcmp(a, "--key")) {
-            if (policy.key_count == 4) usage();
-            boot_signing_key_t *k = &keys[policy.key_count];
+            if (key_config.key_count == 4) usage();
+            boot_signing_key_t *k = &keys[key_config.key_count];
             if (hex_bytes(split_id(v, &k->id), k->public_key, SUF2_PUBLIC_KEY_SIZE)) usage();
-            policy.key_count++;
+            key_config.key_count++;
         } else usage();
     }
     if (!stream_path || capacity % 4096) usage();
-    key_policy = &policy;
+    if (boot_key_config_check(&key_config) != SUF2_OK) {
+        fprintf(stderr, "invalid test key configuration\n");
+        return 2;
+    }
+    key_policy = &key_config;
+    policy.has_decryption_key = key_config.master_key_count != 0;
 
     FILE *f = fopen(stream_path, "rb");
     if (!f) { perror(stream_path); return 2; }
@@ -269,8 +273,7 @@ int main(int argc, char **argv)
             }
             if (st == SUF2_OK) {
                 boot_policy_t boot_policy = policy;
-                boot_policy.master_keys = NULL;
-                boot_policy.master_key_count = 0;
+                boot_policy.has_decryption_key = false;
                 if (tamper >= 0 && (uint32_t)tamper < capacity) flash.data[store_cfg.app_offset + tamper] ^= 0x01;
                 read_meta = boot_store_read_meta(&store, manifest, &manifest_length, &meta);
                 boot_reader_t reader = boot_store_app_reader(&store);

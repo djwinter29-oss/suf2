@@ -6,10 +6,11 @@ stay local. The page makes no network requests and uses no remote scripts,
 analytics, cookies, service workers or browser storage.
 
 The dashboard now emits the current draft's signed region manifest and
-UF2-derived SUF2 transport. Its output has not been validated against a
-receiver or hardware, and the dashboard is not a production release tool.
-Python and .NET packers and the portable firmware receiver still use earlier
-formats; see [implementation status](../../docs/status.md).
+UF2-derived SUF2 transport, also implemented by the current firmware.
+A dashboard-generated encrypted fixture is exercised by the native receiver
+tests, but no full conformance or hardware validation is claimed. The dashboard
+is not a production release tool. Python and .NET CLI packers still use an
+earlier profile; see [implementation status](../../docs/status.md).
 
 The default signing and encryption choices use intentionally public test
 fixtures. They are for demonstrations only and provide no production trust or
@@ -67,7 +68,7 @@ URL is not supported. No dependency installation is needed.
 5. Choose **None**, **Firmware only** or **All blocks**. For encryption, enter
    the nonzero numeric master-key ID configured on the receiver and select
    either the public demo K_master or a local SUF2 AES-256 MASTER KEY PEM bundle.
-   The dashboard creates a fresh 16-byte salt, derives one package key with
+   The dashboard creates a fresh salt, derives one package key with
    HKDF-SHA-256 and uses the global block number for each AES-GCM nonce.
    Package headers and image addresses remain visible.
 6. Build and download `.suf2`. Key inputs are cleared after each attempt.
@@ -90,26 +91,24 @@ change the target address ranges.
 
 ## SUF2 package layout emitted
 
-The manifest uses the specified 56-byte header, one 40-byte entry per maximal
-included region, and a 64-byte low-S ECDSA P-256/SHA-256 signature. Its signed
-message is `SUF2-REGION-MANIFEST` followed by a zero byte and the manifest
-through the final region entry. Product name, signing-key ID, timestamp,
-creator, security version and family ID use the specified encodings.
+The [specification](../../docs/spec/suf2-specification.md) owns the manifest,
+transport layout and cryptographic construction. This prototype merges
+adjacent included bytes into maximal regions, numbers manifest fragments first,
+then numbers image chunks in increasing address order. These ordering choices
+are producer behavior, not receiver requirements.
 
-Each package has `T = F + N` blocks. Manifest fragments use up to 432 useful
-bytes and image chunks use up to 256 bytes. This prototype numbers manifest
-fragments first, then image chunks in increasing address order. Manifest blocks
-use flags 10/11; image blocks use flags 8/9. Outer flags are exactly `0x2001`,
-the family ID is present in each outer header, and the payload contains the
-44-byte SUF2 envelope followed by useful content and zero padding.
-
-For encrypted output, a dedicated `SUF2KMR1` PEM bundle supplies a 32-byte
-K_master and test-only marker. It is intentionally distinct from the legacy
-`SUF2AES1` direct-AES key bundle, which the dashboard rejects. A nonzero
+For encrypted output, a dedicated SUF2 AES-256 MASTER KEY PEM bundle supplies
+K_master and a test-only marker. It is distinct from the legacy direct-AES
+bundle, which the dashboard rejects. A nonzero
 numeric master-key ID is entered separately; device provisioning must map that
 ID to the same K_master. A fresh salt is generated for each build; failed
 encryption runs produce no download. Do not treat successful
 cryptographic tests as evidence of receiver or hardware conformance.
+
+The dashboard's local region, block and image limits can exceed a demo loader's
+configured capacities. Match its product, family, authorized key IDs, image
+mapping and reception limits before copying a package to SUF2BOOT. Selecting
+**None** disables transit encryption, not signing.
 
 The target address in the signed region table is in the target's address
 namespace. A receiver's protected platform policy resolves that address to a
@@ -141,6 +140,10 @@ npm --prefix host/direct test
 Tests independently verify a signed manifest, region digests, transport
 headers, sparse input preservation and decryption of both encryption modes.
 They are producer unit tests, not receiver, conformance or hardware evidence.
+Separately, the [firmware native tests](../../firmware/suf2/tests/test_suf2_core.py)
+exercise a dashboard-generated all-block-encrypted fixture with streaming and
+buffered candidates using the RP2 Mbed TLS port. That selected interoperability
+check is not full encrypted conformance or board validation.
 
 ### Module API
 

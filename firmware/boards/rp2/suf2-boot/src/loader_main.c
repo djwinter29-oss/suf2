@@ -21,11 +21,8 @@
 #include "loader.h"
 #include "image_check.h"
 #include "receiver.h"
-#include "key_lookup.h"
 #include "suf2_app.h"
 #include "suf2_board_config.h"
-#include "suf2_keys.h"
-#include "suf2_master_keys.h"
 
 #define APP_BASE (XIP_BASE + SUF2_APP_OFFSET)
 #define PACKAGE_ID_SIZE 16u
@@ -46,26 +43,13 @@ static const boot_policy_t policy = {
     .family_id = SUF2_FAMILY_ID,
     .max_regions = SUF2_MAX_REGIONS,
     .require_encryption = false,
-    .keys = suf2_trusted_keys,
-    .key_count = SUF2_TRUSTED_KEY_COUNT,
-    .master_keys = suf2_master_keys,
-    .master_key_count = SUF2_MASTER_KEY_COUNT,
+    .has_decryption_key = SUF2_HAS_DECRYPTION_KEY,
 };
 static const boot_target_t target = {
     .execution_base = APP_BASE,
     .max_image_size = SUF2_MAX_IMAGE_SIZE,
     .region_alignment = BOOT_STORE_SECTOR_SIZE,
 };
-
-suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
-{
-    return boot_key_public(&policy, id, key);
-}
-
-suf2_key_result_t suf2_get_encryption_key(uint32_t id, const uint8_t *salt, uint8_t *key)
-{
-    return boot_key_encryption(&policy, id, salt, key);
-}
 
 static boot_session_t session;
 static uint8_t bitmap[BOOT_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
@@ -171,13 +155,11 @@ size_t loader_info_text(char *buf, size_t size)
                   "Application base: 0x%08lx\r\n"
                   "Largest image: %lu bytes\r\n"
                   "Encryption: %s\r\n"
-                  "Trusted signing key IDs:",
+                  "Trusted signing key ID: %lu\r\n",
                   (const char *)policy.product_name, (unsigned long)policy.family_id,
                   (unsigned long)target.execution_base, (unsigned long)target.max_image_size,
-                  policy.master_key_count ? "AES-256-GCM packages accepted" : "no decryption keys, plaintext only");
-    for (size_t i = 0; i < policy.key_count && (size_t)n < size; i++)
-        n += snprintf(buf + n, size - n, " %lu", (unsigned long)policy.keys[i].id);
-    if ((size_t)n < size) n += snprintf(buf + n, size - n, "\r\n");
+                  policy.has_decryption_key ? "AES-256-GCM packages accepted" : "no decryption keys, plaintext only",
+                  (unsigned long)SUF2_SIGNING_KEY_ID);
 #if !SUF2_PRODUCTION
     if ((size_t)n < size) n += snprintf(buf + n, size - n, "DEVELOPMENT BUILD: not for production devices\r\n");
 #endif

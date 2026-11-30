@@ -16,12 +16,14 @@
     - tests/integration/**
   :source:
     - src/**
-    - ../boards/rp2/suf2-boot
+    - tests
+    - ../boards/rp2/suf2-boot/src
   :include:
     - include
     - include/suf2
     - src
-    - ../boards/rp2/suf2-boot
+    - tests
+    - ../boards/rp2/suf2-boot/src
 
 :flags:
   :test:

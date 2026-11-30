@@ -11,10 +11,6 @@
 
 static suf2_disk_t *drive;
 static void (*on_unmount)(void);
-static void (*on_sector)(const uint8_t *sector);
-static uint8_t write_buf[SUF2_BLOCK_SIZE];
-static uint32_t write_used;
-static uint32_t write_lba;
 static usb_phy_handle_t phy;
 static char serial[13];
 
@@ -70,33 +66,6 @@ int32_t tud_msc_read10_cb(uint8_t lun, uint32_t lba, uint32_t offset, void *buff
 {
     return result(lun, suf2_disk_read(drive, lba, offset, buffer, size), size);
 }
-suf2_status_t suf2_disk_write(uint32_t lba, uint32_t offset, const uint8_t *buffer, uint32_t size)
-{
-    if (!on_sector || (!buffer && size) || offset > UINT32_MAX - size || lba >= SUF2_DISK_SECTOR_COUNT ||
-        (uint64_t)offset + size > (uint64_t)(SUF2_DISK_SECTOR_COUNT - lba) * SUF2_BLOCK_SIZE) {
-        write_used = 0;
-        return SUF2_E_ARGUMENT;
-    }
-    for (uint32_t done = 0; done < size;) {
-        uint32_t pos = offset + done;
-        uint32_t in = pos % SUF2_BLOCK_SIZE;
-        uint32_t sector_lba = lba + pos / SUF2_BLOCK_SIZE;
-        if (in != write_used || (write_used && sector_lba != write_lba)) {
-            write_used = 0;
-            return SUF2_E_ARGUMENT;
-        }
-        write_lba = sector_lba;
-        uint32_t n = SUF2_BLOCK_SIZE - in < size - done ? SUF2_BLOCK_SIZE - in : size - done;
-        memcpy(write_buf + in, buffer + done, n);
-        done += n;
-        write_used += n;
-        if (write_used == SUF2_BLOCK_SIZE) {
-            write_used = 0;
-            on_sector(write_buf);
-        }
-    }
-    return SUF2_OK;
-}
 int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t *buffer, uint32_t size)
 {
     return result(lun, suf2_disk_write(lba, offset, buffer, size), size);
@@ -112,12 +81,12 @@ bool tud_msc_start_stop_cb(uint8_t lun, uint8_t power_condition, bool start, boo
 {
     (void)lun; (void)power_condition;
     if (!start && eject) {
-        write_used = 0;
+        boot_disk_write_reset();
         on_unmount();
     }
     return true;
 }
-void tud_umount_cb(void) { write_used = 0; on_unmount(); }
+void tud_umount_cb(void) { boot_disk_write_reset(); on_unmount(); }
 
 static void usb_task(void *arg)
 {
@@ -130,9 +99,8 @@ esp_err_t suf2_usb_start(suf2_disk_t *disk, void (*receive)(const uint8_t *secto
 {
     if (!disk || !receive || !unmount) return ESP_ERR_INVALID_ARG;
     drive = disk;
-    on_sector = receive;
     on_unmount = unmount;
-    write_used = 0;
+    boot_disk_write_init(receive);
     uint8_t mac[6];
     esp_err_t status = esp_efuse_mac_get_default(mac);
     if (status != ESP_OK) return status;

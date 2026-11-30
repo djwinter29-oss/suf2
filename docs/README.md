@@ -3,7 +3,8 @@
 For runnable host prototypes, see [host tools](../host/README.md): Python and
 .NET CLI packers, an Avalonia desktop app that embeds the browser dashboard,
 and shared key-format examples. The
-device side, a C verifier library with RP2040/RP2350 and experimental ESP32-S3 integrations, is in
+device side, a portable C block-processing and manifest-authentication library
+with RP2040/RP2350 and experimental ESP32-S3 demo bootloaders, is in
 [firmware](../firmware/README.md).
 
 The specification defines a package format and mandatory verification checks,

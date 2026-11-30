@@ -36,19 +36,8 @@ suf2_status_t boot_internal_hash_range(const boot_reader_t *reader, uint32_t off
 suf2_status_t boot_internal_check_policy_arguments(const boot_policy_t *p, const boot_target_t *target)
 {
     if (!p || !target || !target->max_image_size || !p->max_regions || p->max_regions > SUF2_MAX_REGIONS ||
-        (p->key_count && !p->keys) || (p->master_key_count && !p->master_keys) ||
         (uint64_t)target->execution_base + target->max_image_size > SUF2_ADDRESS_LIMIT)
         return SUF2_E_ARGUMENT;
-    for (size_t i = 0; i < p->key_count; i++) {
-        if (!p->keys[i].id) return SUF2_E_ARGUMENT;
-        for (size_t j = 0; j < i; j++)
-            if (p->keys[i].id == p->keys[j].id) return SUF2_E_ARGUMENT;
-    }
-    for (size_t i = 0; i < p->master_key_count; i++) {
-        if (!p->master_keys[i].id) return SUF2_E_ARGUMENT;
-        for (size_t j = 0; j < i; j++)
-            if (p->master_keys[i].id == p->master_keys[j].id) return SUF2_E_ARGUMENT;
-    }
     return SUF2_OK;
 }
 

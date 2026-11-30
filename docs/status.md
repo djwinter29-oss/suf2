@@ -11,21 +11,32 @@ This file records what is and is not done. The [specification](spec/suf2-specifi
 
 ## Implementation status
 
-The browser dashboard and the firmware receivers implement the current draft
-manifest and transport, including sparse regions and the optional encryption
-construction. Python and .NET packers still emit earlier, unpublished
+The browser dashboard, embedded .NET desktop dashboard, and firmware demos
+implement the current draft manifest and transport, including optional
+encryption. The dashboard and portable APIs support sparse regions within their
+configured limits; the ESP32-S3 demo restricts its native-container profile to
+one region. Python and .NET CLI packers still emit earlier, unpublished
 experiments and need migrating. None of this is evidence of full conformance or
 of hardware behavior.
 
 | Component | What it does today |
 | --- | --- |
 | Browser dashboard | Emits the current manifest and transport: typed blocks, region table, numeric key IDs, printable product name, signed family and security version, and optional HKDF/AES-GCM encryption with a `SUF2KMR1` K_master bundle. Its tests verify its own output; they are not receiver or hardware evidence. |
-| Portable firmware receiver | Implements the current block format, manifest (up to four regions) and per-package HKDF/AES-GCM decryption behind a staging sink. Verifies the signature and every region digest on receipt, at install and on every boot. Host tests, Ceedling unit tests and a flash simulation (including a power cut at every flash operation) pass, using `tools/firmware/suf2_region_pack.py` and the dashboard format as producers. Store regression tests cover preserving excluded sector bytes and rejecting invalid complete slot mappings before writes. |
-| RP2040/RP2350 loader | Programs each block into flash as it arrives, then verifies and commits. The first accepted block invalidates the old application. Builds for RP2040 and passes the simulation; not tried on hardware. |
-| ESP32-S3 recovery and bootloader | Caches the whole package in PSRAM, verifies it, then erases and programs flash. Accepts one region at `0x42000000` (experimental native-container profile). Cross-builds only; not tried on hardware. |
+| .NET desktop UI | Embeds the dashboard and uses its current-draft packaging and optional encryption. It does not use the .NET CLI packer. |
+| Portable C library | Processes individual transport blocks, authenticates assembled manifests with borrowed outputs, and supports per-package decryption through crypto/key ports. The optional FAT16 module generates reads; host writes are an integration port. Collection, image hashing, installation, journals and boot decisions are not library APIs. |
+| RP2040/RP2350 loader | Uses one bundled signing public key and at most one master key, with direct ID selection. Stages image blocks directly into flash and retains manifest fragments in receiver memory. The first image write invalidates old boot eligibility. Finalization authenticates the manifest once, checks coverage and staged/installed digests, then journals and commits. Pending recovery and every boot authenticate and hash afresh. Both chips cross-build; host tests and the RP2 simulation pass, but neither has been tried on hardware. |
+| ESP32-S3 recovery and bootloader | Buffers the plaintext candidate image in PSRAM and retains the assembled manifest. Finalization authenticates and checks the candidate before copying, then hashes installed bytes before journaling and commit. Recovery and every boot authenticate afresh. Accepts one region at `0x42000000` (experimental native-container profile). Cross-builds only; not tried on hardware. |
 | `tools/firmware/suf2_region_pack.py` | Reference producer for firmware builds and tests (signing and optional encryption). |
-| Python and .NET packers | Still produce contiguous, signed-only packages in the earlier framing; the firmware rejects them. |
-| Image conversion | The dashboard preserves sparse addressed regions and allows explicit HEX gap filling. Python and .NET still produce contiguous images. |
+| Python and .NET CLI packers | Still produce contiguous, signed-only packages in the earlier framing; the firmware rejects them. |
+| Image conversion | The browser and embedded desktop dashboard preserve sparse addressed regions and allow explicit HEX gap filling. Python and .NET CLI packers still produce contiguous images. |
+
+Ceedling tests cover the portable contracts and retained demo regressions.
+Native real-crypto tests exercise streaming and buffered installation with the
+RP2 Mbed TLS port, including a dashboard-generated encrypted fixture.
+The RP2 flash/USB simulation covers interrupted installation. Storage
+regressions cover excluded-sector preservation, slot-map preflight and silent
+programming corruption. These checks do not execute the ESP32-S3 ROM crypto
+port or establish hardware behavior.
 
 ## Earlier experiments
 
@@ -42,12 +53,12 @@ The current format rejects the flag values 0 through 7 before any content is pro
 
 | Task | Notes |
 | --- | --- |
-| Migrate Python and .NET packers | Bring them to the same image conversion, signed fields, typed blocks and encryption contract as the dashboard and firmware |
-| Provision integer key IDs | Define matching producer and device maps for signing keys and for dedicated master keys. Reject zero IDs, unknown IDs and ambiguous mappings |
-| Encrypted producers | Implement HKDF, fresh CSPRNG salts, one encryption per block number and the rebuild rules for changed runs. Assess salt-collision risk for the deployment instead of substituting a local counter for the old direct-key ledger |
+| Migrate Python and .NET CLI packers | Bring them to the same image conversion and package contract as the dashboard and firmware; the desktop UI already uses the dashboard |
+| Provision product key IDs | Development ID maps exist; define protected production maps for signing and dedicated master keys. Reject zero IDs, unknown IDs and ambiguous mappings |
+| Encrypted producer validation | The dashboard and reference firmware producer implement package encryption. Expand independent coverage of fresh salts, one encryption per block number and changed-run rebuilds; assess salt-collision risk for each deployment |
 | Conformance coverage | Implement the catalogue cases and report results for each supported processing strategy |
 | Test vectors | The specification includes one informative signed-only byte example. Publish broader vectors covering several region counts and every encryption mode, including fragmented manifests, changed-region attacks and reordered reception |
 | Resource measurements | Measure reception limits, manifest retention, duplicate-detection storage, per-region boot hashing, flash alignment and short-region overhead on real boards |
-| Storage integrations | Demonstrate sparse candidate mapping, preservation of excluded bytes and interruption-safe commit of map, image and manifest. Authorize any special configuration regions separately |
+| Product storage integrations | Adapt the demo storage to product layouts and validate sparse mappings, excluded-byte preservation and interruption-safe commit on hardware. Authorize any special configuration regions separately |
 | Independent review | Commission a security review of the format and of the first implementation before making assurance claims |
 | First release | Record the frozen format contract and matching implementations under the [release guidance](deployment/releasing.md#cutting-a-release) |

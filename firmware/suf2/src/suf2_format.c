@@ -3,7 +3,7 @@
 
 /**
  * @file suf2_format.c
- * @brief Manifest parsing and package-format helper implementations.
+ * @brief Stable text names for shared SUF2 status codes.
  */
 #include "suf2/suf2_types.h"
 

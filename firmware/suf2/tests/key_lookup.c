@@ -5,7 +5,24 @@
 #include "update_helpers.h"
 #include <string.h>
 
-suf2_key_result_t boot_key_public(const boot_policy_t *p, uint32_t id, uint8_t *out)
+suf2_status_t boot_key_config_check(const boot_test_keys_t *p)
+{
+    if (!p || (p->key_count && !p->keys) || (p->master_key_count && !p->master_keys))
+        return SUF2_E_ARGUMENT;
+    for (size_t i = 0; i < p->key_count; i++) {
+        if (!p->keys[i].id) return SUF2_E_ARGUMENT;
+        for (size_t j = 0; j < i; j++)
+            if (p->keys[i].id == p->keys[j].id) return SUF2_E_ARGUMENT;
+    }
+    for (size_t i = 0; i < p->master_key_count; i++) {
+        if (!p->master_keys[i].id) return SUF2_E_ARGUMENT;
+        for (size_t j = 0; j < i; j++)
+            if (p->master_keys[i].id == p->master_keys[j].id) return SUF2_E_ARGUMENT;
+    }
+    return SUF2_OK;
+}
+
+suf2_key_result_t boot_key_public(const boot_test_keys_t *p, uint32_t id, uint8_t *out)
 {
     if (!p || !id || !out || (p->key_count && !p->keys)) return SUF2_KEY_INVALID_ARGUMENT;
     for (size_t i = 0; i < p->key_count; i++) {
@@ -19,7 +36,7 @@ suf2_key_result_t boot_key_public(const boot_policy_t *p, uint32_t id, uint8_t *
 
 static const uint8_t k_info[] = "SUF2-PACKAGE-AEAD-v1";
 
-suf2_key_result_t boot_key_encryption(const boot_policy_t *p, uint32_t id,
+suf2_key_result_t boot_key_encryption(const boot_test_keys_t *p, uint32_t id,
                                      const uint8_t *salt, uint8_t *out)
 {
     if (!p || !id || !salt || !out || (p->master_key_count && !p->master_keys))
