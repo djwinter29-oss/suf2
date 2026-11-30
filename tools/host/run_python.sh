@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run the Python SUF2 CLI from the source tree (no install needed).
 # Usage: tools/host/run_python.sh pack --input app.elf --output app.suf2 --key key.pem \
-#            --product-id <32 hex> --base 0x10011000
+#            --product EXAMPLE --key-id 1 --family 0xe48bff56 --base 0x10011000
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../host" && pwd)
 python=${PYTHON:-python3}

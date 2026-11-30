@@ -2,7 +2,8 @@
 
 For runnable host prototypes, see [host tools](../host/README.md): Python and
 .NET CLI packers, an Avalonia desktop app that embeds the browser dashboard,
-and shared key-format examples. The
+and shared key-format examples. The [CLI user guide](../host/cli.md) covers the
+common Python/.NET interface. The
 device side, a portable C block-processing and manifest-authentication library
 with RP2040/RP2350 and experimental ESP32-S3 demo bootloaders, is in
 [firmware](../firmware/README.md).
@@ -30,7 +31,8 @@ another copy of its details.
 | Threat analysis, security rationale and protection limits | [Security design](security/security-design.md) |
 | Motivation and design trade-offs | [Why SUF2?](why-suf2.md) |
 | Receiver design choices and board integration guidance | [Design guidelines](implementers/design-guidelines.md) and [platform integration](implementers/platform-integration.md) |
-| Actual tool/firmware usage and implementation-specific behavior | [Host tools](../host/README.md), [dashboard](../host/direct/README.md) and [firmware](../firmware/README.md) |
+| Shared Python/.NET CLI commands, options and packaging behavior | [CLI user guide](../host/cli.md) |
+| Runtime setup, browser/firmware usage and implementation-specific checks | [Host tools](../host/README.md), [Python](../host/python/README.md), [.NET](../host/dotnet/README.md), [dashboard](../host/direct/README.md) and [firmware](../firmware/README.md) |
 | Draft-to-prototype compatibility summary | [Implementation status](status.md) |
 
 For a wire-format change, update the specification and any affected conformance

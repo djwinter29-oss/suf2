@@ -126,7 +126,7 @@ jobs:
           Path("app.bin").write_bytes(bytes(range(256)) * 4)
           PY
           venv/bin/suf2 pack --input app.bin --output app.suf2 --key key.pem \
-            --product-id 00112233445566778899aabbccddeeff --base 0x10011000
+            --product EXAMPLE --key-id 1 --family 0xe48bff56 --base 0x10011000
           test "$(( $(wc -c < app.suf2) % 512 ))" -eq 0
 
   tools:

@@ -172,6 +172,6 @@ jobs:
           files: dist/*
           fail_on_unmatched_files: true
           body: |
-            Host tools for packing SUF2 images: the Python wheel, standalone .NET UI/CLI builds and an offline copy of the dashboard. The .NET UI embeds the dashboard; its CLI remains an earlier signed-only format. Each archive has a `SHA256SUMS` file next to it.
+            Host tools for packing SUF2 images: the Python wheel, standalone .NET UI/CLI builds and an offline copy of the dashboard. All producers target the current draft profile with mandatory signing and optional transit encryption. Each archive has a `SHA256SUMS` file next to it.
 
             **No loader binaries are attached.** A SUF2 loader embeds the keys it trusts and the product ID it accepts, so every product must build its own loader from this tag with its own keys. See `docs/deployment/releasing.md`.

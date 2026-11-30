@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check package bytes with the portable APIs, never demo boot or storage code."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -23,11 +24,12 @@ class PackageVerification(unittest.TestCase):
         self.master.write_bytes(bytes.fromhex(FIXTURE["test_master_hex"]))
 
     def run_package(self, package, *, master=True, extra=(),
-                    signing_id=FIXTURE["signing_key_id"], master_id=FIXTURE["master_key_id"]):
+                    signing_id=FIXTURE["signing_key_id"], master_id=FIXTURE["master_key_id"],
+                    public_key=FIXTURE["public_key_hex"]):
         path = self.directory / "package.suf2"
         path.write_bytes(package)
         command = [str(VERIFIER), "--stream", str(path), "--key",
-                   f'{signing_id}:{FIXTURE["public_key_hex"]}']
+                   f'{signing_id}:{public_key}']
         if master:
             command += ["--master-file", f'{master_id}:{self.master}']
         return subprocess.run(command + list(extra), capture_output=True, text=True, check=False)
@@ -41,6 +43,59 @@ class PackageVerification(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertTrue(result.stderr)
         self.assertEqual(result.stdout, "")
+
+    def test_python_cli_current_profile_packages_verify_with_portable_library(self):
+        from cryptography.hazmat.primitives import serialization
+
+        root = Path(__file__).resolve().parents[3]
+        public = serialization.load_pem_public_key((root / "secret/signing-public.pem").read_bytes())
+        public_hex = public.public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint).hex()
+        bundle = self.directory / "master.pem"
+        body = base64.b64encode(b"SUF2KMR1\1" + self.master.read_bytes()).decode("ascii")
+        bundle.write_text("-----BEGIN SUF2 AES-256 MASTER KEY-----\n" + body
+                          + "\n-----END SUF2 AES-256 MASTER KEY-----\n")
+        environment = dict(os.environ, PYTHONPATH=str(root / "host/python/src"))
+
+        def hex_record(address, kind, content=b""):
+            record = bytes([len(content)]) + address.to_bytes(2, "big") + bytes([kind]) + content
+            return ":" + (record + bytes([-sum(record) % 256])).hex() + "\n"
+
+        for regions in (1, 2, 8):
+            image = self.directory / "image.hex"
+            image.write_text("".join(hex_record(0x1000 + index * 0x100, 0, b"abcd")
+                                     for index in range(regions)) + hex_record(0, 1))
+            for mode in ("none", "firmware", "all"):
+                with self.subTest(regions=regions, mode=mode):
+                    output = self.directory / f"python-{regions}-{mode}.suf2"
+                    command = [sys.executable, "-m", "suf2", "pack",
+                               "--input", str(image), "--output", str(output),
+                               "--key", str(root / "secret/signing-private.pem"),
+                               "--product", "suf2 demo", "--key-id", "1",
+                               "--family", "0x12345678", "--base", "0x1000",
+                               "--security-version", "42", "--creator", "python-native",
+                               "--encrypt", mode]
+                    if mode != "none":
+                        command += ["--master-key", str(bundle), "--master-key-id", "1"]
+                    packed = subprocess.run(command, env=environment, capture_output=True, text=True)
+                    self.assertEqual(packed.returncode, 0, packed.stderr)
+                    package = output.read_bytes()
+                    policy = ("--product", "suf2 demo", "--base", "0x1000")
+                    result = self.run_package(package, signing_id=1, master_id=1,
+                                              public_key=public_hex, extra=policy)
+                    if regions > MAX_REGIONS:
+                        self.assert_rejected(result)
+                        continue
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout),
+                                     {"verify": "OK", "regions": regions, "image_bytes": regions * 4})
+                    if mode != "none":
+                        changed = bytearray(package)
+                        offset = next(offset for offset in range(0, len(changed), 512)
+                                      if struct.unpack_from("<I", changed, offset + 36)[0] & 1)
+                        changed[offset + 60] ^= 1
+                        self.assert_rejected(self.run_package(
+                            changed, signing_id=1, master_id=1, public_key=public_hex, extra=policy))
 
     def test_frozen_packages_verify_every_region_without_boot_or_install_results(self):
         for vector in FIXTURE["vectors"]:

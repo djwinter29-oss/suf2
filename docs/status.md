@@ -1,49 +1,111 @@
 # SUF2 status
 
-This file records what is and is not done. The [specification](spec/suf2-specification.md) describes the format itself and does not change when the status does. Update this file, not the specification, when implementations, reviews or open work change.
+Last checked: 2026-11-30.
+
+This file records implementation compatibility, available evidence and open
+work. The [specification](spec/suf2-specification.md) owns the format and
+receiver requirements; this page does not redefine them. A feature being
+implemented does not establish conformance, hardware behavior or product
+readiness.
 
 ## Review and assurance
 
-- The specification text is treated as final for this version of the format.
-- It has not had an independent security review and has not been validated on hardware.
-- The [conformance catalogue](spec/conformance.md) maps current portable
-  assertions to related intended cases; it does not report complete conformance.
-  PR9 and B43-B45 have no current executed integration evidence: their former
-  demo fixtures were removed, and bootloader runtime validation is manual on hardware.
-- Documentation checks and cryptographic models used while writing the specification are not implementation conformance and are not hardware evidence.
-- The catalogue now maps additional implementation assertions to related cases,
-  with fixture/strategy differences stated explicitly. This mapping does not
-  mark unexecuted full catalogue cases as passed.
-- Default and enlarged native builds emit a machine-readable catalogue
-  disposition report with executed package-assertion results. Partial evidence
-  is distinct from full-case passes; unexecuted cases remain Not run and
-  out-of-scope cases are explicitly N/A for this host-only reporting scope.
+| Area | Current status |
+| --- | --- |
+| Design documents | Specification, threat model, trust chain and security design are written; SUF2 remains a draft profile, not an independently reviewed standard |
+| Implementations | Runnable host prototypes, a portable C library and board-porting demos |
+| Full conformance | Not established; the catalogue contains intended cases and explicitly partial assertion mappings |
+| Independent security review | Not performed |
+| Hardware validation | Not performed for RP2040, RP2350 or ESP32-S3 |
+| Product readiness | Not production-ready; demos are starting points for porting and testing |
+
+Documentation checks, cryptographic models, host tests and cross-builds are
+different kinds of evidence. None alone demonstrates a protected platform
+trust chain or reliable installation/recovery on a real device.
 
 ## Implementation status
 
-The browser dashboard, embedded .NET desktop dashboard, and firmware demos
-implement the current draft manifest and transport, including optional
-encryption. The dashboard and portable APIs support sparse regions within their
-configured limits; the ESP32-S3 demo restricts its native-container profile to
-one region. Python and .NET CLI packers still emit earlier, unpublished
-experiments and need migrating. None of this is evidence of full conformance or
-of hardware behavior.
+**Python, .NET and the dashboard now target the current draft profile.**
+Product, provisioned key IDs, family, image regions and receiver limits still
+need to match before integrating packaging into a build or CI pipeline.
 
 | Component | What it does today |
 | --- | --- |
-| Browser dashboard | Emits the current manifest and transport: typed blocks, region table, numeric key IDs, printable product name, signed family and security version, and optional HKDF/AES-GCM encryption with a `SUF2KMR1` K_master bundle. Its tests verify its own output; they are not receiver or hardware evidence. |
-| .NET desktop UI | Embeds the dashboard and uses its current-draft packaging and optional encryption. It does not use the .NET CLI packer. |
-| Portable C library | Processes individual transport blocks, authenticates assembled manifests with borrowed outputs, hashes exact-length plaintext regions incrementally, and supports per-package decryption through crypto/key ports. The optional FAT16 module generates reads; host writes are an integration port. Collection, storage reads, complete image verification, installation, journals and boot decisions are not library APIs. |
-| RP2040/RP2350 loader | Uses one bundled signing public key and at most one master key, with direct ID selection. Stages image blocks directly into flash and retains manifest fragments in receiver memory. The first image write invalidates old boot eligibility. Finalization authenticates the manifest once, checks coverage and staged/installed digests, then journals and commits. Pending recovery and every boot authenticate and hash afresh. Both chips cross-build; runtime validation is manual on real hardware and has not been performed. |
-| ESP32-S3 recovery and bootloader | Buffers the plaintext candidate image in PSRAM and retains the assembled manifest. Finalization authenticates and checks the candidate before copying, then hashes installed bytes before journaling and commit. Recovery and every boot authenticate afresh. Accepts one region at `0x42000000` (experimental native-container profile). Cross-builds only; not tried on hardware. |
-| `tools/firmware/suf2_region_pack.py` | Reference producer for firmware builds and tests (signing and optional encryption). |
-| Python and .NET CLI packers | Still produce contiguous, signed-only packages in the earlier framing; the firmware rejects them. |
-| Image conversion | The browser and embedded desktop dashboard preserve sparse addressed regions and allow explicit HEX gap filling. Python and .NET CLI packers still produce contiguous images. |
+| [Browser dashboard](../host/direct/README.md) | Produces current-draft packages with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
+| [.NET desktop UI](../host/dotnet/README.md) | Embeds the dashboard and uses its package implementation, not the .NET CLI packer |
+| [Python CLI](../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption |
+| [.NET CLI](../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption; desktop UI remains dashboard-based |
+| [Reference Python producer](../tools/firmware/suf2_region_pack.py) | Produces current-profile packages with signing and optional encryption; used by firmware builds and tests |
+| [Portable C library](../firmware/README.md#the-library) | Processes blocks, authenticates assembled manifests with borrowed views, hashes exact-length plaintext regions and supports per-package decryption through integration-supplied crypto/key ports |
+| [Virtual FAT16 drive](../firmware/suf2/include/suf2/suf2_disk.h) | Generates reads for the index, information and status files; `SUF2_DISK_INFO_TEXT` optionally replaces the information callback with compile-time text; host writes remain an integration port |
+| [RP2040/RP2350 demo](../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
+| [ESP32-S3 demo](../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance |
+
+All producers preserve sparse address regions and offer explicit gap filling.
+Authentication is mandatory. Python output is checked by the portable receiver;
+.NET/Python self-checks compare conversion, signed metadata and all supported
+encryption modes, with optional native C verification. Wider qualification
+and full conformance remain open work.
+
+Python and .NET now share [CLI syntax](../host/cli.md),
+including an optional leading `--cli`, matching help, argument diagnostics,
+defaults and success summaries. File-format and crypto failure details may
+differ between implementations. With no arguments, Python shows help while
+.NET opens its dashboard; `--cli` alone shows help in either app.
+
+The portable library does not own collection, destination authorization,
+storage reads, complete-image verification, installation, journals or boot
+decisions. Those remain integration responsibilities. The RP2 demo uses one
+bundled signing public key and at most one master key with direct ID selection;
+this is an implementation choice, not a library-wide key-table requirement.
+
+## Demo outputs and porting status
+
+The demos have organized boot, update, storage and USB responsibilities,
+with recovery/main orchestration separate from crypto/key adapters. The
+[RP2 guide](../firmware/boards/rp2/README.md) and
+[ESP32-S3 guide](../firmware/boards/esp32s3/README.md) document initial
+provisioning, flash segments, signed blink updates and recovery commands.
+
+| Target | Initial provisioning image | Application update |
+| --- | --- | --- |
+| RP2040 | `build/rp2040/rp2040.uf2` through ROM BOOTSEL | `build/rp2040/blink.suf2` through SUF2BOOT |
+| RP2350 | `build/rp2350/rp2350.uf2` through ROM BOOTSEL | `build/rp2350/blink.suf2` through SUF2BOOT |
+| ESP32-S3 | `build/esp32s3/esp32s3.bin`, merging the custom second stage, partition table and recovery app for serial provisioning | `build/esp32s3/blink.suf2` through native USB SUF2BOOT |
+
+Builds and artifact checks cover loader/partition bounds, package authentication
+and preservation of the complete blink BIN. ESP32-S3 checks also cover the
+merged provisioning image and agreement of generated public-key tables.
+These checks do not execute installation or boot on hardware.
+
+The purpose is quick bring-up and testing of a SUF2-aware bootloader, not a
+generic product bootloader release. A familiar UF2-style copy workflow requires
+a SUF2-aware receiver; ordinary UF2 loaders do not accept SUF2 packages.
+
+## Validation evidence and limits
+
+Latest local host checks on 2026-11-30:
+
+| Check | Result and scope |
+| --- | --- |
+| [Python tests](../host/python/tests/) | 21 tests passed, including CLI routing, strict argument validation, image conversion and packaging |
+| [.NET tests](../host/dotnet/tests/) | 28 tests passed in Release configuration, covering packaging and desktop/CLI launch behavior |
+| [Cross-CLI self-check](../host/dotnet/selfcheck.py) | Shared argument/help/diagnostic parity checks and 60 package cases passed, including accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
+
+These are local working-tree results, not a published release or a claim that
+the same revision has passed CI. The self-check compares signed metadata and
+image content rather than requiring randomized packages to be byte-identical.
 
 Ceedling tests cover the portable contracts. Native real-crypto tests reuse the
 RP2 Mbed TLS port without running demo receiver, storage, USB or boot-flow code.
 The package utility checks block processing, manifest authentication, coverage
 and exact region digests; it does not install images or establish boot eligibility.
+It also exercises Python CLI packages with sparse regions and optional
+encryption, fragmented manifests in enlarged builds, and modified-tag rejection.
+The .NET self-check independently decrypts and verifies both CLI outputs with
+Python crypto and OpenSSL. Its optional native-verifier run has also checked
+both producers, including fragmented manifests, with the enlarged receiver.
+This does not add .NET as a dependency of the firmware-native test suite.
 Frozen WebCrypto vectors cover signed-only, firmware-only, fully encrypted,
 selective and manifest-only transport, sparse regions, full-capacity image
 blocks, alternate/maximum key IDs and an enlarged eight-region manifest.
@@ -58,8 +120,8 @@ Seed checks require successful signature verification and GCM authentication,
 not just parser reachability. Fuzz assertions also check unchanged failure
 outputs, invalid-argument/ignored-input state preservation and failure-latch reset.
 Bootloader installation, excluded-sector preservation, interruption, recovery
-and boot enforcement require manual checks on real hardware. The former demo
-simulations and retained Ceedling regressions are removed, not current coverage.
+and boot enforcement require manual checks on real hardware. Former board-demo
+simulations and board unit fixtures were removed and are not current coverage.
 Library checks do not execute the ESP32-S3 ROM crypto port or establish hardware behavior.
 
 The portable library now exports sanitizer runtime link requirements to
@@ -78,27 +140,58 @@ Compiler/object measurements distinguish core storage and partial stack
 estimates from provider heap use and actual MCU resource budgets; see the
 [firmware resource guidance](../firmware/README.md#resource-evidence-and-remaining-platform-gates).
 
+The [conformance catalogue](spec/conformance.md) maps related assertions to
+intended cases. Default and enlarged native builds produce machine-readable
+reports: successful related assertions are **Partial**, unexecuted full cases
+remain **Not run**, and retired cases are **N/A**. A successful report still
+sets `full_catalogue_pass` to false; failed suites exit nonzero and report
+failure. This is not a full-case conformance pass.
+PR9 and B43-B45 still lack executed integration evidence.
+
+## Security boundaries
+
+- Published development signing and AES keys are public fixtures, not product
+  credentials.
+- RP2040 has no hardware secure boot. The RP2350 and ESP32-S3 demos do not
+  provision hardware secure boot or irreversible OTP/eFuse settings.
+- Protecting the loader, recovery paths, trust anchors and local policy remains
+  a platform responsibility; a signed package alone does not establish a
+  protected trust chain.
+- Optional transit decryption does not provide encryption at rest. Installed
+  demo firmware is plaintext, and no anti-rollback enforcement is implemented.
+
+## Distribution and automation
+
+Release, PyPI and dashboard deployment workflows exist. As of the check date
+above, no GitHub release is published, and the configured public dashboard and
+`suf2-host` PyPI endpoints are not serving a published tool. Use the
+[source-tree launchers](../host/README.md#running-from-the-source-tree) and
+board build scripts.
+
+The release automation targets host tools and the dashboard, not generic
+product bootloader binaries. Production signing/provisioning and release
+qualification remain separate gates under the
+[release guidance](deployment/releasing.md). This page is not a live CI result;
+consult the [workflow runs](https://github.com/djwinter29-oss/suf2/actions)
+for a particular commit.
+
 ## Earlier experiments
 
-These formats were never published, so the current format does not promise compatibility with them. They are listed because deployed prototypes still use them.
-
-- **Direct-key transport.** A 40-byte header, up to 436 content bytes, flags 4/5, transmitted nonces and the AEAD domain `SUF2-REGION-BLOCK-AEAD`.
-- **Untyped HKDF transport.** Flags 6/7 with an implicit manifest at block index zero.
-- **Earlier signed headers.** 48-byte and 52-byte signed headers. They lack the current `security_version` and signed `familyID`, so adding either field requires new signing.
-- **Earlier domains.** `SUF2-CHUNK-AEAD`, `SUF2-BLOCK-AEAD`, `SUF2-MAPPED-BLOCK-AEAD`, `SUF2-REGION-BLOCK-AEAD`, `SUF2-MAPPED-IMAGE`, `SUF2-MANIFEST` and `SUF2-MAPPED-MANIFEST`. None of them is valid in the current format.
-
-The current format rejects the flag values 0 through 7 before any content is processed.
+Earlier signed-header, direct-key encryption and untyped transport experiments
+are not compatible with the current profile. Current Python and .NET CLIs
+replace their earlier signed-only profile and do not emit it as a fallback.
+Exact acceptance rules belong to the
+[specification](spec/suf2-specification.md#11-releases-and-compatibility).
 
 ## Open work
 
 | Task | Notes |
 | --- | --- |
-| Migrate Python and .NET CLI packers | Bring them to the same image conversion and package contract as the dashboard and firmware; the desktop UI already uses the dashboard |
 | Provision product key IDs | Development ID maps exist; define protected production maps for signing and dedicated master keys. Reject zero IDs, unknown IDs and ambiguous mappings |
-| Encrypted producer validation | The dashboard and reference firmware producer implement package encryption. Expand independent coverage of fresh salts, one encryption per block number and changed-run rebuilds; assess salt-collision risk for each deployment |
+| Encrypted producer validation | Python, .NET, the dashboard and the reference producer implement encryption. Expand independent coverage of fresh salts, one encryption per block number and changed-run rebuilds; assess salt-collision risk for each deployment |
 | Conformance coverage | Implement the catalogue cases and report results for each supported processing strategy |
 | Test vectors | Frozen dashboard/WebCrypto vectors include selective encryption, manifest-only encryption, arbitrary field fragmentation and key-ID boundaries. Extend changed-region attacks and additional count/reordering variants; do not infer complete vector coverage |
 | Resource measurements | Compiler/layout and sample native-allocation reports exist. Measure task/interrupt high-water marks, provider allocation peaks, reception limits, flash alignment and short-region overhead on real boards |
 | Product storage integrations | Adapt the demo storage to product layouts and validate sparse mappings, excluded-byte preservation and interruption-safe commit on hardware. Authorize any special configuration regions separately |
 | Independent review | Commission a security review of the format and of the first implementation before making assurance claims |
-| First release | Record the frozen format contract and matching implementations under the [release guidance](deployment/releasing.md#cutting-a-release) |
+| First release | Freeze the release contract and matching implementations, record qualification evidence and follow the [release gates](deployment/releasing.md#cutting-a-release) |

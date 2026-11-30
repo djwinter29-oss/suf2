@@ -13,18 +13,26 @@ internal static class Program
     internal const ulong AddressLimit = 1UL << 32;
 
     private const string Help = """
-        SUF2 signed-only packer (revised draft contract)
+        SUF2 packer (current draft profile)
         Usage:
-          suf2 pack --input firmware.{bin,hex,elf} --output firmware.suf2
-            --key signing-private.pem --product-id <32 hex> --base <0x...>
+          suf2 [--cli] pack --input firmware.{bin,hex,elf} --output firmware.suf2
+            --key signing-private.pem --product <name> --key-id <nonzero u32>
+            --family <u32> --base <0x...>
             [--end <exclusive address>] [--fill <byte>]
+            [--security-version <u32>] [--timestamp <u64>] [--creator <name>]
+            [--encrypt none|firmware|all --master-key <PEM> --master-key-id <nonzero u32>]
+          suf2 [--cli] --help
 
         All addresses are decimal or 0x-prefixed hexadecimal. The base is required.
         Fill is a decimal or 0x-prefixed byte (0..255).
-        Sparse images require BOTH --end and --fill; no loaded bytes may be discarded.
+        Sparse regions are preserved. Filling requires BOTH --end and --fill.
+        Product names are 0..12 printable ASCII characters; creators are 0..15.
+        Signing/master-key IDs are provisioned labels, not hashes; no bytes are rebased.
         Images are limited to 16 MiB. Only unencrypted PKCS#8 P-256 private PEM keys
         are accepted. Output is created exclusively; existing files are never replaced.
-        No encryption options are supported. Use --help to show this text.
+        Encryption needs a SUF2 AES-256 MASTER KEY PEM bundle, not a legacy AES key.
+        Salts are generated afresh; user-supplied salts and nonces are not supported.
+        Use --help to show this text.
         """;
 
     private static int Main(string[] args)
@@ -42,6 +50,7 @@ internal static class Program
 
     private static int RunCli(string[] args)
     {
+        byte[]? masterKey = null;
         try
         {
             if (args.Length == 0 ||
@@ -54,9 +63,12 @@ internal static class Program
             var options = Options.Parse(args);
             var image = ImageReader.Read(options);
             using var key = ReadKey(options.Key);
+            if (options.MasterKey is not null)
+                masterKey = MasterKeyReader.Read(options.MasterKey);
             var manifest = PackageWriter.Manifest(image, options, key);
-            PackageWriter.Write(options.Output, image, manifest);
-            Console.WriteLine($"Created signed-only package: {image.Length} image bytes.");
+            PackageWriter.Write(options, image, manifest, masterKey);
+            Console.WriteLine($"Created signed package: {image.Sum(region => region.Data.Length)} " +
+                $"image bytes in {image.Count} region(s); encryption: {options.Encrypt.ToString().ToLowerInvariant()}.");
             return 0;
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException
@@ -64,12 +76,17 @@ internal static class Program
         {
             // Crypto provider exceptions can contain details of the imported key.
             var message = ex is CryptographicException
-                ? "Invalid signing key or signing operation failed."
+                ? "Invalid key or cryptographic operation failed."
                 : ex is IOException or UnauthorizedAccessException
-                    ? "Cannot read input/key or create output (existing outputs are not overwritten)."
+                    ? "Cannot read input/keys or create output (existing outputs are not overwritten)."
                     : ex.Message;
             Console.Error.WriteLine($"Error: {message}");
             return 1;
+        }
+        finally
+        {
+            if (masterKey is not null)
+                CryptographicOperations.ZeroMemory(masterKey);
         }
     }
 
@@ -116,8 +133,11 @@ internal static class Program
 
 }
 
-internal sealed record Options(string Input, string Output, string Key, byte[] ProductId,
-    uint Base, ulong? End, byte? Fill)
+internal enum EncryptionMode { None, Firmware, All }
+
+internal sealed record Options(string Input, string Output, string Key, string Product,
+    uint KeyId, uint Family, uint Base, ulong? End, byte? Fill, uint SecurityVersion,
+    ulong Timestamp, string Creator, EncryptionMode Encrypt, string? MasterKey, uint? MasterKeyId)
 {
     internal static Options Parse(string[] args)
     {
@@ -125,22 +145,55 @@ internal sealed record Options(string Input, string Output, string Key, byte[] P
             throw new ArgumentException("Expected 'pack'; use --help for usage.");
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var allowed = new HashSet<string>
-            { "--input", "--output", "--key", "--product-id", "--base", "--end", "--fill" };
+            { "--input", "--output", "--key", "--product", "--key-id", "--family",
+              "--base", "--end", "--fill", "--security-version", "--timestamp",
+              "--creator", "--encrypt", "--master-key", "--master-key-id" };
         for (var i = 1; i < args.Length; i += 2)
         {
             if (!allowed.Contains(args[i]) || i + 1 == args.Length ||
-                args[i + 1].StartsWith("--", StringComparison.Ordinal) ||
+                args[i + 1].StartsWith("--", StringComparison.Ordinal) &&
+                    args[i] is not ("--product" or "--creator") ||
                 !values.TryAdd(args[i], args[i + 1]))
                 throw new ArgumentException("Unknown, duplicate or incomplete option; use --help.");
         }
-        string Required(string name) => values.TryGetValue(name, out var value) && value.Length > 0
+        string Required(string name, bool empty = false) =>
+            values.TryGetValue(name, out var value) && (empty || value.Length > 0)
             ? value : throw new ArgumentException($"Missing {name}.");
         var input = Required("--input");
         var output = Required("--output");
         var key = Required("--key");
-        var productText = Required("--product-id");
-        if (productText.Length != 32 || !productText.All(Uri.IsHexDigit))
-            throw new ArgumentException("Product ID must be exactly 32 hexadecimal characters.");
+        var product = Required("--product", empty: true);
+        Name(product, 12, "Product name");
+        var keyId = (uint)Number(Required("--key-id"), uint.MaxValue, "signing-key ID");
+        if (keyId == 0)
+            throw new ArgumentException("Signing-key ID must be nonzero.");
+        var family = (uint)Number(Required("--family"), uint.MaxValue, "family");
+        var securityVersion = (uint)Number(values.GetValueOrDefault("--security-version", "0"),
+            uint.MaxValue, "security version");
+        var timestamp = Number(values.GetValueOrDefault("--timestamp", "0"), ulong.MaxValue, "timestamp");
+        var creator = values.GetValueOrDefault("--creator", "");
+        Name(creator, 15, "Creator");
+        var encrypt = values.GetValueOrDefault("--encrypt", "none") switch
+        {
+            "none" => EncryptionMode.None,
+            "firmware" => EncryptionMode.Firmware,
+            "all" => EncryptionMode.All,
+            _ => throw new ArgumentException("--encrypt must be none, firmware or all.")
+        };
+        string? masterKey = null;
+        uint? masterKeyId = null;
+        if (encrypt == EncryptionMode.None)
+        {
+            if (values.ContainsKey("--master-key") || values.ContainsKey("--master-key-id"))
+                throw new ArgumentException("Master-key options require --encrypt firmware or all.");
+        }
+        else
+        {
+            masterKey = Required("--master-key");
+            masterKeyId = (uint)Number(Required("--master-key-id"), uint.MaxValue, "master-key ID");
+            if (masterKeyId == 0)
+                throw new ArgumentException("Master-key ID must be nonzero.");
+        }
         var baseValue = Number(Required("--base"), uint.MaxValue, "base");
         ulong? end = values.TryGetValue("--end", out var endText)
             ? Number(endText, Program.AddressLimit, "end") : null;
@@ -148,10 +201,19 @@ internal sealed record Options(string Input, string Output, string Key, byte[] P
             ? (byte)Number(fillText, byte.MaxValue, "fill") : null;
         if (fill.HasValue && !end.HasValue)
             throw new ArgumentException("--fill requires --end.");
+        if (end.HasValue && !fill.HasValue)
+            throw new ArgumentException("--end requires --fill.");
         if (end.HasValue && end.Value <= baseValue)
             throw new ArgumentException("--end must be greater than --base.");
-        return new Options(input, output, key, Convert.FromHexString(productText),
-            (uint)baseValue, end, fill);
+        return new Options(input, output, key, product, keyId, family, (uint)baseValue,
+            end, fill, securityVersion, timestamp, creator, encrypt, masterKey, masterKeyId);
+    }
+
+    internal static byte[] Name(string value, int maximum, string name)
+    {
+        if (value.Length > maximum || value.Any(c => c is < ' ' or > '~'))
+            throw new ArgumentException($"{name} must contain at most {maximum} printable ASCII characters");
+        return Encoding.ASCII.GetBytes(value);
     }
 
     private static ulong Number(string text, ulong max, string name)
@@ -170,7 +232,7 @@ internal sealed record Segment(ulong Address, byte[] Data);
 
 internal static class ImageReader
 {
-    internal static byte[] Read(Options options)
+    internal static List<Segment> Read(Options options)
     {
         List<Segment> segments = Path.GetExtension(options.Input).ToLowerInvariant() switch
         {
@@ -179,35 +241,62 @@ internal static class ImageReader
             ".elf" => ReadElf(options.Input),
             _ => throw new ArgumentException("Input extension must be .bin, .hex or .elf.")
         };
-        if (segments.Count == 0)
-            throw new ArgumentException("Input has no loaded bytes.");
-        segments.Sort((a, b) => a.Address.CompareTo(b.Address));
-        if (segments[0].Address != options.Base)
+        var regions = Normalize(segments);
+        if (regions[0].Address != options.Base)
             throw new ArgumentException("--base must equal the lowest loaded physical address.");
-        ulong previousEnd = options.Base;
-        var hasGap = false;
-        foreach (var segment in segments)
-        {
-            if (segment.Address < previousEnd)
-                throw new ArgumentException("Overlapping loaded segments are not permitted.");
-            hasGap |= segment.Address > previousEnd;
-            previousEnd = segment.Address + (ulong)segment.Data.Length;
-        }
-        var end = options.End ?? previousEnd;
-        if (end < previousEnd)
+        if (!options.End.HasValue && !options.Fill.HasValue)
+            return regions;
+        if (options.End is not { } end || options.Fill is not { } fill)
+            throw new ArgumentException("Gap filling requires both --end and --fill.");
+        if (end < regions[^1].Address + (ulong)regions[^1].Data.Length || end > Program.AddressLimit)
             throw new ArgumentException("Selected range would discard loaded bytes.");
-        hasGap |= end > previousEnd;
-        if (hasGap && (!options.End.HasValue || !options.Fill.HasValue))
-            throw new ArgumentException("Sparse ranges require both --end and --fill.");
         var length = end - options.Base;
         if (length is 0 or > Program.MaxImageSize)
             throw new ArgumentException("Image must contain 1 byte to 16 MiB.");
         var image = new byte[(int)length];
-        if (options.Fill.HasValue)
-            Array.Fill(image, options.Fill.Value);
-        foreach (var segment in segments)
+        Array.Fill(image, fill);
+        foreach (var segment in regions)
             segment.Data.CopyTo(image, (int)(segment.Address - options.Base));
-        return image;
+        return [new Segment(options.Base, image)];
+    }
+
+    internal static List<Segment> Normalize(List<Segment> segments)
+    {
+        if (segments.Count == 0)
+            throw new ArgumentException("Input has no loaded bytes.");
+        segments.Sort((a, b) => a.Address.CompareTo(b.Address));
+        ulong previousEnd = 0;
+        ulong total = 0;
+        foreach (var segment in segments)
+        {
+            if (segment.Data.Length == 0 || segment.Address >= Program.AddressLimit ||
+                (ulong)segment.Data.Length > Program.AddressLimit - segment.Address)
+                throw new ArgumentException("Loaded region is empty or overflows 32 bits.");
+            if (segment.Address < previousEnd)
+                throw new ArgumentException("Overlapping loaded segments are not permitted.");
+            previousEnd = segment.Address + (ulong)segment.Data.Length;
+            total += (ulong)segment.Data.Length;
+            if (total > Program.MaxImageSize)
+                throw new ArgumentException("Loaded image exceeds 16 MiB.");
+        }
+        var regions = new List<Segment>();
+        for (var first = 0; first < segments.Count;)
+        {
+            var next = first + 1;
+            var end = segments[first].Address + (ulong)segments[first].Data.Length;
+            while (next < segments.Count && segments[next].Address == end)
+                end += (ulong)segments[next++].Data.Length;
+            var content = new byte[(int)(end - segments[first].Address)];
+            var offset = 0;
+            for (var i = first; i < next; i++)
+            {
+                segments[i].Data.CopyTo(content, offset);
+                offset += segments[i].Data.Length;
+            }
+            regions.Add(new Segment(segments[first].Address, content));
+            first = next;
+        }
+        return regions;
     }
 
     private static List<Segment> ReadBin(Options options)
@@ -381,32 +470,82 @@ internal static class ImageReader
         BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(offset, 8));
 }
 
+internal static class MasterKeyReader
+{
+    internal static byte[] Read(string path)
+    {
+        using var file = File.OpenRead(path);
+        if (file.Length > 16 * 1024)
+            throw new ArgumentException("Master-key PEM is too large.");
+        var data = new byte[(int)file.Length];
+        try
+        {
+            file.ReadExactly(data);
+            if (file.ReadByte() != -1 || data.Any(b => b > 0x7f))
+                throw new ArgumentException("Master-key PEM must be bounded ASCII text.");
+            using var reader = new StringReader(Encoding.ASCII.GetString(data));
+            var lines = new List<string>();
+            while (reader.ReadLine() is { } line)
+            {
+                lines.Add(line);
+                if (lines.Count > 3)
+                    throw new ArgumentException("Master-key PEM must use canonical base64 lines.");
+            }
+            if (lines.Count != 3 || lines[0] != "-----BEGIN SUF2 AES-256 MASTER KEY-----" ||
+                lines[2] != "-----END SUF2 AES-256 MASTER KEY-----")
+                throw new ArgumentException("Expected a SUF2 AES-256 MASTER KEY PEM bundle.");
+            var payload = Convert.FromBase64String(lines[1]);
+            try
+            {
+                if (lines[1].Length > 64 || Convert.ToBase64String(payload) != lines[1] ||
+                    payload.Length != 41 || !payload.AsSpan(0, 8).SequenceEqual("SUF2KMR1"u8))
+                    throw new ArgumentException("Invalid canonical SUF2 master-key bundle.");
+                if ((payload[8] & ~1) != 0 || !payload.AsSpan(9).ContainsAnyExcept((byte)0))
+                    throw new ArgumentException("Master-key flags are unsupported or the key is all zero.");
+                return payload.AsSpan(9).ToArray();
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(payload);
+            }
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(data);
+        }
+    }
+}
+
 internal static class PackageWriter
 {
     private static readonly BigInteger Order = new(
         Convert.FromHexString("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551"),
         isUnsigned: true, isBigEndian: true);
 
-    internal static byte[] Manifest(byte[] image, Options options, ECDsa key)
+    internal static byte[] Manifest(IReadOnlyList<Segment> image, Options options, ECDsa key)
     {
-        var manifest = new byte[256];
-        Encoding.ASCII.GetBytes("SUF2MFST").CopyTo(manifest, 0);
-        options.ProductId.CopyTo(manifest, 8);
-        Put(manifest, 24, options.Base);
-        Put(manifest, 28, (uint)image.Length);
-        var point = new byte[65];
-        point[0] = 4;
-        var publicKey = key.ExportParameters(false);
-        if (publicKey.Q.X?.Length != 32 || publicKey.Q.Y?.Length != 32)
-            throw new CryptographicException();
-        publicKey.Q.X.CopyTo(point, 1);
-        publicKey.Q.Y.CopyTo(point, 33);
-        SHA256.HashData(point).AsSpan(0, 16).CopyTo(manifest.AsSpan(32, 16));
-        var digest = SHA256.HashData(image);
-        digest.CopyTo(manifest, 48);
-        var signed = new byte[206];
-        Encoding.ASCII.GetBytes("SUF2-MANIFEST\0").CopyTo(signed, 0);
-        manifest.AsSpan(0, 192).CopyTo(signed.AsSpan(14));
+        if (image.Count == 0 || options.KeyId == 0)
+            throw new ArgumentException("A manifest needs regions and a nonzero signing-key ID.");
+        var manifest = new byte[checked(120 + 40 * image.Count)];
+        "SUF2"u8.CopyTo(manifest);
+        Options.Name(options.Product, 12, "Product name").CopyTo(manifest, 4);
+        Put(manifest, 16, options.KeyId);
+        Put(manifest, 20, (uint)image.Count);
+        BinaryPrimitives.WriteUInt64LittleEndian(manifest.AsSpan(24, 8), options.Timestamp);
+        Options.Name(options.Creator, 15, "Creator").CopyTo(manifest, 32);
+        Put(manifest, 48, options.SecurityVersion);
+        Put(manifest, 52, options.Family);
+        for (var index = 0; index < image.Count; index++)
+        {
+            var region = image[index];
+            var offset = 56 + 40 * index;
+            Put(manifest, offset, checked((uint)region.Address));
+            Put(manifest, offset + 4, (uint)region.Data.Length);
+            SHA256.HashData(region.Data).CopyTo(manifest, offset + 8);
+        }
+        var signed = new byte[manifest.Length - 64 + 21];
+        "SUF2-REGION-MANIFEST\0"u8.CopyTo(signed);
+        manifest.AsSpan(0, manifest.Length - 64).CopyTo(signed.AsSpan(21));
         var signature = key.SignData(signed, HashAlgorithmName.SHA256,
             DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         if (signature.Length != 64)
@@ -421,61 +560,109 @@ internal static class PackageWriter
             signature.AsSpan(32, 32).Clear();
             lowS.CopyTo(signature, 64 - lowS.Length);
         }
-        signature.CopyTo(manifest, 192);
+        signature.CopyTo(manifest, manifest.Length - 64);
         return manifest;
     }
 
-    internal static void Write(string path, byte[] image, byte[] manifest)
+    internal static void Write(Options options, IReadOnlyList<Segment> image, byte[] manifest,
+        byte[]? masterKey = null)
     {
-        var packageId = SHA256.HashData(manifest).AsSpan(0, 16).ToArray();
-        var count = (uint)((image.Length + 255) / 256 + 1);
-        using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        if (!Enum.IsDefined(options.Encrypt))
+            throw new ArgumentException("Unsupported encryption mode.");
+        if (options.Encrypt == EncryptionMode.None && (masterKey is not null || options.MasterKeyId.HasValue))
+            throw new ArgumentException("Master-key options require encryption.");
+        if (options.Encrypt != EncryptionMode.None &&
+            (masterKey is not { Length: 32 } || !masterKey.Any(b => b != 0) ||
+             options.MasterKeyId is null or 0))
+            throw new ArgumentException("Encryption needs a nonzero master key and master-key ID.");
+        var count = checked((uint)((manifest.Length + 431) / 432 +
+            image.Sum(region => (region.Data.Length + 255) / 256)));
+        var salt = new byte[16];
+        byte[]? packageKey = null;
         try
         {
-            var block = new byte[512];
-            for (uint number = 0; number < count; number++)
+            if (masterKey is not null)
             {
-                Array.Clear(block);
-                Put(block, 0, 0x0A324655);
-                Put(block, 4, 0x9E5D5157);
-                Put(block, 8, 0x00002001);
-                var useful = number == 0 ? 256 : Math.Min(256, image.Length - (int)(number - 1) * 256);
-                var target = number == 0 ? 0UL : (ulong)ReadU32(manifest, 24) + (ulong)(number - 1) * 256;
-                if (target >= Program.AddressLimit ||
-                    number != 0 && target + (uint)useful > Program.AddressLimit)
-                    throw new ArgumentException("Image address range overflows 32 bits.");
-                Put(block, 12, (uint)target);
-                Put(block, 16, 476);
-                Put(block, 20, number);
-                Put(block, 24, count);
-                Put(block, 28, 0x1E0424ED);
-                packageId.CopyTo(block, 32);
-                Put(block, 48, 0);
-                Put(block, 68, (uint)useful);
-                if (number == 0)
-                    manifest.CopyTo(block, 100);
-                else
-                {
-                    var offset = (int)(number - 1) * 256;
-                    image.AsSpan(offset, useful).CopyTo(block.AsSpan(100));
-                }
-                Put(block, 508, 0x0AB16F30);
-                output.Write(block);
+                RandomNumberGenerator.Fill(salt);
+                packageKey = HKDF.DeriveKey(HashAlgorithmName.SHA256, masterKey, 32, salt,
+                    "SUF2-PACKAGE-AEAD-v1"u8.ToArray());
             }
-            output.Flush(flushToDisk: true);
+            using var aes = packageKey is null ? null : new AesGcm(packageKey, 16);
+            using var output = new FileStream(options.Output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                var block = new byte[512];
+                var nonce = new byte[12];
+                var aad = new byte[68];
+                "SUF2-PACKAGE-BLOCK-AEAD\0"u8.CopyTo(aad);
+                uint number = 0;
+                void WriteBlock(uint flags, uint target, ReadOnlySpan<byte> content)
+                {
+                    Array.Clear(block);
+                    var useful = (uint)content.Length;
+                    var encrypted = aes is not null && (options.Encrypt == EncryptionMode.All || flags == 8);
+                    var masterId = encrypted ? options.MasterKeyId.GetValueOrDefault() : 0;
+                    if (encrypted)
+                        flags++;
+                    Put(block, 0, 0x32465553);
+                    Put(block, 4, 0x9E5D5157);
+                    Put(block, 8, 0x2001);
+                    Put(block, 12, target);
+                    Put(block, 16, 4 * ((44 + useful + 3) / 4));
+                    Put(block, 20, number);
+                    Put(block, 24, count);
+                    Put(block, 28, options.Family);
+                    Put(block, 32, useful);
+                    Put(block, 36, flags);
+                    Put(block, 40, masterId);
+                    if (encrypted && aes is not null)
+                    {
+                        salt.CopyTo(block, 44);
+                        Put(aad, 24, options.Family);
+                        Put(aad, 28, flags);
+                        Put(aad, 32, masterId);
+                        Put(aad, 36, count);
+                        Put(aad, 40, number);
+                        Put(aad, 44, target);
+                        Put(aad, 48, useful);
+                        salt.CopyTo(aad, 52);
+                        Put(nonce, 0, number);
+                        aes.Encrypt(nonce, content, block.AsSpan(76, content.Length),
+                            block.AsSpan(60, 16), aad);
+                    }
+                    else
+                        content.CopyTo(block.AsSpan(76));
+                    Put(block, 508, 0x0AB16F30);
+                    output.Write(block);
+                    number++;
+                }
+                for (var offset = 0; offset < manifest.Length; offset += 432)
+                    WriteBlock(10, (uint)offset, manifest.AsSpan(offset, Math.Min(432, manifest.Length - offset)));
+                foreach (var region in image)
+                    for (var offset = 0; offset < region.Data.Length; offset += 256)
+                        WriteBlock(8, checked((uint)(region.Address + (ulong)offset)),
+                            region.Data.AsSpan(offset, Math.Min(256, region.Data.Length - offset)));
+                output.Flush(flushToDisk: true);
+            }
+            catch
+            {
+                output.Dispose();
+                try { File.Delete(options.Output); }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine("Error: Cannot remove partial output; delete it before retrying.");
+                }
+                throw;
+            }
         }
-        catch
+        finally
         {
-            output.Dispose();
-            // Never leave a partially written package after a reported write failure.
-            try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            throw;
+            if (packageKey is not null)
+                CryptographicOperations.ZeroMemory(packageKey);
         }
     }
 
     private static void Put(byte[] bytes, int offset, uint value) =>
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, 4), value);
 
-    private static uint ReadU32(byte[] bytes, int offset) =>
-        BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(offset, 4));
 }

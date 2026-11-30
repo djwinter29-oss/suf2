@@ -46,8 +46,9 @@ reusable workflows.
 - Python and .NET CLI checks on Linux, macOS and Windows, plus focused tests
   for the Avalonia app's launch modes and local dashboard server.
 - Dashboard tests on Linux and macOS. The Avalonia UI embeds these same
-  dashboard assets; the existing .NET CLI remains a separate, earlier
-  signed-only package profile and is not interchangeable with the dashboard.
+  dashboard assets. The independent .NET and Python CLIs target the same
+  current profile; self-checks compare conversion and signed fields, decrypt
+  encrypted packages and verify signatures with OpenSSL.
 - Python tests on 3.10, the oldest supported version.
 - A wheel built, installed into a clean virtual environment and used to pack
   an image.

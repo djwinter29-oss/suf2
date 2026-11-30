@@ -443,9 +443,9 @@ every region digest and its local product, family, address, size and region
 policy before accepting the candidate, even when the manifest arrives last.
 Every boot re-checks the signature and installed region digests without an AES
 key. This is transport encryption, not encryption at rest, and no encrypted
-conformance is claimed. Python and .NET CLI packers still emit an earlier
-signed-only profile that these demos reject; use the dashboard or
-`tools/firmware/suf2_region_pack.py` to produce region-table packages.
+conformance is claimed. The Python and .NET CLIs, dashboard and
+`tools/firmware/suf2_region_pack.py` produce current-profile packages. Older
+experimental package profiles remain incompatible with these demos.
 
 ### Unit tests with Ceedling
 

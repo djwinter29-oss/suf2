@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""Focused CLI/wire checks; requires a Release build, Python 3 and OpenSSL."""
+"""Current-profile CLI checks against Python, OpenSSL and an optional C verifier."""
+import argparse
+import base64
 import hashlib
+import os
 from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import uuid
+
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 ROOT = Path(__file__).resolve().parent
 DLL = ROOT / "suf2/bin/Release/net10.0/suf2.dll"
@@ -44,9 +52,14 @@ def elf(bits, segments):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verifier", type=Path, help="optional native verifier built for at least eight regions")
+    verifier = parser.parse_args().verifier
+    if verifier is not None:
+        verifier = verifier.resolve()
     if not DLL.is_file():
         raise SystemExit("Build first: dotnet build host/dotnet/suf2.slnx -c Release")
-    work = ROOT / ".checks" / uuid.uuid4().hex
+    work = ROOT.parents[1] / "build/dotnet-checks" / uuid.uuid4().hex
     work.mkdir(parents=True, mode=0o700)
     checks = 0
     try:
@@ -58,54 +71,114 @@ def main():
         command("openssl", "pkey", "-in", str(key), "-pubout", "-out", str(public))
         point = command("openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER").stdout[-65:]
         assert len(point) == 65 and point[0] == 4
-        product = bytes.fromhex("00112233445566778899aabbccddeeff")
+        master = bytes(range(32))
+        master_path = work / "master.pem"
+        master_path.write_text("-----BEGIN SUF2 AES-256 MASTER KEY-----\n"
+                              + base64.b64encode(b"SUF2KMR1\1" + master).decode("ascii")
+                              + "\n-----END SUF2 AES-256 MASTER KEY-----\n")
+        master_path.chmod(0o600)
+        master_raw = work / "master.raw"
+        master_raw.write_bytes(master)
+        master_raw.chmod(0o600)
+        environment = dict(os.environ, PYTHONPATH=str(ROOT.parent / "python/src"))
 
-        def pack(name, data, expected=None, base="0x1000", extra=(), signing_key=key):
+        def syntax(args, code, message=None):
+            dotnet = subprocess.run(["dotnet", str(DLL), *args], capture_output=True, text=True)
+            python = subprocess.run([sys.executable, "-m", "suf2", *args], env=environment,
+                                    capture_output=True, text=True)
+            assert (dotnet.returncode, dotnet.stdout, dotnet.stderr) == (
+                python.returncode, python.stdout, python.stderr), (args, dotnet, python)
+            assert dotnet.returncode == code, (args, dotnet)
+            if message is not None:
+                assert dotnet.stdout == "" and message in dotnet.stderr, (args, dotnet)
+            return dotnet.stdout
+
+        help_text = syntax(["--help"], 0)
+        for args in (["-h"], ["pack", "--help"], ["pack", "-h"], ["--cli"],
+                     ["--cli", "--help"], ["--cli", "-h"], ["--cli", "pack", "--help"],
+                     ["--cli", "pack", "-h"]):
+            assert syntax(args, 0) == help_text
+        assert help_text.endswith("\n") and not help_text.endswith("\n\n")
+        python_empty = subprocess.run([sys.executable, "-m", "suf2"], env=environment,
+                                      capture_output=True, text=True)
+        assert (python_empty.returncode, python_empty.stdout, python_empty.stderr) == (0, help_text, "")
+        required = ["--input", str(work / "missing.bin"), "--output", str(work / "syntax.suf2"),
+                    "--key", str(work / "missing.pem"),
+                    "--product", "EXAMPLE", "--key-id", "1", "--family", "0", "--base", "0"]
+        argument_cases = [
+            (["unpack"], "Expected 'pack'"),
+            (["--cli", "--cli"], "Expected 'pack'"),
+            (["pack", "--input"], "Unknown, duplicate or incomplete option"),
+            (["pack", "--input=firmware.bin"], "Unknown, duplicate or incomplete option"),
+            (["pack", "--INPUT", "firmware.bin"], "Unknown, duplicate or incomplete option"),
+        ]
+        for index in range(0, len(required), 2):
+            argument_cases.append((["pack", *required[:index], *required[index + 2:]],
+                                   f"Missing {required[index]}"))
+        for name, value in (
+                ("--input", "other.bin"), ("--unknown", "x"), ("--product-id", "00" * 16),
+                ("--salt", "00" * 16), ("--nonce", "00" * 12),
+                ("--creator", "x" * 16), ("--creator", "bad\nname"),
+                ("--timestamp", str(1 << 64)), ("--security-version", "-1"),
+                ("--security-version", str(1 << 32)), ("--fill", "256"),
+                ("--fill", "255"), ("--end", "4096"),
+                ("--encrypt", "unknown"), ("--encrypt", "all"), ("--master-key", "master.pem")):
+            argument_cases.append((["pack", *required, name, value], "Error: "))
+        for name, value in (("--product", "x" * 13), ("--product", "\u00e9"), ("--key-id", "0"),
+                            ("--key-id", str(1 << 32)), ("--family", "-1"),
+                            ("--family", "1" * 5000), ("--family", "0x" + "f" * 5000),
+                            ("--base", str(1 << 32))):
+            changed = required.copy()
+            changed[changed.index(name) + 1] = value
+            argument_cases.append((["pack", *changed], "Error: "))
+        for args, message in argument_cases:
+            for prefix in ([], ["--cli"]):
+                syntax([*prefix, *args], 1, message)
+        for value in ("0" * 5000 + "1", "0x" + "0" * 5000 + "1"):
+            changed = required.copy()
+            changed[changed.index("--family") + 1] = value
+            syntax(["pack", *changed], 1, "Cannot read input/keys")
+
+        def pack(name, data, expected=None, base="0x1000", extra=(), signing_key=key,
+                 mode="none", product="EXAMPLE", key_id=1, family=0x12345678,
+                 security_version=0, timestamp=0, creator="", explicit_cli=False):
             nonlocal checks
             checks += 1
             source, output = work / name, work / f"{checks}.suf2"
             source.write_bytes(data)
             args = ["dotnet", str(DLL), "pack", "--input", str(source), "--output", str(output),
-                    "--key", str(signing_key), "--product-id", product.hex(), "--base", base, *extra]
+                    "--key", str(signing_key), "--product", product, "--key-id", str(key_id),
+                    "--family", str(family), "--base", base, "--security-version", str(security_version),
+                    "--timestamp", str(timestamp), "--creator", creator, "--encrypt", mode, *extra]
+            if explicit_cli:
+                args.insert(2, "--cli")
+            if mode != "none":
+                args += ["--master-key", str(master_path), "--master-key-id", "2"]
             result = subprocess.run(args, capture_output=True)
+            python_output = work / f"{checks}-python.suf2"
+            python_args = [sys.executable, "-m", "suf2", *args[2:]]
+            python_args[python_args.index("--output") + 1] = str(python_output)
+            python_result = subprocess.run(python_args, env=environment, capture_output=True)
             if expected is None:
-                assert result.returncode != 0 and result.stderr.startswith(b"Error:"), result
-                assert b"BEGIN PRIVATE KEY" not in result.stderr and b" at " not in result.stderr
-                assert not output.exists()
+                for failed, path in ((result, output), (python_result, python_output)):
+                    assert failed.returncode != 0 and failed.stderr.startswith(b"Error:"), failed
+                    assert b"BEGIN PRIVATE KEY" not in failed.stderr and b" at " not in failed.stderr
+                    assert not path.exists()
                 return
             assert result.returncode == 0, result.stderr.decode()
-            package = output.read_bytes()
-            count = (len(expected) + 255) // 256 + 1
-            assert len(package) == count * 512
-            manifest = package[100:356]
-            package_id = hashlib.sha256(manifest).digest()[:16]
-            stored = bytearray()
-            for index in range(count):
-                block = package[index * 512:(index + 1) * 512]
-                assert struct.unpack_from("<8I", block) == (
-                    0x0A324655, 0x9E5D5157, 0x2001,
-                    0 if index == 0 else int(base, 0) + (index - 1) * 256,
-                    476, index, count, 0x1E0424ED)
-                useful = 256 if index == 0 else min(256, len(expected) - (index - 1) * 256)
-                assert block[32:48] == package_id
-                assert struct.unpack_from("<I", block, 48)[0] == 0
-                assert block[52:68] == bytes(16)
-                assert struct.unpack_from("<I", block, 68)[0] == useful
-                assert block[72:100] == bytes(28)
-                assert block[100 + useful:356] == bytes(256 - useful)
-                assert block[356:508] == bytes(152)
-                assert struct.unpack_from("<I", block, 508)[0] == 0x0AB16F30
-                if index:
-                    stored.extend(block[100:356])
-            assert stored[:len(expected)] == expected and not any(stored[len(expected):])
-            assert manifest[:8] == b"SUF2MFST"
-            assert manifest[8:24] == product
-            assert struct.unpack_from("<II", manifest, 24) == (int(base, 0), len(expected))
-            assert manifest[32:48] == hashlib.sha256(point).digest()[:16]
-            assert manifest[48:80] == hashlib.sha256(expected).digest()
-            assert manifest[80:192] == bytes(112)
-            r, s = (int.from_bytes(manifest[start:start + 32], "big") for start in (192, 224))
-            assert 1 <= r < ORDER and 1 <= s <= ORDER // 2
+            assert python_result.returncode == 0, python_result.stderr.decode()
+            assert result.stdout == python_result.stdout and result.stderr == python_result.stderr == b""
+            regions = [(int(base, 0), expected)] if isinstance(expected, bytes) else expected
+            unsigned = b"SUF2" + product.encode("ascii").ljust(12, b"\0")
+            unsigned += struct.pack("<IIQ", key_id, len(regions), timestamp)
+            unsigned += creator.encode("ascii").ljust(16, b"\0") + struct.pack("<II", security_version, family)
+            for address, content in regions:
+                unsigned += struct.pack("<II", address, len(content)) + hashlib.sha256(content).digest()
+            manifest_length = len(unsigned) + 64
+            layout = [(10, offset, min(432, manifest_length - offset), None)
+                      for offset in range(0, manifest_length, 432)]
+            layout += [(8, address + offset, len(content[offset:offset + 256]), content[offset:offset + 256])
+                       for address, content in regions for offset in range(0, len(content), 256)]
 
             def der_integer(value):
                 encoded = value.to_bytes((value.bit_length() + 7) // 8, "big")
@@ -113,14 +186,59 @@ def main():
                     encoded = b"\0" + encoded
                 return b"\x02" + bytes([len(encoded)]) + encoded
 
-            integers = der_integer(r) + der_integer(s)
-            signature, signed = work / "signature.der", work / "signed.bin"
-            signature.write_bytes(b"\x30" + bytes([len(integers)]) + integers)
-            signed.write_bytes(b"SUF2-MANIFEST\0" + manifest[:192])
-            command("openssl", "dgst", "-sha256", "-verify", str(public),
-                    "-signature", str(signature), str(signed))
+            for path in (output, python_output):
+                package = path.read_bytes()
+                assert len(package) == len(layout) * 512
+                manifest = bytearray()
+                package_salt = None
+                aes = None
+                for index, (kind, address, useful, plaintext) in enumerate(layout):
+                    block = package[index * 512:(index + 1) * 512]
+                    encrypted = mode == "all" or mode == "firmware" and kind == 8
+                    flags = kind + int(encrypted)
+                    assert struct.unpack_from("<11I", block) == (
+                        0x32465553, 0x9E5D5157, 0x2001, address,
+                        4 * ((44 + useful + 3) // 4), index, len(layout), family,
+                        useful, flags, 2 if encrypted else 0)
+                    assert block[76 + useful:508] == bytes(432 - useful)
+                    assert struct.unpack_from("<I", block, 508)[0] == 0x0AB16F30
+                    content = block[76:76 + useful]
+                    if encrypted:
+                        if package_salt is None:
+                            package_salt = block[44:60]
+                            aes = AESGCM(HKDF(hashes.SHA256(), 32, package_salt,
+                                              b"SUF2-PACKAGE-AEAD-v1").derive(master))
+                        assert block[44:60] == package_salt
+                        aad = b"SUF2-PACKAGE-BLOCK-AEAD\0" + struct.pack(
+                            "<7I", family, flags, 2, len(layout), index, address, useful) + package_salt
+                        content = aes.decrypt(struct.pack("<I", index) + bytes(8),
+                                              content + block[60:76], aad)
+                    else:
+                        assert block[40:76] == bytes(36)
+                    if kind == 10:
+                        assert address == len(manifest)
+                        manifest.extend(content)
+                    else:
+                        assert content == plaintext
+                assert manifest[:-64] == unsigned
+                r, s = (int.from_bytes(manifest[start:start + 32], "big")
+                        for start in (len(manifest) - 64, len(manifest) - 32))
+                assert 1 <= r < ORDER and 1 <= s <= ORDER // 2
+                integers = der_integer(r) + der_integer(s)
+                signature, signed = work / "signature.der", work / "signed.bin"
+                signature.write_bytes(b"\x30" + bytes([len(integers)]) + integers)
+                signed.write_bytes(b"SUF2-REGION-MANIFEST\0" + manifest[:-64])
+                command("openssl", "dgst", "-sha256", "-verify", str(public),
+                        "-signature", str(signature), str(signed))
+                if verifier is not None:
+                    span = regions[-1][0] + len(regions[-1][1]) - regions[0][0]
+                    verified = command(str(verifier), "--stream", str(path), "--product", product,
+                                       "--family", str(family), "--base", base, "--max-size", str(span),
+                                       "--key", f"{key_id}:{point.hex()}", "--master-file", f"2:{master_raw}")
+                    assert b'"verify":"OK"' in verified.stdout.replace(b" ", b"")
 
             # Existing outputs must remain byte-for-byte unchanged.
+            package = output.read_bytes()
             again = subprocess.run(args, capture_output=True)
             assert again.returncode != 0 and output.read_bytes() == package
 
@@ -128,7 +246,7 @@ def main():
         pack("image.bin", image, image)
         pack("empty.bin", b"")
         pack("overflow.bin", b"ab", base="0xffffffff")
-        pack("last.bin", b"x", b"x", base="0xffffffff", extra=("--end", "0x100000000"))
+        pack("last.bin", b"x", b"x", base="0xffffffff", extra=("--end", "0x100000000", "--fill", "0"))
         pack("discard.bin", image, extra=("--end", "0x1100", "--fill", "0xff"))
         pack("tail.bin", b"ab", b"ab\xff\xff", extra=("--end", "0x1004", "--fill", "0xff"))
         pack("gap.bin", b"ab", extra=("--end", "0x1004"))
@@ -141,7 +259,7 @@ def main():
         pack("contiguous.hex", contiguous, b"ab")
         sparse = (hex_record(0, 4, b"\0\0") + hex_record(0x1000, 0, b"ab") +
                   hex_record(0x1004, 0, b"cd") + eof).encode()
-        pack("sparse.hex", sparse)
+        pack("sparse.hex", sparse, [(0x1000, b"ab"), (0x1004, b"cd")])
         pack("filled.hex", sparse, b"ab\xff\xffcd\xff\xff",
              extra=("--end", "0x1008", "--fill", "255"))
         pack("missing-eof.hex", hex_record(0x1000, 0, b"ab").encode())
@@ -163,7 +281,7 @@ def main():
         pack("linear-window.hex", (hex_record(0, 4, b"\x08\0") +
                                   hex_record(0xfffe, 0, b"abcd") + eof).encode(), b"abcd", base="0x0800fffe")
         segmented = (hex_record(0, 2, b"\x01\0") + hex_record(0xffff, 0, b"ab") + eof).encode()
-        pack("segmented-gap.hex", segmented)
+        pack("segmented-gap.hex", segmented, [(0x1000, b"b"), (0x10FFF, b"a")])
         pack("segmented-window.hex", segmented, b"b" + bytes(65534) + b"a",
              extra=("--end", "0x11000", "--fill", "0"))
         mixed = (hex_record(0, 2, b"\x01\0") + hex_record(0xffff, 0, b"ab") +
@@ -176,7 +294,8 @@ def main():
              extra=("--end", "0x20001", "--fill", "0"))
         for bits in (32, 64):
             pack(f"image{bits}.elf", elf(bits, [(0x1000, b"abcd", 128)]), b"abcd")
-            pack(f"sparse{bits}.elf", elf(bits, [(0x1000, b"ab", 2), (0x1004, b"cd", 0)]))
+            pack(f"sparse{bits}.elf", elf(bits, [(0x1000, b"ab", 2), (0x1004, b"cd", 0)]),
+                 [(0x1000, b"ab"), (0x1004, b"cd")])
             pack(f"filled{bits}.elf", elf(bits, [(0x1000, b"ab", 2), (0x1004, b"cd", 0)]),
                  b"ab\xff\xffcd", extra=("--end", "0x1006", "--fill", "0xff"))
             pack(f"overlap{bits}.elf", elf(bits, [(0x1000, b"ab", 0), (0x1001, b"b", 0)]))
@@ -195,7 +314,19 @@ def main():
                 "ec_paramgen_curve:P-384", "-out", str(other))
         pack("curve.bin", b"ab", signing_key=other)
         pack("public.bin", b"ab", signing_key=public)
-        print(f"PASS: {checks} CLI cases, exact wire checks, OpenSSL signature verification, overwrite checks")
+        for mode in ("none", "firmware", "all"):
+            pack("encrypted.bin", image, image, mode=mode)
+            pack("encrypted.hex", sparse, [(0x1000, b"ab"), (0x1004, b"cd")], mode=mode)
+            regions = [(0x1000 + index * 0x100, bytes([index])) for index in range(8)]
+            fragmented = "".join(hex_record(address, 0, content) for address, content in regions) + eof
+            pack("fragmented.hex", fragmented.encode(), regions, mode=mode,
+                 product="Product Name", key_id=0xFFFFFFFF, family=0xFFFFFFFF,
+                 security_version=0xFFFFFFFF, timestamp=0xFFFFFFFFFFFFFFFF, creator="123456789012345")
+        pack("empty-name.bin", b"x", b"x", product="")
+        pack("explicit-cli.bin", image, image, explicit_cli=True)
+        pack("explicit-cli-encrypted.bin", image, image, mode="all", explicit_cli=True)
+        print(f"PASS: shared CLI syntax/help/diagnostics and {checks} package cases, "
+              "current wire fields, decryption, OpenSSL signatures and overwrite checks")
     finally:
         shutil.rmtree(work)
         try:

@@ -96,23 +96,35 @@ a protected environment, then publish the resulting `.suf2` as the update
 artifact. Once the packer and device use a matching supported profile, users
 receive the same file-copy experience regardless of how the package was built.
 
-**Current compatibility matters:** the Python and .NET CLI prototypes still
-emit an earlier experimental profile that the current firmware rejects.
-Do not treat them as interchangeable with the current dashboard or demo
-producer. Migrating those CLIs remains open work; see
+**Current compatibility matters:** Python, .NET and the dashboard now target
+the current draft profile, including sparse regions and optional transit
+encryption. Configure matching product, key, family and address policy; older
+experimental packages remain incompatible. See
 [prototype support](docs/status.md).
 
 | Tool | Use today |
 | --- | --- |
 | [Direct Dashboard](host/direct/README.md) | Local browser packing with the current draft profile and optional transit encryption |
-| [.NET desktop app](host/dotnet/README.md) | Embeds the same dashboard; its packaging is different from the .NET CLI |
-| [Python and .NET CLIs](host/README.md) | Scriptable, signed-only prototypes using the earlier profile |
+| [.NET desktop app](host/dotnet/README.md) | Embeds the dashboard, targeting the same profile as the independent CLI |
+| [Python CLI](host/python/README.md) | Current-profile packaging for build scripts and CI, with optional transit encryption |
+| [.NET CLI](host/dotnet/README.md) | Current-profile packaging for build scripts and CI, with optional transit encryption |
 | [Reference Python producer](tools/firmware/suf2_region_pack.py) | Current-profile packaging used by the firmware build scripts and tests |
 
 For a source-tree example of automated packaging that matches the current
 firmware, use the board build scripts below. They build blink and invoke the
 reference producer automatically. No manual signing step is needed when
 exercising the demo with its public test keys.
+
+For your own post-build packaging:
+
+```sh
+tools/host/run_python.sh pack --input firmware.bin --output firmware.suf2 \
+  --key /path/to/signing-private.pem --product EXAMPLE \
+  --key-id 1 --family 0x12345678 --base 0x08000000
+```
+
+Use your receiver's provisioned product, key ID, family and image address, not
+the illustrative values above.
 
 ## Try the dashboard
 
