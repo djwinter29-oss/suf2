@@ -1,8 +1,15 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_store.c
+ * @brief Transactional NOR-flash application-slot store implementation.
+ */
 #include "suf2/suf2_store.h"
 
 #include <string.h>
 
-#include "suf2_format_private.h"
+#include "suf2_format.h"
 
 #define SECTOR SUF2_STORE_SECTOR_SIZE
 #define PAGE SUF2_STORE_PAGE_SIZE

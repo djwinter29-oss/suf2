@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_verify.c
+ * @brief Manifest, policy, signature and image-digest verification.
+ */
 #include "suf2/suf2.h"
 
 #include <string.h>

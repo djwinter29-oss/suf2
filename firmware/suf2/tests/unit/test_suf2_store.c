@@ -1,9 +1,16 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file test_suf2_store.c
+ * @brief Unit tests for transactional flash-store behavior.
+ */
 #include <string.h>
 
 #include "unity.h"
 #include "suf2/suf2_store.h"
 #include "mock_suf2_crypto.h"
-#include "suf2_format_private.h"
+#include "suf2_format.h"
 
 TEST_SOURCE_FILE("suf2_format.c")
 TEST_SOURCE_FILE("suf2_verify.c")

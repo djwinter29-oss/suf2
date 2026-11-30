@@ -1,4 +1,10 @@
-/*
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_crypto.h
+ * @brief Cryptographic backend contract used by the SUF2 core.
+ *
  * Porting contract used by the SUF2 core. The firmware integration must link
  * one implementation of these functions. The RP2 board example supplies an
  * Mbed TLS implementation in firmware/boards/rp2/suf2-boot/port, also reused by

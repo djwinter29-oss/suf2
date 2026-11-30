@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file test_suf2_disk.c
+ * @brief Unit tests for the virtual FAT16 update drive.
+ */
 #include <string.h>
 
 #include "unity.h"

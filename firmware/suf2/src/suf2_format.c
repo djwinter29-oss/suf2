@@ -1,9 +1,16 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_format.c
+ * @brief Manifest parsing and package-format helper implementations.
+ */
 #include "suf2/suf2.h"
 
 #include <string.h>
 
 #include "suf2_common.h"
-#include "suf2_format_private.h"
+#include "suf2_format.h"
 
 const char *suf2_status_name(suf2_status_t status)
 {

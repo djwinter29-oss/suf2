@@ -1,4 +1,10 @@
-/*
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_store.h
+ * @brief NOR-flash application-slot store API.
+ *
  * Reusable application-slot store for NOR flash with 4 KiB erase and 256-byte
  * program units. There is no separate staging area.
  *

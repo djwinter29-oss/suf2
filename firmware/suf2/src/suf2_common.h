@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_common.h
+ * @brief Private helpers shared by SUF2 implementation units.
+ */
 #ifndef SUF2_COMMON_H
 #define SUF2_COMMON_H
 

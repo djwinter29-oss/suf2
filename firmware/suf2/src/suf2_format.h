@@ -1,5 +1,12 @@
-#ifndef SUF2_FORMAT_PRIVATE_H
-#define SUF2_FORMAT_PRIVATE_H
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_format.h
+ * @brief Private wire-format constants for the SUF2 implementation.
+ */
+#ifndef SUF2_FORMAT_H
+#define SUF2_FORMAT_H
 
 #define SUF2_CREATOR_SIZE 16u
 

@@ -1,3 +1,9 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
+
+## @file test_suf2_core.py
+#  @brief End-to-end behavior tests for the SUF2 firmware core.
+
 """Behaviour tests for the SUF2 firmware core, driven through suf2_harness.
 
 Packages come from tools/firmware/suf2_region_pack.py. Individual tests then

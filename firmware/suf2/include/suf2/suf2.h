@@ -1,5 +1,9 @@
-/*
- * SUF2 receiver and verifier core.
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2.h
+ * @brief Portable SUF2 receiver and verifier API.
  *
  * Portable C99, no heap, no platform headers. The caller owns all memory and
  * provides storage callbacks. Implements the region-table draft in
@@ -103,12 +107,7 @@ typedef struct {
     suf2_region_t regions[SUF2_MAX_REGIONS];
 } suf2_manifest_t;
 
-/*
- * Section 6 structural rules for a complete manifest of exactly `length` bytes:
- * magic, name encodings, region count, M = 120 + 40 R, and a sorted, maximal,
- * nonempty region table whose ends fit u32. Does not check the signature or any
- * policy. Fills `out` (may be NULL) on success.
- */
+/* Validate manifest structure only; signature and policy checks are separate. */
 suf2_status_t suf2_manifest_parse(const uint8_t *manifest, uint32_t length, suf2_manifest_t *out);
 
 /* First 16 bytes of SHA-256 over the manifest; identifies the installed package. */
@@ -209,13 +208,16 @@ typedef struct {
 
 suf2_status_t suf2_session_init(suf2_session_t *s, const suf2_session_config_t *cfg);
 
-/* Initialize before any other session operation. Reset retains configuration but discards session data. */
+/*
+ * Initialize before any other session operation. Reset retains configuration
+ * but discards session data.
+ */
 void suf2_session_reset(suf2_session_t *s);
 
 /* Read session state and progress without exposing receiver implementation storage. */
 suf2_status_t suf2_session_get_info(const suf2_session_t *s, suf2_session_info_t *info);
 
-/* Borrow the complete manifest after candidate verification succeeds. */
+/* Borrow the verified manifest until the session is reset or reinitialized. */
 suf2_status_t suf2_session_get_manifest(const suf2_session_t *s, const uint8_t **manifest,
                                         uint32_t *length);
 

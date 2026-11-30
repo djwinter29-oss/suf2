@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_verify.h
+ * @brief Private verification helpers shared by SUF2 implementation units.
+ */
 #ifndef SUF2_VERIFY_H
 #define SUF2_VERIFY_H
 
@@ -5,7 +12,7 @@
 #include <stdint.h>
 
 #include "suf2/suf2.h"
-#include "suf2_format_private.h"
+#include "suf2_format.h"
 
 static inline uint32_t suf2_internal_policy_manifest_limit(const suf2_policy_t *policy)
 {

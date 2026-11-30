@@ -1,9 +1,16 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file test_suf2.c
+ * @brief Unit tests for manifest parsing, session reception and verification.
+ */
 #include <string.h>
 
 #include "unity.h"
 #include "suf2/suf2.h"
 #include "mock_suf2_crypto.h"
-#include "suf2_format_private.h"
+#include "suf2_format.h"
 #include "suf2_verify.h"
 
 TEST_SOURCE_FILE("suf2_format.c")

@@ -1,10 +1,17 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_session.c
+ * @brief SUF2 block reception, session management and candidate verification.
+ */
 #include "suf2/suf2.h"
 
 #include <string.h>
 
 #include "suf2/suf2_crypto.h"
 #include "suf2_common.h"
-#include "suf2_format_private.h"
+#include "suf2_format.h"
 #include "suf2_verify.h"
 
 static const char k_aad_domain[] = "SUF2-PACKAGE-BLOCK-AEAD"; /* followed by 0x00 */

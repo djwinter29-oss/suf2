@@ -1,4 +1,10 @@
-/*
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_disk.c
+ * @brief Virtual FAT16 update-drive implementation.
+ *
  * A read-only-looking FAT16 drive, built on the fly. It holds two text files
  * and nothing else. Every sector the host writes, wherever it lands, goes to
  * the SUF2 session; the session ignores anything that is not a SUF2 block, so

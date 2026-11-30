@@ -1,4 +1,10 @@
-/*
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_harness.c
+ * @brief Native end-to-end harness for SUF2 package reception and storage.
+ *
  * Native harness for the SUF2 core. Feeds a stream of 512-byte sectors into a
  * session over simulated NOR and checks the result with the reusable store.
  * Prints one JSON object.

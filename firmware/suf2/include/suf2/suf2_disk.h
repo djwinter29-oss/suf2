@@ -1,4 +1,10 @@
-/* Virtual FAT16 update drive, independent of the USB stack. */
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+
+/**
+ * @file suf2_disk.h
+ * @brief Virtual FAT16 update-drive API, independent of the USB stack.
+ */
 #ifndef SUF2_DISK_H
 #define SUF2_DISK_H
 
