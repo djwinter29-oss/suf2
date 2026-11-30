@@ -12,4 +12,5 @@ idf_component_register(
     INCLUDE_DIRS "." "../port" "${_core}/include" "${_usb}" "${CMAKE_BINARY_DIR}/generated"
     PRIV_INCLUDE_DIRS "${_core}/src"
     REQUIRES esp_system spi_flash mbedtls usb esp_hw_support)
+target_compile_features(${COMPONENT_LIB} PRIVATE c_std_11)
 target_compile_definitions(${COMPONENT_LIB} PUBLIC SUF2_SHA256_CTX_SIZE=256)

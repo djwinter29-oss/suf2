@@ -11,7 +11,6 @@ _Static_assert(FLASH_SECTOR_SIZE == SUF2_STORE_SECTOR_SIZE, "unsupported flash e
 _Static_assert(FLASH_PAGE_SIZE == SUF2_STORE_PAGE_SIZE, "unsupported flash program unit");
 
 static suf2_store_t store;
-static uint8_t erased[(SUF2_SLOT_SIZE / FLASH_SECTOR_SIZE + 7) / 8];
 suf2_staging_t flash_staging;
 
 static const uint8_t *xip(uint32_t offset)
@@ -62,16 +61,10 @@ suf2_status_t flash_store_init(void)
         .app_offset = SUF2_APP_OFFSET,
         .slot_size = SUF2_SLOT_SIZE,
         .read = read_flash, .erase = erase_flash, .program = program_flash,
-        .erased_bitmap = erased, .erased_bitmap_size = sizeof erased,
     };
     suf2_status_t st = suf2_store_init(&store, &cfg);
     if (st == SUF2_OK) flash_staging = suf2_store_sink(&store);
     return st;
-}
-
-void flash_store_session_reset(void)
-{
-    suf2_store_session_reset(&store);
 }
 
 suf2_reader_t flash_store_app_reader(void)
@@ -85,7 +78,8 @@ suf2_status_t flash_store_read_meta(uint8_t manifest[SUF2_MAX_MANIFEST_SIZE], ui
     return suf2_store_read_meta(&store, manifest, length, state);
 }
 
-suf2_status_t flash_store_commit(const uint8_t *manifest, uint32_t length, const suf2_policy_t *policy)
+suf2_status_t flash_store_commit(const uint8_t *manifest, uint32_t length, const suf2_policy_t *policy,
+                                 const suf2_target_t *target)
 {
-    return suf2_store_commit(&store, manifest, length, policy);
+    return suf2_store_commit(&store, manifest, length, policy, target);
 }

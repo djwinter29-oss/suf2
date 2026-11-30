@@ -12,6 +12,10 @@ these intended cases from tests of earlier implementations.
 
 Record each case as **Pass**, **Fail**, **N/A** with a reason, or **Not run**. Report portable checks (sections 1-5), platform checks (section 6) and producer-pipeline checks (section 7) separately. Record the exact contract, processing strategy and destination policy.
 
+The portable firmware's focused regression suite executes PR9 and B43-B45.
+This is partial coverage; it does not mark the remaining catalogue cases as
+passed.
+
 Run common cases under every supported strategy. Buffer-first reception is conformant: general cases must not require decryption or plaintext writes before the receiver chooses to process blocks. Mark strategy-specific cases N/A only when that strategy is not supported.
 
 Run duplicate cases under every declared comparison method. Authenticated readback applies only after successful original-block processing and with its stable original view/context; use originals or fingerprints for unprocessed buffered blocks. Record the selected method and any method-specific N/A reason.
@@ -367,6 +371,9 @@ These require platform fixtures and are not hardware evidence merely because sim
 | B40 | Platform storage encryption supported: store the image and retained manifest encrypted, repeat with either one encrypted alone, across supported transit modes | Same signed fields and plaintext region digests; valid commit and boot through the exact decrypted manifest and installed execution view, without SUF2 transit keys at boot |
 | B41 | Platform storage encryption supported: supply stored image ciphertext rather than the decrypted execution view to hashing; then change an included decrypted byte or switch execution to a different decryption view after verification | No boot; ciphertext hashing cannot satisfy plaintext verification, modified plaintext fails its signed digest, and execution cannot use an unchecked view |
 | B42 | Platform storage encryption supported: fail a manifest/image decryption read or make required platform decryption state unavailable; interrupt persistence of that state before commit | Report failure; no authorization or boot without recoverable plaintext views; incomplete persistence cannot establish boot eligibility |
+| B43 | Stream partial writes into sectors containing prior bytes, including values that require 0-to-1 flash transitions | Preserve every byte outside the update and all earlier staged bytes through read-modify-erase-program |
+| B44 | Install a signed region that ends partway through an erase sector containing excluded bytes | Preserve all excluded bytes in the sector, or reject before destructive writes |
+| B45 | Candidate's later region exceeds the application slot after an earlier region fits | Reject during full-map preflight before invalidating metadata or changing application bytes |
 
 B23 (numeric version check), B24 (reserved bytes), B31 and B33 (mandatory separate chunk-map retention) are retired. B37 covers region-table boot verification. Journal-specific parts apply only to integrations using a journal. B40-B42 apply only to platforms supporting independently managed storage encryption and do not specify its cipher or key format. Test every supported storage strategy, and mark unsupported strategies N/A with a reason.
 

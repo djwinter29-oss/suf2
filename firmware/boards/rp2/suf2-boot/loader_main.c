@@ -27,12 +27,10 @@
 
 #define APP_BASE (XIP_BASE + SUF2_APP_OFFSET)
 #define PACKAGE_ID_SIZE 16u
-#define PACKAGE_CHUNK_SIZE 256u /* chunk size the packers use */
 #define FAILURE_QUIET_MS 1000u
 #define REENUMERATE_MS 250u
 
-/* The image in 256-byte chunks plus the manifest fragments. */
-#define MAX_BLOCKS (SUF2_MAX_IMAGE_SIZE / PACKAGE_CHUNK_SIZE + SUF2_MAX_MANIFEST_SIZE / PACKAGE_CHUNK_SIZE + 2u)
+#define MAX_BLOCKS SUF2_MAX_PACKAGE_BLOCKS
 
 typedef enum {
     PHASE_WAITING,
@@ -44,9 +42,6 @@ typedef enum {
 static const suf2_policy_t policy = {
     .product_name = SUF2_PRODUCT_NAME_INIT,
     .family_id = SUF2_FAMILY_ID,
-    .execution_base = APP_BASE,
-    .max_image_size = SUF2_MAX_IMAGE_SIZE,
-    .region_alignment = SUF2_STORE_SECTOR_SIZE,
     .max_regions = SUF2_MAX_REGIONS,
     .require_encryption = false,
     .keys = suf2_trusted_keys,
@@ -54,10 +49,14 @@ static const suf2_policy_t policy = {
     .master_keys = suf2_master_keys,
     .master_key_count = SUF2_MASTER_KEY_COUNT,
 };
+static const suf2_target_t target = {
+    .execution_base = APP_BASE,
+    .max_image_size = SUF2_MAX_IMAGE_SIZE,
+    .region_alignment = SUF2_STORE_SECTOR_SIZE,
+};
 
 static suf2_session_t session;
-static uint8_t bitmap[(MAX_BLOCKS + 7u) / 8u];
-static uint8_t fingerprints[MAX_BLOCKS * SUF2_DIGEST_SIZE];
+static uint8_t bitmap[SUF2_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
 static suf2_block_t blocks[MAX_BLOCKS];
 static phase_t phase = PHASE_WAITING;
 static suf2_status_t last_error = SUF2_OK;
@@ -88,7 +87,6 @@ static void fail(const char *where, suf2_status_t st)
 static void session_restart(void)
 {
     suf2_session_reset(&session);
-    flash_store_session_reset();
     phase = PHASE_WAITING;
 }
 
@@ -110,7 +108,7 @@ static void __attribute__((noreturn)) reboot(void)
 static bool try_boot_app(const uint8_t *manifest, uint32_t length)
 {
     suf2_reader_t app = flash_store_app_reader();
-    suf2_status_t st = suf2_verify_boot(manifest, length, &policy, &app, NULL);
+    suf2_status_t st = suf2_verify_boot(manifest, length, &policy, &target, &app, NULL);
     if (st != SUF2_OK) {
         note_error("boot check", st);
         return false;
@@ -168,7 +166,7 @@ size_t loader_info_text(char *buf, size_t size)
                   "Encryption: %s\r\n"
                   "Trusted signing key IDs:",
                   (const char *)policy.product_name, (unsigned long)policy.family_id,
-                  (unsigned long)policy.execution_base, (unsigned long)policy.max_image_size,
+                  (unsigned long)target.execution_base, (unsigned long)target.max_image_size,
                   policy.master_key_count ? "AES-256-GCM packages accepted" : "no decryption keys, plaintext only");
     for (size_t i = 0; i < policy.key_count && (size_t)n < size; i++)
         n += snprintf(buf + n, size - n, " %lu", (unsigned long)policy.keys[i].id);
@@ -257,8 +255,7 @@ static void update_mode(void)
         .bitmap = bitmap,
         .bitmap_size = sizeof bitmap,
         .policy = &policy,
-        .fingerprints = fingerprints,
-        .fingerprints_size = sizeof fingerprints,
+        .target = &target,
         .blocks = blocks,
         .blocks_capacity = MAX_BLOCKS,
     };
@@ -268,7 +265,6 @@ static void update_mode(void)
         note_error("startup", st);
         for (;;) tight_loop_contents(); /* configuration bug: nothing safe to do */
     }
-    flash_store_session_reset();
     led_init();
     tusb_init();
 
@@ -285,7 +281,7 @@ static void update_mode(void)
         }
         if (info.state == SUF2_STATE_COMPLETE && phase != PHASE_FAILED) {
             tud_task(); /* let the host see the last write complete */
-            st = suf2_verify_candidate(&session, &policy);
+            st = suf2_verify_candidate(&session, &policy, &target);
             if (st != SUF2_OK) {
                 fail("verification", st);
                 continue;
@@ -294,7 +290,7 @@ static void update_mode(void)
             const uint8_t *manifest;
             uint32_t manifest_length;
             st = suf2_session_get_manifest(&session, &manifest, &manifest_length);
-            if (st == SUF2_OK) st = flash_store_commit(manifest, manifest_length, &policy);
+            if (st == SUF2_OK) st = flash_store_commit(manifest, manifest_length, &policy, &target);
             if (st == SUF2_OK) reboot();
             suf2_status_t abort_status = suf2_session_abort(&session, st);
             if (abort_status != SUF2_OK) note_error("session abort", abort_status);
@@ -328,7 +324,7 @@ int main(void)
     }
     if (boot_meta == META_PENDING) {
         /* Power was lost between journaling and commit. Finish it if the slot still verifies. */
-        suf2_status_t st = flash_store_commit(manifest, manifest_length, &policy);
+        suf2_status_t st = flash_store_commit(manifest, manifest_length, &policy, &target);
         if (st == SUF2_OK) reboot();
         note_error("resume commit", st);
         entry_reason = "an interrupted commit could not be finished";

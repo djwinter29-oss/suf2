@@ -6,7 +6,7 @@ This file records what is and is not done. The [specification](spec/suf2-specifi
 
 - The specification text is treated as final for this version of the format.
 - It has not had an independent security review and has not been validated on hardware.
-- The [conformance catalogue](spec/conformance.md) lists intended test cases. None of its cases has been executed against an implementation of the current format.
+- The [conformance catalogue](spec/conformance.md) lists intended test cases. Focused portable regression tests execute PR9 and B43-B45; the remaining catalogue cases have not been executed against the current-format implementation.
 - Documentation checks and cryptographic models used while writing the specification are not implementation conformance and are not hardware evidence.
 
 ## Implementation status
@@ -20,7 +20,7 @@ of hardware behavior.
 | Component | What it does today |
 | --- | --- |
 | Browser dashboard | Emits the current manifest and transport: typed blocks, region table, numeric key IDs, printable product name, signed family and security version, and optional HKDF/AES-GCM encryption with a `SUF2KMR1` K_master bundle. Its tests verify its own output; they are not receiver or hardware evidence. |
-| Portable firmware receiver | Implements the current block format, manifest (up to four regions) and per-package HKDF/AES-GCM decryption behind a staging sink. Verifies the signature and every region digest on receipt, at install and on every boot. Host tests, Ceedling unit tests and a flash simulation (including a power cut at every flash operation) pass, using `tools/firmware/suf2_region_pack.py` and the dashboard format as producers. |
+| Portable firmware receiver | Implements the current block format, manifest (up to four regions) and per-package HKDF/AES-GCM decryption behind a staging sink. Verifies the signature and every region digest on receipt, at install and on every boot. Host tests, Ceedling unit tests and a flash simulation (including a power cut at every flash operation) pass, using `tools/firmware/suf2_region_pack.py` and the dashboard format as producers. Store regression tests cover preserving excluded sector bytes and rejecting invalid complete slot mappings before writes. |
 | RP2040/RP2350 loader | Programs each block into flash as it arrives, then verifies and commits. The first accepted block invalidates the old application. Builds for RP2040 and passes the simulation; not tried on hardware. |
 | ESP32-S3 recovery and bootloader | Caches the whole package in PSRAM, verifies it, then erases and programs flash. Accepts one region at `0x42000000` (experimental native-container profile). Cross-builds only; not tried on hardware. |
 | `tools/firmware/suf2_region_pack.py` | Reference producer for firmware builds and tests (signing and optional encryption). |

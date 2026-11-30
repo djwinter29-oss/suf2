@@ -8,5 +8,6 @@ idf_component_register(
     INCLUDE_DIRS "${_repo}/firmware/suf2/include" "${_port}" "${_generated}/generated"
     PRIV_INCLUDE_DIRS "${_repo}/firmware/suf2/src"
     REQUIRES bootloader bootloader_support micro-ecc spi_flash)
+target_compile_features(${COMPONENT_LIB} PRIVATE c_std_11)
 idf_build_get_property(_scripts BOOTLOADER_LINKER_SCRIPT)
 target_linker_script(${COMPONENT_LIB} INTERFACE "${_scripts}")

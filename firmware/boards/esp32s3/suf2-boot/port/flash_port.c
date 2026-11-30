@@ -72,14 +72,13 @@ static suf2_status_t program_flash(void *ctx, uint32_t offset, const uint8_t *da
     return SUF2_OK;
 }
 
-suf2_status_t suf2_esp32_store_init(suf2_store_t *store, uint8_t *bitmap, uint32_t bitmap_size)
+suf2_status_t suf2_esp32_store_init(suf2_store_t *store)
 {
     const suf2_store_config_t cfg = {
         .flash_size = SUF2_FLASH_SIZE, .meta_offset = SUF2_META_OFFSET,
         .app_offset = SUF2_APP_OFFSET,
         .slot_size = SUF2_SLOT_SIZE,
         .read = read_flash, .erase = erase_flash, .program = program_flash,
-        .erased_bitmap = bitmap, .erased_bitmap_size = bitmap_size,
     };
     return suf2_store_init(store, &cfg);
 }

@@ -108,17 +108,18 @@ int main(int argc, char **argv)
     suf2_signing_key_t keys[4];
     suf2_master_key_t masters[4];
     suf2_policy_t policy = {0};
+    suf2_target_t target = {0};
     uint32_t capacity = 64 * 1024, bitmap_bytes = 64;
     long tamper = -1, inject = -1;
     bool ram_strategy = false;
-    policy.max_image_size = 64 * 1024;
+    target.max_image_size = 64 * 1024;
     policy.max_regions = SUF2_MAX_REGIONS;
-    policy.region_alignment = 4096;
     policy.keys = keys;
     policy.master_keys = masters;
     memcpy(policy.product_name, "suf2 test\0\0\0", SUF2_PRODUCT_NAME_SIZE);
     policy.family_id = 0x12345678;
-    policy.execution_base = 0x10020000;
+    target.execution_base = 0x10020000;
+    target.region_alignment = 4096;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -135,10 +136,10 @@ int main(int argc, char **argv)
             memset(policy.product_name, 0, SUF2_PRODUCT_NAME_SIZE);
             memcpy(policy.product_name, v, strlen(v));
         } else if (!strcmp(a, "--family")) policy.family_id = (uint32_t)strtoul(v, NULL, 0);
-        else if (!strcmp(a, "--base")) policy.execution_base = (uint32_t)strtoul(v, NULL, 0);
-        else if (!strcmp(a, "--max-size")) policy.max_image_size = (uint32_t)strtoul(v, NULL, 0);
+        else if (!strcmp(a, "--base")) target.execution_base = (uint32_t)strtoul(v, NULL, 0);
+        else if (!strcmp(a, "--max-size")) target.max_image_size = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--max-regions")) policy.max_regions = (uint32_t)strtoul(v, NULL, 0);
-        else if (!strcmp(a, "--alignment")) policy.region_alignment = (uint32_t)strtoul(v, NULL, 0);
+        else if (!strcmp(a, "--alignment")) target.region_alignment = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--capacity")) capacity = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--bitmap-bytes")) bitmap_bytes = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--tamper-installed")) tamper = strtol(v, NULL, 0);
@@ -171,11 +172,8 @@ int main(int argc, char **argv)
     ram_t candidate = {malloc(capacity), capacity};
     uint32_t max_blocks = bitmap_bytes * 8;
     uint8_t *bitmap = calloc(1, bitmap_bytes);
-    uint8_t *fingerprints = calloc(max_blocks, SUF2_DIGEST_SIZE);
     suf2_block_t *descriptors = calloc(max_blocks, sizeof *descriptors);
-    uint32_t erased_bytes = (capacity / 4096 + 7) / 8;
-    uint8_t *erased = calloc(1, erased_bytes);
-    if (!flash.data || !candidate.data || !bitmap || !fingerprints || !descriptors || !erased) {
+    if (!flash.data || !candidate.data || !bitmap || !descriptors) {
         fprintf(stderr, "allocation failed\n");
         return 2;
     }
@@ -185,14 +183,13 @@ int main(int argc, char **argv)
     const suf2_store_config_t store_cfg = {
         .ctx = &flash, .flash_size = flash.size, .meta_offset = 0, .app_offset = 4096, .slot_size = capacity,
         .read = ram_read, .erase = flash_erase, .program = flash_program,
-        .erased_bitmap = erased, .erased_bitmap_size = erased_bytes,
     };
     if (suf2_store_init(&store, &store_cfg) != SUF2_OK) return 2;
     suf2_staging_t sink = suf2_store_sink(&store);
     if (ram_strategy) sink = (suf2_staging_t){.ctx = &candidate, .write = ram_write, .read = ram_read};
     suf2_session_config_t cfg = {
-        .staging = &sink, .policy = &policy, .bitmap = bitmap, .bitmap_size = bitmap_bytes,
-        .fingerprints = fingerprints, .fingerprints_size = max_blocks * SUF2_DIGEST_SIZE,
+        .staging = &sink, .policy = &policy, .target = &target,
+        .bitmap = bitmap, .bitmap_size = bitmap_bytes,
         .blocks = descriptors, .blocks_capacity = max_blocks,
     };
     suf2_session_t session;
@@ -227,7 +224,7 @@ int main(int argc, char **argv)
         return 2;
     }
     if (session_info.state == SUF2_STATE_COMPLETE) {
-        suf2_status_t st = suf2_verify_candidate(&session, &policy);
+        suf2_status_t st = suf2_verify_candidate(&session, &policy, &target);
         verify = suf2_status_name(st);
         if (st == SUF2_OK) {
             uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
@@ -240,9 +237,9 @@ int main(int argc, char **argv)
             fail_after = inject;
             if (st == SUF2_OK) {
                 if (!ram_strategy) {
-                    st = suf2_store_commit(&store, session_manifest, manifest_length, &policy);
+                    st = suf2_store_commit(&store, session_manifest, manifest_length, &policy, &target);
                 } else {
-                    st = suf2_store_install(&store, session_manifest, manifest_length, &policy,
+                    st = suf2_store_install(&store, session_manifest, manifest_length, &policy, &target,
                                             &candidate_reader);
                 }
             }
@@ -252,7 +249,7 @@ int main(int argc, char **argv)
             meta_name = read_meta == SUF2_OK ? meta_names[meta] : suf2_status_name(read_meta);
             fail_after = -1;
             if (st != SUF2_OK && read_meta == SUF2_OK && meta == SUF2_META_PENDING) {
-                st = suf2_store_commit(&store, manifest, manifest_length, &policy);
+                st = suf2_store_commit(&store, manifest, manifest_length, &policy, &target);
                 retry = suf2_status_name(st);
             }
             if (st == SUF2_OK) {
@@ -263,7 +260,8 @@ int main(int argc, char **argv)
                 read_meta = suf2_store_read_meta(&store, manifest, &manifest_length, &meta);
                 suf2_reader_t reader = suf2_store_app_reader(&store);
                 boot = read_meta == SUF2_OK && meta == SUF2_META_COMMITTED
-                    ? suf2_status_name(suf2_verify_boot(manifest, manifest_length, &boot_policy, &reader, NULL))
+                    ? suf2_status_name(suf2_verify_boot(manifest, manifest_length, &boot_policy, &target,
+                                                        &reader, NULL))
                     : "NOT_COMMITTED";
                 if (installed_out) {
                     FILE *out = fopen(installed_out, "wb");
@@ -294,8 +292,6 @@ int main(int argc, char **argv)
     free(flash.data);
     free(candidate.data);
     free(bitmap);
-    free(fingerprints);
     free(descriptors);
-    free(erased);
     return 0;
 }

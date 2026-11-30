@@ -167,8 +167,7 @@ class LoaderSim(unittest.TestCase):
                 self.assertEqual(self.sim("copy", self.new, power_cut=cut, cut_style=style)["result"], "POWER_CUT")
                 boot = self.sim("boot")
                 if boot["meta"] == "EMPTY":
-                    # Interrupted before the journal: update mode, then copy again.
-                    self.assertLess(cut, total)
+                    # The journal was not durably written; retry installation.
                     self.install(self.new)
                     boot = self.sim("boot")
                     self.assertEqual(boot, {"meta": "COMMITTED", "boot": "OK"})

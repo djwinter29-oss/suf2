@@ -11,6 +11,7 @@
 #define SUF2_APP_OFFSET @SUF2_APP_OFFSET@u
 #define SUF2_SLOT_SIZE @SUF2_SLOT_SIZE@u
 #define SUF2_MAX_IMAGE_SIZE @SUF2_MAX_IMAGE_SIZE@u
+#define SUF2_MAX_PACKAGE_BLOCKS @SUF2_MAX_PACKAGE_BLOCKS@u
 
 /* Where the application's vector table sits inside its slot. */
 #define SUF2_APP_VECTOR_OFFSET @SUF2_APP_VECTOR_OFFSET@u

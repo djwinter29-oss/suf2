@@ -14,9 +14,7 @@
 #include "suf2_master_keys.h"
 #include "usb.h"
 
-/* The whole package is cached in PSRAM, verified, then written to flash. */
-#define PACKAGE_CHUNK_SIZE 256u /* chunk size the packers use */
-#define MAX_BLOCKS (SUF2_SLOT_SIZE / PACKAGE_CHUNK_SIZE + SUF2_MAX_MANIFEST_SIZE / PACKAGE_CHUNK_SIZE + 2u)
+#define MAX_BLOCKS SUF2_MAX_PACKAGE_BLOCKS
 
 static const char *TAG = "suf2";
 static suf2_store_t store;
@@ -24,21 +22,34 @@ static suf2_session_t session;
 static suf2_disk_t disk;
 static suf2_staging_t staging;
 static suf2_reader_t candidate;
-static uint8_t erased[(SUF2_SLOT_SIZE / SUF2_STORE_SECTOR_SIZE + 7u) / 8u];
-static uint8_t bitmap[(MAX_BLOCKS + 7u) / 8u];
+static uint8_t bitmap[SUF2_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
 static uint8_t *image;         /* PSRAM: SUF2_SLOT_SIZE bytes of plaintext */
-static uint8_t *fingerprints;  /* PSRAM */
 static suf2_block_t *blocks;   /* PSRAM */
 static SemaphoreHandle_t lock;
 static bool installing;
 static suf2_status_t last_error;
+
+static suf2_status_t check_profile(void *ctx, const suf2_manifest_t *manifest,
+                                   const suf2_target_t *profile_target)
+{
+    (void)ctx;
+    return manifest->region_count == 1 && manifest->regions[0].start == profile_target->execution_base
+               ? SUF2_OK
+               : SUF2_E_POLICY_ADDRESS;
+}
+
 /* Native-container profile: one region, the whole BIN at the execution window base. */
 static const suf2_policy_t policy = {
     .product_name = SUF2_PRODUCT_NAME_INIT, .family_id = SUF2_FAMILY_ID,
-    .execution_base = SUF2_EXECUTION_BASE, .max_image_size = SUF2_SLOT_SIZE,
-    .region_alignment = SUF2_STORE_SECTOR_SIZE, .max_regions = 1,
+    .max_regions = 1,
     .keys = suf2_trusted_keys, .key_count = SUF2_TRUSTED_KEY_COUNT,
     .master_keys = suf2_master_keys, .master_key_count = SUF2_MASTER_KEY_COUNT,
+    .profile_check = check_profile,
+};
+static const suf2_target_t target = {
+    .execution_base = SUF2_EXECUTION_BASE,
+    .max_image_size = SUF2_SLOT_SIZE,
+    .region_alignment = SUF2_STORE_SECTOR_SIZE,
 };
 
 static suf2_status_t ram_write(void *ctx, uint32_t offset, const uint8_t *data, uint32_t len)
@@ -132,32 +143,21 @@ static void on_unmount(void)
     xSemaphoreGive(lock);
 }
 
-/* The profile needs exactly one region that starts at the execution window base. */
-static suf2_status_t check_profile(const uint8_t *manifest, uint32_t length)
-{
-    suf2_manifest_t info;
-    suf2_status_t status = suf2_manifest_parse(manifest, length, &info);
-    if (status != SUF2_OK) return status;
-    return info.region_count == 1 && info.regions[0].start == SUF2_EXECUTION_BASE ? SUF2_OK
-                                                                                    : SUF2_E_POLICY_ADDRESS;
-}
-
 void app_main(void)
 {
     lock = xSemaphoreCreateMutex();
     if (!lock) { ESP_LOGE(TAG, "mutex allocation failed"); abort(); }
     image = heap_caps_calloc(1, SUF2_SLOT_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    fingerprints = heap_caps_calloc(MAX_BLOCKS, SUF2_DIGEST_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     blocks = heap_caps_calloc(MAX_BLOCKS, sizeof *blocks, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (!image || !fingerprints || !blocks) { ESP_LOGE(TAG, "PSRAM allocation failed"); abort(); }
-    check(suf2_esp32_store_init(&store, erased, sizeof erased));
+    if (!image || !blocks) { ESP_LOGE(TAG, "PSRAM allocation failed"); abort(); }
+    check(suf2_esp32_store_init(&store));
     uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
     uint32_t length = 0;
     suf2_meta_state_t meta;
     suf2_status_t status = suf2_store_read_meta(&store, manifest, &length, &meta);
     if (status == SUF2_OK && meta == SUF2_META_PENDING) {
         /* Power was lost after the copy but before the commit record. */
-        status = suf2_store_commit(&store, manifest, length, &policy);
+        status = suf2_store_commit(&store, manifest, length, &policy, &target);
         if (status == SUF2_OK) esp_restart();
     }
     if (status != SUF2_OK) {
@@ -167,8 +167,8 @@ void app_main(void)
     staging = (suf2_staging_t){.write = ram_write, .read = ram_read};
     candidate = (suf2_reader_t){.read = ram_read};
     const suf2_session_config_t config = {
-        .staging = &staging, .bitmap = bitmap, .bitmap_size = sizeof bitmap, .policy = &policy,
-        .fingerprints = fingerprints, .fingerprints_size = MAX_BLOCKS * SUF2_DIGEST_SIZE,
+        .staging = &staging, .bitmap = bitmap, .bitmap_size = sizeof bitmap,
+        .policy = &policy, .target = &target,
         .blocks = blocks, .blocks_capacity = MAX_BLOCKS,
     };
     check(suf2_session_init(&session, &config));
@@ -186,14 +186,13 @@ void app_main(void)
         } else if (info.state == SUF2_STATE_COMPLETE && last_error == SUF2_OK) {
             installing = true;
             /* Authenticate the whole cached package first; flash is untouched until it passes. */
-            status = suf2_verify_candidate(&session, &policy);
+            status = suf2_verify_candidate(&session, &policy, &target);
             const uint8_t *manifest = NULL;
             uint32_t manifest_length = 0;
             if (status == SUF2_OK)
                 status = suf2_session_get_manifest(&session, &manifest, &manifest_length);
-            if (status == SUF2_OK) status = check_profile(manifest, manifest_length);
             if (status == SUF2_OK)
-                status = suf2_store_install(&store, manifest, manifest_length, &policy, &candidate);
+                status = suf2_store_install(&store, manifest, manifest_length, &policy, &target, &candidate);
             if (status == SUF2_OK) esp_restart();
             last_error = status;
             if (status != SUF2_OK) {

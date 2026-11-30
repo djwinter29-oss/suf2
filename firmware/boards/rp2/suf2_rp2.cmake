@@ -34,7 +34,14 @@ set(SUF2_USB_VID 0x1209 CACHE STRING "USB vendor ID (default: pid.codes test VID
 set(SUF2_USB_PID 0x0001 CACHE STRING "USB product ID (default: pid.codes test PID)")
 set(SUF2_USB_MANUFACTURER "SUF2 project" CACHE STRING "USB manufacturer string")
 set(SUF2_USB_PRODUCT "SUF2 loader (${SUF2_BOARD_NAME})" CACHE STRING "USB product string")
+set(SUF2_MAX_PACKAGE_BLOCKS 4200 CACHE STRING "Maximum package blocks retained by the receiver")
 option(SUF2_LOADER_UF2 "Also produce loader.uf2 (the SDK fetches and builds picotool)" ON)
+if (NOT SUF2_MAX_PACKAGE_BLOCKS MATCHES "^[0-9]+$")
+    message(FATAL_ERROR "SUF2_MAX_PACKAGE_BLOCKS must be an integer of at least 2")
+endif()
+if (SUF2_MAX_PACKAGE_BLOCKS LESS 2 OR SUF2_MAX_PACKAGE_BLOCKS GREATER 4294967295)
+    message(FATAL_ERROR "SUF2_MAX_PACKAGE_BLOCKS must fit in the receiver's uint32_t capacity")
+endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
@@ -129,7 +136,7 @@ add_subdirectory("${SUF2_REPO_DIR}/firmware/suf2" "${CMAKE_BINARY_DIR}/suf2")
 option(SUF2_CRYPTO_MBEDTLS "Use the RP2 example's Mbed TLS crypto port" ON)
 if (SUF2_CRYPTO_MBEDTLS)
     add_subdirectory("${SUF2_RP2_DIR}/suf2-boot/port" "${CMAKE_BINARY_DIR}/suf2-port")
-    target_link_libraries(suf2 PUBLIC suf2_crypto_mbedtls)
+    target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
 endif()
 
 add_library(suf2_app INTERFACE)

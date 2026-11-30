@@ -5,7 +5,8 @@
  * @file suf2_session.c
  * @brief SUF2 block reception, session management and candidate verification.
  */
-#include "suf2/suf2.h"
+#include "suf2/suf2_receiver.h"
+#include "suf2/suf2_verification.h"
 
 #include <string.h>
 
@@ -14,57 +15,79 @@
 #include "suf2_format.h"
 #include "suf2_verify.h"
 
-static const char k_aad_domain[] = "SUF2-PACKAGE-BLOCK-AEAD"; /* followed by 0x00 */
-static const char k_kdf_info[] = "SUF2-PACKAGE-AEAD-v1";      /* no terminator */
+/** @brief NUL-terminated domain-separation value authenticated for each block. */
+static const char k_aad_domain[] = "SUF2-PACKAGE-BLOCK-AEAD";
+/** @brief HKDF info value used to derive the package encryption key. */
+static const char k_kdf_info[] = "SUF2-PACKAGE-AEAD-v1";
 
+/**
+ * @brief Private receiver state serialized into @ref suf2_session_t storage.
+ */
 typedef struct {
-    suf2_session_config_t cfg;
-    uint32_t max_blocks;
-    suf2_state_t state;
-    suf2_status_t error;
-    uint32_t num_blocks;
-    uint32_t received;
-    uint32_t manifest_blocks;
-    uint32_t image_blocks;
-    uint64_t image_bytes;
-    bool began;
-    bool verified;
-    uint32_t marker;
-    bool key_bound;
-    bool key_derived;
-    uint32_t master_key_id;
-    uint8_t salt[SUF2_SALT_SIZE];
-    uint8_t package_key[SUF2_AES_KEY_SIZE];
-    uint32_t manifest_length;
-    uint32_t manifest_covered;
-    uint8_t manifest_cover[(SUF2_MAX_MANIFEST_SIZE + 7u) / 8u];
-    uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
+    suf2_session_config_t cfg; /**< Bound caller-owned buffers, policy, target, and callbacks. */
+    uint32_t max_blocks; /**< Effective block capacity across configured buffers. */
+    suf2_state_t state; /**< Current collection and verification state. */
+    suf2_status_t error; /**< Most recent failure recorded for this session. */
+    uint32_t num_blocks; /**< Expected total package block count after collection starts. */
+    uint32_t received; /**< Number of distinct block indices retained. */
+    uint32_t manifest_blocks; /**< Number of retained manifest transport blocks. */
+    uint32_t image_blocks; /**< Number of retained image transport blocks. */
+    uint64_t image_bytes; /**< Total plaintext bytes accepted from image blocks. */
+    bool began; /**< Whether the staging backend's optional begin callback ran. */
+    bool verified; /**< Whether the complete candidate passed final verification. */
+    uint32_t marker; /**< Internal initialization marker used to validate opaque storage. */
+    bool key_bound; /**< Whether this session is bound to an encrypted package key ID and salt. */
+    bool key_derived; /**< Whether package-key derivation succeeded. */
+    uint32_t master_key_id; /**< Master-key identifier bound to the encrypted package. */
+    uint8_t salt[SUF2_SALT_SIZE]; /**< Salt bound to the encrypted package. */
+    uint8_t package_key[SUF2_AES_KEY_SIZE]; /**< Derived package key, cleared when no longer needed. */
+    uint32_t manifest_length; /**< Expected serialized manifest length once its region count is known. */
+    uint32_t manifest_covered; /**< Number of manifest bytes received without overlap. */
+    uint8_t manifest_cover[(SUF2_MAX_MANIFEST_SIZE + 7u) / 8u]; /**< One bit per covered manifest byte. */
+    uint8_t manifest[SUF2_MAX_MANIFEST_SIZE]; /**< Retained serialized manifest bytes. */
 } session_impl_t;
 
+/**
+ * @brief Compact implementation record for one received block index.
+ */
 typedef struct {
-    uint32_t target;
-    uint16_t useful;
-    uint8_t type;
-    uint8_t reserved;
+    uint32_t target; /**< Absolute target address carried by the block. */
+    uint16_t useful; /**< Number of plaintext bytes contributed by the block. */
+    uint8_t type; /**< Internal @ref block_type_t value. */
+    uint8_t encrypted; /**< Whether the original block carried ciphertext. */
 } block_desc_t;
 
+/** @brief Internal classification of manifest and image transport blocks. */
 typedef enum {
-    BLOCK_IMAGE = 1,
-    BLOCK_MANIFEST,
+    BLOCK_IMAGE = 1, /**< Block contributes plaintext to a target region. */
+    BLOCK_MANIFEST, /**< Block contributes bytes to the serialized manifest. */
 } block_type_t;
 
+/** @brief Marker identifying initialized private session storage. */
 #define SESSION_MARKER 0x53465532u
 
+/** @brief Compile-time guard that private session state fits public opaque storage. */
 typedef char session_storage_too_small[
     sizeof(session_impl_t) <= SUF2_SESSION_STORAGE_SIZE ? 1 : -1];
+/** @brief Compile-time guard that a private block descriptor fits its public opaque slot. */
 typedef char block_storage_too_small[
     sizeof(block_desc_t) <= sizeof(suf2_block_t) ? 1 : -1];
 
+/**
+ * @brief Copy opaque public session bytes into an aligned private value.
+ * @param session Initialized public session storage.
+ * @param impl Destination for the private state copy.
+ */
 static void session_load(const suf2_session_t *session, session_impl_t *impl)
 {
     memcpy(impl, session->storage, sizeof *impl);
 }
 
+/**
+ * @brief Serialize private session state back into opaque public storage.
+ * @param session Public session storage to update.
+ * @param impl Private state to copy.
+ */
 static void session_store(suf2_session_t *session, const session_impl_t *impl)
 {
     memset(session->storage, 0, sizeof session->storage);
@@ -73,25 +96,42 @@ static void session_store(suf2_session_t *session, const session_impl_t *impl)
 
 /* ---- Session ----------------------------------------------------------- */
 
+/**
+ * @brief Read one bit from a caller-owned bitmap.
+ * @param bits Bitmap bytes.
+ * @param i Zero-based bit index.
+ * @return `true` when the selected bit is set.
+ */
 static bool bit_get(const uint8_t *bits, uint32_t i)
 {
     return (bits[i >> 3] >> (i & 7)) & 1u;
 }
 
+/**
+ * @brief Set one bit in a caller-owned bitmap.
+ * @param bits Writable bitmap bytes.
+ * @param i Zero-based bit index.
+ */
 static void bit_set(uint8_t *bits, uint32_t i)
 {
     bits[i >> 3] = (uint8_t)(bits[i >> 3] | (1u << (i & 7)));
 }
 
+/**
+ * @brief Validate and bind the resources required by a receiver session.
+ * @param s Opaque session storage to initialize.
+ * @param cfg Session buffers, staging callbacks, policy, and target.
+ * @return SUF2_OK on success or SUF2_E_ARGUMENT for missing, invalid, or
+ *         undersized resources.
+ */
 suf2_status_t suf2_session_init(suf2_session_t *s, const suf2_session_config_t *cfg)
 {
     if (!s || !cfg || !cfg->staging || !cfg->staging->write || !cfg->staging->read || !cfg->bitmap ||
-        !cfg->fingerprints || !cfg->blocks || suf2_internal_check_policy_arguments(cfg->policy) != SUF2_OK)
+        !cfg->blocks ||
+        suf2_internal_check_policy_arguments(cfg->policy, cfg->target) != SUF2_OK)
         return SUF2_E_ARGUMENT;
     uint32_t by_bitmap = cfg->bitmap_size > UINT32_MAX / 8u ? UINT32_MAX : cfg->bitmap_size * 8u;
-    uint32_t by_fingerprints = cfg->fingerprints_size / SUF2_DIGEST_SIZE;
-    uint32_t max_blocks = by_bitmap < by_fingerprints ? by_bitmap : by_fingerprints;
-    if (max_blocks > cfg->blocks_capacity) max_blocks = cfg->blocks_capacity;
+    uint32_t max_blocks = by_bitmap < cfg->blocks_capacity ? by_bitmap : cfg->blocks_capacity;
     if (max_blocks < 2) return SUF2_E_ARGUMENT;
     session_impl_t impl = {0};
     impl.cfg = *cfg;
@@ -102,6 +142,10 @@ suf2_status_t suf2_session_init(suf2_session_t *s, const suf2_session_config_t *
     return SUF2_OK;
 }
 
+/**
+ * @brief Clear package-specific state while retaining the bound configuration.
+ * @param s Previously initialized session.
+ */
 void suf2_session_reset(suf2_session_t *s)
 {
     session_impl_t impl;
@@ -116,6 +160,12 @@ void suf2_session_reset(suf2_session_t *s)
     session_store(s, &impl);
 }
 
+/**
+ * @brief Copy current receiver progress into a caller-owned snapshot.
+ * @param s Initialized session.
+ * @param info Destination for state, error, and block counts.
+ * @return SUF2_OK on success or SUF2_E_ARGUMENT for invalid inputs or storage.
+ */
 suf2_status_t suf2_session_get_info(const suf2_session_t *s, suf2_session_info_t *info)
 {
     session_impl_t impl;
@@ -129,6 +179,14 @@ suf2_status_t suf2_session_get_info(const suf2_session_t *s, suf2_session_info_t
     return SUF2_OK;
 }
 
+/**
+ * @brief Borrow the retained manifest after successful candidate verification.
+ * @param s Complete, verified session.
+ * @param manifest Receives a pointer into session-owned storage.
+ * @param length Receives the exact serialized manifest length.
+ * @return SUF2_OK when the manifest is complete and verified; otherwise
+ *         SUF2_E_ARGUMENT.
+ */
 suf2_status_t suf2_session_get_manifest(const suf2_session_t *s, const uint8_t **manifest,
                                         uint32_t *length)
 {
@@ -143,6 +201,14 @@ suf2_status_t suf2_session_get_manifest(const suf2_session_t *s, const uint8_t *
     return SUF2_OK;
 }
 
+/**
+ * @brief Mark a session failed after a downstream platform or store failure.
+ * @param s Initialized session.
+ * @param cause Non-SUF2_OK status to retain as the failure cause.
+ * @return SUF2_OK when marked failed, or SUF2_E_ARGUMENT for invalid input.
+ *
+ * Clears any retained package key and revokes verified status.
+ */
 suf2_status_t suf2_session_abort(suf2_session_t *s, suf2_status_t cause)
 {
     session_impl_t impl;
@@ -157,12 +223,25 @@ suf2_status_t suf2_session_abort(suf2_session_t *s, suf2_status_t cause)
     return SUF2_OK;
 }
 
-/* Section 7.2: K_pkg may go as soon as it is not needed; the markers stay. */
+/**
+ * @brief Erase the derived package key from private session state.
+ * @param s Private session state to clear.
+ *
+ * The package binding markers are retained so later blocks cannot introduce a
+ * different encrypted-package key after the key bytes are erased.
+ */
 static void erase_key(session_impl_t *s)
 {
     memset(s->package_key, 0, sizeof s->package_key);
 }
 
+/**
+ * @brief Record a fatal receive error and reject the current sector.
+ * @param s Private session state to fail.
+ * @param cause Failure status to retain.
+ * @param status Optional caller destination for @p cause.
+ * @return Always @ref SUF2_SECTOR_REJECTED.
+ */
 static suf2_sector_result_t fail(session_impl_t *s, suf2_status_t cause, suf2_status_t *status)
 {
     erase_key(s);
@@ -173,17 +252,32 @@ static suf2_sector_result_t fail(session_impl_t *s, suf2_status_t cause, suf2_st
     return SUF2_SECTOR_REJECTED;
 }
 
+/** @brief Parsed, non-owning view of fields in one transport block. */
 typedef struct {
-    uint32_t target, block_no, num_blocks, useful, key_id;
-    const uint8_t *salt, *tag, *content;
-    bool encrypted;
-    block_type_t type;
+    uint32_t target; /**< Absolute address or manifest offset from the block. */
+    uint32_t block_no; /**< Zero-based package block index. */
+    uint32_t num_blocks; /**< Declared number of blocks in the package. */
+    uint32_t useful; /**< Number of meaningful content bytes. */
+    uint32_t key_id; /**< Master-key identifier for encrypted content, else zero. */
+    const uint8_t *salt; /**< Pointer to the block's salt field. */
+    const uint8_t *tag; /**< Pointer to the block's authentication tag. */
+    const uint8_t *content; /**< Pointer to block content bytes. */
+    bool encrypted; /**< Whether content requires AES-GCM decryption. */
+    block_type_t type; /**< Whether content is image or manifest data. */
 } blk_t;
 
-/* Checks that need neither a session nor a manifest (sections 3, 5, 8.1). */
+/**
+ * @brief Parse and validate fields that do not depend on collected package data.
+ * @param s Private session state providing limits and trusted policy.
+ * @param b Complete transport block bytes.
+ * @param k Receives non-owning pointers and decoded block fields.
+ * @return SUF2_OK for a valid block header and bounds; otherwise the specific
+ *         block, policy, or key-availability status.
+ */
 static suf2_status_t check_block(const session_impl_t *s, const uint8_t *b, blk_t *k)
 {
     const suf2_policy_t *p = s->cfg.policy;
+    const suf2_target_t *target = s->cfg.target;
     if (suf2_internal_rd32(b + 8) != SUF2_BLOCK_FLAGS) return SUF2_E_BLOCK_FORMAT;
     k->useful = suf2_internal_rd32(b + 32);
     if (k->useful < 1 || k->useful > SUF2_MAX_CONTENT) return SUF2_E_BLOCK_FORMAT;
@@ -213,7 +307,8 @@ static suf2_status_t check_block(const session_impl_t *s, const uint8_t *b, blk_
         if (end > suf2_internal_policy_manifest_limit(p)) return SUF2_E_BLOCK_BOUNDS;
     } else {
         if (end > SUF2_ADDRESS_LIMIT) return SUF2_E_BLOCK_BOUNDS;
-        if (k->target < p->execution_base || end > (uint64_t)p->execution_base + p->max_image_size)
+        if (k->target < target->execution_base ||
+            end > (uint64_t)target->execution_base + target->max_image_size)
             return SUF2_E_POLICY_ADDRESS;
         if (!k->encrypted && p->require_encryption) return SUF2_E_POLICY_ENCRYPTION_REQUIRED;
     }
@@ -221,7 +316,15 @@ static suf2_status_t check_block(const session_impl_t *s, const uint8_t *b, blk_
     return SUF2_OK;
 }
 
-/* Section 7.2: bind once, derive once, then authenticate and decrypt one block. */
+/**
+ * @brief Derive the package key once, authenticate, and decrypt one block.
+ * @param s Private session state retaining the package binding and derived key.
+ * @param b Original transport block, used to reconstruct authenticated data.
+ * @param k Parsed block fields and pointers into @p b.
+ * @param plaintext Destination for authenticated plaintext bytes.
+ * @return SUF2_OK after authentication and decryption; otherwise an unknown
+ *         key, GCM, or crypto-backend status.
+ */
 static suf2_status_t decrypt_block(session_impl_t *s, const uint8_t *b, const blk_t *k, uint8_t *plaintext)
 {
     if (!s->key_bound) {
@@ -274,6 +377,68 @@ static suf2_status_t decrypt_block(session_impl_t *s, const uint8_t *b, const bl
     return st;
 }
 
+/**
+ * @brief Establish duplicate identity against the original staged plaintext.
+ * @param s Private session state and retained original descriptors.
+ * @param b Repeated transport block.
+ * @param k Parsed repeated-block fields.
+ * @param original Descriptor retained when this index was first processed.
+ * @param plaintext Scratch space for authenticated decryption.
+ * @return SUF2_OK only when the block's original context and useful bytes match.
+ */
+static suf2_status_t compare_duplicate(session_impl_t *s, const uint8_t *b, const blk_t *k,
+                                       const block_desc_t *original, uint8_t *plaintext)
+{
+    if (original->target != k->target || original->useful != k->useful ||
+        original->type != (uint8_t)k->type || original->encrypted != (uint8_t)k->encrypted)
+        return SUF2_E_CONFLICTING_DUPLICATE;
+
+    const uint8_t *data = k->content;
+    suf2_status_t st = SUF2_OK;
+    if (k->encrypted) {
+        st = decrypt_block(s, b, k, plaintext);
+        if (st != SUF2_OK) goto done;
+        data = plaintext;
+    }
+
+    if (k->type == BLOCK_MANIFEST) {
+        if (!suf2_internal_equal_ct(s->manifest + original->target, data, original->useful))
+            st = SUF2_E_CONFLICTING_DUPLICATE;
+    } else {
+        uint8_t previous[128];
+        const suf2_staging_t *staging = s->cfg.staging;
+        for (uint32_t offset = 0; offset < original->useful;) {
+            uint32_t len = original->useful - offset < sizeof previous
+                               ? original->useful - offset
+                               : (uint32_t)sizeof previous;
+            st = staging->read(staging->ctx,
+                               original->target - s->cfg.target->execution_base + offset,
+                               previous, len);
+            if (st != SUF2_OK) {
+                st = SUF2_E_STORAGE;
+                break;
+            }
+            if (!suf2_internal_equal_ct(previous, data + offset, len)) {
+                st = SUF2_E_CONFLICTING_DUPLICATE;
+                break;
+            }
+            offset += len;
+        }
+        memset(previous, 0, sizeof previous);
+    }
+
+done:
+    memset(plaintext, 0, SUF2_MAX_CONTENT);
+    return st;
+}
+
+/**
+ * @brief Check whether a manifest byte range has not already been received.
+ * @param s Private session state containing the manifest coverage bitmap.
+ * @param offset First byte index to inspect.
+ * @param len Number of bytes in the range.
+ * @return `true` when none of the selected bytes are marked as covered.
+ */
 static bool manifest_range_free(const session_impl_t *s, uint32_t offset, uint32_t len)
 {
     for (uint32_t i = offset; i < offset + len; i++) {
@@ -282,7 +447,15 @@ static bool manifest_range_free(const session_impl_t *s, uint32_t offset, uint32
     return true;
 }
 
-/* Section 6.4: store the exact bytes and, once R is held, fix M within protected limits. */
+/**
+ * @brief Retain a nonoverlapping manifest fragment and derive its expected size.
+ * @param s Private session state to update.
+ * @param offset Manifest-relative destination offset.
+ * @param data Fragment bytes.
+ * @param len Number of bytes in @p data.
+ * @return SUF2_OK when retained, SUF2_E_MANIFEST_FORMAT for an invalid region
+ *         count, or SUF2_E_BLOCK_BOUNDS for bytes beyond the expected manifest.
+ */
 static suf2_status_t accept_fragment(session_impl_t *s, uint32_t offset, const uint8_t *data, uint32_t len)
 {
     memcpy(s->manifest + offset, data, len);
@@ -302,11 +475,19 @@ static suf2_status_t accept_fragment(session_impl_t *s, uint32_t offset, const u
     return SUF2_OK;
 }
 
+/**
+ * @brief Classify, validate, and retain one block in private session state.
+ * @param s Private session state to update.
+ * @param b One complete transport block.
+ * @param status Optional destination for a detailed rejection status.
+ * @return Sector result describing whether the block was ignored, staged,
+ *         duplicated, or rejected.
+ */
 static suf2_sector_result_t session_write_impl(session_impl_t *s, const uint8_t b[SUF2_BLOCK_SIZE],
                                                suf2_status_t *status)
 {
     blk_t k;
-    uint8_t fingerprint[SUF2_DIGEST_SIZE];
+    uint8_t plaintext[SUF2_MAX_CONTENT] = {0};
     /* Section 8.1 classification. */
     if (suf2_internal_rd32(b) != SUF2_MAGIC_START0 || suf2_internal_rd32(b + 4) != SUF2_MAGIC_START1 || suf2_internal_rd32(b + 508) != SUF2_MAGIC_END)
         return SUF2_SECTOR_IGNORED;
@@ -333,11 +514,11 @@ static suf2_sector_result_t session_write_impl(session_impl_t *s, const uint8_t 
         (k.key_id != s->master_key_id || !suf2_internal_equal_ct(k.salt, s->salt, SUF2_SALT_SIZE)))
         return fail(s, SUF2_E_PACKAGE_MISMATCH, status);
 
-    st = suf2_internal_sha256(b, SUF2_BLOCK_SIZE, NULL, 0, fingerprint);
-    if (st != SUF2_OK) return fail(s, st, status);
-    uint8_t *stored = s->cfg.fingerprints + (size_t)k.block_no * SUF2_DIGEST_SIZE;
     if (bit_get(s->cfg.bitmap, k.block_no)) {
-        if (!suf2_internal_equal_ct(fingerprint, stored, SUF2_DIGEST_SIZE)) return fail(s, SUF2_E_CONFLICTING_DUPLICATE, status);
+        block_desc_t original;
+        memcpy(&original, &s->cfg.blocks[k.block_no], sizeof original);
+        st = compare_duplicate(s, b, &k, &original, plaintext);
+        if (st != SUF2_OK) return fail(s, st, status);
         return SUF2_SECTOR_DUPLICATE;
     }
 
@@ -346,11 +527,10 @@ static suf2_sector_result_t session_write_impl(session_impl_t *s, const uint8_t 
         if (s->manifest_length && (uint64_t)k.target + k.useful > s->manifest_length)
             return fail(s, SUF2_E_BLOCK_BOUNDS, status);
         if (!manifest_range_free(s, k.target, k.useful)) return fail(s, SUF2_E_COVERAGE, status);
-    } else if (s->image_bytes + k.useful > s->cfg.policy->max_image_size) {
+    } else if (s->image_bytes + k.useful > s->cfg.target->max_image_size) {
         return fail(s, SUF2_E_POLICY_SIZE, status);
     }
 
-    uint8_t plaintext[SUF2_MAX_CONTENT] = {0};
     const uint8_t *data = k.content;
     if (k.encrypted) {
         st = decrypt_block(s, b, &k, plaintext);
@@ -362,7 +542,8 @@ static suf2_sector_result_t session_write_impl(session_impl_t *s, const uint8_t 
             s->began = true;
             if (stg->begin) st = stg->begin(stg->ctx);
         }
-        if (st == SUF2_OK && stg->write(stg->ctx, k.target - s->cfg.policy->execution_base, data, k.useful) != SUF2_OK)
+        if (st == SUF2_OK &&
+            stg->write(stg->ctx, k.target - s->cfg.target->execution_base, data, k.useful) != SUF2_OK)
             st = SUF2_E_STORAGE;
     } else if (st == SUF2_OK) {
         st = accept_fragment(s, k.target, data, k.useful);
@@ -370,9 +551,13 @@ static suf2_sector_result_t session_write_impl(session_impl_t *s, const uint8_t 
     memset(plaintext, 0, sizeof plaintext);
     if (st != SUF2_OK) return fail(s, st, status);
 
-    memcpy(stored, fingerprint, SUF2_DIGEST_SIZE);
     bit_set(s->cfg.bitmap, k.block_no);
-    block_desc_t descriptor = {.target = k.target, .useful = (uint16_t)k.useful, .type = (uint8_t)k.type};
+    block_desc_t descriptor = {
+        .target = k.target,
+        .useful = (uint16_t)k.useful,
+        .type = (uint8_t)k.type,
+        .encrypted = (uint8_t)k.encrypted,
+    };
     memcpy(&s->cfg.blocks[k.block_no], &descriptor, sizeof descriptor);
     if (k.type == BLOCK_IMAGE) {
         s->image_blocks++;
@@ -388,6 +573,13 @@ static suf2_sector_result_t session_write_impl(session_impl_t *s, const uint8_t 
     return SUF2_SECTOR_STAGED;
 }
     
+/**
+ * @brief Offer one complete transport block to an initialized session.
+ * @param s Initialized public session.
+ * @param b Exactly one block of transport data.
+ * @param status Optional destination for the detailed result status.
+ * @return Sector result from the receiver; invalid arguments are rejected.
+ */
 suf2_sector_result_t suf2_session_write(suf2_session_t *s, const uint8_t b[SUF2_BLOCK_SIZE],
                                         suf2_status_t *status)
 {
@@ -407,6 +599,14 @@ suf2_sector_result_t suf2_session_write(suf2_session_t *s, const uint8_t b[SUF2_
     return result;
 }
 
+/**
+ * @brief Forward a session reader request to its bound staging backend.
+ * @param ctx Public session pointer stored as the reader context.
+ * @param offset Target-relative byte offset.
+ * @param buf Destination for @p len bytes.
+ * @param len Number of bytes to read.
+ * @return Staging-reader status, or SUF2_E_ARGUMENT for invalid session data.
+ */
 static suf2_status_t staged_read(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
 {
     const suf2_session_t *s = (const suf2_session_t *)ctx;
@@ -418,6 +618,11 @@ static suf2_status_t staged_read(void *ctx, uint32_t offset, uint8_t *buf, uint3
     return impl.cfg.staging->read(impl.cfg.staging->ctx, offset, buf, len);
 }
 
+/**
+ * @brief Create a reader that delegates to the session's staging backend.
+ * @param s Initialized session that remains alive during reads.
+ * @return Reader using target-relative offsets and @p s as its context.
+ */
 suf2_reader_t suf2_session_staged_image(const suf2_session_t *s)
 {
     suf2_reader_t r = {(void *)s, staged_read};
@@ -426,10 +631,15 @@ suf2_reader_t suf2_session_staged_image(const suf2_session_t *s)
 
 /* ---- Candidate verification (section 9.1) ------------------------------ */
 
-/*
- * Image blocks in blockNo order must tile the signed regions exactly: the first
- * starts at S_0, each follows the previous one without overlap and stays inside
- * one region, and every region ends exactly at its signed length.
+/**
+ * @brief Ensure image blocks tile all signed regions in block-number order.
+ * @param s Private session state containing received block descriptors.
+ * @param info Parsed manifest with ordered, nonempty regions.
+ * @return SUF2_OK when blocks cover each region exactly; otherwise
+ *         SUF2_E_COVERAGE.
+ *
+ * Each region must begin at its signed start, continue without gaps or
+ * overlap, and end at its signed boundary.
  */
 static suf2_status_t check_image_map(const session_impl_t *s, const suf2_manifest_t *info)
 {
@@ -453,13 +663,22 @@ static suf2_status_t check_image_map(const session_impl_t *s, const suf2_manifes
     return SUF2_OK;
 }
 
+/**
+ * @brief Verify retained manifest, block coverage, and staged region digests.
+ * @param s Private session snapshot.
+ * @param handle Public session providing access to its staging reader.
+ * @param p Protected local acceptance policy.
+ * @param target Protected target window used for address checks and mapping.
+ * @return SUF2_OK when the complete candidate verifies; otherwise the first
+ *         block-count, coverage, policy, signature, storage, or digest error.
+ */
 static suf2_status_t verify_candidate(const session_impl_t *s, const suf2_session_t *handle,
-                                     const suf2_policy_t *p)
+                                     const suf2_policy_t *p, const suf2_target_t *target)
 {
     suf2_manifest_t info;
     if (s->manifest_blocks == 0 || s->image_blocks == 0) return SUF2_E_BLOCK_COUNT;
     if (s->manifest_length == 0 || s->manifest_covered != s->manifest_length) return SUF2_E_COVERAGE;
-    suf2_status_t st = suf2_internal_verify_manifest(s->manifest, s->manifest_length, p, &info);
+    suf2_status_t st = suf2_internal_verify_manifest(s->manifest, s->manifest_length, p, target, &info);
     if (st != SUF2_OK) return st;
     /* F <= M <= 432 F and R <= N <= L <= 432 N, in wide arithmetic. */
     if (s->manifest_length < s->manifest_blocks ||
@@ -470,16 +689,28 @@ static suf2_status_t verify_candidate(const session_impl_t *s, const suf2_sessio
     st = check_image_map(s, &info);
     if (st != SUF2_OK) return st;
     suf2_reader_t staged = suf2_session_staged_image(handle);
-    return suf2_internal_verify_regions(&info, p, &staged);
+    return suf2_internal_verify_regions(&info, target, &staged);
 }
 
-suf2_status_t suf2_verify_candidate(suf2_session_t *s, const suf2_policy_t *p)
+/**
+ * @brief Verify a complete candidate using the policy and target bound to it.
+ * @param s Complete initialized session.
+ * @param p Same policy object supplied during session initialization.
+ * @param target Same target object supplied during session initialization.
+ * @return SUF2_OK when candidate verification succeeds; SUF2_E_ARGUMENT for
+ *         invalid or mismatched inputs; otherwise the specific verification
+ *         or storage error.
+ */
+suf2_status_t suf2_verify_candidate(suf2_session_t *s, const suf2_policy_t *p,
+                                    const suf2_target_t *target)
 {
     session_impl_t impl;
-    if (!s || !p) return SUF2_E_ARGUMENT;
+    if (!s || !p || !target) return SUF2_E_ARGUMENT;
     session_load(s, &impl);
-    if (impl.marker != SESSION_MARKER || impl.state != SUF2_STATE_COMPLETE) return SUF2_E_ARGUMENT;
-    suf2_status_t st = verify_candidate(&impl, s, p);
+    if (impl.marker != SESSION_MARKER || impl.state != SUF2_STATE_COMPLETE ||
+        impl.cfg.policy != p || impl.cfg.target != target)
+        return SUF2_E_ARGUMENT;
+    suf2_status_t st = verify_candidate(&impl, s, p, target);
     if (st != SUF2_OK) {
         impl.state = SUF2_STATE_FAILED;
         impl.error = st;

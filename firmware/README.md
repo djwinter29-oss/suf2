@@ -3,14 +3,10 @@
 > **Status: prototype.** Built and tested on the host (unit tests and a flash
 > simulation) but not yet tried on real boards. Do not ship it in products.
 
-The receiver implements the region-table draft: a 512-byte block carries a
-transport header (kind, signing-key and master-key IDs, salt, tag), up to 432
-content bytes, and either image data or manifest bytes. The manifest names the
-product (up to 12 characters), signing key, family and up to four regions with
-SHA-256 digests, and carries an ECDSA P-256 low-S signature. Optional
-per-package AES-256-GCM uses a key derived with HKDF-SHA256 from a provisioned
-master key. The [specification](../docs/spec/suf2-specification.md) owns the
-exact contract; see [prototype support](../docs/status.md).
+The [specification](../docs/spec/suf2-specification.md) owns the wire format,
+cryptographic construction and receiver requirements. See
+[prototype support](../docs/status.md) for what the current implementation
+does and what remains unverified.
 
 Two receive strategies share one core. RP2 **programs each block into flash as it
 arrives**; ESP32-S3 **caches the whole package in PSRAM, verifies it, then writes
@@ -54,26 +50,47 @@ the RP2 boards. ESP32-S3 setup is described below. Ceedling unit tests also need
 
 ## The library
 
-The public headers define the receiver/verifier API and the crypto porting
-contract. You give the receiver a staging backend (write a 256-byte chunk,
-read bytes back) and a policy (product ID, the one load
-address the device accepts, the largest image, the trusted keys). Session
-configuration also supplies a completeness bitmap and 32 bytes of caller-owned
-fingerprint storage per block, including the manifest. This prototype keeps
-those fingerprints in RAM to detect changes to any original block field after
-decryption. A 1 MiB image needs 131,104 fingerprint bytes; it does not need an
-image-sized RAM cache. Account for this metadata when sizing a board integration.
+The [public headers](suf2/include/suf2/) separate shared types, block
+reception, verification, NOR storage, the virtual disk and the crypto-port
+contract. `suf2.h` remains an umbrella include; consumers can include
+`suf2_receiver.h` or `suf2_verification.h` when they need only those API roles.
+You give the receiver a staging backend (write image bytes and read them back),
+a policy (product/family identity, region-count limit, encryption requirements
+and trusted keys), and a separate target window (execution base, maximum image
+size and region alignment). Configure both from protected local settings and
+pass the same policy and target through reception, verification, installation
+and boot checks.
+
+Session configuration supplies a receipt bitmap and one opaque block
+descriptor per configured package block. Duplicate identity uses authenticated
+readback rather than retaining a digest for every block: image bytes must stay
+readable and unchanged in staging, while manifest fragments remain in session
+memory. This removes about 131 KiB of fingerprints for the configured
+4,200-block profile;
+it does not remove the need for stable staging reads. The RP2 and ESP32-S3
+examples explicitly cap reception at 4,200 blocks. Their descriptor arrays
+occupy 33,600 bytes and the bitmap 525 bytes; RP2 keeps these in static RAM and
+ESP32-S3 allocates them in PSRAM alongside its plaintext image cache. The RP2
+build can override the cap with `SUF2_MAX_PACKAGE_BLOCKS`. A profile with a
+different image size or producer blockization must choose and validate its own
+limit.
+
 Session and block-descriptor types are opaque caller-owned storage. Query
 progress with `suf2_session_get_info`; obtain the retained manifest with
 `suf2_session_get_manifest` only after candidate verification succeeds.
+The public region bound is fixed at compile time to keep structure sizes
+consistent across library and consumer translation units. The CMake targets are
+`suf2_core`, `suf2_store` and `suf2_disk`; the compatibility `suf2` interface
+target links all three.
 Then:
 
 1. Feed every 512-byte sector the host writes to `suf2_session_write`. It
    ignores anything that is not a SUF2 block.
 2. When the session is `SUF2_STATE_COMPLETE`, call `suf2_verify_candidate`.
    It rechecks the manifest, signature, policy and complete stored plaintext.
-3. Just before installing, call `suf2_verify_staged` again, and after
-   installing, `suf2_verify_boot` on the installed copy. Run
+3. Before installation from a separate staging backend, call
+   `suf2_verify_stored` with the same policy and target. After installing, call
+   `suf2_verify_boot` on the installed copy. Run
    `suf2_verify_boot` on every boot too.
 
 The public headers in `suf2/include/suf2/` define the firmware-facing API
@@ -84,8 +101,10 @@ have public APIs:
 - [suf2_store.h](suf2/include/suf2/suf2_store.h): staged NOR-flash installation,
   retained-manifest journal and commit record. It supports 4 KiB erase sectors
   and 256-byte programming units; provide read, erase and verified-program
-  callbacks, disjoint region offsets, and an erase bitmap. Initialization
-  validates the layout. The caller owns all buffers and state.
+  callbacks and disjoint region offsets. Sector updates preserve bytes outside
+  signed regions, and candidate slot mappings are checked before installation
+  invalidates metadata. Initialization validates the layout; the caller owns
+  the store state.
 - [suf2_disk.h](suf2/include/suf2/suf2_disk.h): virtual FAT16 drive with
   `SUF2INFO.TXT` and `STATUS.TXT`. Provide text renderers and a complete-sector
   receive callback. The USB stack stays outside the library.
@@ -93,6 +112,36 @@ have public APIs:
 These headers contain no platform, TinyUSB or Mbed TLS headers. Both helpers
 must be initialized before use, and calls on each context must be serialized.
 Partial disk writes must arrive in order without interleaving.
+
+### Documenting the SUF2 C code
+
+This convention applies to the portable SUF2 library's public headers in
+`suf2/include/suf2/` and its private implementation in `suf2/src/`; it does not
+prescribe comment style for board, host, or other firmware APIs. Document
+public declarations as caller-facing contracts. Also document private source
+functions, types, and non-obvious constants so the implementation's invariants
+and data flow can be followed without treating internals as public API. Give
+each function a concise `@brief`, and describe its parameters, return status,
+units, bounds, ownership, side effects, and relevant ordering requirements.
+Describe structure members and enum values beside their declarations. State
+whether a condition is checked by the library or is a caller obligation. Keep
+comments next to the code, and link to the specification for wire-format rules
+instead of duplicating them.
+
+Use this shape for functions and callbacks:
+
+```c
+/**
+ * @brief Short statement of the operation.
+ * @param value Meaning, units and valid range.
+ * @return Success result and conditions that produce an error.
+ */
+```
+
+For members and enumerators, use a short Doxygen `/**< ... */` comment beside
+the declaration. The public disk API in
+[suf2_disk.h](suf2/include/suf2/suf2_disk.h) is an example of documenting
+callback contracts, state ownership and transfer behavior.
 
 The core's embedded CMake target has no crypto implementation or Mbed TLS
 dependency. The [RP2 example port](boards/rp2/suf2-boot/port/README.md) owns the Mbed TLS
@@ -139,8 +188,9 @@ tools/firmware/build.sh --test-only              # Ceedling + native + simulatio
 
 Tests are in `suf2/tests/unit/`, and generated mocks, executables and JUnit
 reports go into ignored `build/ceedling-suf2/`. The tests exercise manifest
-parsing, crypto-error propagation and cleanup, storage bounds and erase
-tracking, and virtual-drive transfers.
+parsing, key-ID policy, product profile checks, crypto-error propagation and
+cleanup, storage bounds, sector-byte preservation, slot-map preflight and
+virtual-drive transfers.
 
 CMock does not verify cryptographic algorithms: the native tests below use
 the real Mbed TLS backend, and the RP2 simulation checks installation and
@@ -154,6 +204,25 @@ cmake -S firmware/suf2 -B build/suf2-native -G Ninja
 cmake --build build/suf2-native
 ctest --test-dir build/suf2-native --output-on-failure
 ```
+
+### Native sanitizers and fuzzing
+
+The standalone CMake build can run the native suite with AddressSanitizer and
+UndefinedBehaviorSanitizer, or build a bounded libFuzzer target with Clang:
+
+```sh
+cmake -S firmware/suf2 -B build/suf2-sanitize -DSUF2_ENABLE_SANITIZERS=ON
+cmake --build build/suf2-sanitize
+ctest --test-dir build/suf2-sanitize --output-on-failure
+
+CC=clang cmake -S firmware/suf2 -B build/suf2-fuzz -DSUF2_BUILD_FUZZER=ON
+cmake --build build/suf2-fuzz
+./build/suf2-fuzz/tests/suf2_fuzz -runs=10000
+```
+
+If the host cannot initialize AddressSanitizer's memory mapping, rerun with
+`-DSUF2_SANITIZERS=undefined` and report it as UBSan-only; it is not an
+AddressSanitizer result.
 
 ### Loader simulation
 

@@ -5,13 +5,19 @@
  * @file suf2_format.c
  * @brief Manifest parsing and package-format helper implementations.
  */
-#include "suf2/suf2.h"
+#include "suf2/suf2_types.h"
 
 #include <string.h>
 
 #include "suf2_common.h"
 #include "suf2_format.h"
 
+/**
+ * @brief Return the stable text name for a SUF2 status value.
+ * @param status Status code to name.
+ * @return Static, NUL-terminated status-name string; unrecognized values map
+ *         to `"UNKNOWN"`.
+ */
 const char *suf2_status_name(suf2_status_t status)
 {
     switch (status) {
@@ -42,6 +48,14 @@ const char *suf2_status_name(suf2_status_t status)
     return "UNKNOWN";
 }
 
+/**
+ * @brief Hash serialized manifest bytes and return the first 16 digest bytes.
+ * @param manifest Input bytes; they are hashed as-is without parsing.
+ * @param length Nonzero number of bytes at @p manifest.
+ * @param id Destination for the 16-byte package identifier.
+ * @return SUF2_OK on success, SUF2_E_ARGUMENT for missing inputs or zero
+ *         length, or a SHA-256 backend error.
+ */
 suf2_status_t suf2_package_id(const uint8_t *manifest, uint32_t length, uint8_t id[16])
 {
     uint8_t digest[SUF2_DIGEST_SIZE];
@@ -51,6 +65,15 @@ suf2_status_t suf2_package_id(const uint8_t *manifest, uint32_t length, uint8_t 
     return st;
 }
 
+/**
+ * @brief Hash a range by streaming bytes from a reader in bounded chunks.
+ * @param reader Reader with a valid callback.
+ * @param offset Starting byte offset.
+ * @param length Number of bytes to hash; the range must not overflow 32 bits.
+ * @param digest Destination for the resulting SHA-256 digest.
+ * @return SUF2_OK on success, SUF2_E_ARGUMENT for invalid inputs,
+ *         SUF2_E_STORAGE for a reader failure, or a crypto backend error.
+ */
 suf2_status_t suf2_internal_hash_range(const suf2_reader_t *reader, uint32_t offset, uint32_t length,
                                        uint8_t digest[SUF2_DIGEST_SIZE])
 {
@@ -70,12 +93,24 @@ suf2_status_t suf2_internal_hash_range(const suf2_reader_t *reader, uint32_t off
     return st != SUF2_OK ? st : fin;
 }
 
+/**
+ * @brief Test whether a byte is printable ASCII.
+ * @param c Byte to check.
+ * @return `true` for bytes in the printable ASCII range.
+ */
 static bool printable(uint8_t c)
 {
     return c >= 0x20 && c <= 0x7e;
 }
 
-/* Printable ASCII, then zeros to the end of the field. */
+/**
+ * @brief Validate a fixed-width printable name with zero padding.
+ * @param p Name bytes.
+ * @param size Width of the field in bytes.
+ * @param terminated Whether the printable name must leave room for a zero.
+ * @return `true` when the field contains printable ASCII followed only by
+ *         zero bytes and satisfies the termination requirement.
+ */
 static bool name_ok(const uint8_t *p, size_t size, bool terminated)
 {
     size_t i = 0;
@@ -84,6 +119,17 @@ static bool name_ok(const uint8_t *p, size_t size, bool terminated)
     return suf2_internal_all_zero(p + i, size - i);
 }
 
+/**
+ * @brief Decode and structurally validate a serialized manifest.
+ * @param m Serialized manifest bytes.
+ * @param length Number of bytes at @p m.
+ * @param out Optional destination for decoded manifest fields.
+ * @return SUF2_OK for a valid structure, SUF2_E_ARGUMENT for a NULL input,
+ *         or SUF2_E_MANIFEST_FORMAT for an invalid encoding or region table.
+ *
+ * This routine does not authenticate the signature or authorize the manifest
+ * against local policy.
+ */
 suf2_status_t suf2_manifest_parse(const uint8_t *m, uint32_t length, suf2_manifest_t *out)
 {
     suf2_manifest_t info;

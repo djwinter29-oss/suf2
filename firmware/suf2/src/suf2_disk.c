@@ -14,34 +14,58 @@
 
 #include "suf2/suf2_disk.h"
 
+/** @brief Sector size used by the virtual volume. */
 #define SECTOR_SIZE 512u
+/** @brief Sectors stored in each FAT cluster. */
 #define SECTORS_PER_CLUSTER 8u
-#define CLUSTERS 8000u /* enough to make this FAT16, not FAT12 */
+/** @brief Data-cluster count chosen for a FAT16 volume. */
+#define CLUSTERS 8000u
+/** @brief Reserved sectors before the FAT tables. */
 #define RESERVED_SECTORS 1u
+/** @brief Number of redundant FAT tables. */
 #define FAT_COUNT 2u
-#define FAT_SECTORS 32u /* (CLUSTERS + 2) * 2 bytes, rounded up */
+/** @brief Sectors occupied by each FAT table. */
+#define FAT_SECTORS 32u
+/** @brief Fixed number of root-directory entries. */
 #define ROOT_ENTRIES 64u
+/** @brief Number of sectors in the fixed-size root directory. */
 #define ROOT_SECTORS (ROOT_ENTRIES * 32u / SECTOR_SIZE)
+/** @brief First FAT sector LBA. */
 #define FAT_LBA RESERVED_SECTORS
+/** @brief First root-directory sector LBA. */
 #define ROOT_LBA (FAT_LBA + FAT_COUNT * FAT_SECTORS)
+/** @brief First data sector LBA. */
 #define DATA_LBA (ROOT_LBA + ROOT_SECTORS)
+/** @brief Exclusive end of the virtual volume in sectors. */
 #define TOTAL_SECTORS (DATA_LBA + CLUSTERS * SECTORS_PER_CLUSTER)
 
 _Static_assert((CLUSTERS + 2u) * 2u <= FAT_SECTORS * SECTOR_SIZE, "FAT too small");
 _Static_assert(TOTAL_SECTORS < 0x10000u, "use the 16-bit sector count");
 _Static_assert(TOTAL_SECTORS == SUF2_DISK_SECTOR_COUNT, "disk capacity mismatch");
 
+/** @brief DOS date value used for the volume's static directory entries. */
 #define FAT_DATE ((uint16_t)(((2025u - 1980u) << 9) | (1u << 5) | 1u))
 
+/** @brief Fixed-width FAT names for the information and status files. */
 static const char files[][11] = {"SUF2INFOTXT", "STATUS  TXT"};
+/** @brief Number of text files exposed in the root directory. */
 #define FILE_COUNT (sizeof files / sizeof files[0])
 
+/**
+ * @brief Encode a 16-bit value in little-endian order.
+ * @param p Destination with room for two bytes.
+ * @param v Value to encode.
+ */
 static void put16(uint8_t *p, uint16_t v)
 {
     p[0] = (uint8_t)v;
     p[1] = (uint8_t)(v >> 8);
 }
 
+/**
+ * @brief Render the virtual volume's boot sector.
+ * @param s Destination for one zero-initialized sector.
+ */
 static void boot_sector(uint8_t *s)
 {
     static const uint8_t head[] = {0xEB, 0x3C, 0x90, 'M', 'S', 'W', 'I', 'N', '4', '.', '1'};
@@ -65,6 +89,11 @@ static void boot_sector(uint8_t *s)
     s[511] = 0xAA;
 }
 
+/**
+ * @brief Render one sector of a FAT table.
+ * @param index Sector index within a FAT table.
+ * @param s Destination for one zero-initialized sector.
+ */
 static void fat_sector(uint32_t index, uint8_t *s)
 {
     if (index != 0) return;
@@ -73,6 +102,14 @@ static void fat_sector(uint32_t index, uint8_t *s)
     for (uint32_t i = 0; i < FILE_COUNT; i++) put16(s + 4 + 2 * i, 0xFFFF); /* one cluster each */
 }
 
+/**
+ * @brief Render one configured text file into the disk's scratch buffer.
+ * @param disk Initialized virtual disk.
+ * @param file Zero-based index into @c files.
+ * @param len Receives the number of rendered text bytes.
+ * @return SUF2_OK when the renderer fits in the scratch buffer; otherwise
+ *         SUF2_E_ARGUMENT.
+ */
 static suf2_status_t render_text(suf2_disk_t *disk, uint32_t file, size_t *len)
 {
     *len = file == 0 ? disk->cfg.info_text(disk->cfg.ctx, disk->text, sizeof disk->text) :
@@ -80,6 +117,13 @@ static suf2_status_t render_text(suf2_disk_t *disk, uint32_t file, size_t *len)
     return *len < sizeof disk->text ? SUF2_OK : SUF2_E_ARGUMENT;
 }
 
+/**
+ * @brief Render one root-directory sector and refresh file metadata.
+ * @param disk Initialized virtual disk and text-render scratch state.
+ * @param index Sector index within the root directory.
+ * @param s Destination for one zero-initialized sector.
+ * @return SUF2_OK on success or the text-renderer error.
+ */
 static suf2_status_t root_sector(suf2_disk_t *disk, uint32_t index, uint8_t *s)
 {
     if (index != 0) return SUF2_OK;
@@ -102,6 +146,13 @@ static suf2_status_t root_sector(suf2_disk_t *disk, uint32_t index, uint8_t *s)
     return SUF2_OK;
 }
 
+/**
+ * @brief Render one sector from a text file's cluster.
+ * @param disk Initialized virtual disk and text-render scratch state.
+ * @param index Sector index relative to the data area.
+ * @param s Destination for one zero-initialized sector.
+ * @return SUF2_OK on success or the text-renderer error.
+ */
 static suf2_status_t data_sector(suf2_disk_t *disk, uint32_t index, uint8_t *s)
 {
     uint32_t cluster = index / SECTORS_PER_CLUSTER;
@@ -114,6 +165,13 @@ static suf2_status_t data_sector(suf2_disk_t *disk, uint32_t index, uint8_t *s)
     return SUF2_OK;
 }
 
+/**
+ * @brief Render a complete volume sector selected by its logical block address.
+ * @param disk Initialized virtual disk.
+ * @param lba Logical block address within the virtual volume.
+ * @param s Destination for one sector.
+ * @return SUF2_OK on success or a configured text-renderer error.
+ */
 static suf2_status_t render_sector(suf2_disk_t *disk, uint32_t lba, uint8_t *s)
 {
     memset(s, 0, SECTOR_SIZE);
@@ -124,6 +182,12 @@ static suf2_status_t render_sector(suf2_disk_t *disk, uint32_t lba, uint8_t *s)
     return SUF2_OK;
 }
 
+/**
+ * @brief Bind validated callbacks and reset partial-sector write state.
+ * @param disk Caller-owned virtual-disk state.
+ * @param cfg Text renderers and complete-sector receive callback.
+ * @return SUF2_OK on success; SUF2_E_ARGUMENT for missing required pointers.
+ */
 suf2_status_t suf2_disk_init(suf2_disk_t *disk, const suf2_disk_config_t *cfg)
 {
     if (!disk || !cfg || !cfg->info_text || !cfg->status_text || !cfg->on_sector) return SUF2_E_ARGUMENT;
@@ -132,6 +196,17 @@ suf2_status_t suf2_disk_init(suf2_disk_t *disk, const suf2_disk_config_t *cfg)
     return SUF2_OK;
 }
 
+/**
+ * @brief Read an arbitrary byte range from the synthesized FAT16 volume.
+ * @param disk Initialized virtual disk.
+ * @param lba Starting logical block address.
+ * @param offset Starting byte offset within the first sector.
+ * @param buffer Destination for @p size bytes.
+ * @param size Number of bytes to read; the complete range must remain within
+ *        the virtual volume.
+ * @return SUF2_OK on success, SUF2_E_ARGUMENT for an invalid range, or a
+ *         text-renderer error.
+ */
 suf2_status_t suf2_disk_read(suf2_disk_t *disk, uint32_t lba, uint32_t offset,
                              uint8_t *buffer, uint32_t size)
 {
@@ -150,6 +225,17 @@ suf2_status_t suf2_disk_read(suf2_disk_t *disk, uint32_t lba, uint32_t offset,
     return SUF2_OK;
 }
 
+/**
+ * @brief Collect arbitrary host writes and forward each completed sector.
+ * @param disk Initialized virtual disk.
+ * @param offset Starting byte offset in the write stream.
+ * @param buffer Source bytes, or NULL only when @p size is zero.
+ * @param size Number of bytes to consume.
+ * @return SUF2_OK on success, or SUF2_E_ARGUMENT for an invalid range.
+ *
+ * The disk layer does not interpret filesystem structures. Each fully
+ * assembled sector is passed to the configured callback in write order.
+ */
 suf2_status_t suf2_disk_write(suf2_disk_t *disk, uint32_t offset, const uint8_t *buffer, uint32_t size)
 {
     if (!disk || (!buffer && size) || offset > UINT32_MAX - size) return SUF2_E_ARGUMENT;

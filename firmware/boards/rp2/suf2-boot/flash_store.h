@@ -19,9 +19,6 @@ extern suf2_staging_t flash_staging;
 /* Must succeed before using any storage API. */
 suf2_status_t flash_store_init(void);
 
-/* Forget which slot sectors were erased; call with every session reset. */
-void flash_store_session_reset(void);
-
 suf2_reader_t flash_store_app_reader(void);
 
 /* Reads the META sector. The manifest is copied out for PENDING and COMMITTED. */
@@ -32,4 +29,5 @@ suf2_status_t flash_store_read_meta(uint8_t manifest[SUF2_MAX_MANIFEST_SIZE], ui
  * Boot-verify the programmed slot, journal the manifest and write the commit
  * record. Safe to call again after a power loss: it finishes a PENDING journal.
  */
-suf2_status_t flash_store_commit(const uint8_t *manifest, uint32_t length, const suf2_policy_t *policy);
+suf2_status_t flash_store_commit(const uint8_t *manifest, uint32_t length, const suf2_policy_t *policy,
+                                 const suf2_target_t *target);

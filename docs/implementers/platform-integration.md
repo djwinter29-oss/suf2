@@ -2,6 +2,10 @@
 
 These are preliminary notes for applying the generic [secure boot trust-chain requirements](../reference/trust-chain.md) to candidate SUF2 demo platforms. They are not evidence of a verified-boot claim. Each claim must be checked against the selected chip documentation, actual device configuration and integration tests.
 
+Use the [responsibility allocation](../security/security-design.md#responsibility-allocation)
+to distinguish SUF2 library checks from bootloader integration and hardware
+obligations.
+
 Reference integrations are in [firmware/](../../firmware/README.md). They show the update and boot checks; they do not provision chip security features.
 
 These integrations use the previous contiguous transport draft (flags 0/1, a

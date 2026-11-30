@@ -29,7 +29,7 @@
 #include "tusb.h"
 
 #define APP_BASE (0x10000000u + SUF2_APP_OFFSET)
-#define MAX_BLOCKS (SUF2_MAX_IMAGE_SIZE / 256u + 8u)
+#define MAX_BLOCKS SUF2_MAX_PACKAGE_BLOCKS
 #define MAX_KEYS 4
 
 uint8_t sim_flash[SUF2_FLASH_SIZE];
@@ -40,12 +40,12 @@ static bool cut_clean; /* the cut operation changes nothing instead of finishing
 static bool armed; /* count only a copy's or resume's flash operations */
 static jmp_buf power_lost;
 static suf2_session_t session;
-static uint8_t bitmap[(MAX_BLOCKS + 7u) / 8u];
-static uint8_t fingerprints[MAX_BLOCKS * SUF2_DIGEST_SIZE];
+static uint8_t bitmap[SUF2_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
 static suf2_block_t blocks[MAX_BLOCKS];
 static suf2_signing_key_t keys[MAX_KEYS];
-static suf2_policy_t policy = {.max_image_size = SUF2_MAX_IMAGE_SIZE, .region_alignment = 4096,
-                               .max_regions = SUF2_MAX_REGIONS, .keys = keys};
+static suf2_policy_t policy = {.max_regions = SUF2_MAX_REGIONS, .keys = keys};
+static suf2_target_t target = {.execution_base = APP_BASE, .max_image_size = SUF2_MAX_IMAGE_SIZE,
+                               .region_alignment = 4096};
 
 static bool cut_next(void)
 {
@@ -136,13 +136,11 @@ static int cmd_copy(const char *path)
     fclose(f);
 
     const suf2_session_config_t cfg = {
-        .staging = &flash_staging, .bitmap = bitmap, .bitmap_size = sizeof bitmap, .policy = &policy,
-        .fingerprints = fingerprints, .fingerprints_size = sizeof fingerprints,
+        .staging = &flash_staging, .bitmap = bitmap, .bitmap_size = sizeof bitmap,
+        .policy = &policy, .target = &target,
         .blocks = blocks, .blocks_capacity = MAX_BLOCKS,
     };
     if (suf2_session_init(&session, &cfg) != SUF2_OK) return 3;
-    flash_store_session_reset();
-
     if (setjmp(power_lost)) {
         printf("{\"result\":\"POWER_CUT\",\"ops\":%ld}\n", flash_ops);
         return 0;
@@ -165,13 +163,13 @@ static int cmd_copy(const char *path)
     int n = snprintf(report, sizeof report, "{\"state\":%d,\"error\":\"%s\"", (int)info.state,
                      suf2_status_name(info.error));
     if (info.state == SUF2_STATE_COMPLETE) {
-        suf2_status_t st = suf2_verify_candidate(&session, &policy);
+        suf2_status_t st = suf2_verify_candidate(&session, &policy, &target);
         n += snprintf(report + n, sizeof report - n, ",\"verify\":\"%s\"", suf2_status_name(st));
         if (st == SUF2_OK) {
             const uint8_t *manifest;
             uint32_t manifest_length;
             st = suf2_session_get_manifest(&session, &manifest, &manifest_length);
-            if (st == SUF2_OK) st = flash_store_commit(manifest, manifest_length, &policy);
+            if (st == SUF2_OK) st = flash_store_commit(manifest, manifest_length, &policy, &target);
             n += snprintf(report + n, sizeof report - n, ",\"commit\":\"%s\"", suf2_status_name(st));
         }
     }
@@ -197,7 +195,7 @@ static int cmd_boot(void)
             return 0;
         }
         armed = true;
-        suf2_status_t st = flash_store_commit(manifest, length, &policy);
+        suf2_status_t st = flash_store_commit(manifest, length, &policy, &target);
         armed = false;
         printf(",\"resume\":\"%s\"", suf2_status_name(st));
         read_status = flash_store_read_meta(manifest, &length, &m);
@@ -209,7 +207,8 @@ static int cmd_boot(void)
     }
     if (m == META_COMMITTED) {
         suf2_reader_t app = flash_store_app_reader();
-        printf(",\"boot\":\"%s\"", suf2_status_name(suf2_verify_boot(manifest, length, &policy, &app, NULL)));
+        printf(",\"boot\":\"%s\"", suf2_status_name(suf2_verify_boot(manifest, length, &policy, &target,
+                                                                      &app, NULL)));
     }
     printf("}\n");
     return 0;
@@ -236,7 +235,6 @@ int main(int argc, char **argv)
 {
     const char *flash_path = NULL;
     int i = 1;
-    policy.execution_base = APP_BASE;
     for (; i + 1 < argc && argv[i][0] == '-'; i += 2) {
         const char *a = argv[i], *v = argv[i + 1];
         if (!strcmp(a, "--flash")) flash_path = v;
