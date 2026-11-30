@@ -1,9 +1,13 @@
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../boards/rp2/suf2-boot/port"
     "${CMAKE_CURRENT_BINARY_DIR}/suf2-port")
 target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
+set(_demo "${CMAKE_CURRENT_SOURCE_DIR}/../../boards/rp2/suf2-boot")
 
-add_executable(suf2_harness suf2_harness.c)
-target_link_libraries(suf2_harness PRIVATE suf2)
+add_executable(suf2_harness suf2_harness.c
+    "${_demo}/receiver.c" "${_demo}/image_check.c" "${_demo}/slot_store.c" "${_demo}/key_lookup.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../boards/rp2/suf2-boot/port/suf2_key_mbedtls.c")
+target_include_directories(suf2_harness PRIVATE "${_demo}")
+target_link_libraries(suf2_harness PRIVATE suf2 suf2_mbedtls)
 target_compile_options(suf2_harness PRIVATE -Wall -Wextra -Werror)
 if (SUF2_ENABLE_SANITIZERS)
     target_compile_options(suf2_harness PRIVATE -fsanitize=${SUF2_SANITIZERS} -fno-omit-frame-pointer)

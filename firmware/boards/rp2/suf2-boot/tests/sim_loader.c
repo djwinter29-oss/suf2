@@ -27,6 +27,8 @@
 #include "loader.h"
 #include "suf2_board_config.h"
 #include "tusb.h"
+#include "key_lookup.h"
+#include "receiver.h"
 
 #define APP_BASE (0x10000000u + SUF2_APP_OFFSET)
 #define MAX_BLOCKS SUF2_MAX_PACKAGE_BLOCKS
@@ -39,13 +41,23 @@ static long flash_ops;
 static bool cut_clean; /* the cut operation changes nothing instead of finishing half */
 static bool armed; /* count only a copy's or resume's flash operations */
 static jmp_buf power_lost;
-static suf2_session_t session;
-static uint8_t bitmap[SUF2_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
-static suf2_block_t blocks[MAX_BLOCKS];
-static suf2_signing_key_t keys[MAX_KEYS];
-static suf2_policy_t policy = {.max_regions = SUF2_MAX_REGIONS, .keys = keys};
-static suf2_target_t target = {.execution_base = APP_BASE, .max_image_size = SUF2_MAX_IMAGE_SIZE,
+static boot_session_t session;
+static uint8_t bitmap[BOOT_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
+static boot_block_t blocks[MAX_BLOCKS];
+static boot_signing_key_t keys[MAX_KEYS];
+static boot_policy_t policy = {.max_regions = SUF2_MAX_REGIONS, .keys = keys};
+static boot_target_t target = {.execution_base = APP_BASE, .max_image_size = SUF2_MAX_IMAGE_SIZE,
                                .region_alignment = 4096};
+
+suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
+{
+    return boot_key_public(&policy, id, key);
+}
+
+suf2_key_result_t suf2_get_encryption_key(uint32_t id, const uint8_t *salt, uint8_t *key)
+{
+    return boot_key_encryption(&policy, id, salt, key);
+}
 
 static bool cut_next(void)
 {
@@ -81,7 +93,7 @@ bool tud_msc_set_sense(uint8_t lun, uint8_t key, uint8_t asc, uint8_t ascq)
 
 void loader_on_sector(const uint8_t sector[512])
 {
-    (void)suf2_session_write(&session, sector, NULL);
+    (void)boot_session_write(&session, sector, NULL);
 }
 
 void loader_on_unmount(void) {}
@@ -93,12 +105,8 @@ size_t loader_info_text(char *buf, size_t size)
 
 size_t loader_status_text(char *buf, size_t size)
 {
-    suf2_session_info_t info;
-    suf2_status_t status = suf2_session_get_info(&session, &info);
-    if (status != SUF2_OK)
-        return (size_t)snprintf(buf, size, "Session status unavailable: %s\r\n", suf2_status_name(status));
-    return (size_t)snprintf(buf, size, "Session state %d, %u of %u blocks\r\n", (int)info.state,
-                            (unsigned)info.received, (unsigned)info.num_blocks);
+    return (size_t)snprintf(buf, size, "Session state %d, %u of %u blocks\r\n", (int)session.state,
+                            (unsigned)session.received, (unsigned)session.num_blocks);
 }
 
 static int hex_bytes(const char *s, uint8_t *out, size_t n)
@@ -135,41 +143,41 @@ static int cmd_copy(const char *path)
     size_t len = fread(file, 1, sizeof file, f);
     fclose(f);
 
-    const suf2_session_config_t cfg = {
+    const boot_session_config_t cfg = {
         .staging = &flash_staging, .bitmap = bitmap, .bitmap_size = sizeof bitmap,
         .policy = &policy, .target = &target,
         .blocks = blocks, .blocks_capacity = MAX_BLOCKS,
     };
-    if (suf2_session_init(&session, &cfg) != SUF2_OK) return 3;
+    if (boot_session_init(&session, &cfg) != SUF2_OK) return 3;
     if (setjmp(power_lost)) {
         printf("{\"result\":\"POWER_CUT\",\"ops\":%ld}\n", flash_ops);
         return 0;
     }
     armed = true;
 
-    /* Like a host: some FAT metadata first, then the file in 4 KB clusters. */
+    /* Like a host: FAT metadata, then clusters split across USB callbacks. */
     uint8_t meta[512];
     memset(meta, 0xA5, sizeof meta);
     tud_msc_write10_cb(0, 1, 0, meta, sizeof meta);
     for (size_t off = 0; off < len; off += 4096) {
         size_t n = len - off < 4096 ? len - off : 4096;
-        tud_msc_write10_cb(0, (uint32_t)(1000 + off / 512), 0, file + off, (uint32_t)n);
+        uint32_t lba = (uint32_t)(1000 + off / 512);
+        uint32_t first = n < 127 ? (uint32_t)n : 127;
+        if (tud_msc_write10_cb(0, lba, 0, file + off, first) != (int32_t)first ||
+            tud_msc_write10_cb(0, lba, first, file + off + first, (uint32_t)n - first) !=
+                (int32_t)((uint32_t)n - first))
+            return 3;
     }
     tud_msc_write10_cb(0, 65, 0, meta, sizeof meta);
 
-    suf2_session_info_t info;
-    if (suf2_session_get_info(&session, &info) != SUF2_OK) return 3;
     char report[160];
-    int n = snprintf(report, sizeof report, "{\"state\":%d,\"error\":\"%s\"", (int)info.state,
-                     suf2_status_name(info.error));
-    if (info.state == SUF2_STATE_COMPLETE) {
-        suf2_status_t st = suf2_verify_candidate(&session, &policy, &target);
-        n += snprintf(report + n, sizeof report - n, ",\"verify\":\"%s\"", suf2_status_name(st));
-        if (st == SUF2_OK) {
-            const uint8_t *manifest;
-            uint32_t manifest_length;
-            st = suf2_session_get_manifest(&session, &manifest, &manifest_length);
-            if (st == SUF2_OK) st = flash_store_commit(manifest, manifest_length, &policy, &target);
+    int n = snprintf(report, sizeof report, "{\"state\":%d,\"error\":\"%s\"", (int)session.state,
+                     suf2_status_name(session.error));
+    if (session.state == BOOT_STATE_COMPLETE) {
+        suf2_status_t st = flash_store_finish(&session);
+        n += snprintf(report + n, sizeof report - n, ",\"verify\":\"%s\"",
+                      session.verified ? "OK" : suf2_status_name(st));
+        if (session.verified) {
             n += snprintf(report + n, sizeof report - n, ",\"commit\":\"%s\"", suf2_status_name(st));
         }
     }
@@ -206,8 +214,8 @@ static int cmd_boot(void)
         printf(",\"meta_after\":\"%s\"", meta_name(m));
     }
     if (m == META_COMMITTED) {
-        suf2_reader_t app = flash_store_app_reader();
-        printf(",\"boot\":\"%s\"", suf2_status_name(suf2_verify_boot(manifest, length, &policy, &target,
+        boot_reader_t app = flash_store_app_reader();
+        printf(",\"boot\":\"%s\"", suf2_status_name(boot_verify_image(manifest, length, &policy, &target,
                                                                       &app, NULL)));
     }
     printf("}\n");

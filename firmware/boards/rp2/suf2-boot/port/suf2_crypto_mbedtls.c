@@ -6,7 +6,7 @@
 #include "mbedtls/gcm.h"
 #include "mbedtls/platform_util.h"
 #include "mbedtls/sha256.h"
-#include "suf2/suf2_crypto.h"
+#include "suf2/suf2_crypto_port.h"
 
 _Static_assert(sizeof(mbedtls_sha256_context) <= SUF2_SHA256_CTX_SIZE, "SUF2_SHA256_CTX_SIZE too small");
 _Static_assert(sizeof(mbedtls_gcm_context) <= SUF2_GCM_CTX_SIZE, "SUF2_GCM_CTX_SIZE too small");

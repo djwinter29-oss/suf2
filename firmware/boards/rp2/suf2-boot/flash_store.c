@@ -7,11 +7,11 @@
 #include "pico/platform.h"
 #include "suf2_board_config.h"
 
-_Static_assert(FLASH_SECTOR_SIZE == SUF2_STORE_SECTOR_SIZE, "unsupported flash erase unit");
-_Static_assert(FLASH_PAGE_SIZE == SUF2_STORE_PAGE_SIZE, "unsupported flash program unit");
+_Static_assert(FLASH_SECTOR_SIZE == BOOT_STORE_SECTOR_SIZE, "unsupported flash erase unit");
+_Static_assert(FLASH_PAGE_SIZE == BOOT_STORE_PAGE_SIZE, "unsupported flash program unit");
 
-static suf2_store_t store;
-suf2_staging_t flash_staging;
+static boot_store_t store;
+boot_staging_t flash_staging;
 
 static const uint8_t *xip(uint32_t offset)
 {
@@ -55,31 +55,36 @@ static suf2_status_t program_flash(void *ctx, uint32_t offset, const uint8_t *da
 
 suf2_status_t flash_store_init(void)
 {
-    const suf2_store_config_t cfg = {
+    const boot_store_config_t cfg = {
         .flash_size = SUF2_FLASH_SIZE,
         .meta_offset = SUF2_META_OFFSET,
         .app_offset = SUF2_APP_OFFSET,
         .slot_size = SUF2_SLOT_SIZE,
         .read = read_flash, .erase = erase_flash, .program = program_flash,
     };
-    suf2_status_t st = suf2_store_init(&store, &cfg);
-    if (st == SUF2_OK) flash_staging = suf2_store_sink(&store);
+    suf2_status_t st = boot_store_init(&store, &cfg);
+    if (st == SUF2_OK) flash_staging = boot_store_sink(&store);
     return st;
 }
 
-suf2_reader_t flash_store_app_reader(void)
+boot_reader_t flash_store_app_reader(void)
 {
-    return suf2_store_app_reader(&store);
+    return boot_store_app_reader(&store);
 }
 
 suf2_status_t flash_store_read_meta(uint8_t manifest[SUF2_MAX_MANIFEST_SIZE], uint32_t *length,
                                     meta_state_t *state)
 {
-    return suf2_store_read_meta(&store, manifest, length, state);
+    return boot_store_read_meta(&store, manifest, length, state);
 }
 
-suf2_status_t flash_store_commit(const uint8_t *manifest, uint32_t length, const suf2_policy_t *policy,
-                                 const suf2_target_t *target)
+suf2_status_t flash_store_commit(const uint8_t *manifest, uint32_t length, const boot_policy_t *policy,
+                                 const boot_target_t *target)
 {
-    return suf2_store_commit(&store, manifest, length, policy, target);
+    return boot_store_commit(&store, manifest, length, policy, target);
+}
+
+suf2_status_t flash_store_finish(boot_session_t *session)
+{
+    return boot_store_finish(&store, session);
 }

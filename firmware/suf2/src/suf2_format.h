@@ -8,8 +8,10 @@
 #ifndef SUF2_FORMAT_H
 #define SUF2_FORMAT_H
 
+#include "suf2/suf2_types.h"
+
 /** @brief Fixed-width manifest creator-name field size. */
-#define SUF2_CREATOR_SIZE 16u
+#define SUF2_CREATOR_SIZE SUF2_CREATOR_NAME_SIZE
 
 /** @brief First UF2 block start marker. */
 #define SUF2_MAGIC_START0 0x32465553u

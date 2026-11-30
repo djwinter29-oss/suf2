@@ -13,12 +13,15 @@
 :paths:
   :test:
     - tests/unit/**
+    - tests/integration/**
   :source:
     - src/**
+    - ../boards/rp2/suf2-boot
   :include:
     - include
     - include/suf2
     - src
+    - ../boards/rp2/suf2-boot
 
 :flags:
   :test:

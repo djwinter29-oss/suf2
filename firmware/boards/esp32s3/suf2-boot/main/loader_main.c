@@ -13,44 +13,55 @@
 #include "suf2_keys.h"
 #include "suf2_master_keys.h"
 #include "usb.h"
+#include "key_lookup.h"
+#include "receiver.h"
 
 #define MAX_BLOCKS SUF2_MAX_PACKAGE_BLOCKS
 
 static const char *TAG = "suf2";
-static suf2_store_t store;
-static suf2_session_t session;
+static boot_store_t store;
+static boot_session_t session;
 static suf2_disk_t disk;
-static suf2_staging_t staging;
-static suf2_reader_t candidate;
-static uint8_t bitmap[SUF2_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
+static boot_staging_t staging;
+static uint8_t bitmap[BOOT_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
 static uint8_t *image;         /* PSRAM: SUF2_SLOT_SIZE bytes of plaintext */
-static suf2_block_t *blocks;   /* PSRAM */
+static boot_block_t *blocks;   /* PSRAM */
 static SemaphoreHandle_t lock;
 static bool installing;
 static suf2_status_t last_error;
 
-static suf2_status_t check_profile(void *ctx, const suf2_manifest_t *manifest,
-                                   const suf2_target_t *profile_target)
+static suf2_status_t check_profile(void *ctx, const boot_manifest_t *manifest,
+                                   const boot_target_t *profile_target)
 {
     (void)ctx;
-    return manifest->region_count == 1 && manifest->regions[0].start == profile_target->execution_base
+    return manifest->region_count == 1 && boot_region_start(manifest, 0) == profile_target->execution_base
                ? SUF2_OK
                : SUF2_E_POLICY_ADDRESS;
 }
 
 /* Native-container profile: one region, the whole BIN at the execution window base. */
-static const suf2_policy_t policy = {
+static const boot_policy_t policy = {
     .product_name = SUF2_PRODUCT_NAME_INIT, .family_id = SUF2_FAMILY_ID,
     .max_regions = 1,
     .keys = suf2_trusted_keys, .key_count = SUF2_TRUSTED_KEY_COUNT,
     .master_keys = suf2_master_keys, .master_key_count = SUF2_MASTER_KEY_COUNT,
     .profile_check = check_profile,
 };
-static const suf2_target_t target = {
+static const boot_target_t target = {
     .execution_base = SUF2_EXECUTION_BASE,
     .max_image_size = SUF2_SLOT_SIZE,
-    .region_alignment = SUF2_STORE_SECTOR_SIZE,
+    .region_alignment = BOOT_STORE_SECTOR_SIZE,
 };
+
+suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
+{
+    return boot_key_public(&policy, id, key);
+}
+
+suf2_key_result_t suf2_get_encryption_key(uint32_t id, const uint8_t *salt, uint8_t *key)
+{
+    return boot_key_encryption(&policy, id, salt, key);
+}
 
 static suf2_status_t ram_write(void *ctx, uint32_t offset, const uint8_t *data, uint32_t len)
 {
@@ -92,45 +103,23 @@ static size_t status_text(void *ctx, char *buf, size_t size)
 {
     (void)ctx;
     xSemaphoreTake(lock, portMAX_DELAY);
-    suf2_session_info_t info;
-    suf2_status_t status = suf2_session_get_info(&session, &info);
-    int n;
-    if (status != SUF2_OK) {
-        n = snprintf(buf, size, "Session status unavailable: %s\r\n", suf2_status_name(status));
-    } else {
-        n = snprintf(buf, size, "State: %s\r\nReceived: %lu of %lu blocks\r\nLast error: %s\r\n"
-            "After a failed copy, eject the drive and copy again\r\n",
-            installing ? "installing" : info.state == SUF2_STATE_FAILED ? "failed" : "ready/receiving",
-            (unsigned long)info.received, (unsigned long)info.num_blocks, suf2_status_name(last_error));
-    }
+    int n = snprintf(buf, size, "State: %s\r\nReceived: %lu of %lu blocks\r\nLast error: %s\r\n"
+        "After a failed copy, eject the drive and copy again\r\n",
+        installing ? "installing" : session.state == BOOT_STATE_FAILED ? "failed" : "ready/receiving",
+        (unsigned long)session.received, (unsigned long)session.num_blocks, suf2_status_name(last_error));
     xSemaphoreGive(lock);
     return n < 0 ? size : (size_t)n < size ? (size_t)n : size - 1;
 }
 
-static void on_sector(void *ctx, const uint8_t sector[SUF2_BLOCK_SIZE])
+static void on_sector(const uint8_t sector[SUF2_BLOCK_SIZE])
 {
-    (void)ctx;
     xSemaphoreTake(lock, portMAX_DELAY);
-    suf2_session_info_t info;
-    suf2_status_t status = suf2_session_get_info(&session, &info);
-    if (status != SUF2_OK) {
-        last_error = status;
-        ESP_LOGE(TAG, "session status: %s", suf2_status_name(status));
-        xSemaphoreGive(lock);
-        return;
-    }
-    bool idle = info.state == SUF2_STATE_IDLE;
+    bool idle = session.state == BOOT_STATE_IDLE;
     suf2_status_t write_status;
-    suf2_sector_result_t result = suf2_session_write(&session, sector, &write_status);
-    status = suf2_session_get_info(&session, &info);
-    if (status != SUF2_OK) {
-        last_error = status;
-        ESP_LOGE(TAG, "session status: %s", suf2_status_name(status));
-    } else {
-        if (idle && result == SUF2_SECTOR_STAGED) last_error = SUF2_OK;
-        if (result == SUF2_SECTOR_REJECTED && info.state == SUF2_STATE_FAILED) last_error = info.error;
-    }
-    if (result == SUF2_SECTOR_REJECTED) ESP_LOGW(TAG, "receiver: %s", suf2_status_name(write_status));
+    boot_sector_result_t result = boot_session_write(&session, sector, &write_status);
+    if (idle && result == BOOT_SECTOR_STAGED) last_error = SUF2_OK;
+    if (result == BOOT_SECTOR_REJECTED) last_error = session.error;
+    if (result == BOOT_SECTOR_REJECTED) ESP_LOGW(TAG, "receiver: %s", suf2_status_name(write_status));
     xSemaphoreGive(lock);
 }
 
@@ -138,7 +127,7 @@ static void on_unmount(void)
 {
     xSemaphoreTake(lock, portMAX_DELAY);
     if (!installing) {
-        suf2_session_reset(&session);
+        boot_session_reset(&session);
     }
     xSemaphoreGive(lock);
 }
@@ -153,52 +142,38 @@ void app_main(void)
     check(suf2_esp32_store_init(&store));
     uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
     uint32_t length = 0;
-    suf2_meta_state_t meta;
-    suf2_status_t status = suf2_store_read_meta(&store, manifest, &length, &meta);
-    if (status == SUF2_OK && meta == SUF2_META_PENDING) {
+    boot_meta_state_t meta;
+    suf2_status_t status = boot_store_read_meta(&store, manifest, &length, &meta);
+    if (status == SUF2_OK && meta == BOOT_META_PENDING) {
         /* Power was lost after the copy but before the commit record. */
-        status = suf2_store_commit(&store, manifest, length, &policy, &target);
+        status = boot_store_commit(&store, manifest, length, &policy, &target);
         if (status == SUF2_OK) esp_restart();
     }
     if (status != SUF2_OK) {
         last_error = status;
         ESP_LOGE(TAG, "recovery: %s", suf2_status_name(status));
     }
-    staging = (suf2_staging_t){.write = ram_write, .read = ram_read};
-    candidate = (suf2_reader_t){.read = ram_read};
-    const suf2_session_config_t config = {
+    staging = (boot_staging_t){.write = ram_write, .read = ram_read};
+    const boot_session_config_t config = {
         .staging = &staging, .bitmap = bitmap, .bitmap_size = sizeof bitmap,
         .policy = &policy, .target = &target,
         .blocks = blocks, .blocks_capacity = MAX_BLOCKS,
     };
-    check(suf2_session_init(&session, &config));
-    const suf2_disk_config_t disk_config = {.info_text = info_text, .status_text = status_text, .on_sector = on_sector};
+    check(boot_session_init(&session, &config));
+    const suf2_disk_config_t disk_config = {.info_text = info_text, .status_text = status_text};
     check(suf2_disk_init(&disk, &disk_config));
-    ESP_ERROR_CHECK(suf2_usb_start(&disk, on_unmount));
+    ESP_ERROR_CHECK(suf2_usb_start(&disk, on_sector, on_unmount));
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(100));
         xSemaphoreTake(lock, portMAX_DELAY);
-        suf2_session_info_t info;
-        status = suf2_session_get_info(&session, &info);
-        if (status != SUF2_OK) {
-            last_error = status;
-            ESP_LOGE(TAG, "session status: %s", suf2_status_name(status));
-        } else if (info.state == SUF2_STATE_COMPLETE && last_error == SUF2_OK) {
+        if (session.state == BOOT_STATE_COMPLETE && last_error == SUF2_OK) {
             installing = true;
             /* Authenticate the whole cached package first; flash is untouched until it passes. */
-            status = suf2_verify_candidate(&session, &policy, &target);
-            const uint8_t *manifest = NULL;
-            uint32_t manifest_length = 0;
-            if (status == SUF2_OK)
-                status = suf2_session_get_manifest(&session, &manifest, &manifest_length);
-            if (status == SUF2_OK)
-                status = suf2_store_install(&store, manifest, manifest_length, &policy, &target, &candidate);
+            status = boot_store_finish(&store, &session);
             if (status == SUF2_OK) esp_restart();
             last_error = status;
             if (status != SUF2_OK) {
-                suf2_status_t abort_status = suf2_session_abort(&session, status);
-                if (abort_status != SUF2_OK)
-                    ESP_LOGE(TAG, "session abort: %s", suf2_status_name(abort_status));
+                boot_session_abort(&session, status);
             }
             installing = false;
             ESP_LOGE(TAG, "install: %s", suf2_status_name(status));

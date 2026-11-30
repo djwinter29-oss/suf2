@@ -5,10 +5,8 @@
  * @file suf2_disk.c
  * @brief Virtual FAT16 update-drive implementation.
  *
- * A read-only-looking FAT16 drive, built on the fly. It holds two text files
- * and nothing else. Every sector the host writes, wherever it lands, goes to
- * the SUF2 session; the session ignores anything that is not a SUF2 block, so
- * file system metadata written by the host is harmless.
+ * A FAT16 read view built on the fly, holding two text files. Host writes and
+ * receiver dispatch belong to the bootloader integration, not this module.
  */
 #include <string.h>
 
@@ -183,16 +181,15 @@ static suf2_status_t render_sector(suf2_disk_t *disk, uint32_t lba, uint8_t *s)
 }
 
 /**
- * @brief Bind validated callbacks and reset partial-sector write state.
+ * @brief Bind validated text-render callbacks.
  * @param disk Caller-owned virtual-disk state.
- * @param cfg Text renderers and complete-sector receive callback.
+ * @param cfg Information and status text renderers.
  * @return SUF2_OK on success; SUF2_E_ARGUMENT for missing required pointers.
  */
 suf2_status_t suf2_disk_init(suf2_disk_t *disk, const suf2_disk_config_t *cfg)
 {
-    if (!disk || !cfg || !cfg->info_text || !cfg->status_text || !cfg->on_sector) return SUF2_E_ARGUMENT;
+    if (!disk || !cfg || !cfg->info_text || !cfg->status_text) return SUF2_E_ARGUMENT;
     disk->cfg = *cfg;
-    memset(disk->write_buf, 0, sizeof disk->write_buf);
     return SUF2_OK;
 }
 
@@ -221,30 +218,6 @@ suf2_status_t suf2_disk_read(suf2_disk_t *disk, uint32_t lba, uint32_t offset,
         if (st != SUF2_OK) return st;
         memcpy(buffer + done, disk->sector + in, n);
         done += n;
-    }
-    return SUF2_OK;
-}
-
-/**
- * @brief Collect arbitrary host writes and forward each completed sector.
- * @param disk Initialized virtual disk.
- * @param offset Starting byte offset in the write stream.
- * @param buffer Source bytes, or NULL only when @p size is zero.
- * @param size Number of bytes to consume.
- * @return SUF2_OK on success, or SUF2_E_ARGUMENT for an invalid range.
- *
- * The disk layer does not interpret filesystem structures. Each fully
- * assembled sector is passed to the configured callback in write order.
- */
-suf2_status_t suf2_disk_write(suf2_disk_t *disk, uint32_t offset, const uint8_t *buffer, uint32_t size)
-{
-    if (!disk || (!buffer && size) || offset > UINT32_MAX - size) return SUF2_E_ARGUMENT;
-    for (uint32_t done = 0; done < size;) {
-        uint32_t in = (offset + done) % SECTOR_SIZE;
-        uint32_t n = SECTOR_SIZE - in < size - done ? SECTOR_SIZE - in : size - done;
-        memcpy(disk->write_buf + in, buffer + done, n);
-        done += n;
-        if (in + n == SECTOR_SIZE) disk->cfg.on_sector(disk->cfg.ctx, disk->write_buf);
     }
     return SUF2_OK;
 }

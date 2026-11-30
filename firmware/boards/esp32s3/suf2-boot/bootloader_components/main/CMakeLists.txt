@@ -2,9 +2,9 @@ get_filename_component(_repo "${CMAKE_CURRENT_LIST_DIR}/../../../../../.." REALP
 get_filename_component(_generated "${SDKCONFIG}" DIRECTORY)
 set(_port "${CMAKE_CURRENT_LIST_DIR}/../../port")
 idf_component_register(
-    SRCS "boot_select.c" "${_port}/crypto_boot.c" "${_port}/flash_port.c"
-        "${_repo}/firmware/suf2/src/suf2_format.c" "${_repo}/firmware/suf2/src/suf2_verify.c"
-        "${_repo}/firmware/suf2/src/suf2_store.c"
+    SRCS "boot_select.c" "${_port}/crypto_boot.c" "${_port}/key_boot.c" "${_port}/flash_port.c"
+        "${_repo}/firmware/suf2/src/suf2_format.c" "${_repo}/firmware/suf2/src/suf2_manifest.c"
+        "${_port}/image_check.c" "${_port}/slot_store.c" "${_port}/key_lookup.c"
     INCLUDE_DIRS "${_repo}/firmware/suf2/include" "${_port}" "${_generated}/generated"
     PRIV_INCLUDE_DIRS "${_repo}/firmware/suf2/src"
     REQUIRES bootloader bootloader_support micro-ecc spi_flash)

@@ -3,7 +3,7 @@
 #include "bootloader_sha.h"
 #include "uECC.h"
 #include "uECC_verify_antifault.h"
-#include "suf2/suf2_crypto.h"
+#include "suf2/suf2_crypto_port.h"
 
 suf2_status_t suf2_sha256_start(suf2_sha256_t *ctx)
 {

@@ -6,7 +6,7 @@
  * @brief Native end-to-end harness for SUF2 package reception and storage.
  *
  * Native harness for the SUF2 core. Feeds a stream of 512-byte sectors into a
- * session over simulated NOR and checks the result with the reusable store.
+ * demo receiver over simulated NOR and checks the result with the private slot store.
  * Prints one JSON object.
  *
  *   suf2_harness --stream FILE --product NAME --family N --base ADDR
@@ -14,19 +14,38 @@
  *                [--strategy flash|ram] [--capacity N] [--max-size N] [--bitmap-bytes N]
  *                [--max-regions N] [--alignment N] [--require-encryption]
  *                [--tamper-installed OFFSET] [--fail-after N] [--installed-out FILE]
+ *                [--corrupt-program]
  *
  * Strategies match the boards: "flash" programs the application slot as each
  * block arrives (RP2); "ram" fills a RAM buffer and installs it after
  * verification (ESP32-S3). Master-key files hold exactly the 32-byte K_master
  * so secrets never appear on a command line. --fail-after makes flash
  * mutations fail after N operations once reception ends, then retries.
+ * --corrupt-program silently corrupts one application write to check the
+ * installed-image verification barrier.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "suf2/suf2.h"
-#include "suf2/suf2_store.h"
+#include "image_check.h"
+#include "receiver.h"
+#include "slot_store.h"
+#include "key_lookup.h"
+
+static const boot_policy_t *key_policy;
+static unsigned public_key_lookups;
+
+suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
+{
+    public_key_lookups++;
+    return boot_key_public(key_policy, id, key);
+}
+
+suf2_key_result_t suf2_get_encryption_key(uint32_t id, const uint8_t *salt, uint8_t *key)
+{
+    return boot_key_encryption(key_policy, id, salt, key);
+}
 
 typedef struct {
     uint8_t *data;
@@ -35,6 +54,8 @@ typedef struct {
 
 static long fail_after = -1;
 static unsigned mutations;
+static bool corrupt_program;
+static uint32_t app_offset;
 
 static suf2_status_t flash_erase(void *ctx, uint32_t offset, uint32_t len)
 {
@@ -55,6 +76,10 @@ static suf2_status_t flash_program(void *ctx, uint32_t offset, const uint8_t *da
     for (uint32_t i = 0; i < len; i++) {
         if ((r->data[offset + i] & data[i]) != data[i]) return SUF2_E_STORAGE;
         r->data[offset + i] &= data[i];
+    }
+    if (corrupt_program && offset >= app_offset && len) {
+        r->data[offset] ^= 1;
+        corrupt_program = false;
     }
     return SUF2_OK;
 }
@@ -105,10 +130,10 @@ static const char *split_id(const char *text, uint32_t *id)
 int main(int argc, char **argv)
 {
     const char *stream_path = NULL, *installed_out = NULL;
-    suf2_signing_key_t keys[4];
-    suf2_master_key_t masters[4];
-    suf2_policy_t policy = {0};
-    suf2_target_t target = {0};
+    boot_signing_key_t keys[4];
+    boot_master_key_t masters[4];
+    boot_policy_t policy = {0};
+    boot_target_t target = {0};
     uint32_t capacity = 64 * 1024, bitmap_bytes = 64;
     long tamper = -1, inject = -1;
     bool ram_strategy = false;
@@ -126,6 +151,10 @@ int main(int argc, char **argv)
         const char *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--require-encryption")) {
             policy.require_encryption = true;
+            continue;
+        }
+        if (!strcmp(a, "--corrupt-program")) {
+            corrupt_program = true;
             continue;
         }
         if (!v) usage();
@@ -148,7 +177,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--strategy")) ram_strategy = !strcmp(v, "ram");
         else if (!strcmp(a, "--master-file")) {
             if (policy.master_key_count == 4) usage();
-            suf2_master_key_t *k = &masters[policy.master_key_count];
+            boot_master_key_t *k = &masters[policy.master_key_count];
             const char *path = split_id(v, &k->id);
             FILE *key_file = fopen(path, "rb");
             if (!key_file) { perror(path); return 2; }
@@ -158,12 +187,13 @@ int main(int argc, char **argv)
             policy.master_key_count++;
         } else if (!strcmp(a, "--key")) {
             if (policy.key_count == 4) usage();
-            suf2_signing_key_t *k = &keys[policy.key_count];
+            boot_signing_key_t *k = &keys[policy.key_count];
             if (hex_bytes(split_id(v, &k->id), k->public_key, SUF2_PUBLIC_KEY_SIZE)) usage();
             policy.key_count++;
         } else usage();
     }
     if (!stream_path || capacity % 4096) usage();
+    key_policy = &policy;
 
     FILE *f = fopen(stream_path, "rb");
     if (!f) { perror(stream_path); return 2; }
@@ -172,28 +202,29 @@ int main(int argc, char **argv)
     ram_t candidate = {malloc(capacity), capacity};
     uint32_t max_blocks = bitmap_bytes * 8;
     uint8_t *bitmap = calloc(1, bitmap_bytes);
-    suf2_block_t *descriptors = calloc(max_blocks, sizeof *descriptors);
+    boot_block_t *descriptors = calloc(max_blocks, sizeof *descriptors);
     if (!flash.data || !candidate.data || !bitmap || !descriptors) {
         fprintf(stderr, "allocation failed\n");
         return 2;
     }
     memset(flash.data, 0xff, flash.size);
     memset(candidate.data, 0xff, candidate.size);
-    suf2_store_t store;
-    const suf2_store_config_t store_cfg = {
+    boot_store_t store;
+    const boot_store_config_t store_cfg = {
         .ctx = &flash, .flash_size = flash.size, .meta_offset = 0, .app_offset = 4096, .slot_size = capacity,
         .read = ram_read, .erase = flash_erase, .program = flash_program,
     };
-    if (suf2_store_init(&store, &store_cfg) != SUF2_OK) return 2;
-    suf2_staging_t sink = suf2_store_sink(&store);
-    if (ram_strategy) sink = (suf2_staging_t){.ctx = &candidate, .write = ram_write, .read = ram_read};
-    suf2_session_config_t cfg = {
+    app_offset = store_cfg.app_offset;
+    if (boot_store_init(&store, &store_cfg) != SUF2_OK) return 2;
+    boot_staging_t sink = boot_store_sink(&store);
+    if (ram_strategy) sink = (boot_staging_t){.ctx = &candidate, .write = ram_write, .read = ram_read};
+    boot_session_config_t cfg = {
         .staging = &sink, .policy = &policy, .target = &target,
         .bitmap = bitmap, .bitmap_size = bitmap_bytes,
         .blocks = descriptors, .blocks_capacity = max_blocks,
     };
-    suf2_session_t session;
-    if (suf2_session_init(&session, &cfg) != SUF2_OK) return 2;
+    boot_session_t session;
+    if (boot_session_init(&session, &cfg) != SUF2_OK) return 2;
 
     /* One letter per sector: Ignored, Staged, Duplicate, Rejected. */
     char results[4096] = "";
@@ -202,9 +233,9 @@ int main(int argc, char **argv)
     uint8_t sector[SUF2_BLOCK_SIZE];
     while (fread(sector, 1, sizeof sector, f) == sizeof sector) {
         suf2_status_t st;
-        suf2_sector_result_t r = suf2_session_write(&session, sector, &st);
+        boot_sector_result_t r = boot_session_write(&session, sector, &st);
         if (nres + 1 < sizeof results) results[nres++] = "ISDR"[r];
-        if (r == SUF2_SECTOR_REJECTED && strlen(reports) + 40 < sizeof reports) {
+        if (r == BOOT_SECTOR_REJECTED && strlen(reports) + 40 < sizeof reports) {
             if (reports[0]) strcat(reports, ",");
             strcat(reports, "\"");
             strcat(reports, suf2_status_name(st));
@@ -218,49 +249,33 @@ int main(int argc, char **argv)
     static const char *meta_names[] = {"EMPTY", "PENDING", "COMMITTED"};
     const char *verify = "-", *boot = "-", *install = "-", *retry = "-", *meta_name = "-";
     unsigned install_mutations = 0;
-    suf2_session_info_t session_info;
-    if (suf2_session_get_info(&session, &session_info) != SUF2_OK) {
-        fprintf(stderr, "could not query receiver session\n");
-        return 2;
-    }
-    if (session_info.state == SUF2_STATE_COMPLETE) {
-        suf2_status_t st = suf2_verify_candidate(&session, &policy, &target);
-        verify = suf2_status_name(st);
-        if (st == SUF2_OK) {
+    if (session.state == BOOT_STATE_COMPLETE) {
+        mutations = 0;
+        fail_after = inject;
+        suf2_status_t st = boot_store_finish(&store, &session);
+        install_mutations = mutations;
+        verify = session.verified ? "OK" : suf2_status_name(st);
+        if (session.verified) {
             uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
             uint32_t manifest_length;
-            const uint8_t *session_manifest;
-            st = suf2_session_get_manifest(&session, &session_manifest, &manifest_length);
-            suf2_meta_state_t meta;
-            suf2_reader_t candidate_reader = {&candidate, ram_read};
-            mutations = 0;
-            fail_after = inject;
-            if (st == SUF2_OK) {
-                if (!ram_strategy) {
-                    st = suf2_store_commit(&store, session_manifest, manifest_length, &policy, &target);
-                } else {
-                    st = suf2_store_install(&store, session_manifest, manifest_length, &policy, &target,
-                                            &candidate_reader);
-                }
-            }
+            boot_meta_state_t meta;
             install = suf2_status_name(st);
-            install_mutations = mutations;
-            suf2_status_t read_meta = suf2_store_read_meta(&store, manifest, &manifest_length, &meta);
+            suf2_status_t read_meta = boot_store_read_meta(&store, manifest, &manifest_length, &meta);
             meta_name = read_meta == SUF2_OK ? meta_names[meta] : suf2_status_name(read_meta);
             fail_after = -1;
-            if (st != SUF2_OK && read_meta == SUF2_OK && meta == SUF2_META_PENDING) {
-                st = suf2_store_commit(&store, manifest, manifest_length, &policy, &target);
+            if (st != SUF2_OK && read_meta == SUF2_OK && meta == BOOT_META_PENDING) {
+                st = boot_store_commit(&store, manifest, manifest_length, &policy, &target);
                 retry = suf2_status_name(st);
             }
             if (st == SUF2_OK) {
-                suf2_policy_t boot_policy = policy;
+                boot_policy_t boot_policy = policy;
                 boot_policy.master_keys = NULL;
                 boot_policy.master_key_count = 0;
                 if (tamper >= 0 && (uint32_t)tamper < capacity) flash.data[store_cfg.app_offset + tamper] ^= 0x01;
-                read_meta = suf2_store_read_meta(&store, manifest, &manifest_length, &meta);
-                suf2_reader_t reader = suf2_store_app_reader(&store);
-                boot = read_meta == SUF2_OK && meta == SUF2_META_COMMITTED
-                    ? suf2_status_name(suf2_verify_boot(manifest, manifest_length, &boot_policy, &target,
+                read_meta = boot_store_read_meta(&store, manifest, &manifest_length, &meta);
+                boot_reader_t reader = boot_store_app_reader(&store);
+                boot = read_meta == SUF2_OK && meta == BOOT_META_COMMITTED
+                    ? suf2_status_name(boot_verify_image(manifest, manifest_length, &boot_policy, &target,
                                                         &reader, NULL))
                     : "NOT_COMMITTED";
                 if (installed_out) {
@@ -276,19 +291,15 @@ int main(int argc, char **argv)
         /* A failed or incomplete session must not leave an eligible image. */
         uint8_t manifest[SUF2_MAX_MANIFEST_SIZE];
         uint32_t manifest_length;
-        suf2_meta_state_t meta;
-        if (meta_name[0] == '-' && suf2_store_read_meta(&store, manifest, &manifest_length, &meta) == SUF2_OK)
+        boot_meta_state_t meta;
+        if (meta_name[0] == '-' && boot_store_read_meta(&store, manifest, &manifest_length, &meta) == SUF2_OK)
             meta_name = meta_names[meta];
-    }
-    if (suf2_session_get_info(&session, &session_info) != SUF2_OK) {
-        fprintf(stderr, "could not query receiver session\n");
-        return 2;
     }
     printf("{\"results\":\"%s\",\"reports\":[%s],\"state\":\"%s\",\"error\":\"%s\","
            "\"verify\":\"%s\",\"boot\":\"%s\",\"install\":\"%s\",\"retry\":\"%s\","
-           "\"meta\":\"%s\",\"mutations\":%u,\"reception_mutations\":%u}\n",
-           results, reports, states[session_info.state], suf2_status_name(session_info.error), verify, boot,
-           install, retry, meta_name, install_mutations, reception_mutations);
+           "\"meta\":\"%s\",\"mutations\":%u,\"reception_mutations\":%u,\"public_key_lookups\":%u}\n",
+           results, reports, states[session.state], suf2_status_name(session.error), verify, boot,
+           install, retry, meta_name, install_mutations, reception_mutations, public_key_lookups);
     free(flash.data);
     free(candidate.data);
     free(bitmap);

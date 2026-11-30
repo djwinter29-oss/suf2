@@ -19,7 +19,9 @@
 #include "boot_jump.h"
 #include "flash_store.h"
 #include "loader.h"
-#include "suf2/suf2.h"
+#include "image_check.h"
+#include "receiver.h"
+#include "key_lookup.h"
 #include "suf2_app.h"
 #include "suf2_board_config.h"
 #include "suf2_keys.h"
@@ -39,7 +41,7 @@ typedef enum {
     PHASE_FAILED,
 } phase_t;
 
-static const suf2_policy_t policy = {
+static const boot_policy_t policy = {
     .product_name = SUF2_PRODUCT_NAME_INIT,
     .family_id = SUF2_FAMILY_ID,
     .max_regions = SUF2_MAX_REGIONS,
@@ -49,15 +51,25 @@ static const suf2_policy_t policy = {
     .master_keys = suf2_master_keys,
     .master_key_count = SUF2_MASTER_KEY_COUNT,
 };
-static const suf2_target_t target = {
+static const boot_target_t target = {
     .execution_base = APP_BASE,
     .max_image_size = SUF2_MAX_IMAGE_SIZE,
-    .region_alignment = SUF2_STORE_SECTOR_SIZE,
+    .region_alignment = BOOT_STORE_SECTOR_SIZE,
 };
 
-static suf2_session_t session;
-static uint8_t bitmap[SUF2_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
-static suf2_block_t blocks[MAX_BLOCKS];
+suf2_key_result_t suf2_get_public_key(uint32_t id, uint8_t *key)
+{
+    return boot_key_public(&policy, id, key);
+}
+
+suf2_key_result_t suf2_get_encryption_key(uint32_t id, const uint8_t *salt, uint8_t *key)
+{
+    return boot_key_encryption(&policy, id, salt, key);
+}
+
+static boot_session_t session;
+static uint8_t bitmap[BOOT_SESSION_BITMAP_BYTES(MAX_BLOCKS)];
+static boot_block_t blocks[MAX_BLOCKS];
 static phase_t phase = PHASE_WAITING;
 static suf2_status_t last_error = SUF2_OK;
 static const char *last_error_where = "";
@@ -86,7 +98,7 @@ static void fail(const char *where, suf2_status_t st)
 
 static void session_restart(void)
 {
-    suf2_session_reset(&session);
+    boot_session_reset(&session);
     phase = PHASE_WAITING;
 }
 
@@ -107,8 +119,8 @@ static void __attribute__((noreturn)) reboot(void)
 
 static bool try_boot_app(const uint8_t *manifest, uint32_t length)
 {
-    suf2_reader_t app = flash_store_app_reader();
-    suf2_status_t st = suf2_verify_boot(manifest, length, &policy, &target, &app, NULL);
+    boot_reader_t app = flash_store_app_reader();
+    suf2_status_t st = boot_verify_image(manifest, length, &policy, &target, &app, NULL);
     if (st != SUF2_OK) {
         note_error("boot check", st);
         return false;
@@ -124,17 +136,12 @@ static bool try_boot_app(const uint8_t *manifest, uint32_t length)
 void loader_on_sector(const uint8_t sector[512])
 {
     suf2_status_t st = SUF2_OK;
-    suf2_sector_result_t r = suf2_session_write(&session, sector, &st);
-    if (r == SUF2_SECTOR_IGNORED) return;
+    boot_sector_result_t r = boot_session_write(&session, sector, &st);
+    if (r == BOOT_SECTOR_IGNORED) return;
     last_write_ms = now_ms();
-    if (r == SUF2_SECTOR_STAGED && phase == PHASE_WAITING) phase = PHASE_RECEIVING;
-    suf2_session_info_t info;
-    st = suf2_session_get_info(&session, &info);
-    if (st != SUF2_OK) {
-        fail("session status", st);
-    } else if (info.state == SUF2_STATE_FAILED && phase != PHASE_FAILED) {
-        fail("receive", info.error);
-    }
+    if (r == BOOT_SECTOR_STAGED && phase == PHASE_WAITING) phase = PHASE_RECEIVING;
+    if (session.state == BOOT_STATE_FAILED && phase != PHASE_FAILED)
+        fail("receive", session.error);
 }
 
 void loader_on_unmount(void)
@@ -181,17 +188,13 @@ size_t loader_status_text(char *buf, size_t size)
 {
     char id[2 * PACKAGE_ID_SIZE + 1];
     int n;
-    suf2_session_info_t info;
-    suf2_status_t status = suf2_session_get_info(&session, &info);
-    if (status != SUF2_OK)
-        return (size_t)snprintf(buf, size, "Session status unavailable: %s\r\n", suf2_status_name(status));
     switch (phase) {
     case PHASE_WAITING:
         n = snprintf(buf, size, "Ready: copy a .suf2 file to this drive\r\n");
         break;
     case PHASE_RECEIVING:
-        n = snprintf(buf, size, "Receiving: %lu of %lu blocks\r\n", (unsigned long)info.received,
-                     (unsigned long)info.num_blocks);
+        n = snprintf(buf, size, "Receiving: %lu of %lu blocks\r\n", (unsigned long)session.received,
+                     (unsigned long)session.num_blocks);
         break;
     case PHASE_COMMITTING:
         n = snprintf(buf, size, "Verifying and committing\r\n");
@@ -250,7 +253,7 @@ static void reenumerate(void)
 
 static void update_mode(void)
 {
-    static const suf2_session_config_t cfg = {
+    static const boot_session_config_t cfg = {
         .staging = &flash_staging,
         .bitmap = bitmap,
         .bitmap_size = sizeof bitmap,
@@ -259,7 +262,7 @@ static void update_mode(void)
         .blocks = blocks,
         .blocks_capacity = MAX_BLOCKS,
     };
-    suf2_status_t st = suf2_session_init(&session, &cfg);
+    suf2_status_t st = boot_session_init(&session, &cfg);
     if (st == SUF2_OK) st = msc_disk_init();
     if (st != SUF2_OK) {
         note_error("startup", st);
@@ -273,27 +276,16 @@ static void update_mode(void)
         uint32_t t = now_ms();
         led_update(t);
 
-        suf2_session_info_t info;
-        st = suf2_session_get_info(&session, &info);
-        if (st != SUF2_OK) {
-            fail("session status", st);
-            continue;
-        }
-        if (info.state == SUF2_STATE_COMPLETE && phase != PHASE_FAILED) {
+        if (session.state == BOOT_STATE_COMPLETE && phase != PHASE_FAILED) {
             tud_task(); /* let the host see the last write complete */
-            st = suf2_verify_candidate(&session, &policy, &target);
-            if (st != SUF2_OK) {
+            phase = PHASE_COMMITTING;
+            st = flash_store_finish(&session);
+            if (st == SUF2_OK) reboot();
+            if (!session.verified) {
                 fail("verification", st);
                 continue;
             }
-            phase = PHASE_COMMITTING;
-            const uint8_t *manifest;
-            uint32_t manifest_length;
-            st = suf2_session_get_manifest(&session, &manifest, &manifest_length);
-            if (st == SUF2_OK) st = flash_store_commit(manifest, manifest_length, &policy, &target);
-            if (st == SUF2_OK) reboot();
-            suf2_status_t abort_status = suf2_session_abort(&session, st);
-            if (abort_status != SUF2_OK) note_error("session abort", abort_status);
+            boot_session_abort(&session, st);
             fail("commit", st);
             last_write_ms = now_ms();
         }
@@ -329,7 +321,7 @@ int main(void)
         note_error("resume commit", st);
         entry_reason = "an interrupted commit could not be finished";
     } else if (boot_meta == META_COMMITTED) {
-        suf2_package_id(manifest, manifest_length, installed_id);
+        boot_package_id(manifest, manifest_length, installed_id);
         if (requested) {
             entry_reason = "requested by the application";
         } else if (!try_boot_app(manifest, manifest_length)) {

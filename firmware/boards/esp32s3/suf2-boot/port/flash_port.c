@@ -16,7 +16,7 @@ static bool within(uint32_t offset, uint32_t len, uint32_t start, uint32_t size)
 
 static bool writable(uint32_t offset, uint32_t len)
 {
-    return within(offset, len, SUF2_META_OFFSET, SUF2_STORE_SECTOR_SIZE) ||
+    return within(offset, len, SUF2_META_OFFSET, BOOT_STORE_SECTOR_SIZE) ||
            within(offset, len, SUF2_APP_OFFSET, SUF2_SLOT_SIZE);
 }
 
@@ -44,7 +44,7 @@ static suf2_status_t read_flash(void *ctx, uint32_t offset, uint8_t *buf, uint32
 static suf2_status_t erase_flash(void *ctx, uint32_t offset, uint32_t len)
 {
     (void)ctx;
-    if (!writable(offset, len) || offset % SUF2_STORE_SECTOR_SIZE || len % SUF2_STORE_SECTOR_SIZE)
+    if (!writable(offset, len) || offset % BOOT_STORE_SECTOR_SIZE || len % BOOT_STORE_SECTOR_SIZE)
         return SUF2_E_STORAGE;
 #ifdef BOOTLOADER_BUILD
     return bootloader_flash_erase_range(offset, len) == ESP_OK ? SUF2_OK : SUF2_E_STORAGE;
@@ -55,11 +55,11 @@ static suf2_status_t erase_flash(void *ctx, uint32_t offset, uint32_t len)
 
 static suf2_status_t program_flash(void *ctx, uint32_t offset, const uint8_t *data, uint32_t len)
 {
-    if (!writable(offset, len) || offset % SUF2_STORE_PAGE_SIZE || len % SUF2_STORE_PAGE_SIZE)
+    if (!writable(offset, len) || offset % BOOT_STORE_PAGE_SIZE || len % BOOT_STORE_PAGE_SIZE)
         return SUF2_E_STORAGE;
-    uint32_t words[SUF2_STORE_PAGE_SIZE / 4];
-    uint8_t check[SUF2_STORE_PAGE_SIZE];
-    for (uint32_t off = 0; off < len; off += SUF2_STORE_PAGE_SIZE) {
+    uint32_t words[BOOT_STORE_PAGE_SIZE / 4];
+    uint8_t check[BOOT_STORE_PAGE_SIZE];
+    for (uint32_t off = 0; off < len; off += BOOT_STORE_PAGE_SIZE) {
         memcpy(words, data + off, sizeof words);
 #ifdef BOOTLOADER_BUILD
         esp_err_t result = bootloader_flash_write(offset + off, words, sizeof words, false);
@@ -72,13 +72,13 @@ static suf2_status_t program_flash(void *ctx, uint32_t offset, const uint8_t *da
     return SUF2_OK;
 }
 
-suf2_status_t suf2_esp32_store_init(suf2_store_t *store)
+suf2_status_t suf2_esp32_store_init(boot_store_t *store)
 {
-    const suf2_store_config_t cfg = {
+    const boot_store_config_t cfg = {
         .flash_size = SUF2_FLASH_SIZE, .meta_offset = SUF2_META_OFFSET,
         .app_offset = SUF2_APP_OFFSET,
         .slot_size = SUF2_SLOT_SIZE,
         .read = read_flash, .erase = erase_flash, .program = program_flash,
     };
-    return suf2_store_init(store, &cfg);
+    return boot_store_init(store, &cfg);
 }

@@ -3,19 +3,22 @@
 
 /**
  * @file test_suf2.c
- * @brief Unit tests for manifest parsing, session reception and verification.
+ * @brief Retained native regressions for shared demo reception and verification.
  */
 #include <string.h>
 
 #include "unity.h"
-#include "suf2/suf2.h"
-#include "mock_suf2_crypto.h"
-#include "suf2_format.h"
-#include "suf2_verify.h"
+#include "image_check.h"
+#include "receiver.h"
+#include "mock_suf2_crypto_port.h"
+#include "mock_suf2_key_port.h"
+#include "update_helpers.h"
 
 TEST_SOURCE_FILE("suf2_format.c")
-TEST_SOURCE_FILE("suf2_verify.c")
+TEST_SOURCE_FILE("image_check.c")
+TEST_SOURCE_FILE("suf2_manifest.c")
 TEST_SOURCE_FILE("suf2_session.c")
+TEST_SOURCE_FILE("receiver.c")
 
 #define BASE 0x10020000u
 
@@ -48,18 +51,9 @@ void setUp(void)
 
 void tearDown(void) {}
 
-void test_manifest_parse_returns_regions_and_total_length(void)
-{
-    suf2_manifest_t parsed;
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_manifest_parse(manifest, sizeof manifest, &parsed));
-    TEST_ASSERT_EQUAL_UINT32(2, parsed.region_count);
-    TEST_ASSERT_EQUAL_UINT32(150, parsed.included_length);
-    TEST_ASSERT_EQUAL_HEX32(BASE + 0x2000, parsed.regions[1].start);
-    TEST_ASSERT_EQUAL_HEX32(0x12345678, parsed.family_id);
-}
-
 static void expect_manifest_signature(void)
 {
+    suf2_get_public_key_ExpectAnyArgsAndReturn(SUF2_KEY_OK);
     suf2_sha256_start_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_sha256_update_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_sha256_update_ExpectAnyArgsAndReturn(SUF2_OK);
@@ -69,60 +63,61 @@ static void expect_manifest_signature(void)
 
 void test_target_window_accepts_multiple_regions_and_rejects_one_outside(void)
 {
-    const suf2_signing_key_t signing = {.id = 1};
-    suf2_policy_t policy = {
+    const boot_signing_key_t signing = {.id = 1};
+    boot_policy_t policy = {
         .family_id = 0x12345678, .max_regions = 2, .keys = &signing, .key_count = 1,
     };
-    suf2_target_t target = {.execution_base = BASE, .max_image_size = 0x2032, .region_alignment = 1};
-    suf2_manifest_t parsed;
+    boot_target_t target = {.execution_base = BASE, .max_image_size = 0x2032, .region_alignment = 1};
+    boot_manifest_t parsed;
     memcpy(policy.product_name, manifest + 4, SUF2_PRODUCT_NAME_SIZE);
     put32(manifest + 16, signing.id);
     manifest[sizeof manifest - SUF2_SIGNATURE_SIZE + 31] = 1;
     manifest[sizeof manifest - 1] = 1;
 
     expect_manifest_signature();
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_internal_verify_manifest(manifest, sizeof manifest, &policy, &target, &parsed));
+    TEST_ASSERT_EQUAL(SUF2_OK, boot_internal_verify_manifest(manifest, sizeof manifest, &policy, &target, &parsed));
     TEST_ASSERT_EQUAL_UINT32(2, parsed.region_count);
 
     target.max_image_size--;
+    expect_manifest_signature();
     TEST_ASSERT_EQUAL(SUF2_E_POLICY_ADDRESS,
-                      suf2_internal_verify_manifest(manifest, sizeof manifest, &policy, &target, &parsed));
+                      boot_internal_verify_manifest(manifest, sizeof manifest, &policy, &target, &parsed));
 }
 
 void test_target_configuration_rejects_empty_or_wrapping_windows(void)
 {
-    const suf2_policy_t policy = {.max_regions = 1};
-    suf2_target_t target = {.execution_base = BASE, .max_image_size = 1};
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_internal_check_policy_arguments(&policy, &target));
+    const boot_policy_t policy = {.max_regions = 1};
+    boot_target_t target = {.execution_base = BASE, .max_image_size = 1};
+    TEST_ASSERT_EQUAL(SUF2_OK, boot_internal_check_policy_arguments(&policy, &target));
 
     target.max_image_size = 0;
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_internal_check_policy_arguments(&policy, &target));
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
 
     target.execution_base = UINT32_MAX;
     target.max_image_size = 2;
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_internal_check_policy_arguments(&policy, &target));
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
 }
 
 void test_policy_rejects_duplicate_or_zero_key_identifiers(void)
 {
-    const suf2_signing_key_t signing[] = {{.id = 1}, {.id = 1}};
-    const suf2_master_key_t masters[] = {{.id = 2}, {.id = 2}};
-    const suf2_target_t target = {.execution_base = BASE, .max_image_size = 1};
-    suf2_policy_t policy = {.max_regions = 1, .keys = signing, .key_count = 2};
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_internal_check_policy_arguments(&policy, &target));
+    const boot_signing_key_t signing[] = {{.id = 1}, {.id = 1}};
+    const boot_master_key_t masters[] = {{.id = 2}, {.id = 2}};
+    const boot_target_t target = {.execution_base = BASE, .max_image_size = 1};
+    boot_policy_t policy = {.max_regions = 1, .keys = signing, .key_count = 2};
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
 
     policy.keys = NULL;
     policy.key_count = 0;
     policy.master_keys = masters;
     policy.master_key_count = 2;
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_internal_check_policy_arguments(&policy, &target));
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
 
-    const suf2_signing_key_t zero_id = {.id = 0};
+    const boot_signing_key_t zero_id = {.id = 0};
     policy.keys = &zero_id;
     policy.key_count = 1;
     policy.master_keys = NULL;
     policy.master_key_count = 0;
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_internal_check_policy_arguments(&policy, &target));
+    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, boot_internal_check_policy_arguments(&policy, &target));
 }
 
 typedef struct {
@@ -130,84 +125,41 @@ typedef struct {
     unsigned calls;
 } profile_test_context_t;
 
-static suf2_status_t check_test_profile(void *ctx, const suf2_manifest_t *info, const suf2_target_t *target)
+static suf2_status_t check_test_profile(void *ctx, const boot_manifest_t *info, const boot_target_t *target)
 {
     profile_test_context_t *profile = ctx;
     profile->calls++;
     if (info->region_count != profile->expected_regions) return SUF2_E_POLICY_SIZE;
-    if (info->regions[0].start != target->execution_base ||
-        (info->region_count > 1 && info->regions[1].start != target->execution_base + 0x2000))
+    if (boot_region_start(info, 0) != target->execution_base ||
+        (info->region_count > 1 && boot_region_start(info, 1) != target->execution_base + 0x2000))
         return SUF2_E_POLICY_ADDRESS;
     return SUF2_OK;
 }
 
 void test_profile_callback_applies_to_authenticated_manifest_validation(void)
 {
-    const suf2_signing_key_t signing = {.id = 1};
+    const boot_signing_key_t signing = {.id = 1};
     profile_test_context_t profile = {.expected_regions = 2};
-    suf2_policy_t policy = {
+    boot_policy_t policy = {
         .family_id = 0x12345678, .max_regions = 2, .keys = &signing, .key_count = 1,
         .profile_check = check_test_profile, .profile_ctx = &profile,
     };
-    suf2_target_t target = {.execution_base = BASE, .max_image_size = 0x2032, .region_alignment = 1};
-    suf2_manifest_t parsed;
+    boot_target_t target = {.execution_base = BASE, .max_image_size = 0x2032, .region_alignment = 1};
+    boot_manifest_t parsed;
     memcpy(policy.product_name, manifest + 4, SUF2_PRODUCT_NAME_SIZE);
     put32(manifest + 16, signing.id);
     manifest[sizeof manifest - SUF2_SIGNATURE_SIZE + 31] = 1;
     manifest[sizeof manifest - 1] = 1;
 
     expect_manifest_signature();
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_internal_verify_manifest(manifest, sizeof manifest, &policy, &target, &parsed));
+    TEST_ASSERT_EQUAL(SUF2_OK, boot_internal_verify_manifest(manifest, sizeof manifest, &policy, &target, &parsed));
     TEST_ASSERT_EQUAL_UINT32(1, profile.calls);
 
     profile.expected_regions = 1;
     expect_manifest_signature();
     TEST_ASSERT_EQUAL(SUF2_E_POLICY_SIZE,
-                      suf2_internal_verify_manifest(manifest, sizeof manifest, &policy, &target, &parsed));
+                      boot_internal_verify_manifest(manifest, sizeof manifest, &policy, &target, &parsed));
     TEST_ASSERT_EQUAL_UINT32(2, profile.calls);
-}
-
-void test_manifest_parse_requires_exact_length_for_region_count(void)
-{
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest - 1, NULL));
-    put32(manifest + 20, 1);
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    put32(manifest + 20, 0);
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    put32(manifest + 20, SUF2_MAX_REGIONS + 1);
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-}
-
-void test_manifest_parse_rejects_unordered_adjacent_empty_and_wrapping_regions(void)
-{
-    set_region(1, BASE + 100, 50); /* adjacent: must have been one region */
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    set_region(1, BASE + 50, 50); /* overlapping */
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    set_region(1, BASE - 0x1000, 50); /* out of order */
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    set_region(1, BASE + 0x2000, 0); /* empty */
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    set_region(1, 0xFFFFFFF0u, 0x20); /* end exceeds 2^32 */
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    set_region(1, 0xFFFFFFF0u, 0x10); /* ends exactly at 2^32 */
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-}
-
-void test_manifest_parse_checks_name_encodings(void)
-{
-    manifest[8] = 0;
-    manifest[9] = 'x'; /* printable after a terminator */
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    setUp();
-    manifest[5] = 0x1f;
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    setUp();
-    memset(manifest + 32, 'c', SUF2_CREATOR_SIZE); /* no terminator */
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
-    setUp();
-    manifest[0] = 'X';
-    TEST_ASSERT_EQUAL(SUF2_E_MANIFEST_FORMAT, suf2_manifest_parse(manifest, sizeof manifest, NULL));
 }
 
 void test_package_id_returns_first_sixteen_digest_bytes(void)
@@ -218,7 +170,7 @@ void test_package_id_returns_first_sixteen_digest_bytes(void)
     suf2_sha256_update_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_sha256_finish_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_sha256_finish_ReturnArrayThruPtr_digest(digest, sizeof digest);
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_package_id(manifest, sizeof manifest, id));
+    TEST_ASSERT_EQUAL(SUF2_OK, boot_package_id(manifest, sizeof manifest, id));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(digest, id, sizeof id);
 }
 
@@ -230,7 +182,7 @@ void test_failed_hash_update_still_releases_context_and_preserves_output(void)
     suf2_sha256_start_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_sha256_update_ExpectAnyArgsAndReturn(SUF2_E_CRYPTO_BACKEND);
     suf2_sha256_finish_ExpectAnyArgsAndReturn(SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_E_CRYPTO_BACKEND, suf2_package_id(manifest, sizeof manifest, id));
+    TEST_ASSERT_EQUAL(SUF2_E_CRYPTO_BACKEND, boot_package_id(manifest, sizeof manifest, id));
     TEST_ASSERT_EQUAL_UINT8_ARRAY(unchanged, id, sizeof id);
 }
 
@@ -242,11 +194,11 @@ static suf2_status_t failed_read(void *ctx, uint32_t offset, uint8_t *buf, uint3
 
 void test_hash_reader_failure_is_not_reported_as_a_valid_digest(void)
 {
-    suf2_reader_t reader = {.read = failed_read};
+    boot_reader_t reader = {.read = failed_read};
     uint8_t digest[SUF2_DIGEST_SIZE];
     suf2_sha256_start_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_sha256_finish_ExpectAnyArgsAndReturn(SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, suf2_internal_hash_range(&reader, 0, 1, digest));
+    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, boot_internal_hash_range(&reader, 0, 1, digest));
 }
 
 /* ---- Receiver session with mocked crypto ------------------------------- */
@@ -274,22 +226,22 @@ static suf2_status_t stage_read(void *ctx, uint32_t offset, uint8_t *buf, uint32
 }
 
 static const uint8_t salt[SUF2_SALT_SIZE] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
-static const suf2_master_key_t master = {.id = 3, .key = {[0] = 0x42, [31] = 0x24}};
+static const boot_master_key_t master = {.id = 3, .key = {[0] = 0x42, [31] = 0x24}};
 static const uint8_t derived[SUF2_AES_KEY_SIZE] = {[0] = 0xd0, [31] = 0xd1};
 
-static suf2_policy_t policy;
-static suf2_target_t target;
-static suf2_staging_t staging = {.write = stage_write, .read = stage_read};
+static boot_policy_t policy;
+static boot_target_t target;
+static boot_staging_t staging = {.write = stage_write, .read = stage_read};
 static uint8_t bitmap[1];
-static suf2_block_t descriptors[8];
-static suf2_session_t session;
+static boot_block_t descriptors[8];
+static boot_session_t session;
 
 static void start_session(void)
 {
-    policy = (suf2_policy_t){.family_id = 0x12345678, .max_regions = 1,
+    policy = (boot_policy_t){.family_id = 0x12345678, .max_regions = 1,
         .master_keys = &master, .master_key_count = 1};
-    target = (suf2_target_t){.execution_base = BASE, .max_image_size = sizeof staged};
-    const suf2_session_config_t config = {
+    target = (boot_target_t){.execution_base = BASE, .max_image_size = sizeof staged};
+    const boot_session_config_t config = {
         .staging = &staging, .policy = &policy, .target = &target,
         .bitmap = bitmap, .bitmap_size = sizeof bitmap,
         .blocks = descriptors, .blocks_capacity = 8,
@@ -298,26 +250,17 @@ static void start_session(void)
     memset(staged, 0x55, sizeof staged);
     staged_writes = 0;
     stage_read_failure = false;
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_init(&session, &config));
+    TEST_ASSERT_EQUAL(SUF2_OK, boot_session_init(&session, &config));
 }
 
-void test_session_accessors_hide_storage_and_report_abort_cause(void)
+void test_session_abort_retains_failure_and_revokes_verification(void)
 {
-    suf2_session_info_t info;
-    const uint8_t *manifest = NULL;
-    uint32_t manifest_length = 0;
     start_session();
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
-    TEST_ASSERT_EQUAL(SUF2_STATE_IDLE, info.state);
-    TEST_ASSERT_EQUAL_UINT32(0, info.received);
-    TEST_ASSERT_EQUAL_UINT32(0, info.num_blocks);
-    TEST_ASSERT_EQUAL(SUF2_E_ARGUMENT, suf2_session_get_manifest(&session, &manifest, &manifest_length));
-    TEST_ASSERT_NULL(manifest);
-    TEST_ASSERT_EQUAL_UINT32(0, manifest_length);
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_abort(&session, SUF2_E_STORAGE));
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
-    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, info.state);
-    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, info.error);
+    session.verified = true;
+    TEST_ASSERT_EQUAL(SUF2_OK, boot_session_abort(&session, SUF2_E_STORAGE));
+    TEST_ASSERT_EQUAL(BOOT_STATE_FAILED, session.state);
+    TEST_ASSERT_EQUAL(SUF2_E_STORAGE, session.error);
+    TEST_ASSERT_FALSE(session.verified);
 }
 
 /* An encrypted 17-byte image block: index `no` of `total`, at BASE. */
@@ -361,11 +304,9 @@ static void plaintext_block(uint8_t block[SUF2_BLOCK_SIZE], uint32_t no, uint32_
 
 static void expect_derivation(void)
 {
-    static const uint8_t info[] = "SUF2-PACKAGE-AEAD-v1";
-    suf2_hkdf_sha256_ExpectWithArrayAndReturn(salt, sizeof salt, master.key, sizeof master.key, info,
-                                              sizeof info - 1, sizeof info - 1, NULL, 0, SUF2_OK);
-    suf2_hkdf_sha256_IgnoreArg_out();
-    suf2_hkdf_sha256_ReturnArrayThruPtr_out(derived, sizeof derived);
+    suf2_get_encryption_key_ExpectWithArrayAndReturn(master.id, salt, sizeof salt, NULL, 0, SUF2_KEY_OK);
+    suf2_get_encryption_key_IgnoreArg_package_key();
+    suf2_get_encryption_key_ReturnArrayThruPtr_package_key(derived, sizeof derived);
 }
 
 static void expect_decryption(const uint8_t block[SUF2_BLOCK_SIZE], uint32_t no, suf2_status_t tag_result)
@@ -407,7 +348,7 @@ void test_decryption_binds_the_block_header_and_stages_authenticated_plaintext(v
     encrypted_block(block, 1, 2);
     expect_derivation();
     expect_decryption(block, 1, SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_STAGED, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_STAGED, boot_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL_UINT32(1, staged_writes);
     TEST_ASSERT_EQUAL_HEX8(0x33, staged[0]);
     TEST_ASSERT_EQUAL_HEX8(0x34, staged[15]);
@@ -423,10 +364,10 @@ void test_identical_encrypted_duplicate_is_reauthenticated_and_read_back(void)
     encrypted_block(block, 1, 2);
     expect_derivation();
     expect_decryption(block, 1, SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_STAGED, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_STAGED, boot_session_write(&session, block, &reported));
 
     expect_decryption(block, 1, SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_DUPLICATE, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_DUPLICATE, boot_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL(SUF2_OK, reported);
     TEST_ASSERT_EQUAL_UINT32(1, staged_writes);
 }
@@ -439,9 +380,9 @@ void test_identical_plaintext_duplicate_is_accepted_by_readback(void)
     for (size_t i = 0; i < sizeof content; i++) content[i] = (uint8_t)i;
     start_session();
     plaintext_block(block, 1, 2, content, sizeof content);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_STAGED, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_STAGED, boot_session_write(&session, block, &reported));
 
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_DUPLICATE, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_DUPLICATE, boot_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL(SUF2_OK, reported);
     TEST_ASSERT_EQUAL_UINT32(1, staged_writes);
     TEST_ASSERT_EQUAL_UINT8_ARRAY(content, staged, sizeof content);
@@ -454,11 +395,11 @@ void test_conflicting_duplicate_is_rejected_by_authenticated_readback(void)
     suf2_status_t reported;
     start_session();
     plaintext_block(block, 1, 2, content, sizeof content);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_STAGED, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_STAGED, boot_session_write(&session, block, &reported));
 
     memcpy(changed, block, sizeof changed);
     changed[SUF2_CONTENT_OFFSET] ^= 1;
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, changed, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_REJECTED, boot_session_write(&session, changed, &reported));
     TEST_ASSERT_EQUAL(SUF2_E_CONFLICTING_DUPLICATE, reported);
     TEST_ASSERT_EQUAL_UINT32(1, staged_writes);
 }
@@ -470,15 +411,13 @@ void test_duplicate_readback_failure_fails_the_session(void)
     suf2_status_t reported;
     start_session();
     plaintext_block(block, 1, 2, content, sizeof content);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_STAGED, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_STAGED, boot_session_write(&session, block, &reported));
 
     stage_read_failure = true;
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_REJECTED, boot_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL(SUF2_E_STORAGE, reported);
     TEST_ASSERT_EQUAL_UINT32(1, staged_writes);
-    suf2_session_info_t info;
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
-    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, info.state);
+    TEST_ASSERT_EQUAL(BOOT_STATE_FAILED, session.state);
 }
 
 void test_failed_tag_never_releases_plaintext_and_keeps_the_session_failed(void)
@@ -489,16 +428,14 @@ void test_failed_tag_never_releases_plaintext_and_keeps_the_session_failed(void)
     encrypted_block(block, 1, 2);
     expect_derivation();
     expect_decryption(block, 1, SUF2_E_GCM_TAG);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_REJECTED, boot_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL(SUF2_E_GCM_TAG, reported);
-    suf2_session_info_t info;
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
-    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, info.state);
+    TEST_ASSERT_EQUAL(BOOT_STATE_FAILED, session.state);
     TEST_ASSERT_EQUAL_UINT32(0, staged_writes);
     TEST_ASSERT_EQUAL_HEX8(0x55, staged[0]);
     /* Later blocks are reported and dropped, and K_pkg is not derived again. */
     encrypted_block(block, 0, 2);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, block, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_REJECTED, boot_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL(SUF2_E_SESSION_FAILED, reported);
 }
 
@@ -512,12 +449,12 @@ void test_package_key_is_derived_once_for_the_whole_session(void)
     put32(second + 12, BASE + 17);
     expect_derivation();
     expect_decryption(first, 0, SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_STAGED, suf2_session_write(&session, first, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_STAGED, boot_session_write(&session, first, &reported));
     /* A second block expects no HKDF call; CMock fails the test if one is made. */
     suf2_gcm_start_ExpectAnyArgsAndReturn(SUF2_OK);
     suf2_gcm_update_ExpectAnyArgsAndReturn(SUF2_E_CRYPTO_BACKEND);
     suf2_gcm_finish_ExpectAnyArgsAndReturn(SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, second, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_REJECTED, boot_session_write(&session, second, &reported));
 }
 
 void test_a_different_salt_is_rejected_without_deriving_a_second_key(void)
@@ -528,10 +465,10 @@ void test_a_different_salt_is_rejected_without_deriving_a_second_key(void)
     encrypted_block(first, 0, 2);
     expect_derivation();
     expect_decryption(first, 0, SUF2_OK);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_STAGED, suf2_session_write(&session, first, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_STAGED, boot_session_write(&session, first, &reported));
     encrypted_block(second, 1, 2);
     second[44] ^= 1;
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, second, &reported));
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_REJECTED, boot_session_write(&session, second, &reported));
     TEST_ASSERT_EQUAL(SUF2_E_PACKAGE_MISMATCH, reported);
 }
 
@@ -541,11 +478,9 @@ void test_a_failed_derivation_is_never_retried(void)
     suf2_status_t reported;
     start_session();
     encrypted_block(block, 0, 2);
-    suf2_hkdf_sha256_ExpectAnyArgsAndReturn(SUF2_E_CRYPTO_BACKEND);
-    TEST_ASSERT_EQUAL(SUF2_SECTOR_REJECTED, suf2_session_write(&session, block, &reported));
+    suf2_get_encryption_key_ExpectAnyArgsAndReturn(SUF2_KEY_BACKEND_FAILED);
+    TEST_ASSERT_EQUAL(BOOT_SECTOR_REJECTED, boot_session_write(&session, block, &reported));
     TEST_ASSERT_EQUAL(SUF2_E_CRYPTO_BACKEND, reported);
-    suf2_session_info_t info;
-    TEST_ASSERT_EQUAL(SUF2_OK, suf2_session_get_info(&session, &info));
-    TEST_ASSERT_EQUAL(SUF2_STATE_FAILED, info.state);
+    TEST_ASSERT_EQUAL(BOOT_STATE_FAILED, session.state);
     TEST_ASSERT_EQUAL_UINT32(0, staged_writes);
 }

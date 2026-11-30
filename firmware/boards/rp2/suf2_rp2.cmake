@@ -157,12 +157,18 @@ function(suf2_rp2_add_loader TARGET)
     set(src "${SUF2_RP2_DIR}/suf2-boot")
     add_executable(${TARGET}
         ${src}/loader_main.c ${src}/flash_store.c ${src}/boot_jump.c
-        ${src}/msc_disk.c ${src}/usb_descriptors.c)
+        ${src}/msc_disk.c ${src}/usb_descriptors.c
+        ${src}/receiver.c ${src}/image_check.c ${src}/slot_store.c ${src}/key_lookup.c)
+    if (SUF2_CRYPTO_MBEDTLS)
+        target_sources(${TARGET} PRIVATE ${src}/port/suf2_key_mbedtls.c)
+        target_link_libraries(${TARGET} PRIVATE suf2_mbedtls)
+    endif()
     # The SDK uses the archive directory for UF2 and the runtime directory for ELF/BIN.
     set_target_properties(${TARGET} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
         ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
-    target_include_directories(${TARGET} PRIVATE ${src} "${SUF2_RP2_DIR}/suf2-boot/app" "${SUF2_GENERATED_DIR}")
+    target_include_directories(${TARGET} PRIVATE ${src} "${SUF2_RP2_DIR}/suf2-boot/app"
+        "${SUF2_GENERATED_DIR}")
     target_link_libraries(${TARGET} PRIVATE
         pico_stdlib pico_unique_id hardware_flash hardware_watchdog tinyusb_device suf2)
     target_compile_options(${TARGET} PRIVATE -Wall -Wextra)

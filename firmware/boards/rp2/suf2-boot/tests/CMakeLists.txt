@@ -32,9 +32,11 @@ set(SUF2_PRODUCTION OFF)
 configure_file(../suf2_board_config.h.in generated/suf2_board_config.h)
 
 set(loader ${CMAKE_CURRENT_LIST_DIR}/..)
-add_executable(sim_loader sim_loader.c ${loader}/flash_store.c ${loader}/msc_disk.c)
+add_executable(sim_loader sim_loader.c ${loader}/flash_store.c ${loader}/msc_disk.c
+    ${loader}/receiver.c ${loader}/image_check.c ${loader}/slot_store.c ${loader}/key_lookup.c
+    ${loader}/port/suf2_key_mbedtls.c)
 target_include_directories(sim_loader PRIVATE stubs ${loader} ${CMAKE_CURRENT_BINARY_DIR}/generated)
-target_link_libraries(sim_loader PRIVATE suf2)
+target_link_libraries(sim_loader PRIVATE suf2 suf2_mbedtls)
 target_compile_options(sim_loader PRIVATE -Wall -Wextra -Werror)
 set(SUF2_SIM_SANITIZERS "address,undefined" CACHE STRING "Native loader simulation sanitizers")
 if (SUF2_SIM_SANITIZERS)

@@ -76,8 +76,8 @@ def main():
         secrets.add(key)
         entries.append((key_id, key))
     lines = ['/* Generated secret key material. Never commit or publish this header. */',
-             '#pragma once', '#include "suf2/suf2.h"',
-             'static const suf2_master_key_t suf2_master_keys[] = {']
+             '#pragma once', '#include "update_types.h"',
+             'static const boot_master_key_t suf2_master_keys[] = {']
     for key_id, key in entries:
         lines.append(f"    {{{key_id}u, {{" + ",".join(f"0x{v:02x}" for v in key) + "}},")
     if not entries:

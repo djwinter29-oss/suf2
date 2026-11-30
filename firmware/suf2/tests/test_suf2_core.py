@@ -108,6 +108,25 @@ class Harness(unittest.TestCase):
 
     # ---- Acceptance ------------------------------------------------------
 
+    def test_transfer_reuses_manifest_authentication_but_boot_authenticates_again(self):
+        for strategy in ("flash", "ram"):
+            for encryption in ("none", "firmware", "all"):
+                with self.subTest(strategy=strategy, encryption=encryption):
+                    result = self.run_stream(self.build(encrypt=encryption), strategy)
+                    self.assert_ok(result)
+                    self.assertEqual(result["public_key_lookups"], 2, result)
+
+    def test_silent_program_corruption_cannot_commit_an_install(self):
+        for strategy in ("flash", "ram"):
+            with self.subTest(strategy=strategy):
+                result = self.run_stream(self.build(), strategy, extra=["--corrupt-program"])
+                self.assertEqual(result["meta"], "EMPTY", result)
+                if strategy == "ram":
+                    self.assertEqual((result["verify"], result["install"]), ("OK", "PLAINTEXT_DIGEST"), result)
+                else:
+                    self.assert_failed(result, "PLAINTEXT_DIGEST")
+                self.assertEqual(result["public_key_lookups"], 1, result)
+
     def test_in_order_and_reverse_order(self):
         def check(strategy):
             blocks = self.build()

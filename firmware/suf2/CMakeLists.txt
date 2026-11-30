@@ -19,14 +19,13 @@ set(SUF2_SANITIZERS "address,undefined" CACHE STRING "Sanitizers enabled for nat
 
 set(SUF2_CORE_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/suf2_format.c
-    ${CMAKE_CURRENT_LIST_DIR}/src/suf2_verify.c
+    ${CMAKE_CURRENT_LIST_DIR}/src/suf2_manifest.c
     ${CMAKE_CURRENT_LIST_DIR}/src/suf2_session.c)
 add_library(suf2_core STATIC ${SUF2_CORE_SOURCES})
-add_library(suf2_store STATIC ${CMAKE_CURRENT_LIST_DIR}/src/suf2_store.c)
 add_library(suf2_disk STATIC ${CMAKE_CURRENT_LIST_DIR}/src/suf2_disk.c)
 add_library(suf2 INTERFACE)
 
-foreach (target suf2_core suf2_store suf2_disk)
+foreach (target suf2_core suf2_disk)
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_LIST_DIR}/include)
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src)
     target_compile_features(${target} PUBLIC c_std_11)
@@ -35,17 +34,15 @@ foreach (target suf2_core suf2_store suf2_disk)
         target_compile_options(${target} PRIVATE -ffunction-sections -fdata-sections)
     endif()
 endforeach()
-target_link_libraries(suf2_store PUBLIC suf2_core)
-target_link_libraries(suf2_disk PUBLIC suf2_core)
 target_include_directories(suf2 INTERFACE ${CMAKE_CURRENT_LIST_DIR}/include)
 target_compile_features(suf2 INTERFACE c_std_11)
-target_link_libraries(suf2 INTERFACE suf2_core suf2_store suf2_disk)
+target_link_libraries(suf2 INTERFACE suf2_core suf2_disk)
 
 if (SUF2_ENABLE_SANITIZERS)
     if (NOT CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
         message(FATAL_ERROR "SUF2_ENABLE_SANITIZERS requires GCC or Clang")
     endif()
-    foreach (target suf2_core suf2_store suf2_disk)
+    foreach (target suf2_core suf2_disk)
         target_compile_options(${target} PRIVATE -fsanitize=${SUF2_SANITIZERS} -fno-omit-frame-pointer)
     endforeach()
 endif()
@@ -60,7 +57,7 @@ if (SUF2_BUILD_FUZZER)
 endif()
 
 if (SUF2_STANDALONE)
-    foreach (target suf2_core suf2_store suf2_disk)
+    foreach (target suf2_core suf2_disk)
         target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
     endforeach()
     enable_testing()

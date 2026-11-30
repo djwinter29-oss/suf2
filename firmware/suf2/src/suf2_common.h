@@ -13,10 +13,16 @@
 #include <stdint.h>
 
 #include "suf2/suf2.h"
-#include "suf2/suf2_crypto.h"
+#include "suf2/suf2_crypto_port.h"
 
 /** @brief Exclusive upper bound of the 32-bit address space. */
 #define SUF2_ADDRESS_LIMIT 0x100000000ull
+
+static inline void suf2_internal_erase(void *data, size_t length)
+{
+    volatile uint8_t *bytes = data;
+    while (length--) *bytes++ = 0;
+}
 
 /**
  * @brief Decode one little-endian 32-bit integer.

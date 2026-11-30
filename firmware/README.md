@@ -19,10 +19,10 @@ USB loaders for Raspberry Pi RP2040/RP2350 and an experimental ESP32-S3 integrat
 
 ```
 firmware/
-├── suf2/                 portable C library: receive, verify, boot-check
+├── suf2/                 portable C library: blocks, manifests and optional disk
 │   ├── include/suf2/     public firmware API and crypto porting contract
 │   ├── src/              private format, verification, receiver, store and disk modules
-│   │   ├── suf2_common.h, suf2_verify.h private implementation headers
+│   │   ├── suf2_common.h, boot_verification_internal.h private implementation headers
 │   └── tests/            Ceedling unit tests and native crypto tests
 ├── boards/
 │   ├── rp2/              one CMake project for both Raspberry Pi chips
@@ -50,18 +50,35 @@ the RP2 boards. ESP32-S3 setup is described below. Ceedling unit tests also need
 
 ## The library
 
-The [public headers](suf2/include/suf2/) separate shared types, block
-reception, verification, NOR storage, the virtual disk and the crypto-port
-contract. `suf2.h` remains an umbrella include; consumers can include
-`suf2_receiver.h` or `suf2_verification.h` when they need only those API roles.
-You give the receiver a staging backend (write image bytes and read them back),
-a policy (product/family identity, region-count limit, encryption requirements
-and trusted keys), and a separate target window (execution base, maximum image
-size and region alignment). Configure both from protected local settings and
-pass the same policy and target through reception, verification, installation
-and boot checks.
+The [public headers](suf2/include/suf2/) expose block processing, manifest
+authentication, crypto/key ports, and the optional FAT16 reader/write port.
+`suf2.h` is an umbrella include for these contracts only.
 
-Session configuration supplies a receipt bitmap and one opaque block
+- `suf2_session_process` takes a caller-owned package crypto context, trusted
+  per-call block policy, packet, plaintext buffer, and metadata output. It
+  authenticates encrypted content before publishing plaintext. Family, block
+  and fragment limits, and image encryption requirements are explicit policy
+  inputs. Rejection results identify the failure; ignored or rejected input
+  leaves the output buffers unchanged.
+- `suf2_manifest_verify` takes the exact assembled manifest and trusted manifest
+  policy. It authenticates the signature and returns borrowed creator,
+  timestamp, and region views only on success. Decode integer bytes explicitly;
+  keep the signed backing buffer unchanged while using the views.
+- The integration implements `suf2_get_public_key` and
+  `suf2_get_encryption_key`, selecting only locally authorized keys. Master keys
+  remain in that backend; the second operation returns a derived package key.
+  Crypto primitives are supplied through `suf2_crypto_port.h`.
+
+Collection, duplicate detection, destination authorization, complete coverage,
+region hashing, installation, journaling, and per-boot checks are bootloader
+responsibilities, not SUF2 library APIs. The [RP2 demo](boards/rp2/suf2-boot/)
+streams candidate bytes into its application slot; the
+[ESP32-S3 demo](boards/esp32s3/suf2-boot/) collects its candidate in PSRAM before
+installation. Each owns its private receiver, installed-image checks and flash
+journal. There is no separate bootloader library or board-common orchestration
+layer. Their local types and callbacks are not alternate SUF2 contracts.
+
+The demo receiver configuration supplies a receipt bitmap and one compact block
 descriptor per configured package block. Duplicate identity uses authenticated
 readback rather than retaining a digest for every block: image bytes must stay
 readable and unchanged in staging, while manifest fragments remain in session
@@ -75,43 +92,58 @@ build can override the cap with `SUF2_MAX_PACKAGE_BLOCKS`. A profile with a
 different image size or producer blockization must choose and validate its own
 limit.
 
-Session and block-descriptor types are opaque caller-owned storage. Query
-progress with `suf2_session_get_info`; obtain the retained manifest with
-`suf2_session_get_manifest` only after candidate verification succeeds.
+Demo collection state and block descriptors are ordinary private structures,
+not opaque contexts copied on every operation. Image checks use the SUF2 API's
+authenticated borrowed region views directly; they do not decode another
+manifest representation. Keep the signed backing bytes unchanged until all
+checks, installation and commit operations using those views finish.
+The receivers prepare their trusted `suf2_block_policy_t` once at initialization
+and pass it directly to `suf2_session_process`. Compact block descriptors retain
+the API's content kind without introducing a second block-type enumeration.
+
+Each demo finalizes a complete collection in one operation. It authenticates
+the manifest once, checks exact coverage and staged region digests, and copies
+the PSRAM candidate only after checking its destination map. Before journaling,
+it hashes the installed regions against the same authenticated views instead of
+repeating signature verification on unchanged manifest bytes. The RP2 main loop
+and ESP32-S3 mutex keep the session, policy and staged bytes unchanged during
+finalization. Pending-journal recovery and every boot still perform fresh
+manifest authentication and installed-image hashing.
 The public region bound is fixed at compile time to keep structure sizes
 consistent across library and consumer translation units. The CMake targets are
-`suf2_core`, `suf2_store` and `suf2_disk`; the compatibility `suf2` interface
-target links all three.
-Then:
+`suf2_core` and `suf2_disk`; the `suf2` interface target links both. The
+demo sources are compiled directly into their respective executables.
 
-1. Feed every 512-byte sector the host writes to `suf2_session_write`. It
-   ignores anything that is not a SUF2 block.
-2. When the session is `SUF2_STATE_COMPLETE`, call `suf2_verify_candidate`.
-   It rechecks the manifest, signature, policy and complete stored plaintext.
-3. Before installation from a separate staging backend, call
-   `suf2_verify_stored` with the same policy and target. After installing, call
-   `suf2_verify_boot` on the installed copy. Run
-   `suf2_verify_boot` on every boot too.
+The old SUF2 receiver, combined image verifier, store, decoded-manifest parser,
+and policy/target APIs have been removed. Bootloader integrations provide their
+own orchestration; they may use the demos as examples but must not skip
+coverage, image hashing, destination checks, or authentication.
 
-The public headers in `suf2/include/suf2/` define the firmware-facing API
-(`suf2.h`, including storage callbacks) and the porting contract
-(`suf2_crypto.h`, SHA-256, P-256 verification and streaming AES-GCM). Two reusable helpers also
-have public APIs:
-
-- [suf2_store.h](suf2/include/suf2/suf2_store.h): staged NOR-flash installation,
-  retained-manifest journal and commit record. It supports 4 KiB erase sectors
+- The private [RP2 slot store](boards/rp2/suf2-boot/slot_store.c) and
+  [ESP32-S3 slot store](boards/esp32s3/suf2-boot/port/slot_store.c) implement
+  retained-manifest journaling and commit. These prototypes support 4 KiB erase sectors
   and 256-byte programming units; provide read, erase and verified-program
   callbacks and disjoint region offsets. Sector updates preserve bytes outside
   signed regions, and candidate slot mappings are checked before installation
   invalidates metadata. Initialization validates the layout; the caller owns
   the store state.
 - [suf2_disk.h](suf2/include/suf2/suf2_disk.h): virtual FAT16 drive with
-  `SUF2INFO.TXT` and `STATUS.TXT`. Provide text renderers and a complete-sector
-  receive callback. The USB stack stays outside the library.
+  `SUF2INFO.TXT` and `STATUS.TXT`. The library implements initialization and
+  generated reads; provide the two text renderers. It does not buffer host
+  writes or dispatch receiver blocks.
+- [suf2_disk_port.h](suf2/include/suf2/suf2_disk_port.h): host-write contract
+  implemented by the bootloader, not linked from the portable disk library.
+  The RP2 and ESP32-S3 USB integrations own partial-sector buffers and forward
+  complete sectors to their receiver. Their writes must be in order without
+  interleaving; invalid ordering is reported as a transport failure.
 
-These headers contain no platform, TinyUSB or Mbed TLS headers. Both helpers
-must be initialized before use, and calls on each context must be serialized.
-Partial disk writes must arrive in order without interleaving.
+These headers contain no platform, TinyUSB or Mbed TLS headers. The store and
+disk reader must be initialized before use, and calls on each context must be
+serialized. The disk reader does not require a write-port implementation or
+crypto backend. For drag-and-drop updates, the USB integration still
+advertises a writable volume; successful host writes report consumption, not
+package acceptance or installation. Filesystem writes are not persisted by
+the generated read view.
 
 ### Documenting the SUF2 C code
 
@@ -143,11 +175,15 @@ the declaration. The public disk API in
 [suf2_disk.h](suf2/include/suf2/suf2_disk.h) is an example of documenting
 callback contracts, state ownership and transfer behavior.
 
-The core's embedded CMake target has no crypto implementation or Mbed TLS
-dependency. The [RP2 example port](boards/rp2/suf2-boot/port/README.md) owns the Mbed TLS
-backend, its minimal configuration, and its build wiring. Another platform
-provides the crypto functions and the storage callbacks in its own
-integration. Native tests reuse the RP2 example's crypto port.
+The portable core declares the crypto contract but provides no cryptographic
+implementation or Mbed TLS dependency. Each platform integrator must select
+and link a provider, then supply the contract functions by adapting a
+maintained crypto library, a platform ROM service, or hardware acceleration
+where available. If writing the adapter, use an established cryptographic
+implementation rather than custom primitives. The [RP2 example port](boards/rp2/suf2-boot/port/README.md)
+shows one Mbed TLS adapter; the ESP32-S3 bootloader uses ROM SHA and
+micro-ecc. These are examples, not required providers. Native tests reuse the
+RP2 example's crypto port.
 
 The library requires signatures for all packages. With a provisioned master
 key it also accepts encrypted packages: the per-package key is derived once per
@@ -181,14 +217,16 @@ From the repository root:
 
 ```sh
 tools/firmware/run_unit_tests.sh                 # all unit tests
-tools/firmware/run_unit_tests.sh test:suf2_store  # one module
+tools/firmware/run_unit_tests.sh test:suf2_api    # new SUF2 contracts
+tools/firmware/run_unit_tests.sh test:boot_store  # retained demo storage regressions
 tools/firmware/run_unit_tests.sh clobber         # clear generated test outputs
 tools/firmware/build.sh --test-only              # Ceedling + native + simulation
 ```
 
-Tests are in `suf2/tests/unit/`, and generated mocks, executables and JUnit
+SUF2 unit tests are in `suf2/tests/unit/`; retained demo regression fixtures
+are in `suf2/tests/integration/`. Generated mocks, executables and JUnit
 reports go into ignored `build/ceedling-suf2/`. The tests exercise manifest
-parsing, key-ID policy, product profile checks, crypto-error propagation and
+authentication and borrowed outputs, package-key binding, product profile checks, crypto-error propagation and
 cleanup, storage bounds, sector-byte preservation, slot-map preflight and
 virtual-drive transfers.
 
@@ -367,31 +405,36 @@ At reset:
    registers), go to update mode.
 2. If META holds a journal but no commit, the copy finished but the commit
    record was not written. Verify the application again and commit.
-3. If META holds a committed install, run `suf2_verify_boot` on the
-   application and jump to it.
+3. If META holds a committed install, authenticate the retained manifest and
+   hash the installed application before jumping to it.
 4. Otherwise go to update mode.
 
 In update mode it is a USB drive. Each written sector goes to the SUF2
-session. A new block is decrypted if needed and programmed into the
-application slot immediately (the first block also erases META, and each flash
-sector is erased once). When the last block arrives the loader:
+block-processing API. An image block is decrypted if needed and programmed into
+the application slot immediately. The first image write invalidates META;
+sector updates preserve bytes outside the supplied range. When the last block
+arrives the loader:
 
-1. verifies the manifest signature and every region digest against flash;
-2. writes the journal (the manifest) and boot-verifies the application;
+1. verifies the manifest signature, exact block coverage and every region digest against flash;
+2. hashes the installed regions again using the authenticated manifest views,
+   then writes its manifest journal;
 3. writes the commit record and reboots.
 
 A power cut during reception leaves a partial application and no commit, so
 the loader stays in update mode and you copy the file again. A cut after the
 journal is finished on the next boot. The loader itself is never written.
 
-The RP2 `flash_store.c` now supplies only hardware flash callbacks and wiring;
-the journal and install flow live in `suf2/src/suf2_store.c`. Similarly,
-`msc_disk.c` supplies TinyUSB callbacks, while `suf2/src/suf2_disk.c` renders
-the volume and routes complete sectors. Board-specific USB descriptors,
+The RP2 [flash adapter](boards/rp2/suf2-boot/flash_store.c) supplies hardware flash
+callbacks and wiring; its private [slot store](boards/rp2/suf2-boot/slot_store.c)
+owns the journal and commit flow.
+[msc_disk.c](boards/rp2/suf2-boot/msc_disk.c) supplies TinyUSB callbacks,
+assembles partial writes and routes complete sectors to the demo receiver,
+while [suf2_disk.c](suf2/src/suf2_disk.c) only renders the volume.
+Board-specific USB descriptors,
 boot-vector checks, update-request handling and the main loop stay in RP2.
 
-The flash simulation in `boards/rp2/suf2-boot/tests` runs these adapters and the reusable
-storage/drive code against simulated NOR flash, including a power cut at every
+The flash simulation in `boards/rp2/suf2-boot/tests` runs these adapters, the
+private receiver/store and the portable disk reader against simulated NOR flash, including a power cut at every
 install step:
 
 ```sh
