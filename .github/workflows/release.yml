@@ -119,8 +119,8 @@ jobs:
         run: |
           set -eu
           site="build/suf2-dashboard-v$VERSION"
-          python3 tools/host/dashboard_site.py build --output "$site" --version "$VERSION"
-          python3 tools/host/dashboard_site.py verify --output "$site" --version "$VERSION"
+          python3 host/direct/dashboard_site.py build --output "$site" --version "$VERSION"
+          python3 host/direct/dashboard_site.py verify --output "$site" --version "$VERSION"
           mkdir dist
           (cd build && zip -qr "../dist/suf2-dashboard-v$VERSION.zip" "suf2-dashboard-v$VERSION")
           (cd dist && sha256sum "suf2-dashboard-v$VERSION.zip" > SHA256SUMS-dashboard.txt)

@@ -48,6 +48,8 @@ copies or another format-summary file.
 - `host/python/`: Python CLI.
 - `host/dotnet/`: `suf2/` is one Avalonia desktop/CLI executable; no arguments open the Direct Dashboard UI and CLI arguments run the existing signed-only packer. `tests/` contains focused .NET tests.
 - `host/direct/`: static browser dashboard; browser sources in `web/`, Node tests in `test/`.
+  `dashboard_site.py` is a local-serving/release-staging convenience tool;
+  do not add a separate test suite or CI test-site build for it.
 - `secret/`: intentionally published signing and AES test keys used by default
   development firmware builds; never use them for products.
 - `tools/keys/`: optional local test-key generator and ignored generated keys in
@@ -70,17 +72,20 @@ copies or another format-summary file.
   the RP2 Mbed TLS source; the bootloader uses IDF ROM SHA/micro-ecc.
 - Both demo bootloaders keep implementation files, private headers, app helpers
   and ports under `suf2-boot/src/`; project CMake entry points and guides remain
-  at the top level. Retained RP2 integration fixtures live outside the demos in
-  `tests/firmware/rp2/`.
+  at the top level. Bootloader runtime validation is manual on real hardware;
+  do not add host bootloader simulations or demo unit tests.
 - `firmware/lib/`: pinned third-party git submodules. Do not edit vendored
   sources or change their revisions as a side effect of another task.
 - `tools/host/`: `run_python.sh`, `run_dotnet.sh`, `run_dashboard.sh`, and
   `run_tests.sh`.
 - `tools/firmware/`: `build.sh`, `flash.sh`, and key-header generation.
-- `tools/release/` and `tools/validation/`: release and validation helpers.
+- `tools/release/`: release helpers.
+- `tests/`: Bash entry points under `runner/` and firmware system checks. Firmware
+  resource probes, reports and reporter tests belong in `tests/firmware/resources/`.
 
-Keep project shell scripts under `tools/`, not directly in `host/` or
-`firmware/`. Preserve executable permissions. Resolve repository paths relative
+Keep operational shell scripts under `tools/`, not directly in `host/` or
+`firmware/`; Bash test runners belong under `tests/runner/`.
+Preserve executable permissions. Resolve repository paths relative
 to the script location so scripts work from any working directory. Build
 outputs belong in ignored `build/`.
 
@@ -147,9 +152,9 @@ npm --prefix host/direct test
 tools/host/run_tests.sh
 
 # Ceedling unit tests (gem install ceedling --no-document first)
-tools/firmware/run_unit_tests.sh
+tests/runner/run_unit_tests.sh
 
-# Ceedling, native verifier and loader simulation tests
+# Ceedling and native portable-library checks
 tools/firmware/build.sh --test-only
 
 # Board builds, without flashing
@@ -158,7 +163,7 @@ tools/firmware/build.sh all
 tools/firmware/build.sh esp32s3
 
 # Shell syntax and ShellCheck when available
-tools/validation/syntax-check-shell.sh
+tests/runner/syntax-check-shell.sh
 ```
 
 Use `tools/firmware/flash.sh --dry-run` for command verification unless a real
@@ -170,18 +175,22 @@ Portable unit tests live directly in `firmware/suf2/tests/`, with one
 `test_<source-name>.c` per portable C implementation, and use Ceedling,
 Unity and CMock. Use the latest Ceedling release without Gemfile/Bundler or a
 version pin; CI installs it on each run. Mock the crypto contract for isolated tests; retain native
-tests with real crypto and the board simulation for integration evidence.
+tests with real crypto for library integration evidence.
 Keep generated mocks and reports in ignored `build/ceedling-suf2/`.
 Keep `firmware/suf2/tests/` limited to Ceedling tests of portable sources.
-System-level native, consumer, fuzz, vector, resource and retained demo checks
-belong in `tests/firmware/`. Retained Ceedling integration regressions use its
-separate `project.yml` and ignored `build/ceedling-firmware-integration/`.
+System-level native, consumer, fuzz, vector and resource checks belong in
+`tests/firmware/`. They must not compile demo receiver, storage, USB or boot-flow
+sources. Reusing the example crypto provider is allowed.
+Keep Bash test entry points in `tests/runner/`; validation helpers and fixture
+generators stay with their test sources under `tests/firmware/`. Build, flash,
+key-generation and package-production utilities remain under `tools/`.
 
 Do not develop unit tests for code in `firmware/boards/`: it is demo code.
 Firmware unit-test development belongs to reusable code in `firmware/suf2/`,
-not the board bootloader, adapters, or blink example. Validate demo changes
-with builds and existing integration/simulation checks; retain those existing
-checks.
+not the board bootloader, adapters, or blink example. Validate demo changes with
+builds and static artifact checks; installation, interruption, recovery, USB
+behavior and boot enforcement need manual tests on explicitly authorized real
+hardware. Do not present library checks as bootloader validation.
 
 ## CI and releases
 

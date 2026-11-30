@@ -81,9 +81,9 @@ prepare_signing_key() {
 run_tests() {
     echo "==> Ceedling portable source tests"
     if [[ $clean == 1 ]]; then
-        "$repo/tools/firmware/run_unit_tests.sh" clobber
+        "$repo/tests/runner/run_unit_tests.sh" clobber
     fi
-    "$repo/tools/firmware/run_unit_tests.sh"
+    "$repo/tests/runner/run_unit_tests.sh"
     need_submodules core
     local dir=$repo/build/tests-firmware
     [[ $clean == 1 ]] && rm -rf "$dir"

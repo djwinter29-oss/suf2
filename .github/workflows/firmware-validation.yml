@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   library:
-    name: Library and integration checks
+    name: Library system checks
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -40,22 +40,22 @@ jobs:
       - name: Install latest Ceedling
         run: gem install ceedling --no-document
 
-      - name: Library and RP2 integration tests
+      - name: Portable unit and native library tests
         run: |
           cmake -S tests/firmware -B build/tests-firmware -G Ninja \
             -DCMAKE_BUILD_TYPE=MinSizeRel -DSUF2_REPORT_STACK_USAGE=ON \
             -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           tools/firmware/build.sh --test-only
-          python3 tools/validation/suf2_resources.py build/tests-firmware \
+          python3 tests/firmware/resources/suf2_resources.py build/tests-firmware \
             > build/tests-firmware/resource-report.json
           python3 tests/firmware/native/test_crypto_vectors.py build/tests-firmware/native/suf2_crypto_vectors \
             > build/tests-firmware/crypto-allocations.jsonl
 
       - name: Independent library consumption
-        run: tools/validation/check_suf2_library.sh
+        run: tests/runner/check_suf2_library.sh
 
       - name: Seeded crypto and structural fuzz campaigns
-        run: tools/validation/fuzz_suf2.sh
+        run: tests/runner/fuzz_suf2.sh
 
       - name: Upload unit test reports
         if: always()
@@ -64,7 +64,6 @@ jobs:
           name: suf2-unit-test-reports
           path: |
             build/ceedling-suf2/artifacts/
-            build/ceedling-firmware-integration/artifacts/
           if-no-files-found: warn
 
       - name: Upload resource and fuzz evidence
@@ -123,7 +122,7 @@ jobs:
         run: |
           tools/firmware/build.sh "$BOARD" -- -DSUF2_DECRYPTION_KEYS= \
             -DSUF2_REPORT_STACK_USAGE=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          python3 tools/validation/suf2_resources.py "build/$BOARD" > "build/$BOARD/resource-report.json"
+          python3 tests/firmware/resources/suf2_resources.py "build/$BOARD" > "build/$BOARD/resource-report.json"
 
       - name: Build verification harness
         run: |
@@ -195,7 +194,7 @@ jobs:
         run: |
           tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS= \
             -DSUF2_REPORT_STACK_USAGE=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          python3 tools/validation/suf2_resources.py build/esp32s3/suf2-boot \
+          python3 tests/firmware/resources/suf2_resources.py build/esp32s3/suf2-boot \
             > build/esp32s3/suf2-boot/resource-report.json
 
       - name: Build verification harness
@@ -225,7 +224,8 @@ jobs:
             exit 1
           fi
           cat build/esp32-production-guard.log
-          grep -Fq "example/test key folder" build/esp32-production-guard.log
+          tr '\n' ' ' < build/esp32-production-guard.log |
+            grep -E 'example/test[[:space:]]+key[[:space:]]+folder' > /dev/null
 
       - name: Verify flash command without hardware writes
         run: tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink --dry-run

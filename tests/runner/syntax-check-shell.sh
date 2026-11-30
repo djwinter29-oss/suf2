@@ -10,8 +10,11 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 
-mapfile -t scripts < <(git ls-files --cached --others --exclude-standard \
-    'tools/*.sh' | sort -u)
+scripts=()
+while IFS= read -r script; do
+    [[ ! -f $script ]] || scripts+=("$script")
+done < <(git ls-files --cached --others --exclude-standard \
+    'tools/*.sh' 'tests/*.sh' | sort -u)
 
 if [ "${#scripts[@]}" -eq 0 ]; then
     echo "no shell scripts found" >&2

@@ -20,7 +20,7 @@ foreach (target suf2_core suf2_disk)
     target_compile_options(${target} PRIVATE -Wall -Wextra -Werror)
 endforeach()
 if (SUF2_REPORT_STACK_USAGE)
-    add_library(suf2_resource_sizes OBJECT resource_sizes.c)
+    add_library(suf2_resource_sizes OBJECT resources/resource_sizes.c)
     target_link_libraries(suf2_resource_sizes PRIVATE suf2)
 endif()
 

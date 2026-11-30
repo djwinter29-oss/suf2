@@ -1,7 +1,8 @@
 # SUF2 firmware
 
-> **Status: prototype.** Built and tested on the host (unit tests and a flash
-> simulation) but not yet tried on real boards. Do not ship it in products.
+> **Status: prototype.** The portable library is tested on the host; demo
+> bootloaders cross-build but have not been tried on real boards. Do not ship
+> them in products.
 
 The [specification](../docs/spec/suf2-specification.md) owns the wire format,
 cryptographic construction and receiver requirements. See
@@ -10,9 +11,10 @@ does and what remains unverified.
 
 Two receive strategies share one core. RP2 **programs image blocks into flash as
 they arrive**; ESP32-S3 **buffers the plaintext candidate image in PSRAM,
-verifies it, then writes flash**. Both are validated by host tests, a flash simulation and cross-builds
-only, not on hardware, and give no evidence of full conformance, encrypted
-conformance or hardware security.
+verifies it, then writes flash**. Automated checks exercise the portable
+library, not either demo's installation or boot flow. Bootloader runtime
+validation is manual on real hardware; cross-builds give no evidence of full
+conformance, encrypted conformance or hardware security.
 
 This folder holds the device side of SUF2: a portable verifier library and
 USB loaders for Raspberry Pi RP2040/RP2350 and an experimental ESP32-S3 integration.
@@ -45,9 +47,9 @@ Each demo bootloader keeps implementation files, private headers and ports
 under `suf2-boot/src/`. Example applications live in the board's `blink/` folder.
 Project CMake entry points and guides stay at the top level. System-level checks
 live in the repository's [tests/firmware/](../tests/firmware/): native crypto,
-independent consumers, retained demo regressions, fuzzing, vectors, resource
-probes and the RP2 simulation. Hardware validation belongs to board and product
-integrators.
+independent consumers, package-byte verification, fuzzing, vectors and resource
+probes. These do not compile the demos' receiver, storage, USB or boot-flow
+sources. Hardware validation belongs to board and product integrators.
 
 ## Getting the libraries
 
@@ -118,7 +120,7 @@ RP2 bundles one verification public key and at most one master key. Its
 [key port](boards/rp2/suf2-boot/src/port/suf2_key_port.c) directly checks the requested
 ID against that single entry; key tables are not part of its receiver/image
 policy. Slot zero is internal, not a permitted wire ID. The
-[configurable native key provider](../tests/firmware/native/key_lookup.c) is test-only.
+[native key provider](../tests/firmware/native/key_port.c) is test-only.
 
 Both demos' public-key getters select the authorized bundled bytes without
 repeating P-256 point validation. Their crypto backends reject invalid points
@@ -254,9 +256,9 @@ Generate current compiler/layout evidence with:
 ```sh
 tools/firmware/build.sh all -- -DSUF2_REPORT_STACK_USAGE=ON \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-python3 tools/validation/suf2_resources.py build/rp2040
-python3 tools/validation/suf2_resources.py build/rp2350
-python3 tools/validation/suf2_resources.py build/esp32s3/suf2-boot
+python3 tests/firmware/resources/suf2_resources.py build/rp2040
+python3 tests/firmware/resources/suf2_resources.py build/rp2350
+python3 tests/firmware/resources/suf2_resources.py build/esp32s3/suf2-boot
 ```
 
 The reporter uses current compilation databases to exclude stale objects,
@@ -377,12 +379,10 @@ download or update dependencies.
 From the repository root:
 
 ```sh
-tools/firmware/run_unit_tests.sh                              # portable source tests
-tools/firmware/run_unit_tests.sh test:suf2_session             # one source module
-tools/firmware/run_unit_tests.sh --integration test:boot_store # retained demo regressions
-tools/firmware/run_unit_tests.sh clobber                       # clear portable test outputs
-tools/firmware/run_unit_tests.sh --integration clobber         # clear integration test outputs
-tools/firmware/build.sh --test-only                           # both Ceedling projects + system checks
+tests/runner/run_unit_tests.sh                              # portable source tests
+tests/runner/run_unit_tests.sh test:suf2_session             # one source module
+tests/runner/run_unit_tests.sh clobber                       # clear portable test outputs
+tools/firmware/build.sh --test-only                           # portable Ceedling + library system checks
 ```
 
 Only Ceedling tests of portable sources live directly in [suf2/tests/](suf2/tests/).
@@ -391,20 +391,43 @@ manifest, region, disk and status. Private headers are exercised through these
 modules rather than standalone header test files. Module fixtures and mocks
 remain independent; generated runners, mocks and reports stay in the build tree.
 Pass multiple `test:<source-name>` tasks to select several modules in one run.
-Retained demo regression fixtures live in
-[tests/firmware/integration/](../tests/firmware/integration/), with their own
-[Ceedling project](../tests/firmware/project.yml).
+All Bash test entry points live in [tests/runner/](../tests/runner/): the
+Ceedling launcher, independent consumer checks, fuzz campaigns and repository
+shell validation. Test sources stay grouped by purpose under
+[tests/firmware/](../tests/firmware/). The
+[vector generator](../tests/firmware/vectors/generate_suf2_vectors.mjs) is an
+explicit maintenance tool; normal tests use the frozen fixture. Regenerating
+to a scratch output path avoids replacing the committed randomized packages.
+Resource probes, allocation instrumentation, reports and reporter tests live
+together under [resources/](../tests/firmware/resources/). Build/flash utilities,
+key generators and the firmware package producer remain under [tools/](../tools/).
+The root test layout is:
+
+```text
+tests/
+├── runner/
+│   ├── run_unit_tests.sh       portable Ceedling launcher
+│   ├── check_suf2_library.sh   independent C/C++ consumer checks
+│   ├── fuzz_suf2.sh            seeded fuzz campaigns
+│   └── syntax-check-shell.sh   repository shell syntax/lint
+└── firmware/
+    ├── CMakeLists.txt          library system-test project
+    ├── consumer/              independent C/C++ consumers
+    ├── fuzz/                  fuzz harness and seeds
+    ├── native/                real-crypto and package-byte verification
+    ├── resources/             layout/allocation probes and resource reporting
+    └── vectors/               frozen fixtures and explicit generator
+```
+
 Generated mocks, executables and JUnit reports go into ignored
-`build/ceedling-suf2/` and `build/ceedling-firmware-integration/`, respectively.
-The tests exercise manifest
-authentication and borrowed outputs, package-key binding, product profile checks, crypto-error propagation and
-cleanup, storage bounds, sector-byte preservation, slot-map preflight and
-virtual-drive transfers.
+`build/ceedling-suf2/`. The tests exercise manifest authentication and borrowed
+outputs, package-key binding, policy checks, crypto-error propagation and
+cleanup, exact-length region hashing and virtual-drive reads.
 
 CMock does not verify cryptographic algorithms: the native tests below use
-the real Mbed TLS backend, and the RP2 simulation checks installation and
-power-loss recovery. All three suites run in firmware CI; failures are not
-silently skipped.
+the real Mbed TLS backend. Portable unit and library system checks run in
+firmware CI; failures are not silently skipped. There is no retained demo
+Ceedling project or host bootloader simulation.
 
 ### Native crypto tests
 
@@ -415,9 +438,19 @@ ctest --test-dir build/tests-firmware --output-on-failure
 ```
 
 The system project reuses the portable CMake targets and the example Mbed TLS
-provider; it also runs the RP2 simulation. Configure with `-DSUF2_TEST_RP2=OFF`
-to build just the native crypto checks. Independent C/C++ consumer profiles
-run separately through `tools/validation/check_suf2_library.sh`.
+provider. The `suf2_verify_package` utility processes blocks, authenticates the
+assembled manifest and verifies exact region coverage/digests through public
+library APIs. It does not emulate flash, journals, installation or boot.
+Package files require one block per declared global index and complete,
+non-overlapping manifest fragments; this artifact-checking policy is not a
+transport receiver's duplicate-handling contract. The requested image window
+is checked without rebasing, gap filling or discarding bytes.
+
+Independent C/C++ consumer profiles run separately through
+`tests/runner/check_suf2_library.sh`. Board CI retains cross-build,
+configuration, partition/size and signed-package checks; none of these prove
+hardware runtime behavior. `tools/release/verify-build.py --verifier` selects
+the native package utility, not a bootloader harness.
 
 ### Native sanitizers and fuzzing
 
@@ -427,11 +460,11 @@ reachability, then runs crypto and structural campaigns:
 
 ```sh
 cmake -S tests/firmware -B build/tests-firmware-sanitize \
-    -DSUF2_ENABLE_SANITIZERS=ON -DSUF2_TEST_RP2=OFF
+    -DSUF2_ENABLE_SANITIZERS=ON
 cmake --build build/tests-firmware-sanitize
 ctest --test-dir build/tests-firmware-sanitize --output-on-failure
 
-tools/validation/fuzz_suf2.sh
+tests/runner/fuzz_suf2.sh
 ```
 
 If the host cannot initialize AddressSanitizer's memory mapping, rerun with
@@ -440,8 +473,8 @@ AddressSanitizer result.
 The helpers accept the same explicit choice through `SUF2_SANITIZERS`:
 
 ```sh
-SUF2_SANITIZERS=undefined tools/validation/check_suf2_library.sh
-SUF2_SANITIZERS=undefined tools/validation/fuzz_suf2.sh
+SUF2_SANITIZERS=undefined tests/runner/check_suf2_library.sh
+SUF2_SANITIZERS=undefined tests/runner/fuzz_suf2.sh
 ```
 
 Their default remains ASan+UBSan. They do not silently retry with weaker
@@ -451,20 +484,29 @@ allocator cannot initialize its requested address space on the current
 AArch64 development host with either GCC or Clang; UBSan campaigns are local
 evidence, and ASan execution remains a separate environment/CI gate.
 
-### Standalone RP2 system checks
+### Manual bootloader validation
 
-```sh
-cmake -S tests/firmware/rp2 -B build/tests-rp2-system
-cmake --build build/tests-rp2-system
-ctest --test-dir build/tests-rp2-system --output-on-failure
-```
+Test installation and boot behavior only on explicitly authorized development
+hardware with a known trusted recovery method. No host simulation substitutes
+for these checks, and this repository does not report them as completed.
+Record the board/chip, SDK/compiler, build configuration, provisioning
+assumptions and observed results against the
+[platform conformance cases](../docs/spec/conformance.md#6-platform-integration-and-assurance).
 
-AddressSanitizer and UndefinedBehaviorSanitizer are enabled by default. If the
-host cannot initialize AddressSanitizer's address-space mapping, configure with
-`-DSUF2_SIM_SANITIZERS=undefined` to run with UBSan only. Report that limitation;
-a UBSan-only pass is not an AddressSanitizer result.
-The full runner accepts the same CMake setting:
-`tools/firmware/build.sh --test-only -- -DSUF2_SIM_SANITIZERS=undefined`.
+- Install an authorized signed package, cold-boot it, and confirm the actual
+  application runs only after installed-region verification.
+- Check rejection of wrong keys, policy, signatures, tags, incomplete coverage
+  and invalid destinations without granting boot eligibility.
+- Exercise real USB partial writes, reordering and retransmission; inspect
+  excluded flash bytes and short-region sector tails.
+- Interrupt collection, programming, journal and commit writes, then test the
+  documented recovery/old-image eligibility behavior.
+- Corrupt installed image bytes and confirm cold boot refuses them.
+- Measure task/interrupt stack high-water marks, provider allocation peaks and
+  the configured reception limits.
+
+Do not use these tests to provision irreversible OTP/eFuse settings. Hardware
+secure boot and protected keys/policy remain separate integration requirements.
 
 ## The RP2 loader
 
@@ -630,15 +672,9 @@ The ESP32-S3 recovery application has its own
 Board-specific USB descriptors,
 boot-vector checks, update-request handling and the main loop stay in RP2.
 
-The system-level flash simulation in [tests/firmware/rp2/](../tests/firmware/rp2/) runs these adapters, the
-private receiver/store and the portable disk reader against simulated NOR flash, including a power cut at every
-install step:
-
-```sh
-cmake -S tests/firmware/rp2 -B build/tests-rp2-system -G Ninja
-cmake --build build/tests-rp2-system
-ctest --test-dir build/tests-rp2-system --output-on-failure
-```
+Validate these adapters and the private receiver/store manually on the board,
+including interrupted writes and recovery; see
+[manual bootloader validation](#manual-bootloader-validation).
 
 ### Writing your own application
 

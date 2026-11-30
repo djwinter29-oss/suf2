@@ -91,8 +91,8 @@ jobs:
         env:
           SITE_VERSION: ${{ inputs.test_publish && format('0.0.0-test.{0}.{1}', github.run_id, github.run_attempt) || steps.release.outputs.version }}
         run: |
-          python3 tools/host/dashboard_site.py build --output build/dashboard-site --version "$SITE_VERSION"
-          python3 tools/host/dashboard_site.py verify --output build/dashboard-site --version "$SITE_VERSION"
+          python3 host/direct/dashboard_site.py build --output build/dashboard-site --version "$SITE_VERSION"
+          python3 host/direct/dashboard_site.py verify --output build/dashboard-site --version "$SITE_VERSION"
 
       - name: Configure Pages
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0

@@ -7,7 +7,7 @@ analytics, cookies, service workers or browser storage.
 
 The dashboard now emits the current draft's signed region manifest and
 UF2-derived SUF2 transport, also implemented by the current firmware.
-A dashboard-generated encrypted fixture is exercised by the native receiver
+A dashboard-generated encrypted fixture is exercised by the library package
 tests, but no full conformance or hardware validation is claimed. The dashboard
 is not a production release tool. Python and .NET CLI packers still use an
 earlier profile; see [implementation status](../../docs/status.md).
@@ -27,6 +27,8 @@ copy in a trusted environment before using private material.
   - [web/js/core/](web/js/core/): firmware parsing and package construction, independent of the page DOM.
 - [test/](test/): Node tests for input parsing, package construction and the page flow.
 - [package.json](package.json): check and test commands, run from this folder.
+- [dashboard_site.py](dashboard_site.py): convenience tool for local serving and
+  release staging. It has no separate test suite or CI test-site build.
 
 ## Run locally
 
@@ -140,10 +142,10 @@ npm --prefix host/direct test
 Tests independently verify a signed manifest, region digests, transport
 headers, sparse input preservation and decryption of both encryption modes.
 They are producer unit tests, not receiver, conformance or hardware evidence.
-Separately, the [firmware native tests](../../firmware/suf2/tests/test_suf2_core.py)
-exercise a dashboard-generated all-block-encrypted fixture with streaming and
-buffered candidates using the RP2 Mbed TLS port. That selected interoperability
-check is not full encrypted conformance or board validation.
+Separately, the [firmware package tests](../../tests/firmware/native/test_package_verification.py)
+exercise frozen dashboard packages through portable library APIs using the RP2
+Mbed TLS port. They verify authentication, coverage and region digests, not
+demo installation or boot. This is not full encrypted conformance or board validation.
 
 ### Module API
 

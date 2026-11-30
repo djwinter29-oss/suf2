@@ -27,24 +27,25 @@ of hardware behavior.
 | Browser dashboard | Emits the current manifest and transport: typed blocks, region table, numeric key IDs, printable product name, signed family and security version, and optional HKDF/AES-GCM encryption with a `SUF2KMR1` K_master bundle. Its tests verify its own output; they are not receiver or hardware evidence. |
 | .NET desktop UI | Embeds the dashboard and uses its current-draft packaging and optional encryption. It does not use the .NET CLI packer. |
 | Portable C library | Processes individual transport blocks, authenticates assembled manifests with borrowed outputs, hashes exact-length plaintext regions incrementally, and supports per-package decryption through crypto/key ports. The optional FAT16 module generates reads; host writes are an integration port. Collection, storage reads, complete image verification, installation, journals and boot decisions are not library APIs. |
-| RP2040/RP2350 loader | Uses one bundled signing public key and at most one master key, with direct ID selection. Stages image blocks directly into flash and retains manifest fragments in receiver memory. The first image write invalidates old boot eligibility. Finalization authenticates the manifest once, checks coverage and staged/installed digests, then journals and commits. Pending recovery and every boot authenticate and hash afresh. Both chips cross-build; host tests and the RP2 simulation pass, but neither has been tried on hardware. |
+| RP2040/RP2350 loader | Uses one bundled signing public key and at most one master key, with direct ID selection. Stages image blocks directly into flash and retains manifest fragments in receiver memory. The first image write invalidates old boot eligibility. Finalization authenticates the manifest once, checks coverage and staged/installed digests, then journals and commits. Pending recovery and every boot authenticate and hash afresh. Both chips cross-build; runtime validation is manual on real hardware and has not been performed. |
 | ESP32-S3 recovery and bootloader | Buffers the plaintext candidate image in PSRAM and retains the assembled manifest. Finalization authenticates and checks the candidate before copying, then hashes installed bytes before journaling and commit. Recovery and every boot authenticate afresh. Accepts one region at `0x42000000` (experimental native-container profile). Cross-builds only; not tried on hardware. |
 | `tools/firmware/suf2_region_pack.py` | Reference producer for firmware builds and tests (signing and optional encryption). |
 | Python and .NET CLI packers | Still produce contiguous, signed-only packages in the earlier framing; the firmware rejects them. |
 | Image conversion | The browser and embedded desktop dashboard preserve sparse addressed regions and allow explicit HEX gap filling. Python and .NET CLI packers still produce contiguous images. |
 
-Ceedling tests cover the portable contracts and retained demo regressions.
-Native real-crypto tests exercise streaming and buffered installation with the
-RP2 Mbed TLS port, including a dashboard-generated encrypted fixture.
+Ceedling tests cover the portable contracts. Native real-crypto tests reuse the
+RP2 Mbed TLS port without running demo receiver, storage, USB or boot-flow code.
+The package utility checks block processing, manifest authentication, coverage
+and exact region digests; it does not install images or establish boot eligibility.
 Frozen WebCrypto vectors cover signed-only, firmware-only and fully encrypted
 transport, sparse regions and an enlarged eight-region fragmented manifest.
-Independent message-hashing/prehashed signatures cover the same manifest once;
-double-hashed and region-digest-only signatures reject. Seed checks require
+Frozen message-hashing signatures are checked by the prehashed provider;
+portable mocks also check the exact signature-domain/prefix inputs. Seed checks require
 successful signature verification and GCM authentication, not just parser reachability.
-The RP2 flash/USB simulation covers interrupted installation. Storage
-regressions cover excluded-sector preservation, slot-map preflight and silent
-programming corruption. These checks do not execute the ESP32-S3 ROM crypto
-port or establish hardware behavior.
+Bootloader installation, excluded-sector preservation, interruption, recovery
+and boot enforcement require manual checks on real hardware. The former demo
+simulations and retained Ceedling regressions are removed, not current coverage.
+Library checks do not execute the ESP32-S3 ROM crypto port or establish hardware behavior.
 
 The portable library now exports sanitizer runtime link requirements to
 consumers. Independent C/C++ checks cover default, compact and sanitized

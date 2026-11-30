@@ -11,11 +11,11 @@ reusable workflows.
 
 [Firmware validation](../../.github/workflows/firmware-validation.yml):
 
-- Runs Ceedling unit tests (Unity/CMock), native verifier tests and the loader simulation
+- Runs portable Ceedling unit tests (Unity/CMock) and native library checks
   (`tools/firmware/build.sh --test-only`).
 - Keeps portable source tests in `firmware/suf2/tests/` and system checks in
-  [tests/firmware/](../../tests/firmware/), including a separate Ceedling project
-  for retained integration regressions.
+  [tests/firmware/](../../tests/firmware/). System checks do not run demo boot,
+  storage or USB code; bootloader runtime validation is manual on real hardware.
 - Uploads the unit-test reports, including JUnit XML.
 - Retains compiler/layout resource reports for native and board builds and
   native requested-allocation samples. These do not replace target stack/heap
@@ -28,13 +28,16 @@ reusable workflows.
 - Runs `tools/release/verify-build.py` on each loader. It checks:
   - the loader fits in its flash region;
   - every RP2 loader UF2 block has the right family ID;
-  - the signed blink example is accepted by the verification harness.
+  - the signed blink example passes library-only package authentication,
+    coverage and digest verification, not installation or boot simulation.
 - Confirms that a production configure (`SUF2_PRODUCTION=ON`) refuses a
   test key.
 
 [Host validation](../../.github/workflows/host-validation.yml):
 
-- Dashboard syntax checks and tests, plus a dry run of the Pages staging.
+- Dashboard source syntax checks and Node tests. The local-serving/staging
+  convenience tool is not test-built; release workflows still stage and verify
+  the dashboard before publishing it.
 - Python and .NET CLI checks on Linux, macOS and Windows, plus focused tests
   for the Avalonia app's launch modes and local dashboard server.
 - Dashboard tests on Linux and macOS. The Avalonia UI embeds these same
@@ -46,7 +49,7 @@ reusable workflows.
 - `bash -n` and ShellCheck on every script, and the tag-format rules.
 
 You can run most of this locally with `tools/host/run_tests.sh`,
-`tools/firmware/build.sh all --test` and `tools/validation/syntax-check-shell.sh`.
+`tools/firmware/build.sh all --test` and `tests/runner/syntax-check-shell.sh`.
 
 ## Cutting a release
 

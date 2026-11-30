@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("suf2_resources", ROOT / "tools/validation/suf2_resources.py")
+spec = importlib.util.spec_from_file_location("suf2_resources", Path(__file__).with_name("suf2_resources.py"))
 resources = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(resources)
 

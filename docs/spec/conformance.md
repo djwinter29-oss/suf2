@@ -12,9 +12,10 @@ these intended cases from tests of earlier implementations.
 
 Record each case as **Pass**, **Fail**, **N/A** with a reason, or **Not run**. Report portable checks (sections 1-5), platform checks (section 6) and producer-pipeline checks (section 7) separately. Record the exact contract, processing strategy and destination policy.
 
-The retained firmware integration regressions execute PR9 and B43-B45.
-This is partial coverage; it does not mark the remaining catalogue cases as
-passed.
+Automated checks cover portable library behavior only. Demo bootloader runtime
+tests are manual on real hardware. PR9 and B43-B45 remain intended integration
+cases; the former retained demo fixtures are removed and are not current
+executed evidence.
 
 ### Existing implementation coverage
 
@@ -22,42 +23,34 @@ The following map identifies existing assertions related to catalogue cases.
 It is not a substitute for a per-case result report. The native tests use
 prototype fixtures rather than the standard fixtures below: product
 `suf2 test`, target family `0x12345678`, application base `0x10020000`, a
-64 KiB destination window and 4 KiB region alignment unless a test overrides
-them. Generated native fixtures use signing ID 7 and master ID 9; the frozen
-dashboard fixtures use the published signing key at ID 1 and the public
-test-only `bytes(range(32))` master at ID 1.
+64 KiB image window unless a test overrides it. The frozen dashboard fixtures
+use the published signing key at ID 1 and the public test-only
+`bytes(range(32))` master at ID 1.
 
-These are current-format host checks. `flash` programs provisionally during
-receipt; `ram` buffers before installation. Neither strategy executes the
-ESP ROM crypto provider or establishes hardware behavior. Related catalogue
+These are current-format host checks of package bytes, not `flash` or `ram`
+installation strategies. They do not execute the ESP ROM crypto provider or
+establish hardware behavior. Related catalogue
 cases remain **Not run** against their full stated fixtures unless separately
 reported; passing a subset must not upgrade the whole case to Pass.
 
-| Related IDs | Existing test / fixture | Verified assertion and strategy |
+| Related IDs | Existing test / fixture | Verified library assertion |
 | --- | --- | --- |
-| V1-V3, V5 | `test_sizes_at_chunk_boundaries`, `test_in_order_and_reverse_order` | Signed-only boundary lengths and reverse delivery accept, install and boot; flash and ram |
-| V4, V18 | `test_encrypted_modes_install_and_boot_without_master_keys` | Firmware-only and fully encrypted packages accept; installed boot verification does not need the transport master key; flash and ram |
-| V22, V33, V48, V50 | `test_frozen_dashboard_known_answers_preserve_every_region`; `dashboard.json` | Exact plaintext from signed, firmware-encrypted and fully encrypted one/two/four-region vectors; eight-region fragmented vector rejected by the default bound and accepted by the enlarged build; flash and ram. Other counts, fragmentation boundaries and sparse-platform guarantees are not covered |
-| V53 | `test_message_and_prehashed_signatures_cover_the_same_manifest_once` | Frozen WebCrypto message-hashing signature and independent Python prehashed signature accept; double-hash and region-digest-only signatures reject without commit; flash and ram |
-| V54, T51 | `test_image_order_must_follow_block_number` | Swapped image indices reject coverage and leave no commit; flash and ram |
-| S2a-S2c, S3a | `test_signature_range_and_malleability` | Zero r/s, r equal to the order, and reflected high-S reject; flash. Remaining scalar boundary variants are not covered by this test |
-| S1, S31 | `test_signed_manifest_covers_every_field` | Changed signed metadata/digest bytes never install or commit; flash. Some mutations reject at structure/policy, so this does not establish every named signature-stage case |
+| V1, V4, V18, V22, V33, V48, V50 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; `dashboard.json` | Signed, firmware-encrypted and fully encrypted one/two/four-region vectors authenticate and match every region digest; eight-region fragmented vector rejects at the default bound and accepts in the enlarged build. Other counts and fragmentation boundaries remain separate cases |
+| V5 | `test_reverse_arrival_uses_global_indices_not_address_sorting` | Reversed package-block arrival authenticates and verifies coverage/digests; no storage or boot assertions |
+| V53 | `test_manifest_hashes_the_domain_and_unsigned_bytes_once_before_verification`; `test_crypto_vectors.py` | Mocked exact domain/unsigned bytes and frozen WebCrypto message-hashing signature checked through the prehashed provider; other signature-construction variants remain separate cases |
+| V54, T51 | `test_image_index_order_is_not_repaired_by_sorting_addresses` | Valid signed-only two-chunk package accepts; swapping its image indices rejects canonical coverage |
+| S2a-S2d, S3b | `test_manifest_signature_scalar_boundaries_reject_before_provider_calls` | Zero r/s, r/s equal to the order, and the smallest high-S reject without provider calls; maximum permitted r/low-S reach authentication; mocked provider |
+| S1, E1, E3 | `test_signature_plaintext_and_encrypted_tag_mutations_are_rejected` | Changed signature, image plaintext, GCM tag and ciphertext cannot produce a successful package verification |
 | S28-S30 | `test_manifest_requires_exact_length_and_bounded_regions`, `test_manifest_rejects_adjacent_overlapping_empty_and_wrapping_regions`, `test_manifest_validates_name_encodings` | Exact length, region ordering/bounds and name constraints reject before publishing views; portable API with mocked provider |
-| V36, V42 | `test_encrypted_contexts_derive_independently_and_bind_zero_salt`, `test_failed_derivation_is_not_retried_until_explicit_reset`; retained `test_package_key_is_derived_once_for_the_whole_session` | Zero salt is not unset; contexts bind independently; derivation failures latch and are not retried; portable API and retained receiver with mocked provider |
-| T32b | `test_package_salt_and_key_id_are_fixed_by_the_first_encrypted_block` | Changed encrypted key ID or salt rejects association conflict before reuse; flash |
-| E1, E3, E6 | `test_authentication_covers_every_bound_field`, `test_require_encryption_rejects_plaintext_image_blocks_early` | Changed tag/ciphertext or forbidden plaintext rejects without commit; flash. Other AAD fields and all-block-required policy remain separate cases |
-| PR9 | `test_policy_rejects_duplicate_or_zero_key_identifiers` | Ambiguous test-provider signing/master namespaces reject; retained Ceedling integration fixture |
-| B43 | `test_sink_sector_update_preserves_unwritten_bytes_across_erase` | Read-modify-erase-program retains excluded and previously staged bytes; retained simulated flash fixture |
-| B44 | `test_install_preserves_bytes_after_a_partial_region_sector` | Installing a short region preserves excluded sector bytes; retained simulated flash fixture |
-| B45 | `test_install_preflights_every_region_before_invalidating_metadata` | Invalid later mapping rejects before metadata invalidation or application changes; retained simulated flash fixture |
+| V36, V42 | `test_encrypted_contexts_derive_independently_and_bind_zero_salt`, `test_failed_derivation_is_not_retried_until_explicit_reset` | Zero salt is not unset; contexts bind independently; derivation failures latch and are not retried; mocked provider |
+| T32b | `test_session_count_and_encrypted_key_id_cannot_change_after_binding` | Changed encrypted key ID or block count rejects association conflict before reuse; mocked provider |
+| E6 | `test_session_firmware_required_policy_allows_plaintext_manifest_but_not_image` | Firmware-required policy accepts plaintext manifest but rejects plaintext image; all-block-required policy remains a separate case |
 
 Sources: [portable manifest cases](../../firmware/suf2/tests/test_suf2_manifest.c),
 [portable session cases](../../firmware/suf2/tests/test_suf2_session.c),
-[native receiver cases](../../tests/firmware/native/test_suf2_core.py),
-[frozen dashboard vectors](../../tests/firmware/vectors/dashboard.json),
-[key fixtures](../../tests/firmware/integration/test_boot_keys.c),
-[receiver regressions](../../tests/firmware/integration/test_boot_update.c) and
-[storage regressions](../../tests/firmware/integration/test_boot_store.c).
+[native package cases](../../tests/firmware/native/test_package_verification.py),
+[prehashed provider checks](../../tests/firmware/native/test_crypto_vectors.py)
+and [frozen dashboard vectors](../../tests/firmware/vectors/dashboard.json).
 The [fuzz entry](../../tests/firmware/fuzz/fuzz_suf2.c) also checks raw
 manifests, block sequences and region hashing. Its fixed-key smoke test
 requires successful signature verification and GCM authentication. Bounded

@@ -74,14 +74,26 @@ class PackageVerification(unittest.TestCase):
             self.assert_rejected(self.run_package(changed))
 
     def test_image_index_order_is_not_repaired_by_sorting_addresses(self):
-        package = bytearray.fromhex(FIXTURE["vectors"][1]["package_hex"])
-        # This mutation need not get past GCM; the signed-only vector below does.
-        vector = FIXTURE["vectors"][2]
-        package = bytearray.fromhex(vector["package_hex"])
-        self.assert_rejected(self.run_package(package, master=False))
-        signed = bytearray.fromhex(FIXTURE["vectors"][0]["package_hex"])
-        struct.pack_into("<I", signed, 512 + 12, 0x10020001)
-        self.assert_rejected(self.run_package(signed))
+        original = bytes.fromhex(FIXTURE["vectors"][0]["package_hex"])
+        manifest = bytearray(original[:512])
+        struct.pack_into("<I", manifest, 24, 3)
+
+        def image_block(offset, length, index):
+            block = bytearray(original[512:])
+            struct.pack_into("<I", block, 12, 0x10020000 + offset)
+            struct.pack_into("<I", block, 16, (44 + length + 3) // 4 * 4)
+            struct.pack_into("<III", block, 20, index, 3, 0x12345678)
+            struct.pack_into("<I", block, 32, length)
+            block[76:508] = bytes(432)
+            block[76:76 + length] = original[512 + 76 + offset:512 + 76 + offset + length]
+            return block
+
+        first, second = image_block(0, 7, 1), image_block(7, 10, 2)
+        result = self.run_package(manifest + first + second, master=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        struct.pack_into("<I", first, 20, 2)
+        struct.pack_into("<I", second, 20, 1)
+        self.assert_rejected(self.run_package(manifest + first + second, master=False))
 
     def test_requested_product_family_and_image_window_are_enforced(self):
         package = bytes.fromhex(FIXTURE["vectors"][0]["package_hex"])

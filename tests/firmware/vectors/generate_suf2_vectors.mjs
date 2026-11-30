@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import { createHash, createPublicKey, webcrypto } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { packSigned } from "../../host/direct/web/js/core/packer.js";
+import { packSigned } from "../../../host/direct/web/js/core/packer.js";
 
 globalThis.crypto ??= webcrypto;
-const repo = new URL("../../", import.meta.url);
+const repo = new URL("../../../", import.meta.url);
 const signingKey = fs.readFileSync(new URL("secret/signing-private.pem", repo), "utf8");
 const jwk = createPublicKey(signingKey).export({ format: "jwk" });
 const point = Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, "base64url"), Buffer.from(jwk.y, "base64url")]);

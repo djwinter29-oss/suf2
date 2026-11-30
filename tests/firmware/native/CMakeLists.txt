@@ -8,7 +8,7 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_test(NAME suf2_resource_reports
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_resource_reports.py)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../resources/test_resource_reports.py)
 add_test(NAME suf2_package_verification
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_package_verification.py
         $<TARGET_FILE:suf2_verify_package>)
@@ -31,7 +31,7 @@ add_executable(suf2_crypto_vectors test_crypto_vectors.c)
 target_link_libraries(suf2_crypto_vectors PRIVATE suf2_core)
 target_compile_options(suf2_crypto_vectors PRIVATE -Wall -Wextra -Werror)
 if (SUF2_REPORT_STACK_USAGE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_sources(suf2_crypto_vectors PRIVATE crypto_allocations.c)
+    target_sources(suf2_crypto_vectors PRIVATE ../resources/crypto_allocations.c)
     target_compile_definitions(suf2_crypto_vectors PRIVATE SUF2_MEASURE_ALLOCATIONS)
     target_link_options(suf2_crypto_vectors PRIVATE -Wl,--wrap=calloc,--wrap=free)
 endif()

@@ -144,10 +144,11 @@ requires a fresh copy. An older correctly signed application remains acceptable.
 ## Validation and limits
 
 CI cross-builds both projects, checks partition/image sizes and flash arguments,
-checks key-table consistency, verifies `blink.suf2` with the native SUF2 harness,
+checks key-table consistency, verifies `blink.suf2` with the library-only package utility,
 compares its authenticated payload to the complete BIN, checks native ESP image
-metadata, and checks production-key rejection. Portable Ceedling and existing
-native/RP2 simulation suites remain separate.
+metadata, and checks production-key rejection. Portable Ceedling and native
+library checks remain separate. Demo bootloader runtime tests are manual on
+real hardware; there is no host boot/install simulation.
 
 USB enumeration, UART recovery, physical flash writes, reset paths and power-cut
 recovery on ESP32-S3 hardware are **unverified**. The ROM SHA/micro-ecc bootloader
