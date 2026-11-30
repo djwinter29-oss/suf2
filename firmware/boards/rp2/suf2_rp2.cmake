@@ -167,8 +167,8 @@ function(suf2_rp2_add_loader TARGET)
         ${src}/main.c ${src}/boot/app_handoff.c
         ${src}/storage/flash_store.c
         ${src}/update/receiver.c ${src}/update/image_verify.c
-        ${src}/usb/msc.c ${src}/usb/descriptors.c ${src}/usb/suf2_disk_port.c
-        ${src}/port/suf2_key_port.c)
+        ${src}/usb/msc.c ${src}/usb/descriptors.c
+        ${src}/port/suf2_disk_port.c ${src}/port/suf2_key_port.c)
     # Keep only the deployable UF2 at the build root.
     set_target_properties(${TARGET} PROPERTIES
         OUTPUT_NAME "${SUF2_BOARD_NAME}"

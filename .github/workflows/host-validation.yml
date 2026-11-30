@@ -112,6 +112,7 @@ jobs:
           set -eu
           python -m pip install build
           python -m build --wheel --outdir "$RUNNER_TEMP/dist" host/python
+          python tools/release/check_python_wheel.py "$RUNNER_TEMP"/dist/*.whl
           python -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install "$RUNNER_TEMP"/dist/*.whl
           cd "$RUNNER_TEMP"
@@ -126,7 +127,7 @@ jobs:
           Path("app.bin").write_bytes(bytes(range(256)) * 4)
           PY
           venv/bin/suf2 pack --input app.bin --output app.suf2 --key key.pem \
-            --product-id 00112233445566778899aabbccddeeff --base 0x10011000
+            --product EXAMPLE --key-id 1 --family 0xe48bff56 --base 0x10011000
           test "$(( $(wc -c < app.suf2) % 512 ))" -eq 0
 
   tools:
@@ -145,6 +146,9 @@ jobs:
 
       - name: Syntax-check Python tools
         run: python -m compileall -q tools host tests firmware/suf2 firmware/boards
+
+      - name: Release tooling and dashboard staging tests
+        run: python -m unittest discover -s tests/release -v
 
       - name: Syntax-check and lint shell scripts
         run: tests/runner/syntax-check-shell.sh

@@ -1,10 +1,13 @@
 import hashlib
 import struct
 import unittest
+from unittest.mock import patch
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from suf2.image import assemble, elf, intel_hex
 from suf2.packer import ORDER, pack
@@ -15,26 +18,36 @@ def record(address, kind, payload=b""):
     return ":" + (value + bytes([-sum(value) % 256])).hex()
 
 
-def elf_fixture(payload=b"firmware", address=0x10010000, wide=False):
+def elf_fixture(payload=b"firmware", address=0x10010000, wide=False, segments=None):
+    segments = [(address, payload)] if segments is None else segments
     size, phsize = (64, 56) if wide else (52, 32)
     header = bytearray(size)
     header[:7] = b"\x7fELF" + bytes([2 if wide else 1, 1, 1])
     struct.pack_into("<HHI", header, 16, 2, 40, 1)
     if wide:
         struct.pack_into("<Q", header, 32, size)
-        struct.pack_into("<HHH", header, 52, size, phsize, 1)
-        ph = struct.pack("<II6Q", 1, 5, size + phsize, address, address, len(payload), len(payload) + 8, 4)
+        struct.pack_into("<HHH", header, 52, size, phsize, len(segments))
     else:
         struct.pack_into("<I", header, 28, size)
-        struct.pack_into("<HHH", header, 40, size, phsize, 1)
-        ph = struct.pack("<8I", 1, size + phsize, address, address, len(payload), len(payload) + 8, 5, 4)
-    return bytes(header) + ph + payload
+        struct.pack_into("<HHH", header, 40, size, phsize, len(segments))
+    headers, contents = bytearray(), bytearray()
+    offset = size + phsize * len(segments)
+    for physical, content in segments:
+        if wide:
+            headers += struct.pack("<II6Q", 1, 5, offset, physical + 0x10000, physical,
+                                   len(content), len(content) + 8, 4)
+        else:
+            headers += struct.pack("<8I", 1, offset, physical + 0x10000, physical,
+                                   len(content), len(content) + 8, 5, 4)
+        contents += content
+        offset += len(content)
+    return bytes(header + headers + contents)
 
 
 class ImageTests(unittest.TestCase):
     def test_hex_extended_address_and_checksum(self):
         text = "\n".join([record(0, 4, b"\x10\x01"), record(0, 0, b"abc"), record(0, 1)])
-        self.assertEqual(assemble(intel_hex(text.encode()), 0x10010000), b"abc")
+        self.assertEqual(assemble(intel_hex(text.encode()), 0x10010000), [(0x10010000, b"abc")])
         with self.assertRaisesRegex(ValueError, "checksum"):
             intel_hex((text[:-2] + "01").encode())
 
@@ -47,7 +60,7 @@ class ImageTests(unittest.TestCase):
     def test_hex_linear_records_carry_across_64k_without_changing_the_base(self):
         for prefix, base in (("", 0xFFFF), (record(0, 4, b"\x08\x00") + "\n", 0x0800FFFF)):
             text = prefix + record(0xFFFF, 0, b"ab") + "\n" + record(0, 1)
-            self.assertEqual(assemble(intel_hex(text.encode()), base), b"ab")
+            self.assertEqual(assemble(intel_hex(text.encode()), base), [(base, b"ab")])
         text = "\n".join([
             record(0, 4, b"\x08\x00"), record(0xFFFF, 0, b"ab"),
             record(0, 0, b"c"), record(0, 1)
@@ -58,9 +71,9 @@ class ImageTests(unittest.TestCase):
         text = "\n".join([record(0, 2, b"\x01\x00"), record(0xFFFF, 0, b"ab"), record(0, 1)])
         segments = intel_hex(text.encode())
         self.assertEqual(segments, [(0x10FFF, b"a"), (0x1000, b"b")])
-        with self.assertRaisesRegex(ValueError, "gaps"):
-            assemble(segments, 0x1000)
-        self.assertEqual(assemble(segments, 0x1000, 0x11000, 0xEE), b"b" + b"\xee" * 65534 + b"a")
+        self.assertEqual(assemble(segments, 0x1000), [(0x1000, b"b"), (0x10FFF, b"a")])
+        self.assertEqual(assemble(segments, 0x1000, 0x11000, 0xEE),
+                         [(0x1000, b"b" + b"\xee" * 65534 + b"a")])
         mixed = "\n".join([
             record(0, 2, b"\x01\x00"), record(0xFFFF, 0, b"ab"),
             record(0, 4, b"\x08\x00"), record(0xFFFF, 0, b"cd"),
@@ -80,7 +93,15 @@ class ImageTests(unittest.TestCase):
 
     def test_elf_32_and_64_excludes_bss(self):
         for wide in (False, True):
-            self.assertEqual(assemble(elf(elf_fixture(wide=wide)), 0x10010000), b"firmware")
+            self.assertEqual(assemble(elf(elf_fixture(wide=wide)), 0x10010000),
+                             [(0x10010000, b"firmware")])
+
+    def test_sparse_elf_keeps_physical_addresses_without_including_bss_gaps(self):
+        segments = [(0x1000, b"ab"), (0x1004, b"cd")]
+        for wide in (False, True):
+            with self.subTest(wide=wide):
+                self.assertEqual(assemble(elf(elf_fixture(wide=wide, segments=segments)), 0x1000),
+                                 segments)
 
     def test_elf_rejects_truncation_and_nonexecutable(self):
         with self.assertRaisesRegex(ValueError, "segment"):
@@ -90,13 +111,21 @@ class ImageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "executable"):
             elf(value)
 
-    def test_sparse_requires_explicit_range_and_fill(self):
+    def test_sparse_is_preserved_and_filling_requires_explicit_range_and_byte(self):
         segments = [(0x1000, b"ab"), (0x1004, b"c")]
-        with self.assertRaisesRegex(ValueError, "gaps"):
-            assemble(segments, 0x1000)
-        self.assertEqual(assemble(segments, 0x1000, 0x1006, 255), b"ab\xff\xffc\xff")
+        self.assertEqual(assemble(segments, 0x1000), segments)
+        self.assertEqual(assemble(segments, 0x1000, 0x1006, 255),
+                         [(0x1000, b"ab\xff\xffc\xff")])
         with self.assertRaisesRegex(ValueError, "both"):
             assemble(segments, 0x1000, 0x1006)
+
+    def test_adjacent_segments_merge_without_allocating_sparse_address_span(self):
+        self.assertEqual(assemble([(0xFFFFFFFF, b"z"), (1, b"b"), (0, b"a")], 0),
+                         [(0, b"ab"), (0xFFFFFFFF, b"z")])
+        with self.assertRaisesRegex(ValueError, "16 MiB"):
+            assemble([(0, b"a"), (0xFFFFFFFF, b"z")], 0, 0x100000000, 255)
+        with self.assertRaisesRegex(ValueError, "16 MiB"):
+            assemble([(0, bytes(16 * 1024 * 1024 + 1))], 0)
 
     def test_overlap_out_of_range_and_wrong_base(self):
         for segments, base, end in (
@@ -116,76 +145,131 @@ class PackageTests(unittest.TestCase):
         cls.pem = cls.key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                        serialization.NoEncryption())
 
-    def test_manifest_block_layout_and_signature(self):
-        image = bytes(range(256)) + b"short"
-        package = pack(image, 0x10010000, bytes(range(16)), self.pem)
-        self.assertEqual(len(package), 1536)
-        manifest = package[100:356]
-        self.assertEqual(manifest[:8], b"SUF2MFST")
-        self.assertEqual(manifest[8:24], bytes(range(16)))
-        self.assertEqual(struct.unpack_from("<II", manifest, 24), (0x10010000, 261))
-        point = self.key.public_key().public_bytes(serialization.Encoding.X962,
-                                                   serialization.PublicFormat.UncompressedPoint)
-        self.assertEqual(manifest[32:48], hashlib.sha256(point).digest()[:16])
-        self.assertEqual(manifest[48:80], hashlib.sha256(image).digest())
-        self.assertEqual(manifest[80:192], bytes(112))
-        r = int.from_bytes(manifest[192:224], "big")
-        s = int.from_bytes(manifest[224:256], "big")
-        self.assertTrue(1 <= r < ORDER and 1 <= s <= (ORDER - 1) // 2)
-        self.key.public_key().verify(utils.encode_dss_signature(r, s),
-                                     b"SUF2-MANIFEST\0" + manifest[:192],
-                                     ec.ECDSA(hashes.SHA256()))
-        for number in range(3):
+    def decode(self, package, master_key=None):
+        self.assertEqual(len(package) % 512, 0)
+        manifest = bytearray()
+        image = []
+        for number in range(len(package) // 512):
             block = package[number * 512:(number + 1) * 512]
-            target = 0 if number == 0 else 0x10010000 + (number - 1) * 256
-            self.assertEqual(struct.unpack_from("<8I", block),
-                             (0x0A324655, 0x9E5D5157, 0x2001, target, 476, number, 3, 0x1E0424ED))
-            self.assertEqual(block[32:48], hashlib.sha256(manifest).digest()[:16])
-            useful = 256 if number == 0 else (256 if number == 1 else 5)
-            self.assertEqual(struct.unpack_from("<I", block, 48)[0], 0)
-            self.assertEqual(block[52:68], bytes(16))
-            self.assertEqual(struct.unpack_from("<I", block, 68)[0], useful)
-            self.assertEqual(block[72:100], bytes(28))
-            self.assertEqual(block[100:100 + useful],
-                             manifest if number == 0 else image[(number - 1) * 256:number * 256])
-            self.assertEqual(block[100 + useful:356], bytes(256 - useful))
-            self.assertEqual(block[356:508], bytes(152))
+            magic, second, outer, address, payload, index, count, family = struct.unpack_from("<8I", block)
+            self.assertEqual((magic, second, outer), (0x32465553, 0x9E5D5157, 0x2001))
+            self.assertEqual((index, count), (number, len(package) // 512))
+            useful, flags, key_id = struct.unpack_from("<3I", block, 32)
+            self.assertIn(flags, (8, 9, 10, 11))
+            self.assertTrue(1 <= useful <= 432)
+            self.assertEqual(payload, (44 + useful + 3) // 4 * 4)
+            self.assertEqual(block[76 + useful:508], bytes(432 - useful))
             self.assertEqual(struct.unpack_from("<I", block, 508)[0], 0x0AB16F30)
-        mutated = bytearray(manifest[:192])
-        mutated[16] ^= 1
-        with self.assertRaises(InvalidSignature):
-            self.key.public_key().verify(utils.encode_dss_signature(r, s),
-                                         b"SUF2-MANIFEST\0" + mutated,
-                                         ec.ECDSA(hashes.SHA256()))
+            content = block[76:76 + useful]
+            if flags & 1:
+                self.assertNotEqual(key_id, 0)
+                salt = block[44:60]
+                key = HKDF(hashes.SHA256(), 32, salt, b"SUF2-PACKAGE-AEAD-v1").derive(master_key)
+                aad = b"SUF2-PACKAGE-BLOCK-AEAD\0" + struct.pack(
+                    "<7I", family, flags, key_id, count, number, address, useful) + salt
+                content = AESGCM(key).decrypt(struct.pack("<I", number) + bytes(8),
+                                             content + block[60:76], aad)
+            else:
+                self.assertEqual(block[40:76], bytes(36))
+            if flags & 2:
+                self.assertEqual(address, len(manifest))
+                manifest.extend(content)
+            else:
+                image.append((address, content))
+        return bytes(manifest), image
 
-    def test_signed_only_transport_and_chunk_lengths_at_boundaries(self):
-        for size, expected_lengths in ((1, [256, 1]), (256, [256, 256]), (257, [256, 256, 1])):
-            with self.subTest(size=size):
-                image = bytes((index % 251 for index in range(size)))
-                package = pack(image, 0x1000, bytes(16), self.pem)
-                self.assertEqual(len(package), len(expected_lengths) * 512)
-                count = len(expected_lengths)
-                for block_number, expected_useful in enumerate(expected_lengths):
-                    block = package[block_number * 512:(block_number + 1) * 512]
-                    self.assertEqual(struct.unpack_from("<I", block, 20)[0], block_number)
-                    self.assertEqual(struct.unpack_from("<I", block, 24)[0], count)
-                    self.assertEqual(struct.unpack_from("<I", block, 68)[0], expected_useful)
-                    self.assertEqual(struct.unpack_from("<I", block, 12)[0],
-                                     0 if block_number == 0 else 0x1000 + (block_number - 1) * 256)
-                    self.assertEqual(block[356:508], bytes(152))
+    def verify_signature(self, manifest):
+        r = int.from_bytes(manifest[-64:-32], "big")
+        s = int.from_bytes(manifest[-32:], "big")
+        self.assertTrue(1 <= r < ORDER and 1 <= s <= ORDER // 2)
+        self.key.public_key().verify(utils.encode_dss_signature(r, s),
+                                     b"SUF2-REGION-MANIFEST\0" + manifest[:-64],
+                                     ec.ECDSA(hashes.SHA256()))
+
+    def test_current_manifest_signs_metadata_family_and_exact_region(self):
+        image = bytes(range(256)) + b"short"
+        with patch("suf2.packer.os.urandom", side_effect=AssertionError("plaintext needs no salt")):
+            package = pack([(0x10010000, image)], "Product Name", self.pem,
+                           key_id=0xFFFFFFFF, family=0xE48BFF56, security_version=0xFFFFFFFF,
+                           timestamp=0xFFFFFFFFFFFFFFFF, creator="123456789012345")
+        self.assertEqual(len(package), 1536)
+        manifest, chunks = self.decode(package)
+        self.assertEqual(manifest[:16], b"SUF2Product Name")
+        self.assertEqual(struct.unpack_from("<IIQ", manifest, 16),
+                         (0xFFFFFFFF, 1, 0xFFFFFFFFFFFFFFFF))
+        self.assertEqual(manifest[32:48], b"123456789012345\0")
+        self.assertEqual(struct.unpack_from("<4I", manifest, 48),
+                         (0xFFFFFFFF, 0xE48BFF56, 0x10010000, len(image)))
+        self.assertEqual(manifest[64:96], hashlib.sha256(image).digest())
+        self.assertEqual(chunks, [(0x10010000, image[:256]), (0x10010100, b"short")])
+        self.verify_signature(manifest)
+        for offset in (4, 16, 24, 32, 48, 52, 56, 60, 64):
+            changed = bytearray(manifest)
+            changed[offset] ^= 1
+            with self.subTest(offset=offset), self.assertRaises(InvalidSignature):
+                self.verify_signature(changed)
+
+    def test_sparse_regions_and_fragmented_manifest_preserve_all_addresses(self):
+        regions = [(0x1000 + index * 0x1000, bytes([index]) * 257) for index in range(8)]
+        package = pack(regions, "", self.pem, key_id=1, family=0)
+        manifest, chunks = self.decode(package)
+        self.assertEqual(len(manifest), 440)
+        self.assertEqual(struct.unpack_from("<I", package, 512 + 12)[0], 432)
+        self.assertEqual(manifest[4:16], bytes(12))
+        self.assertEqual(manifest[24:48], bytes(24))
+        for index, (address, content) in enumerate(regions):
+            start = 56 + 40 * index
+            self.assertEqual(struct.unpack_from("<II", manifest, start), (address, len(content)))
+            self.assertEqual(manifest[start + 8:start + 40], hashlib.sha256(content).digest())
+            self.assertEqual(chunks[index * 2:index * 2 + 2],
+                             [(address, content[:256]), (address + 256, content[256:])])
+        self.verify_signature(manifest)
+
+    def test_encryption_modes_and_fresh_runs_use_global_indices_and_one_salt(self):
+        master = bytes(range(32))
+        regions = [(0xFFFFFFFF, b"x")]
+        for mode, flags in (("firmware", (10, 9)), ("all", (11, 9))):
+            with self.subTest(mode=mode), patch("suf2.packer.os.urandom",
+                                              side_effect=[bytes(16), b"\1" * 16]) as random:
+                packages = [pack(regions, "test", self.pem, key_id=1, family=7, encrypt=mode,
+                                 master_key=master, master_key_id=0xFFFFFFFF) for _ in range(2)]
+                self.assertEqual(random.call_args_list, [unittest.mock.call(16)] * 2)
+                for package in packages:
+                    manifest, chunks = self.decode(package, master)
+                    self.verify_signature(manifest)
+                    self.assertEqual(chunks, regions)
+                    self.assertEqual(tuple(struct.unpack_from("<I", package, offset + 36)[0]
+                                           for offset in (0, 512)), flags)
+                    self.assertEqual(struct.unpack_from("<I", package, 512 + 40)[0], 0xFFFFFFFF)
+                self.assertEqual(packages[0][512 + 44:512 + 60], bytes(16))
+                self.assertEqual(packages[1][512 + 44:512 + 60], b"\1" * 16)
+                self.assertNotEqual(packages[0][512 + 60:512 + 77], packages[1][512 + 60:512 + 77])
+
+    def test_rejects_noncanonical_metadata_and_encryption_options(self):
+        for options in ({"product": "a" * 13}, {"product": "a\0"}, {"product": "\u00e9"},
+                        {"creator": "a" * 16}, {"creator": "\n"}, {"key_id": 0},
+                        {"key_id": 1 << 32}, {"family": -1}, {"family": 1 << 32},
+                        {"security_version": 1 << 32}, {"timestamp": 1 << 64},
+                        {"encrypt": "invalid"}, {"encrypt": "all"},
+                        {"master_key": bytes(range(32))},
+                        {"encrypt": "all", "master_key": bytes(32), "master_key_id": 1},
+                        {"encrypt": "all", "master_key": bytes(range(32)), "master_key_id": 0}):
+            arguments = {"product": "test", "key_id": 1, "family": 7, **options}
+            with self.subTest(options=tuple(options)), self.assertRaises(ValueError):
+                pack([(0, b"x")], pem=self.pem, **arguments)
 
     def test_rejects_wrong_curve_and_invalid_parameters(self):
         other = ec.generate_private_key(ec.SECP384R1()).private_bytes(
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
-        for image, base, product, pem in (
-            (b"x", 0, bytes(16), other),
-            (b"", 0, bytes(16), self.pem),
-            (b"xx", 0xFFFFFFFF, bytes(16), self.pem),
-            (b"x", 0, bytes(15), self.pem),
-            (b"x", 0, bytes(16), b"bad"),
+        for regions, pem in (
+            ([(0, b"x")], other),
+            ([], self.pem),
+            ([(0xFFFFFFFF, b"xx")], self.pem),
+            ([(0, b"x"), (0, b"x")], self.pem),
+            ([(0, b"x")], b"bad"),
         ):
             with self.assertRaises(ValueError):
-                pack(image, base, product, pem)
+                pack(regions, "test", pem, key_id=1, family=0)
 
 
 if __name__ == "__main__":

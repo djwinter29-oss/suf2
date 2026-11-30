@@ -1,48 +1,82 @@
 # Python CLI
 
-Requires Python 3.10+ and the `cryptography` library. From this folder:
+The Python implementation is CLI-only. See the common
+[CLI user guide](../cli.md) for commands, options, image conversion, signing,
+encryption and build/CI usage.
+
+## Install in a virtual environment (recommended)
+
+Requires Python 3.10+; installation includes the `cryptography` dependency.
+The wheel includes SUF2's [BSD-3-Clause license](LICENSE); dependency
+distributions provide their own license texts and notices.
+From the repository root:
 
 ```sh
-python -m pip install .
-suf2 pack --input firmware.bin --output firmware.suf2 \
-  --key ../../secret/signing-private.pem \
-  --product-id 00112233445566778899aabbccddeeff --base 0x10010000
+python -m venv .venv
 ```
 
-There is no UI. `python -m suf2` is an equivalent entry point. Options, validation order,
-messages (`Error: ...`), `--help` text and exit codes match the .NET CLI (`suf2 --cli`).
-The output must not already exist; errors go to stderr and return a nonzero exit code.
+Activate the environment for your shell:
 
-Inputs are BIN, Intel HEX or little-endian executable ELF32/ELF64.
-`--base` is required and must match the lowest loaded address in HEX/ELF.
-ELF uses `PT_LOAD` physical addresses and file-backed bytes, not BSS or the entry point.
-Overlaps, malformed files and inputs/images above 16 MiB are rejected.
-All loaded bytes must be included; a file with several unrelated load regions needs
-to be exported as a single firmware image first.
+| Shell | Activate |
+| --- | --- |
+| POSIX shell | `. .venv/bin/activate` |
+| Windows PowerShell | `.\.venv\Scripts\Activate.ps1` |
 
-Gaps are rejected unless both `--end` (exclusive) and `--fill` (0..255) are explicit:
+Then install and run:
 
 ```sh
-suf2 pack --input firmware.hex --output firmware.suf2 \
-  --key ../../secret/signing-private.pem \
-  --product-id 00112233445566778899aabbccddeeff \
-  --base 0x10010000 --end 0x10011000 --fill 0xff
+python -m pip install ./host/python
+python -m suf2 --help
+suf2 --help
 ```
 
-Fill bytes become part of the signed image and are installed. Check the range
-against your loader's flash policy before packing.
-Signing accepts unencrypted PKCS#8 PEM P-256 private keys only. The key shown
-above is a published development fixture; use your own key for any project.
-Packages use the revised SUF2 manifest and transport layout: the manifest signs
-the product ID, execution base, plaintext length, signing-key ID and plaintext
-SHA-256 digest. Each 512-byte UF2 block carries a 68-byte transport header and
-up to 256 content bytes; image chunks retain their execution addresses and
-unused content and reserved bytes are zero-filled. This producer emits
-**signed-only** packages and does not implement optional AES-GCM encryption.
-See the [shared host contract](../README.md) and [test-key instructions](../../tools/keys/README.md).
+While activated, `python` and the installed `suf2` command use the venv. If the
+package is already installed there, skip installation. Commands work from any
+directory after installation; only the install command above assumes the
+repository root. Use `python3` instead of `python` if that is your Python 3
+interpreter's name.
 
-Tests without installing the package:
+Activation is optional. Invoke the venv interpreter directly when it is not
+activated, or if PowerShell activation is restricted:
 
 ```sh
-PYTHONPATH=src python -m unittest discover -s tests
+.venv/bin/python -m suf2 --help
+```
+
+On Windows, use `.\.venv\Scripts\python.exe -m suf2 --help`. Use that same
+interpreter with `-m pip install ./host/python` to install without activation.
+
+## Install for your local user
+
+Outside a venv, where the interpreter permits user installations:
+
+```sh
+python -m pip install --user ./host/python
+python -m suf2 --help
+```
+
+The `suf2` console command also works if Python's user scripts directory is on
+`PATH`; pip reports when it is missing. `python -m suf2` does not require that
+scripts directory on `PATH`, but must use the interpreter that owns the
+installation. User-installed packages are normally not visible inside an
+isolated venv.
+
+If pip reports an externally managed environment, use a venv rather than
+overriding the system Python's protections.
+
+## Run from the source tree
+
+Without installing the package, use `PYTHONPATH` with an already installed
+`cryptography` dependency (POSIX shell):
+
+```sh
+PYTHONPATH=host/python/src python -m suf2 --help
+```
+
+## Checks
+
+From the repository root, without installing the package:
+
+```sh
+PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 ```

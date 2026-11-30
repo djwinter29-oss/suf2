@@ -555,6 +555,14 @@ for (const elf64 of [false, true]) {
     ]);
     assert.deepEqual(parseFirmware(input, { format: "elf", base: 0x1000 }), new Uint8Array([1, 2, 3]));
     assert.equal(parseElf(input).length, 2);
+    const unused = elfFixture(elf64, [
+      { address: 0x1000, data: [1, 2, 3] },
+      { address: 0x2000, data: [9], type: 0 }
+    ]);
+    const unusedView = new DataView(unused.buffer, unused.byteOffset, unused.byteLength);
+    if (elf64) unusedView.setBigUint64(64 + 56 + 8, 0xffffffffffffffffn, true);
+    else unusedView.setUint32(52 + 32 + 4, 0xffffffff, true);
+    assert.deepEqual(parseFirmware(unused, { format: "elf", base: 0x1000 }), new Uint8Array([1, 2, 3]));
     assert.throws(() => parseFirmware(input, { format: "elf", base: 0x9000 }), /lowest/);
     assert.throws(() => parseFirmware(input, { format: "elf", base: 0x1000, end: 0x1002, fill: 0 }), /outside/);
     const sparse = elfFixture(elf64, [{ address: 0x1000, data: [1] }, { address: 0x1003, data: [4] }]);

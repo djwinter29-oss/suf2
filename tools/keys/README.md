@@ -26,11 +26,11 @@ python3 tools/keys/generate-keys.py --master-only
 
 The default command generates both symmetric formats. `encryption-key.pem`
 uses the legacy `SUF2AES1` direct-AES bundle for historical experiments, not current
-dashboard or firmware provisioning.
+Python/.NET/dashboard packaging or firmware provisioning.
 `master-key.pem` uses a separate `SUF2KMR1` marker, a test-only flag and a
 dedicated 32-byte K_master. Do not reuse the direct AES key as K_master. The
-dashboard accepts only the dedicated master-key format; its numeric key ID is
-entered separately and must match device provisioning.
+Python/.NET CLIs and dashboard accept only the dedicated master-key format; its
+numeric key ID is entered separately and must match device provisioning.
 
 The [firmware master-key header generator](../firmware/suf2_master_keys_header.py)
 provisions the dedicated format through `SUF2_DECRYPTION_KEYS=ID:PATH`, where

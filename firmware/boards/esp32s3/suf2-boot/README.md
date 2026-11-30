@@ -25,13 +25,13 @@ the project CMake entry point and this guide stay at the top level.
   candidate in PSRAM, and exposes the optional `suf2_disk` drive. It resumes pending installs, serializes receiver/store access with a
   FreeRTOS mutex, and reports errors on UART and the virtual drive.
 - [usb/](src/usb/) groups TinyUSB configuration, descriptors, mass-storage
-  callbacks and the disk-write adapter. [msc.c](src/usb/msc.c) implements the
+  integration and callbacks other than disk writes. [msc.c](src/usb/msc.c) implements the
   single-function mass-storage device, including its descriptors and USB task.
 - [update_request.h](src/boot/update_request.h) is the private RTC recovery-request
   helper shared by boot selection and blink, not a SUF2 library port.
 - [port/](src/port/) contains ROM SHA/micro-ecc verification and authorized key
-  access. Bounded flash access and aligned bootloader reads belong to the flash
-  store.
+  access, plus the recovery disk-write adapter. Bounded flash access and aligned
+  bootloader reads belong to the flash store.
 - [update/](src/update/) groups collection, private update types/helpers and
   [image verification](src/update/image_verify.c) and
   [update internals](src/update/internal.h).
@@ -72,7 +72,7 @@ ESP32-S3 integration.
 Public-key lookup only matches the requested ID and copies the bundled bytes.
 Mbed TLS and the second-stage micro-ecc adapter validate the P-256 point during
 signature verification; lookup does not repeat that validation.
-[suf2_disk_port.c](src/usb/suf2_disk_port.c) implements recovery host writes,
+[suf2_disk_port.c](src/port/suf2_disk_port.c) implements recovery host writes,
 retaining partial-sector state and forwarding complete sectors to its receiver.
 The private [msc.h](src/usb/msc.h) helpers bind the receive callback
 and reset incomplete writes. The USB write callback lives with the write port;

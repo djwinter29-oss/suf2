@@ -1,0 +1,80 @@
+import importlib.util
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location("dashboard_site", ROOT / "host/direct/dashboard_site.py")
+site = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(site)
+
+
+class DashboardStagingTests(unittest.TestCase):
+    def test_build_does_not_overwrite_a_file_created_after_directory_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "site"
+            render = site.rendered_index
+
+            def concurrent_file(version):
+                (output / "index.html").write_text("concurrent content")
+                return render(version)
+
+            with patch.object(site, "rendered_index", side_effect=concurrent_file):
+                with self.assertRaises(FileExistsError):
+                    site.build(output, "1.2.3")
+            self.assertEqual((output / "index.html").read_text(), "concurrent content")
+
+    def test_build_verifies_new_and_empty_outputs_without_deleting_existing_contents(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for existing in (False, True):
+                output = root / str(existing)
+                if existing:
+                    output.mkdir()
+                site.build(output, "1.2.3")
+                site.verify(output, "1.2.3")
+                self.assertEqual((output / "LICENSE").read_bytes(), (ROOT / "LICENSE").read_bytes())
+                original = (output / "index.html").read_bytes()
+                with self.assertRaisesRegex(ValueError, "new or empty"):
+                    site.build(output, "1.2.4")
+                self.assertEqual((output / "index.html").read_bytes(), original)
+            output = root / "unrelated"
+            output.mkdir()
+            sentinel = output / "keep.txt"
+            sentinel.write_text("unrelated content")
+            with self.assertRaisesRegex(ValueError, "new or empty"):
+                site.build(output, "1.2.3")
+            self.assertEqual(sentinel.read_text(), "unrelated content")
+            self.assertEqual(list(output.iterdir()), [sentinel])
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "host/direct/dashboard_site.py"), "build",
+                 "--output", str(output), "--version", "1.2.3"],
+                capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("new or empty", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            self.assertEqual(sentinel.read_text(), "unrelated content")
+
+    def test_build_refuses_a_file_or_symlink_even_when_the_target_is_empty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "file"
+            output.write_text("keep")
+            with self.assertRaises(ValueError):
+                site.build(output, "1.2.3")
+            self.assertEqual(output.read_text(), "keep")
+            target = root / "empty"
+            target.mkdir()
+            link = root / "link"
+            link.symlink_to(target, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                site.build(link, "1.2.3")
+            self.assertEqual(list(target.iterdir()), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

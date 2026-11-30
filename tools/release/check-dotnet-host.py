@@ -13,6 +13,7 @@ signature path works on this platform.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -21,7 +22,9 @@ import subprocess
 import sys
 import tempfile
 
-UF2_MAGIC = (0x0A324655, 0x9E5D5157)
+from dotnet_notices import verify_notices
+
+UF2_MAGIC = (0x32465553, 0x9E5D5157)
 
 
 def main() -> int:
@@ -30,6 +33,7 @@ def main() -> int:
     parser.add_argument("--version", required=True)
     arguments = parser.parse_args()
     folder = arguments.folder.resolve()
+    verify_notices(folder)
 
     libraries = json.loads((folder / "suf2.deps.json").read_text())["libraries"]
     if f"suf2/{arguments.version}" not in libraries:
@@ -57,13 +61,27 @@ def main() -> int:
             serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
         (work / "app.bin").write_bytes(bytes(range(256)) * 4)
         packed = run("pack", "--input", str(work / "app.bin"), "--output", str(work / "app.suf2"),
-                     "--key", str(work / "key.pem"), "--product-id", "00112233445566778899aabbccddeeff",
+                     "--key", str(work / "key.pem"), "--product", "EXAMPLE",
+                     "--key-id", "1", "--family", "0xe48bff56",
                      "--base", "0x10011000")
         if packed.returncode != 0:
             raise SystemExit(f"pack failed: {packed.stderr or packed.stdout}")
         data = (work / "app.suf2").read_bytes()
         if not data or len(data) % 512 or struct.unpack_from("<2I", data) != UF2_MAGIC:
             raise SystemExit("pack produced a malformed package")
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import utils
+        manifest = data[76:236]
+        r, s = (int.from_bytes(manifest[offset:offset + 32], "big") for offset in (96, 128))
+        key.public_key().verify(utils.encode_dss_signature(r, s),
+                                b"SUF2-REGION-MANIFEST\0" + manifest[:96], ec.ECDSA(hashes.SHA256()))
+        expected = bytes(range(256)) * 4
+        if (manifest[:16] != b"SUF2EXAMPLE\0\0\0\0\0"
+                or struct.unpack_from("<II", manifest, 16) != (1, 1)
+                or struct.unpack_from("<4I", manifest, 48) != (0, 0xE48BFF56, 0x10011000, len(expected))
+                or manifest[64:96] != hashlib.sha256(expected).digest()
+                or b"".join(data[offset + 76:offset + 332] for offset in range(512, len(data), 512)) != expected):
+            raise SystemExit("pack produced incorrect signed metadata or image bytes")
 
     print(f"{executable.name} {arguments.version}: help and pack OK ({len(data)} bytes)")
     return 0

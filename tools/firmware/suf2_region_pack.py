@@ -32,6 +32,8 @@ ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 
 
 def _manifest(regions, product, key_id, timestamp, creator, security_version, family):
+    if not isinstance(key_id, int) or not 0 < key_id <= 0xFFFFFFFF:
+        raise ValueError("signing-key ID must be a nonzero 32-bit integer")
     name = product.encode("ascii")
     if not name or len(name) > 12 or not all(0x20 <= c < 0x7F for c in name):
         raise ValueError("product name must be 1 to 12 printable ASCII characters")

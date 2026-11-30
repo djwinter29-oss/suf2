@@ -14,17 +14,17 @@ draft conformance.
 
 The [host prototypes](../../host/README.md) provide Python and .NET CLIs, a
 static browser dashboard, and an Avalonia desktop app that embeds that
-dashboard. All require signing, but only the dashboard UI emits the current
-draft's region manifest and transport. Python and .NET CLI remain on earlier
-contiguous, signed-only formats. The dashboard can encrypt selected
-blocks with a dedicated K_master, a fresh salt and HKDF-SHA-256; it does not
-provide receiver compatibility or establish encrypted-producer conformance.
-Its tests are producer-local and do not establish receiver or platform
-assurance.
+dashboard. All require signing and emit the current draft's region manifest
+and transport. Python, .NET and the dashboard can encrypt selected
+blocks with a dedicated K_master, a fresh salt and HKDF-SHA-256; this does not
+establish encrypted-producer conformance.
+Python output and frozen dashboard fixtures are exercised with the portable
+receiver library. The .NET self-check compares both CLIs, independently decrypts
+their packages and verifies signatures with OpenSSL, optionally using the native
+receiver verifier as well. These checks do not establish full conformance or platform assurance.
 
-The dashboard preserves sparse address regions. Explicit HEX gap filling adds
-the selected bytes to the signed image. The other host packers remain
-contiguous-image producers.
+All producers preserve sparse address regions. Explicit gap filling adds
+the selected bytes to the signed image.
 
 The dashboard reads selected firmware and private keys locally and downloads
 the package. It sends neither to a server and does not retain keys in browser
