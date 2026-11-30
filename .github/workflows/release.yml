@@ -138,6 +138,7 @@ jobs:
     # A manual run is a rehearsal; only a pushed tag publishes.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     permissions:
       contents: write
       actions: read
@@ -148,11 +149,11 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
-      - name: Require a passing PR Check on the tagged commit
+      - name: Wait for a passing PR Check on the tagged commit
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_SHA: ${{ github.sha }}
-        run: python3 tools/release/require_release_checks.py --sha "$SOURCE_SHA"
+        run: python3 tools/release/require_release_checks.py --sha "$SOURCE_SHA" --wait-seconds 1800
 
       - name: Download release artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

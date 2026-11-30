@@ -27,12 +27,16 @@ dotnet run --project host/dotnet/suf2/suf2.csproj -c Release
 dotnet run --project host/dotnet/suf2/suf2.csproj -c Release -- --cli --help
 ```
 
-The `--` separates `dotnet run` options from app arguments. The source-tree
-launcher builds when needed:
+The `--` separates `dotnet run` options from app arguments. For a standalone
+build, invoke the executable directly:
 
 ```sh
-tools/host/run_dotnet.sh --cli --help
+./suf2 --cli --help
 ```
+
+On Windows PowerShell, use `.\suf2.exe --cli --help` instead. Standalone
+self-contained builds do not require the .NET SDK; desktop system-library
+requirements still apply.
 
 ## Checks
 

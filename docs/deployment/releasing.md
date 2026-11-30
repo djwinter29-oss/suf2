@@ -53,6 +53,8 @@ reusable workflows.
 - A wheel built, installed into a clean virtual environment and used to pack
   an image.
 - `bash -n` and ShellCheck on every script, and the tag-format rules.
+- Release publication gate regressions for pending checks, latest-run selection,
+  unsuccessful or missing checks, and bounded timeouts.
 
 You can run most of this locally with `tools/host/run_tests.sh`,
 `tools/firmware/build.sh all --test` and `tests/runner/syntax-check-shell.sh`.
@@ -98,8 +100,18 @@ release notes must distinguish format compatibility from implementation support.
 
 3. The **Release** workflow ([release.yml](../../.github/workflows/release.yml))
    runs both validations again and builds the release files. Before it
-   publishes anything, it checks that PR Check passed on the tagged commit.
-   A tag on a commit that PR Check never tested is refused.
+   publishes anything, it requires the latest PR Check run and attempt on the
+   tagged commit to pass. If that run is queued or running, publication waits
+   up to 30 minutes, polling every 30 seconds. A missing run, unsuccessful
+   completed run or timeout blocks publication; an older successful run does
+   not override a newer pending or failed one.
+
+If publication was blocked by a queued check, let PR Check finish first. If it
+fails, fix the failure and qualify the corrected commit before releasing.
+If it passes for the tagged commit, re-run the failed jobs in the existing
+Release run. There is no need to move the tag or bypass the gate. A runner that
+remains queued without being assigned must still obtain capacity; waiting does
+not make the tests optional.
 
 The GitHub release contains:
 

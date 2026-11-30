@@ -146,6 +146,9 @@ jobs:
       - name: Syntax-check Python tools
         run: python -m compileall -q tools host tests firmware/suf2 firmware/boards
 
+      - name: Release publication gate tests
+        run: python -m unittest discover -s tests/release -v
+
       - name: Syntax-check and lint shell scripts
         run: tests/runner/syntax-check-shell.sh
 

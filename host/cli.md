@@ -12,22 +12,34 @@ see [implementation status](../docs/status.md) for evidence and limitations.
 
 ## Choose an entry point
 
-The shell examples below use POSIX syntax and run from the repository root.
-Firmware paths and receiver configuration are illustrative.
+The shell examples below use POSIX syntax. Install the Python package or use a
+standalone .NET build as described in its README. Run from your firmware working
+directory; firmware paths and receiver configuration are illustrative.
 
 | Entry point | Invocation |
 | --- | --- |
-| Installed Python package or standalone .NET executable | `suf2 ARGS` |
-| Python module | `python -m suf2 ARGS` |
-| Python from the source tree | `tools/host/run_python.sh ARGS` |
-| .NET from the source tree | `tools/host/run_dotnet.sh ARGS` |
+| Python package installed in the selected interpreter | `python -m suf2 ARGS` |
+| Python console command in an activated venv or on `PATH` | `suf2 ARGS` |
+| .NET executable on Linux/macOS | `./suf2 ARGS` |
+| .NET executable on Windows (PowerShell) | `.\suf2.exe ARGS` |
+
+The .NET examples assume the executable is in the working directory; otherwise
+use its actual path.
+
+For Python, activate the venv containing the package, or use the interpreter
+where it was installed locally. Without activation, replace `python` with
+`.venv/bin/python` on POSIX or `.\.venv\Scripts\python.exe` on Windows.
+The `suf2` console command requires the venv or user scripts directory on `PATH`;
+`python -m suf2` selects the Python runtime explicitly. See
+[Python installation](python/README.md) for venv, user-local and source-tree
+instructions.
 
 Replace one entry point with another without changing `ARGS`. One optional
 leading `--cli` explicitly selects CLI mode:
 
 ```sh
-tools/host/run_python.sh --cli --help
-tools/host/run_dotnet.sh --cli --help
+python -m suf2 --cli --help
+./suf2 --cli --help
 ```
 
 `--help`, `-h`, `pack --help` and `pack -h` show the same help; each also accepts
@@ -45,13 +57,15 @@ receiver's provisioning.
 
 ```sh
 mkdir -p build
-tools/host/run_python.sh --cli pack \
+python -m suf2 --cli pack \
   --input firmware.bin --output build/firmware.suf2 \
   --key /private/path/signing-private.pem \
   --product EXAMPLE --key-id 1 --family 0x12345678 --base 0x08000000
 ```
 
-Use `tools/host/run_dotnet.sh` instead for the same operation with .NET.
+Replace `python -m suf2` with `./suf2` (or `.\suf2.exe` in PowerShell) for the
+same operation with .NET. PowerShell examples require its own line-continuation
+syntax, or put the arguments on one line.
 The output must not already exist. On success, the tool prints the included
 image-byte count, region count and encryption mode. Package size is not the
 same as included image size.
@@ -89,15 +103,15 @@ whitespace or underscores. Quote paths and names containing spaces.
 | `--family NUMBER` | Unsigned 32-bit target UF2 family ID |
 | `--base ADDRESS` | Unsigned 32-bit execution base; for HEX/ELF it must equal the lowest loaded physical address |
 
-### Optional options
+### Optional arguments
 
 | Option | Meaning and default |
 | --- | --- |
 | `--end ADDRESS` | Exclusive end of an explicitly filled image; requires `--fill`, must exceed base and include every loaded byte; may equal `0x100000000` |
 | `--fill BYTE` | Fill byte from 0 to 255; requires `--end`; no filling by default |
-| `--security-version NUMBER` | Signed unsigned 32-bit product counter; default `0`; does not implement anti-rollback |
-| `--timestamp NUMBER` | Signed unsigned 64-bit UTC Unix seconds; default `0` means unknown, not the current time |
-| `--creator NAME` | Signed label of up to 15 printable ASCII characters; default empty |
+| `--security-version NUMBER` | Unsigned 32-bit product counter covered by the signature; default `0`; does not implement anti-rollback |
+| `--timestamp NUMBER` | Unsigned 64-bit UTC Unix seconds covered by the signature; default `0` means unknown, not the current time |
+| `--creator NAME` | Label covered by the signature, up to 15 printable ASCII characters; default empty |
 | `--encrypt MODE` | `none` (default), `firmware` or `all`; signing remains mandatory |
 | `--master-key PEM` | Dedicated encryption master-key bundle; required with `firmware` or `all`, rejected with `none` |
 | `--master-key-id NUMBER` | Nonzero unsigned 32-bit master-key ID provisioned on the receiver; required with encryption, rejected with `none` |
@@ -142,7 +156,7 @@ physical partition offset or merged provisioning image. See its board guide.
 Supply both `--end` and `--fill`:
 
 ```sh
-tools/host/run_python.sh pack \
+python -m suf2 pack \
   --input firmware.hex --output build/firmware-filled.suf2 \
   --key /private/path/signing-private.pem \
   --product EXAMPLE --key-id 1 --family 0x12345678 \
@@ -185,7 +199,7 @@ Encryption modes:
 | `all` | Image and manifest blocks |
 
 ```sh
-tools/host/run_python.sh pack \
+python -m suf2 pack \
   --input firmware.bin --output build/firmware-encrypted.suf2 \
   --key /private/path/signing-private.pem \
   --product EXAMPLE --key-id 1 --family 0x12345678 --base 0x08000000 \
@@ -213,8 +227,7 @@ switch.
 
 The packer returns `0` on success or help, and `1` for handled argument, input,
 key or output errors. Success summaries go to stdout; failures use
-`Error: ...` on stderr. Source launchers may also print build or dependency
-diagnostics to stderr. Gate artifact distribution on the process exit code,
+`Error: ...` on stderr. Gate artifact distribution on the process exit code,
 not the presence of a file or a success-like log fragment.
 
 The CLIs share argument diagnostics, but file-format and crypto failure details
