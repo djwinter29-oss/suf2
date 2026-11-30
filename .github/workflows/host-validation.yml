@@ -21,21 +21,10 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Setup Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-
       - name: Check and test dashboard
         run: |
           npm --prefix host/direct run checks
           npm --prefix host/direct test
-          python3 tools/host/test_dashboard_site.py
-
-      - name: Stage and verify public site
-        run: |
-          python3 tools/host/dashboard_site.py build --output build/dashboard-site --version 0.0.0
-          python3 tools/host/dashboard_site.py verify --output build/dashboard-site --version 0.0.0
 
   host-apps:
     name: Python + .NET (${{ matrix.os }})
@@ -155,10 +144,10 @@ jobs:
           python-version: "3.12"
 
       - name: Syntax-check Python tools
-        run: python -m compileall -q tools host firmware/suf2 firmware/boards
+        run: python -m compileall -q tools host tests firmware/suf2 firmware/boards
 
       - name: Syntax-check and lint shell scripts
-        run: tools/validation/syntax-check-shell.sh
+        run: tests/runner/syntax-check-shell.sh
 
       - name: Release version rules
         run: |

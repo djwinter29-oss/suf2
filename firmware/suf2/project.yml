@@ -12,12 +12,14 @@
 
 :paths:
   :test:
-    - tests/unit/**
+    - tests
   :source:
     - src/**
   :include:
     - include
     - include/suf2
+    - include/port
+    - src
 
 :flags:
   :test:

@@ -19,7 +19,7 @@
 
 <!-- List the commands/suites you ran, e.g. tools/host/run_tests.sh,
      tools/firmware/build.sh --test-only, tools/firmware/build.sh all,
-     or tools/validation/syntax-check-shell.sh. -->
+     or tests/runner/syntax-check-shell.sh. -->
 <!-- Note checks you could NOT run. Distinguish simulation and flash dry runs
      from tests performed on physical hardware. For docs-only changes, say so. -->
 

@@ -2,6 +2,10 @@
 
 These are preliminary notes for applying the generic [secure boot trust-chain requirements](../reference/trust-chain.md) to candidate SUF2 demo platforms. They are not evidence of a verified-boot claim. Each claim must be checked against the selected chip documentation, actual device configuration and integration tests.
 
+Use the [responsibility allocation](../security/security-design.md#responsibility-allocation)
+to distinguish SUF2 library checks from bootloader integration and hardware
+obligations.
+
 Reference integrations are in [firmware/](../../firmware/README.md). They show the update and boot checks; they do not provision chip security features.
 
 These integrations use the previous contiguous transport draft (flags 0/1, a
@@ -42,7 +46,7 @@ The draft does not supply those mechanisms merely by signing a counter.
 
 - The RP2040 has no ROM secure-boot mechanism. BOOTSEL, SWD and external-flash access can allow replacement of the loader or its trust material.
 - A demo can require signed updates and detect changes to an image at boot, provided the loader itself is intact. This does not protect against an attacker who can replace the loader or alter the boot path.
-- The loader (`suf2_loader.uf2`) is installed through stock BOOTSEL. That does not make the loader immutable, and BOOTSEL stays available afterwards.
+- The loader (`rp2040.uf2`) is installed through stock BOOTSEL. That does not make the loader immutable, and BOOTSEL stays available afterwards.
 
 ## RP2350
 

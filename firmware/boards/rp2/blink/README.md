@@ -9,10 +9,13 @@ Configure through the [RP2 project](../README.md), then build the app:
 cmake --build build/rp2040 --target blink
 ```
 
-The ELF is `build/<board>/blink/blink.elf`. When `SUF2_SIGNING_KEY` is set,
-the build also produces `build/<board>/blink/blink.suf2`.
+The deployable image is `build/<board>/blink.suf2`. Copy it to **SUF2BOOT**,
+not the ROM BOOTSEL drive. After verification and installation, the loader
+reboots into blink. The ELF and BIN remain under `build/<board>/blink/`.
 
 The [build script](../../../../tools/firmware/build.sh) selects the chip and
-signs the example with the published development test key by default. See the
+both direct CMake and scripted development builds sign the example with the
+published test key by default. An empty `SUF2_SIGNING_KEY` disables packaging;
+it does not enable unsigned installation. See the
 [firmware guide](../../../README.md#writing-your-own-application) for your
 own application's integration.

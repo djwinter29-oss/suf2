@@ -13,7 +13,7 @@ Options:
   --key FILE      private key used to sign blink.suf2
                                     (default: secret/signing-private.pem, development only)
   --no-sign       do not pack blink.suf2
-  --test          also run Ceedling, native library and loader simulation tests
+  --test          also run portable Ceedling and native library checks
   --test-only     run the tests and build no board
   --clean         delete the build folder first
   --debug         Debug build instead of MinSizeRel
@@ -79,19 +79,18 @@ prepare_signing_key() {
 }
 
 run_tests() {
-    echo "==> Ceedling unit tests"
-    [[ $clean == 1 ]] && "$repo/tools/firmware/run_unit_tests.sh" clobber
-    "$repo/tools/firmware/run_unit_tests.sh"
+    echo "==> Ceedling portable source tests"
+    if [[ $clean == 1 ]]; then
+        "$repo/tests/runner/run_unit_tests.sh" clobber
+    fi
+    "$repo/tests/runner/run_unit_tests.sh"
     need_submodules core
-    local dir
-    for src in firmware/suf2 firmware/boards/rp2/suf2-boot/tests; do
-        dir=$repo/build/$(basename "$(dirname "$src")")-$(basename "$src")
-        [[ $clean == 1 ]] && rm -rf "$dir"
-        echo "==> testing $src"
-        cmake -S "$repo/$src" -B "$dir" "${generator[@]}"
-        cmake --build "$dir"
-        ctest --test-dir "$dir" --output-on-failure
-    done
+    local dir=$repo/build/tests-firmware
+    [[ $clean == 1 ]] && rm -rf "$dir"
+    echo "==> native firmware system checks"
+    cmake -S "$repo/tests/firmware" -B "$dir" "${generator[@]}" "${extra[@]}"
+    cmake --build "$dir"
+    ctest --test-dir "$dir" --output-on-failure
 }
 
 build_board() {
@@ -107,7 +106,7 @@ build_board() {
         prepare_signing_key
         args+=("-DSUF2_SIGNING_KEY=$key")
     else
-        args+=("-USUF2_SIGNING_KEY")
+        args+=("-DSUF2_SIGNING_KEY=")
     fi
     [[ -n $build_type ]] && args+=("-DCMAKE_BUILD_TYPE=$build_type")
     echo "==> building $b"
@@ -116,8 +115,8 @@ build_board() {
     cmake --build "$dir"
     echo
     echo "$b outputs:"
-    for f in suf2_loader.uf2 suf2_loader.elf blink/blink.suf2; do
-        [[ -f $dir/$f ]] && echo "  ${dir#"$repo"/}/$f"
+    for f in "$b.uf2" blink.suf2; do
+        if [[ -f $dir/$f ]]; then echo "  ${dir#"$repo"/}/$f"; fi
     done
 }
 
@@ -137,7 +136,7 @@ build_esp32() {
         prepare_signing_key
         args+=("-DSUF2_SIGNING_KEY=$key")
     else
-        args+=("-USUF2_SIGNING_KEY")
+        args+=("-DSUF2_SIGNING_KEY=")
     fi
     [[ -n $build_type ]] && args+=("-DCMAKE_BUILD_TYPE=$build_type")
     local project
@@ -146,19 +145,9 @@ build_esp32() {
         idf.py -C "$repo/firmware/boards/esp32s3/$project" -B "$dir/$project" \
             "${args[@]}" "${extra[@]}" build
     done
-    rm -f "$dir/blink/blink.suf2"
-    if [[ $sign == 1 ]]; then
-        local config=$dir/suf2-boot/generated/suf2_config.h product family base
-        product=$(sed -n 's/^#define SUF2_PRODUCT_NAME_INIT "\(.*\)"/\1/p' "$config")
-        family=$(sed -n 's/^#define SUF2_FAMILY_ID \(0x[[:xdigit:]]*\)u$/\1/p' "$config")
-        base=$(sed -n 's/^#define SUF2_EXECUTION_BASE \(0x[[:xdigit:]]*\)u$/\1/p' "$config")
-        [[ -n $product && -n $family && -n $base ]] || { echo "error: ESP32-S3 generated policy is incomplete" >&2; exit 1; }
-        python3 "$repo/tools/firmware/suf2_region_pack.py" --region "$base:$dir/blink/blink.bin" \
-            --output "$dir/blink/blink.suf2" --key "$key" --key-id 1 --product "$product" --family "$family"
-    fi
-    echo "esp32s3 outputs: build/esp32s3/suf2-boot/{bootloader/bootloader.bin,suf2_boot.bin}"
-    echo "  build/esp32s3/blink/blink.bin (install only as a signed SUF2 package)"
-    [[ $sign == 0 ]] || echo "  build/esp32s3/blink/blink.suf2"
+    echo "esp32s3 outputs:"
+    echo "  build/esp32s3/esp32s3.bin (initial serial provisioning at 0x0)"
+    if [[ $sign == 1 ]]; then echo "  build/esp32s3/blink.suf2"; fi
 }
 
 [[ $test == 1 ]] && run_tests

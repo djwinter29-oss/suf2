@@ -12,6 +12,79 @@ these intended cases from tests of earlier implementations.
 
 Record each case as **Pass**, **Fail**, **N/A** with a reason, or **Not run**. Report portable checks (sections 1-5), platform checks (section 6) and producer-pipeline checks (section 7) separately. Record the exact contract, processing strategy and destination policy.
 
+Automated checks cover portable library behavior only. Demo bootloader runtime
+tests are manual on real hardware. PR9 and B43-B45 remain intended integration
+cases; the former retained demo fixtures are removed and are not current
+executed evidence.
+
+Run `python3 tests/firmware/native/report_conformance.py
+build/tests-firmware/native/suf2_verify_package` to execute the native package
+unittests and persist JSON evidence in the test build directory. The report
+lists every catalogue ID it finds, the related unittest result where mapped,
+and both an evidence disposition and a `full_case_disposition`. **Partial**
+means only the named related assertion passed; the full case remains **Not
+run**. Retired cases are **N/A**, and the report explicitly does not claim full
+conformance. `SUF2_TEST_MAX_REGIONS` selects the report suffix, so default and
+eight-region build trees retain separate
+`suf2-conformance-evidence-4.json` / `suf2-conformance-evidence-8.json`
+reports. The helper can be registered as one CTest test by passing the verifier
+target path and retaining the build's `SUF2_TEST_MAX_REGIONS` environment.
+The JSON `overall` is `partial` when the suite succeeds and `failure` otherwise;
+a failed suite also exits nonzero. Neither value establishes a full-case pass.
+
+### Existing implementation coverage
+
+The following map identifies existing assertions related to catalogue cases.
+It is not a substitute for a per-case result report. The native tests use
+prototype fixtures rather than the standard fixtures below: product
+`suf2 test`, target family `0x12345678`, application base `0x10020000`, a
+64 KiB image window unless a test overrides it. The frozen fixtures use
+dashboard/WebCrypto signing, with test-only WebCrypto transport reblocking for
+choices the dashboard UI does not offer. They use the published signing key
+and public test-only `bytes(range(32))` master. Per-vector IDs are recorded in
+the fixture: signing IDs 1, 7 and 0xFFFFFFFF, and master IDs 1, 13 and 0xFFFFFFFF.
+These are alternate test mappings of public material, not production provisioning.
+
+These are current-format host checks of package bytes, not `flash` or `ram`
+installation strategies. They do not execute the ESP ROM crypto provider or
+establish hardware behavior. Related catalogue
+cases remain **Not run** against their full stated fixtures unless separately
+reported; passing a subset must not upgrade the whole case to Pass.
+
+| Related IDs | Existing test / fixture | Verified library assertion |
+| --- | --- | --- |
+| V1, V4, V18, V22, V33 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; `dashboard.json` | Signed, firmware-encrypted and fully encrypted one/two/four-region vectors authenticate and match every region digest. Other counts and fragmentation boundaries remain separate cases |
+| V19-V21, V28, V30 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; custom WebCrypto vectors | Selective and manifest-only encryption, full-capacity plaintext/encrypted image blocks, alternate/maximum key IDs, and mixed-encryption fragments splitting magic, count and region entries verify all digests. Other interleavings and fragmentation patterns remain separate cases |
+| V30, E1, E3 | `test_alternate_key_ids_require_exact_authorized_mappings`, `test_full_capacity_image_last_byte_is_authenticated_or_hashed` | Unknown signing/master mappings reject even with the correct test key under another ID; changing the last useful byte of a full-capacity image block rejects in plaintext and encrypted transport |
+| V33 | `test_supported_region_count_boundaries_verify_frozen_packages` | Frozen one-region and highest available supported-count packages verify through the package utility; does not establish other counts or section policies |
+| I1 | `test_changed_plaintext_in_each_image_block_is_rejected_by_package_verification` | Each image block in the highest supported multi-region frozen package has a useful plaintext byte changed independently; verification rejects every mutation against the original signed region digests |
+| V5 | `test_reverse_arrival_uses_global_indices_not_address_sorting` | Reversed package-block arrival authenticates and verifies coverage/digests; no storage or boot assertions |
+| V53 | `test_manifest_hashes_the_domain_and_unsigned_bytes_once_before_verification`; `test_crypto_vectors.py` | Mocked exact domain/unsigned bytes and frozen WebCrypto message-hashing signature checked through the prehashed provider; other signature-construction variants remain separate cases |
+| T51 | `test_image_index_order_is_not_repaired_by_sorting_addresses` | Valid signed-only two-chunk package accepts; swapping its image indices rejects canonical coverage |
+| T18c, T18d, T18e, T36 | `test_package_block_count_boundaries_and_indices_are_enforced` | A frozen two-block package accepts; zero, one, mismatched and maximum counts or an out-of-range image index reject |
+| I9, T49, T54 | `test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages` | Shortening useful data rejects coverage; moving its address rejects exact coverage; moving it across the next chunk rejects overlap |
+| S2a-S2d, S3b | `test_manifest_signature_scalar_boundaries_reject_before_provider_calls` | Zero r/s, r/s equal to the order, and the smallest high-S reject without provider calls; maximum permitted r/low-S reach authentication; mocked provider |
+| S1, E1, E3 | `test_signature_plaintext_and_encrypted_tag_mutations_are_rejected` | Changed signature, image plaintext, GCM tag and ciphertext cannot produce a successful package verification |
+| S28-S30 | `test_manifest_requires_exact_length_and_bounded_regions`, `test_manifest_rejects_adjacent_overlapping_empty_and_wrapping_regions`, `test_manifest_validates_name_encodings` | Exact length, region ordering/bounds and name constraints reject before publishing views; portable API with mocked provider |
+| V36, V42 | `test_encrypted_contexts_derive_independently_and_bind_zero_salt`, `test_failed_derivation_is_not_retried_until_explicit_reset` | Zero salt is not unset; contexts bind independently; derivation failures latch and are not retried; mocked provider |
+| T32b | `test_session_count_and_encrypted_key_id_cannot_change_after_binding` | Changed encrypted key ID or block count rejects association conflict before reuse; mocked provider |
+| E6 | `test_session_firmware_required_policy_allows_plaintext_manifest_but_not_image` | Firmware-required policy accepts plaintext manifest but rejects plaintext image; all-block-required policy remains a separate case |
+
+Sources: [portable manifest cases](../../firmware/suf2/tests/test_suf2_manifest.c),
+[portable session cases](../../firmware/suf2/tests/test_suf2_session.c),
+[native package cases](../../tests/firmware/native/test_package_verification.py),
+[prehashed provider checks](../../tests/firmware/native/test_crypto_vectors.py)
+and [frozen dashboard vectors](../../tests/firmware/vectors/dashboard.json).
+The provider checks also exercise malformed/off-curve public points and
+repeated valid/invalid GCM tags at several update splits; allocation-instrumented
+builds check cleanup after every operation. They do not execute platform ROM.
+The [fuzz entry](../../tests/firmware/fuzz/fuzz_suf2.c) also checks raw
+manifests, block sequences and region hashing. Its fixed-key smoke test
+requires successful signature verification and GCM authentication. Assertions
+check unchanged outputs on failure, unchanged session state for invalid
+arguments/ignored traffic, and rejection latching until explicit clear. Bounded
+campaigns are robustness evidence, not conformance-case passes.
+
 Run common cases under every supported strategy. Buffer-first reception is conformant: general cases must not require decryption or plaintext writes before the receiver chooses to process blocks. Mark strategy-specific cases N/A only when that strategy is not supported.
 
 Run duplicate cases under every declared comparison method. Authenticated readback applies only after successful original-block processing and with its stable original view/context; use originals or fingerprints for unprocessed buffered blocks. Record the selected method and any method-specific N/A reason.
@@ -367,6 +440,9 @@ These require platform fixtures and are not hardware evidence merely because sim
 | B40 | Platform storage encryption supported: store the image and retained manifest encrypted, repeat with either one encrypted alone, across supported transit modes | Same signed fields and plaintext region digests; valid commit and boot through the exact decrypted manifest and installed execution view, without SUF2 transit keys at boot |
 | B41 | Platform storage encryption supported: supply stored image ciphertext rather than the decrypted execution view to hashing; then change an included decrypted byte or switch execution to a different decryption view after verification | No boot; ciphertext hashing cannot satisfy plaintext verification, modified plaintext fails its signed digest, and execution cannot use an unchecked view |
 | B42 | Platform storage encryption supported: fail a manifest/image decryption read or make required platform decryption state unavailable; interrupt persistence of that state before commit | Report failure; no authorization or boot without recoverable plaintext views; incomplete persistence cannot establish boot eligibility |
+| B43 | Stream partial writes into sectors containing prior bytes, including values that require 0-to-1 flash transitions | Preserve every byte outside the update and all earlier staged bytes through read-modify-erase-program |
+| B44 | Install a signed region that ends partway through an erase sector containing excluded bytes | Preserve all excluded bytes in the sector, or reject before destructive writes |
+| B45 | Candidate's later region exceeds the application slot after an earlier region fits | Reject during full-map preflight before invalidating metadata or changing application bytes |
 
 B23 (numeric version check), B24 (reserved bytes), B31 and B33 (mandatory separate chunk-map retention) are retired. B37 covers region-table boot verification. Journal-specific parts apply only to integrations using a journal. B40-B42 apply only to platforms supporting independently managed storage encryption and do not specify its cipher or key format. Test every supported storage strategy, and mark unsupported strategies N/A with a reason.
 

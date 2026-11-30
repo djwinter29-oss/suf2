@@ -16,7 +16,7 @@ That check happens again before every application start.
 
 Signing is always required; transit encryption is optional per block. A fresh package key and self-contained block context permit decryption without receiving the manifest first. The [cryptographic construction](spec/suf2-specification.md#7-cryptographic-construction) defines how. A platform may separately encrypt stored firmware and the retained manifest, while verification uses their plaintext views under the [storage rules](spec/suf2-specification.md#83-storage-and-recovery-choices). Plaintext region digests permit confirmation of guessed content; encrypting the manifest in transit hides those bytes but not the clear transport headers.
 
-The region-table draft permits a bounded set of maximal contiguous address regions without filling their gaps. A region may span many flash sectors. Binding addresses and lengths separately from plaintext digests means moving identical bytes requires new signing authorization, while changing transport chunk boundaries need not. This is a draft change, not implemented sparse support.
+The region-table draft permits a bounded set of maximal contiguous address regions without filling their gaps. A region may span many flash sectors. Binding addresses and lengths separately from plaintext digests means moving identical bytes requires new signing authorization, while changing transport chunk boundaries need not. See [implementation status](status.md) for the prototypes' sparse-region support and limits.
 
 The receiver rules also cover blocks arriving out of order or more than once, and unrelated blocks mixed into a transfer.
 

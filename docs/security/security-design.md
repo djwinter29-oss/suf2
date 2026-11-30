@@ -177,6 +177,40 @@ The generic [secure boot lifecycle](../reference/secure-boot-lifecycle.md) separ
 
 Processing and storage trade-offs are described in [design guidelines section 2](../implementers/design-guidelines.md#2-receive-verify-then-commit).
 
+## Responsibility allocation
+
+The [threat model](../reference/threat-model.md) defines attacker capabilities;
+the [trust-chain requirements](../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim)
+define what a verified-boot claim must establish. The table assigns the work
+needed for those claims. "Required" is relative to the attacker's stated
+capabilities, not a promise that the SUF2 library or current prototypes already
+provide the control. See [implementation status](../status.md) for what has
+actually been built and tested.
+
+| Claim | Responsibility | Accountable owner | Boundary |
+| --- | --- | --- | --- |
+| Authenticated update | Bound and validate individual blocks; authenticate encrypted content; authenticate the signed manifest against locally supplied policy | SUF2 core and crypto/key-port maintainers | The core implements block processing and manifest authentication, but ships no portable crypto or key-store implementation. The integration selects and adapts a maintained library, platform ROM service or hardware-accelerated provider; a custom cryptographic primitive is not appropriate. Trusted block and manifest policies are explicit inputs; key ports must expose only locally authorized keys. Library checks do not protect provisioning or policy. |
+| Authenticated update | Collect one package, detect conflicting duplicates, authorize destinations, verify exact manifest/image coverage and every signed region digest | Bootloader integrator | These are bootloader responsibilities. The [RP2](../../firmware/boards/rp2/suf2-boot/) and [ESP32-S3](../../firmware/boards/esp32s3/suf2-boot/) demos implement their own private collection and image checks using the SUF2 APIs. Manifest authentication alone does not authorize an image. |
+| Authenticated update | Choose product identity, target family, permitted regions, trusted signing keys and encryption acceptance | Product security authority and bootloader integrator | These are local decisions, not package-selected trust. The platform must protect the policy values and key mapping from the attacker in scope. |
+| Safe installation | Map signed regions to real storage; keep the candidate ineligible while it changes; durably retain the exact manifest and destination association; verify the final destination before committing eligibility | Bootloader integrator and storage/platform owner | Installation and journaling belong to the bootloader, not the SUF2 core. The demos provide private implementations, not a reusable bootloader API. Integration must validate the hardware callbacks, flash layout, erase/program behavior and commit guarantees. |
+| Verified boot | Reach a trusted verifier on every boot path, verify the installed image against protected policy, and keep checked bytes unchanged through handoff | Bootloader integrator and platform owner | The library can verify when called; it cannot ensure every path calls it or prevent bytes changing afterward. Each mutable boot stage must be authenticated by an earlier trusted stage or protected as the root of trust. |
+| Verified boot | Protect the trust anchor and boot policy; provision the intended keys and device identity; account for debug, ROM, recovery and alternate boot paths | Hardware/platform and manufacturing/provisioning owners | Select hardware and configuration that enforce the claimed attacker boundary. Every reachable path must provide equivalent authorization and integrity or be disabled against that attacker. |
+| Safe failure and recovery | Fail closed; ensure an interrupted or rejected candidate cannot boot; provide independent trusted recovery before destructive writes can remove the only working image | Bootloader integrator and platform owner | Recovery is not a library parser feature. An inactive slot is one option; a separate trusted recovery path is another. Recovery must preserve the same authorization policy. |
+| Assurance claim | State attacker capabilities and excluded capabilities; test parser, storage, interruption, boot paths and the real device configuration | Product/integration owner | Unit tests and simulations are useful but do not establish hardware behavior. A verified-boot claim needs evidence for the selected board, provisioning and every reachable boot path. |
+
+### Product-dependent and defense-in-depth controls
+
+These are not universal SUF2 v0.1 requirements. Make them requirements when the
+product's threat model or availability goals call for them.
+
+| Control | Primary owner | When it matters |
+| --- | --- | --- |
+| A/B slots or another interruption-safe installation strategy | Bootloader integrator and storage/platform owner | Prefer when preserving the previous application during update is an availability requirement. Destructive recovery is acceptable only when independent trusted recovery is ready before writes begin. |
+| Protected anti-rollback state and interruption-safe counter advancement | Product security authority and hardware/platform owner | Needed when older but correctly signed firmware must be rejected. SUF2's signed `security_version` supplies an input, not a protected counter or enforcement mechanism. |
+| Encrypted storage and protected at-rest keys | Hardware/platform owner | Needed when confidentiality of stored firmware or device secrets is in scope. Transit encryption does not provide it. |
+| Debug/readout restrictions, tamper response, fault and side-channel resistance | Hardware/platform owner | Select according to physical-access capabilities. If an attacker in scope can rewrite the verifier or bypass it, these controls become necessary for the verified-boot claim rather than optional hardening. |
+| Runtime isolation or remote attestation | Platform and product architecture owners | Needed only for separate runtime-compromise or remote-evidence objectives; signature-based verified boot alone does not provide either. |
+
 ## Objectives
 
 How SUF2 v0.1 answers the [security objectives](../reference/threat-model.md#security-objectives):
