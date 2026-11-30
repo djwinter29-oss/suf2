@@ -8,6 +8,7 @@ dynamic = ["version"]
 description = "Draft SUF2 signed firmware packer"
 readme = "README.md"
 license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = ["cryptography>=43"]
 

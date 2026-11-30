@@ -1,20 +1,66 @@
 import os
 import base64
+from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
+import io
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import struct
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from suf2.cli import parse
+from suf2.cli import main, parse
 from suf2.keys import load_master_key
 
 
 class CliTests(unittest.TestCase):
+    def test_output_failures_remove_only_new_output_and_report_cleanup_errors(self):
+        for fault, cleanup_fails in (("write", False), ("close", False), ("write", True)):
+            with self.subTest(fault=fault, cleanup_fails=cleanup_fails), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                image, output = root / "image.bin", root / "image.suf2"
+                image.write_bytes(b"firmware")
+                key = Path(__file__).resolve().parents[3] / "secret/signing-private.pem"
+                args = ["pack", "--input", str(image), "--output", str(output), "--key", str(key),
+                        "--product", "test", "--key-id", "1", "--family", "7", "--base", "0x1000"]
+                real_open = Path.open
+
+                @contextmanager
+                def failing_open(path, mode="r", *args, **kwargs):
+                    with real_open(path, mode, *args, **kwargs) as stream:
+                        if path == output and fault == "write":
+                            class PartialWriter:
+                                def write(self, data):
+                                    stream.write(data[:32])
+                                    stream.flush()
+                                    raise OSError("simulated full output device")
+                            yield PartialWriter()
+                        else:
+                            yield stream
+                    if path == output and fault == "close":
+                        raise OSError("simulated output close failure")
+
+                error = io.StringIO()
+                cleanup = (patch.object(Path, "unlink", side_effect=OSError("cleanup denied"))
+                           if cleanup_fails else nullcontext())
+                with patch.object(Path, "open", failing_open), cleanup, \
+                        redirect_stderr(error), redirect_stdout(io.StringIO()):
+                    self.assertEqual(main(args), 1)
+                self.assertIn("Error:", error.getvalue())
+                self.assertEqual(output.exists(), cleanup_fails)
+                if cleanup_fails:
+                    self.assertIn("Cannot remove incomplete output", error.getvalue())
+                    self.assertIn("cleanup denied", error.getvalue())
+                    self.assertEqual(output.stat().st_size, 32)
+                else:
+                    with redirect_stdout(io.StringIO()):
+                        self.assertEqual(main(args), 0)
+                    self.assertGreater(output.stat().st_size, 32)
+
     def test_pack_and_refuse_overwrite_or_invalid_input(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

@@ -294,6 +294,12 @@ def main():
              extra=("--end", "0x20001", "--fill", "0"))
         for bits in (32, 64):
             pack(f"image{bits}.elf", elf(bits, [(0x1000, b"abcd", 128)]), b"abcd")
+            unused = elf(bits, [(0x1000, b"abcd", 128), (0x2000, b"ignored", 0)])
+            second = 52 + 32 if bits == 32 else 64 + 56
+            struct.pack_into("<I", unused, second, 0)
+            struct.pack_into("<I" if bits == 32 else "<Q", unused,
+                             second + (4 if bits == 32 else 8), (1 << bits) - 1)
+            pack(f"unused-header{bits}.elf", unused, b"abcd")
             pack(f"sparse{bits}.elf", elf(bits, [(0x1000, b"ab", 2), (0x1004, b"cd", 0)]),
                  [(0x1000, b"ab"), (0x1004, b"cd")])
             pack(f"filled{bits}.elf", elf(bits, [(0x1000, b"ab", 2), (0x1004, b"cd", 0)]),

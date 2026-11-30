@@ -81,6 +81,7 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -eu
+          python tools/release/check_python_wheel.py dist/*.whl
           python -m venv build/wheel-check
           build/wheel-check/bin/pip install dist/*.whl
           cd build

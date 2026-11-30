@@ -88,13 +88,19 @@ Latest local host checks on 2026-11-30:
 
 | Check | Result and scope |
 | --- | --- |
-| [Python tests](../host/python/tests/) | 21 tests passed, including CLI routing, strict argument validation, image conversion and packaging |
+| [Python tests](../host/python/tests/) | 22 tests passed, including CLI routing, strict argument validation, image conversion, packaging and cleanup after output failures |
 | [.NET tests](../host/dotnet/tests/) | 28 tests passed in Release configuration, covering packaging and desktop/CLI launch behavior |
-| [Cross-CLI self-check](../host/dotnet/selfcheck.py) | Shared argument/help/diagnostic parity checks and 60 package cases passed, including accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
+| [Cross-CLI self-check](../host/dotnet/selfcheck.py) | Shared argument/help/diagnostic parity checks and 62 package cases passed, including ignored ELF headers, accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
 
 These are local working-tree results, not a published release or a claim that
 the same revision has passed CI. The self-check compares signed metadata and
 image content rather than requiring randomized packages to be byte-identical.
+
+Review follow-up checks also cover non-destructive dashboard staging, rejection
+of invalid reference-producer signing IDs, and distribution license texts.
+The wheel, staged dashboard and self-contained .NET archive have been checked
+locally for their included licenses; .NET notices include its published
+dependencies and runtime. These packaging checks do not qualify a receiver.
 
 Ceedling tests cover the portable contracts. Native real-crypto tests reuse the
 RP2 Mbed TLS port without running demo receiver, storage, USB or boot-flow code.

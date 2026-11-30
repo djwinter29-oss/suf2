@@ -28,7 +28,8 @@ copy in a trusted environment before using private material.
 - [test/](test/): Node tests for input parsing, package construction and the page flow.
 - [package.json](package.json): check and test commands, run from this folder.
 - [dashboard_site.py](dashboard_site.py): convenience tool for local serving and
-  release staging. It has no separate test suite or CI test-site build.
+  release staging, with safety and artifact checks in
+  [tests/release/](../../tests/release/).
 
 ## Run locally
 
@@ -46,6 +47,10 @@ identity. In VS Code, run **SUF2: Run versioned dashboard** from Tasks to use
 the same launcher. A generic static server displays the source's debug marker.
 HTTPS or localhost is required; opening `index.html` directly as a `file:`
 URL is not supported. No dependency installation is needed.
+
+Release staging requires a new or empty output directory and refuses symlinks.
+It never clears existing contents; choose another output directory for a new
+build. Staged sites and offline archives include the project license.
 
 ## Build a package
 

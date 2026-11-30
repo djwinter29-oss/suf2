@@ -1,6 +1,7 @@
 # RP2 SUF2 ports
 
-This is the RP2 board example's Mbed TLS adapter for the declaration-only
+This folder contains the RP2 board example's crypto, key and disk-write adapters.
+The Mbed TLS adapter implements the declaration-only
 [crypto port contract](../../../../../suf2/include/port/suf2_crypto_port.h). The portable
 SUF2 core does not provide these cryptographic implementations.
 The public SUF2 API remains in
@@ -28,7 +29,7 @@ Native verifier tests and ESP32-S3 recovery
 reuse the crypto adapter. The configurable native test-key provider
 is test-only; it is not linked into the RP2 loader.
 
-[suf2_disk_port.c](../usb/suf2_disk_port.c) lives with the USB sources and implements the
+[suf2_disk_port.c](suf2_disk_port.c) implements the
 [disk-write contract](../../../../../suf2/include/port/suf2_disk_port.h). It owns
 partial-sector assembly and forwards complete sectors to the demo receiver.
 The USB write callback lives with this adapter; the remaining USB callbacks

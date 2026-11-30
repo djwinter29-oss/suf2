@@ -38,6 +38,11 @@ On Windows PowerShell, use `.\suf2.exe --cli --help` instead. Standalone
 self-contained builds do not require the .NET SDK; desktop system-library
 requirements still apply.
 
+Release archives include SUF2's license and full dependency license texts and
+notices. For local distribution, follow the
+[notice-generation step](../../docs/deployment/releasing.md#publication-procedure)
+after publishing and before archiving.
+
 ## Checks
 
 The solution contains the app under `suf2/` and focused tests under `tests/`.

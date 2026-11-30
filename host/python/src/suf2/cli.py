@@ -111,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args or args in (["--help"], ["-h"], ["pack", "--help"], ["pack", "-h"]):
         print(HELP, end="")
         return 0
+    created_output = None
     try:
         options = parse(args)
         with Path(options["key"]).open("rb") as source:
@@ -126,6 +127,7 @@ def main(argv: list[str] | None = None) -> int:
                       encrypt=options["encrypt"], master_key=master_key,
                       master_key_id=options["master_key_id"])
         with Path(options["output"]).open("xb") as output:
+            created_output = Path(options["output"])
             output.write(result)
     except (OSError, ValueError, TypeError) as error:
         if isinstance(error, OSError):
@@ -133,6 +135,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             message = str(error)
         print(f"Error: {message}", file=sys.stderr)
+        if created_output is not None:
+            try:
+                created_output.unlink(missing_ok=True)
+            except OSError as cleanup_error:
+                print(f"Error: Cannot remove incomplete output '{created_output}': {cleanup_error}",
+                      file=sys.stderr)
         return 1
     length = sum(len(content) for _, content in image)
     print(f"Created signed package: {length} image bytes in {len(image)} region(s); "

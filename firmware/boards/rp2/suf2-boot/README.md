@@ -17,12 +17,12 @@ Project CMake configuration and this guide stay at the top level.
 - [flash_store.c](src/storage/flash_store.c): direct hardware writes, retained-manifest
   journal and commit. The demo streams into its single application slot;
   there is no generic storage configuration or buffered copy-install path.
-- [usb/](src/usb/): TinyUSB configuration, descriptors, mass-storage callbacks
-  and the [disk-write implementation](src/usb/suf2_disk_port.c).
+- [usb/](src/usb/): TinyUSB configuration, descriptors and mass-storage integration.
   [msc.c](src/usb/msc.c) binds the virtual drive to TinyUSB;
   [descriptors.c](src/usb/descriptors.c) defines USB device identity and interfaces.
 - [port/](src/port/): the reusable example Mbed TLS backend and RP2
-  [bundled-key implementation](src/port/suf2_key_port.c).
+  [bundled-key implementation](src/port/suf2_key_port.c), plus the
+  [disk-write implementation](src/port/suf2_disk_port.c).
 
 [msc.h](src/usb/msc.h) is the private contract between the main loop and USB
 mass storage. Only [main.c](src/main.c) remains at the source root.

@@ -419,13 +419,13 @@ internal static class ImageReader
         for (var i = 0; i < phCount; i++)
         {
             var ph = ReadAt(file, phOffset + (ulong)i * phSize, phSize);
+            if (U32(ph, 0) != 1)
+                continue;
             var offset = is64 ? U64(ph, 8) : U32(ph, 4);
             var address = is64 ? U64(ph, 24) : U32(ph, 12);
             var filesz = is64 ? U64(ph, 32) : U32(ph, 16);
             var memsz = is64 ? U64(ph, 40) : U32(ph, 20);
             CheckBounds(file, offset, filesz);
-            if (U32(ph, 0) != 1)
-                continue;
             if (filesz > memsz)
                 throw new ArgumentException("ELF PT_LOAD filesz exceeds memsz.");
             if (filesz == 0)

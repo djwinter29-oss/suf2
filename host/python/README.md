@@ -7,6 +7,8 @@ encryption and build/CI usage.
 ## Install in a virtual environment (recommended)
 
 Requires Python 3.10+; installation includes the `cryptography` dependency.
+The wheel includes SUF2's [BSD-3-Clause license](LICENSE); dependency
+distributions provide their own license texts and notices.
 From the repository root:
 
 ```sh

@@ -112,6 +112,7 @@ jobs:
           set -eu
           python -m pip install build
           python -m build --wheel --outdir "$RUNNER_TEMP/dist" host/python
+          python tools/release/check_python_wheel.py "$RUNNER_TEMP"/dist/*.whl
           python -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install "$RUNNER_TEMP"/dist/*.whl
           cd "$RUNNER_TEMP"
@@ -146,7 +147,7 @@ jobs:
       - name: Syntax-check Python tools
         run: python -m compileall -q tools host tests firmware/suf2 firmware/boards
 
-      - name: Release publication gate tests
+      - name: Release tooling and dashboard staging tests
         run: python -m unittest discover -s tests/release -v
 
       - name: Syntax-check and lint shell scripts

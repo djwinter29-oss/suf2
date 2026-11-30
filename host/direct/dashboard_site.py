@@ -21,7 +21,6 @@ import html
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -30,6 +29,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "host/direct/web"
 PUBLIC = (
+    "LICENSE",
     "index.html",
     "favicon.svg",
     "css/styles.css",
@@ -111,17 +111,19 @@ def identity(root: Path = ROOT) -> tuple[str, str, bool]:
 def build(output: Path, version: str) -> None:
     if VERSION.fullmatch(version) is None:
         raise ValueError(f"Invalid dashboard version: {version}")
-    if output.exists():
-        shutil.rmtree(output)
-    output.mkdir(parents=True)
+    if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
+        raise ValueError(f"Output must be a new or empty directory, not a symlink: {output}")
+    output.mkdir(parents=True, exist_ok=True)
     for name in PUBLIC:
         destination = output / name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if name == "index.html":
-            destination.write_text(rendered_index(version), encoding="utf-8")
-        else:
-            shutil.copyfile(SOURCE / name, destination)
-    (output / "version.txt").write_text(f"{version}\n", encoding="utf-8")
+        source = ROOT / name if name == "LICENSE" else SOURCE / name
+        content = (rendered_index(version).encode("utf-8") if name == "index.html"
+                   else source.read_bytes())
+        with destination.open("xb") as target:
+            target.write(content)
+    with (output / "version.txt").open("x", encoding="utf-8") as target:
+        target.write(f"{version}\n")
     print(f"staged {len(PUBLIC) + len(GENERATED)} files in {output}")
 
 
@@ -131,10 +133,11 @@ def verify(output: Path, version: str) -> None:
     if files != expected:
         raise SystemExit(f"unexpected site contents: {files}, expected {expected}")
     for name in PUBLIC:
+        source = ROOT / name if name == "LICENSE" else SOURCE / name
         expected_content = (rendered_index(version).encode("utf-8") if name == "index.html"
-                            else (SOURCE / name).read_bytes())
+                            else source.read_bytes())
         if (output / name).read_bytes() != expected_content:
-            raise SystemExit(f"{name} differs from host/direct/web/{name}")
+            raise SystemExit(f"{name} differs from {source}")
     for name in files:
         text = (output / name).read_text(encoding="utf-8")
         if name == "js/ui/demo-key.js":
@@ -188,7 +191,10 @@ def main() -> int:
     serve_parser.add_argument("--port", type=int, default=8000)
     arguments = parser.parse_args()
     if arguments.command == "build":
-        build(arguments.output, arguments.version)
+        try:
+            build(arguments.output, arguments.version)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     elif arguments.command == "verify":
         verify(arguments.output, arguments.version)
     else:

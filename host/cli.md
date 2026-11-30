@@ -230,6 +230,10 @@ key or output errors. Success summaries go to stdout; failures use
 `Error: ...` on stderr. Gate artifact distribution on the process exit code,
 not the presence of a file or a success-like log fragment.
 
+Python removes output it created if writing or closing fails. If that cleanup
+also fails, it reports the incomplete path on stderr; remove that specific
+artifact before retrying. Existing destinations are never removed.
+
 The CLIs share argument diagnostics, but file-format and crypto failure details
 may differ. Signatures are randomized and encrypted runs use fresh salts, so
 equal inputs and metadata do not imply byte-identical packages. Set timestamp

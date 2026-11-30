@@ -40,9 +40,8 @@ reusable workflows.
 
 [Host validation](../../.github/workflows/host-validation.yml):
 
-- Dashboard source syntax checks and Node tests. The local-serving/staging
-  convenience tool is not test-built; release workflows still stage and verify
-  the dashboard before publishing it.
+- Dashboard source syntax checks and Node tests, plus staging regressions that
+  preserve unrelated output contents and verify the staged project license.
 - Python and .NET CLI checks on Linux, macOS and Windows, plus focused tests
   for the Avalonia app's launch modes and local dashboard server.
 - Dashboard tests on Linux and macOS. The Avalonia UI embeds these same
@@ -55,6 +54,8 @@ reusable workflows.
 - `bash -n` and ShellCheck on every script, and the tag-format rules.
 - Release publication gate regressions for pending checks, latest-run selection,
   unsuccessful or missing checks, and bounded timeouts.
+- Distribution checks for complete license texts, .NET dependency-notice
+  coverage and refusal to substitute unreviewed license metadata for text.
 
 You can run most of this locally with `tools/host/run_tests.sh`,
 `tools/firmware/build.sh all --test` and `tests/runner/syntax-check-shell.sh`.
@@ -123,6 +124,30 @@ The GitHub release contains:
 | `suf2-dotnet-v1.2.3-win-x64.zip` | The same for Windows |
 | `suf2-dashboard-v1.2.3.zip` | Offline copy of the dashboard; serve it from any static web server |
 | `SHA256SUMS-*.txt` | SHA-256 checksums for each of the above |
+
+The wheel, dashboard and .NET archives carry SUF2's full license text.
+The Python package's [license copy](../../host/python/LICENSE) must stay identical
+to the repository [LICENSE](../../LICENSE); wheel checks enforce this.
+Python dependencies are installed separately and retain their own notices.
+
+Use a fresh .NET publish directory. After publishing locally, run
+`python tools/release/dotnet_notices.py <publish-directory>` before archiving.
+This reads the published dependency list and restored NuGet cache, including
+the self-contained runtime, and writes full license texts and bundled notices
+to `THIRD-PARTY-NOTICES.txt`, refusing to replace an existing notices file.
+Packages that omit license texts need an explicitly
+reviewed upstream revision; an SPDX identifier or URL alone does not pass.
+The .NET archive smoke check requires notice coverage for every published
+dependency. Changes to dependencies must include a notice review.
+
+The checked-in texts used when NuGet packages omit them come from
+[Avalonia](https://github.com/AvaloniaUI/Avalonia/blob/cf8e564674700348947e93ab19105f27afe859a9/licence.md),
+[MicroCom](https://github.com/kekekeks/MicroCom/blob/76785efcafd91b5902fd19dd11145f6dd655b7b4/LICENSE)
+and [Tmds.DBus](https://github.com/tmds/Tmds.DBus/blob/b4a7fed0b878f74cb54f7cca84d2889af4e596ba/COPYING).
+The explicitly listed WebView revision also declares MIT with AvaloniaUI
+copyright in its NuGet metadata. The
+[notice helper](../../tools/release/dotnet_notices.py) limits fallback use to
+reviewed package revisions and includes their own copyright metadata.
 
 When the release is published, two follow-up workflows start:
 

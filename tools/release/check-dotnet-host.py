@@ -22,6 +22,8 @@ import subprocess
 import sys
 import tempfile
 
+from dotnet_notices import verify_notices
+
 UF2_MAGIC = (0x32465553, 0x9E5D5157)
 
 
@@ -31,6 +33,7 @@ def main() -> int:
     parser.add_argument("--version", required=True)
     arguments = parser.parse_args()
     folder = arguments.folder.resolve()
+    verify_notices(folder)
 
     libraries = json.loads((folder / "suf2.deps.json").read_text())["libraries"]
     if f"suf2/{arguments.version}" not in libraries:

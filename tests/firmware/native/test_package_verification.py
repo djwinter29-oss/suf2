@@ -44,6 +44,35 @@ class PackageVerification(unittest.TestCase):
         self.assertTrue(result.stderr)
         self.assertEqual(result.stdout, "")
 
+    def test_reference_producer_validates_signing_ids_before_creating_output(self):
+        from cryptography.hazmat.primitives import serialization
+
+        root = Path(__file__).resolve().parents[3]
+        public = serialization.load_pem_public_key((root / "secret/signing-public.pem").read_bytes())
+        public_hex = public.public_bytes(
+            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint).hex()
+        image = self.directory / "image.bin"
+        image.write_bytes(b"firmware")
+        for key_id in (0, -1, 1 << 32, 1, 0xFFFFFFFF):
+            with self.subTest(key_id=key_id):
+                output = self.directory / f"reference-{key_id}.suf2"
+                result = subprocess.run(
+                    [sys.executable, str(root / "tools/firmware/suf2_region_pack.py"),
+                     "--region", f"0x1000:{image}", "--key", str(root / "secret/signing-private.pem"),
+                     "--key-id", str(key_id), "--output", str(output)],
+                    capture_output=True, text=True)
+                if key_id <= 0 or key_id > 0xFFFFFFFF:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("signing-key ID", result.stderr)
+                    self.assertEqual(result.stdout, "")
+                    self.assertFalse(output.exists())
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    verified = self.run_package(output.read_bytes(), master=False, signing_id=key_id,
+                                                public_key=public_hex,
+                                                extra=("--product", "suf2 demo", "--base", "0x1000"))
+                    self.assertEqual(verified.returncode, 0, verified.stderr)
+
     def test_python_cli_current_profile_packages_verify_with_portable_library(self):
         from cryptography.hazmat.primitives import serialization
 
