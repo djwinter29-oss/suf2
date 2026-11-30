@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "suf2/suf2.h"
+#include "suf2/suf2_types.h"
 #include "port/suf2_crypto_port.h"
 
 /** @brief Exclusive upper bound of the 32-bit address space. */

@@ -22,9 +22,6 @@ extern "C" {
 /** @brief Number of 512-byte sectors exposed by the virtual FAT16 volume. */
 #define SUF2_DISK_SECTOR_COUNT 64069u
 
-/** @brief Maximum byte capacity of each rendered information or status file. */
-#define SUF2_DISK_TEXT_SIZE 4096u
-
 /**
  * @brief Callbacks and context used by a virtual update drive.
  *

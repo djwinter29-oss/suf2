@@ -9,6 +9,7 @@
 #include "port/suf2_crypto_port.h"
 
 _Static_assert(sizeof(mbedtls_sha256_context) <= SUF2_SHA256_CTX_SIZE, "SUF2_SHA256_CTX_SIZE too small");
+_Static_assert(_Alignof(mbedtls_sha256_context) <= _Alignof(suf2_sha256_t), "SUF2 SHA context alignment too small");
 _Static_assert(sizeof(mbedtls_gcm_context) <= SUF2_GCM_CTX_SIZE, "SUF2_GCM_CTX_SIZE too small");
 _Static_assert(_Alignof(mbedtls_gcm_context) <= _Alignof(suf2_gcm_t), "SUF2 GCM context alignment too small");
 

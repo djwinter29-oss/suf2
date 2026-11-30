@@ -27,10 +27,10 @@ firmware/
 │   │   ├── suf2_session.c  block processing and package crypto state
 │   │   ├── suf2_manifest.c manifest authentication and borrowed views
 │   │   ├── suf2_region.c   incremental exact-length plaintext hashing
-│   │   ├── suf2_format.c   shared status names
+│   │   ├── suf2_status.c   shared status names
 │   │   ├── suf2_disk.c     generated FAT16 reads
 │   │   └── suf2_common.h, suf2_format.h private helpers and format constants
-│   └── tests/            portable unit tests and demo integration regressions
+│   └── tests/unit/       Ceedling tests of portable library sources only
 ├── boards/
 │   ├── rp2/              one CMake project for both Raspberry Pi chips
 │   │   ├── suf2-boot/    bootloader and ports
@@ -43,9 +43,11 @@ firmware/
 
 Each demo bootloader keeps implementation files, private headers and ports
 under `suf2-boot/src/`. Example applications live in the board's `blink/` folder.
-Project CMake entry points and guides stay at the top level. Library-side RP2 integration fixtures live in
-[suf2/tests/rp2/](suf2/tests/rp2/), outside the demo projects; hardware validation
-belongs to board and product integrators.
+Project CMake entry points and guides stay at the top level. System-level checks
+live in the repository's [tests/firmware/](../tests/firmware/): native crypto,
+independent consumers, retained demo regressions, fuzzing, vectors, resource
+probes and the RP2 simulation. Hardware validation belongs to board and product
+integrators.
 
 ## Getting the libraries
 
@@ -116,7 +118,7 @@ RP2 bundles one verification public key and at most one master key. Its
 [key port](boards/rp2/suf2-boot/src/port/suf2_key_port.c) directly checks the requested
 ID against that single entry; key tables are not part of its receiver/image
 policy. Slot zero is internal, not a permitted wire ID. The
-[configurable native key provider](suf2/tests/key_lookup.c) is test-only.
+[configurable native key provider](../tests/firmware/native/key_lookup.c) is test-only.
 
 Both demos' public-key getters select the authorized bundled bytes without
 repeating P-256 point validation. Their crypto backends reject invalid points
@@ -159,10 +161,12 @@ repeating signature verification on unchanged manifest bytes. The RP2 main loop
 and ESP32-S3 mutex keep the session, policy and staged bytes unchanged during
 finalization. Pending-journal recovery and every boot still perform fresh
 manifest authentication and installed-image hashing.
-The public region bound is fixed at compile time to keep structure sizes
-consistent across library and consumer translation units. The CMake targets are
+The region limit is a shared compile-time implementation bound, not a
+wire-format maximum. The CMake targets are
 `suf2_core` and `suf2_disk`; the `suf2` interface target links both. The
 demo sources are compiled directly into their respective executables.
+Configuring `firmware/suf2` directly builds only the portable libraries; it
+does not load system tests, demo sources, Python or a crypto provider.
 
 The old SUF2 receiver, combined image verifier, store, decoded-manifest parser,
 and policy/target APIs have been removed. Bootloader integrations provide their
@@ -194,6 +198,87 @@ crypto backend. For drag-and-drop updates, the USB integration still
 advertises a writable volume; successful host writes report consumption, not
 package acceptance or installation. Filesystem writes are not persisted by
 the generated read view.
+
+### Build configuration and compatibility
+
+[suf2_build_config.h](suf2/include/suf2/suf2_build_config.h) owns the public
+storage capacities and implementation limits.
+[suf2_build_config.cmake](suf2/suf2_build_config.cmake) exports the selected
+definitions through `suf2_build_options`. CMake callers linking `suf2`,
+`suf2_core` or `suf2_disk` inherit them; crypto-provider targets must also link
+`suf2_build_options`. Integrations compiling core sources directly, such as
+ESP-IDF components, apply the same `suf2_apply_build_config` helper to their
+component target.
+
+Set overrides once at configure time, not independently on source files.
+SHA/GCM storage must meet the provider's size and alignment requirements;
+the example providers enforce their requirements at compile time. Non-CMake
+builds must supply identical definitions to the core, provider and callers.
+Rebuild all three when changing configuration. Context-size changes affect
+public layouts; differently configured objects are not binary-compatible.
+
+The default region limit of four keeps the demos' retained-manifest storage
+and policy small. It is a prototype resource choice, not an authentication
+rule or a format cap. The borrowed-view verifier does not allocate a decoded
+table proportional to this limit. Raising it also requires adequate caller
+manifest/fragment storage and destination policy; it does not authorize
+additional destinations. The eight-region system fixture tests an enlarged
+configuration without changing the wire interpretation.
+
+The default disk scratch remains unchanged. The independent consumer checks
+exercise a smaller 128-byte scratch configuration, including its maximum
+accepted text length and truncation rejection. This is not evidence that the
+demo renderers fit that capacity. Choose a smaller value only after measuring
+both renderers' longest output, and retain their stable-length contract.
+
+These remain prototype source APIs, not a frozen binary ABI or an installed
+library package. Release notes must identify API changes and the matching
+format/provider configuration; consumers rebuild from matching sources.
+Before promising a stable API, record its compatibility policy and test its
+supported configurations. The shared `suf2_status_t` retains historical demo
+diagnostics to avoid breaking existing integrations. Session and manifest
+results remain module-specific; new collection/storage diagnostics belong to
+the integration, not the shared enum. No diagnostic or configuration option
+disables authentication.
+
+### Resource evidence and remaining platform gates
+
+The core imports no heap operations in the measured native/RP2 archives.
+That does not make its providers heap-free: the sampled Mbed TLS backend
+allocates during GCM and P-256 operations. Stack frames, provider allocations,
+caller buffers, reception metadata and interrupt/task overhead are separate
+parts of the budget.
+
+Generate current compiler/layout evidence with:
+
+```sh
+tools/firmware/build.sh all -- -DSUF2_REPORT_STACK_USAGE=ON \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+python3 tools/validation/suf2_resources.py build/rp2040
+python3 tools/validation/suf2_resources.py build/rp2350
+python3 tools/validation/suf2_resources.py build/esp32s3/suf2-boot
+```
+
+The reporter uses current compilation databases to exclude stale objects,
+identifies the actual compiler and optimization flags, and reports the ESP
+recovery and second-stage images separately. Section sizes describe linked
+static storage, not runtime RAM peaks. The explicit-source ESP build has no
+separate core archive, so its report does not claim an archive-level heap check.
+CI retains these reports and native allocator samples.
+
+Direct-call stack estimates include known compiler-reported frames only.
+Unresolved calls, indirect calls, ROM/libc routines, recursion and nonstatic
+frames prevent treating them as whole-system bounds. Native allocator samples
+measure requested bytes, not allocator metadata or MCU-provider peaks.
+Measure actual task/interrupt stack high-water marks, allocation peaks and
+recovery behavior on the target before accepting a product RAM budget.
+
+No signed-only build profile is added: local rejection of encrypted input does
+not remove GCM code or provider requirements from the normal block-processing
+object. The evidence supports keeping the existing build and making disk
+scratch optional, not introducing another crypto configuration. A dedicated
+signed-only build would need explicit encrypted-input rejection and its own
+provider/link/test contract before being offered.
 
 ### Documenting the SUF2 C code
 
@@ -267,16 +352,21 @@ download or update dependencies.
 From the repository root:
 
 ```sh
-tools/firmware/run_unit_tests.sh                 # all unit tests
-tools/firmware/run_unit_tests.sh test:suf2_api    # new SUF2 contracts
-tools/firmware/run_unit_tests.sh test:boot_store  # retained demo storage regressions
-tools/firmware/run_unit_tests.sh clobber         # clear generated test outputs
-tools/firmware/build.sh --test-only              # Ceedling + native + RP2 integration
+tools/firmware/run_unit_tests.sh                              # portable source tests
+tools/firmware/run_unit_tests.sh test:suf2_api                 # SUF2 contracts
+tools/firmware/run_unit_tests.sh --integration test:boot_store # retained demo regressions
+tools/firmware/run_unit_tests.sh clobber                       # clear portable test outputs
+tools/firmware/run_unit_tests.sh --integration clobber         # clear integration test outputs
+tools/firmware/build.sh --test-only                           # both Ceedling projects + system checks
 ```
 
-SUF2 unit tests are in `suf2/tests/unit/`; retained demo regression fixtures
-are in `suf2/tests/integration/`. Generated mocks, executables and JUnit
-reports go into ignored `build/ceedling-suf2/`. The tests exercise manifest
+Only Ceedling tests of portable sources live in [suf2/tests/unit/](suf2/tests/unit/).
+Retained demo regression fixtures live in
+[tests/firmware/integration/](../tests/firmware/integration/), with their own
+[Ceedling project](../tests/firmware/project.yml).
+Generated mocks, executables and JUnit reports go into ignored
+`build/ceedling-suf2/` and `build/ceedling-firmware-integration/`, respectively.
+The tests exercise manifest
 authentication and borrowed outputs, package-key binding, product profile checks, crypto-error propagation and
 cleanup, storage bounds, sector-byte preservation, slot-map preflight and
 virtual-drive transfers.
@@ -289,42 +379,62 @@ silently skipped.
 ### Native crypto tests
 
 ```sh
-cmake -S firmware/suf2 -B build/suf2-native -G Ninja
-cmake --build build/suf2-native
-ctest --test-dir build/suf2-native --output-on-failure
+cmake -S tests/firmware -B build/tests-firmware -G Ninja
+cmake --build build/tests-firmware
+ctest --test-dir build/tests-firmware --output-on-failure
 ```
+
+The system project reuses the portable CMake targets and the example Mbed TLS
+provider; it also runs the RP2 simulation. Configure with `-DSUF2_TEST_RP2=OFF`
+to build just the native crypto checks. Independent C/C++ consumer profiles
+run separately through `tools/validation/check_suf2_library.sh`.
 
 ### Native sanitizers and fuzzing
 
-The standalone CMake build can run the native suite with AddressSanitizer and
-UndefinedBehaviorSanitizer, or build a bounded libFuzzer target with Clang:
+The system CMake project can run the native suite with AddressSanitizer and
+UndefinedBehaviorSanitizer. The fuzz helper builds Clang targets, checks seed
+reachability, then runs crypto and structural campaigns:
 
 ```sh
-cmake -S firmware/suf2 -B build/suf2-sanitize -DSUF2_ENABLE_SANITIZERS=ON
-cmake --build build/suf2-sanitize
-ctest --test-dir build/suf2-sanitize --output-on-failure
+cmake -S tests/firmware -B build/tests-firmware-sanitize \
+    -DSUF2_ENABLE_SANITIZERS=ON -DSUF2_TEST_RP2=OFF
+cmake --build build/tests-firmware-sanitize
+ctest --test-dir build/tests-firmware-sanitize --output-on-failure
 
-CC=clang cmake -S firmware/suf2 -B build/suf2-fuzz -DSUF2_BUILD_FUZZER=ON
-cmake --build build/suf2-fuzz
-./build/suf2-fuzz/tests/suf2_fuzz -runs=10000
+tools/validation/fuzz_suf2.sh
 ```
 
 If the host cannot initialize AddressSanitizer's memory mapping, rerun with
 `-DSUF2_SANITIZERS=undefined` and report it as UBSan-only; it is not an
 AddressSanitizer result.
-
-### Library-side RP2 integration checks
+The helpers accept the same explicit choice through `SUF2_SANITIZERS`:
 
 ```sh
-cmake -S firmware/suf2/tests/rp2 -B build/tests-rp2
-cmake --build build/tests-rp2
-ctest --test-dir build/tests-rp2 --output-on-failure
+SUF2_SANITIZERS=undefined tools/validation/check_suf2_library.sh
+SUF2_SANITIZERS=undefined tools/validation/fuzz_suf2.sh
+```
+
+Their default remains ASan+UBSan. They do not silently retry with weaker
+instrumentation. Fuzz logs record the selected sanitizers, compiler, bounded
+campaign settings, seed reachability and final libFuzzer statistics. ASan's
+allocator cannot initialize its requested address space on the current
+AArch64 development host with either GCC or Clang; UBSan campaigns are local
+evidence, and ASan execution remains a separate environment/CI gate.
+
+### Standalone RP2 system checks
+
+```sh
+cmake -S tests/firmware/rp2 -B build/tests-rp2-system
+cmake --build build/tests-rp2-system
+ctest --test-dir build/tests-rp2-system --output-on-failure
 ```
 
 AddressSanitizer and UndefinedBehaviorSanitizer are enabled by default. If the
 host cannot initialize AddressSanitizer's address-space mapping, configure with
 `-DSUF2_SIM_SANITIZERS=undefined` to run with UBSan only. Report that limitation;
 a UBSan-only pass is not an AddressSanitizer result.
+The full runner accepts the same CMake setting:
+`tools/firmware/build.sh --test-only -- -DSUF2_SIM_SANITIZERS=undefined`.
 
 ## The RP2 loader
 
@@ -490,14 +600,14 @@ The ESP32-S3 recovery application has its own
 Board-specific USB descriptors,
 boot-vector checks, update-request handling and the main loop stay in RP2.
 
-The library-side flash simulation in [suf2/tests/rp2/](suf2/tests/rp2/) runs these adapters, the
+The system-level flash simulation in [tests/firmware/rp2/](../tests/firmware/rp2/) runs these adapters, the
 private receiver/store and the portable disk reader against simulated NOR flash, including a power cut at every
 install step:
 
 ```sh
-cmake -S firmware/suf2/tests/rp2 -B build/tests-rp2 -G Ninja
-cmake --build build/tests-rp2
-ctest --test-dir build/tests-rp2 --output-on-failure
+cmake -S tests/firmware/rp2 -B build/tests-rp2-system -G Ninja
+cmake --build build/tests-rp2-system
+ctest --test-dir build/tests-rp2-system --output-on-failure
 ```
 
 ### Writing your own application

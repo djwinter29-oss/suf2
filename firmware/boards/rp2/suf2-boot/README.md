@@ -17,7 +17,7 @@ Project CMake configuration and this guide stay at the top level.
 
 Hardware validation belongs to the board or product integrator. Existing
 host regression fixtures are maintained outside the demo in
-[library tests](../../../suf2/tests/rp2/); they are not hardware evidence.
+[system tests](../../../../tests/firmware/rp2/); they are not hardware evidence.
 
 Configure through the [RP2 project](../README.md), then build the loader:
 
@@ -46,7 +46,7 @@ key, and rejects other IDs. The crypto backend validates the P-256 point during
 signature verification, rather than repeating that work during lookup.
 There is no generic key-table lookup in the main loop or image policy.
 Signing private keys are never embedded. Native tests keep their configurable
-key provider in [test fixtures](../../../suf2/tests/key_lookup.c), not this
+key provider in [test fixtures](../../../../tests/firmware/native/key_lookup.c), not this
 bootloader.
 
 Protection of the loader, bundled keys and policy is a platform responsibility:

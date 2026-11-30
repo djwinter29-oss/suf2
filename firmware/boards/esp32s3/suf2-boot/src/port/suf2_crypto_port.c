@@ -5,6 +5,8 @@
 #include "uECC_verify_antifault.h"
 #include "port/suf2_crypto_port.h"
 
+_Static_assert(sizeof(bootloader_sha256_handle_t) <= SUF2_SHA256_CTX_SIZE, "SUF2 SHA handle storage too small");
+
 suf2_status_t suf2_sha256_start(suf2_sha256_t *ctx)
 {
     bootloader_sha256_handle_t handle = bootloader_sha256_start();

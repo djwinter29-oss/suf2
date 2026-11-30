@@ -14,7 +14,7 @@
 #include "mock_suf2_key_port.h"
 #include "update_helpers.h"
 
-TEST_SOURCE_FILE("suf2_format.c")
+TEST_SOURCE_FILE("suf2_status.c")
 TEST_SOURCE_FILE("image_check.c")
 TEST_SOURCE_FILE("suf2_manifest.c")
 TEST_SOURCE_FILE("suf2_region.c")

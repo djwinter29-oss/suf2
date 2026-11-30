@@ -39,16 +39,6 @@
 extern "C" {
 #endif
 
-#ifndef SUF2_GCM_CTX_SIZE
-/**
- * @brief Storage capacity, in bytes, reserved for the selected AES-GCM context.
- *
- * Override when the chosen provider needs more storage. The provider context
- * must fit and satisfy its alignment within @ref suf2_gcm_t.
- */
-#define SUF2_GCM_CTX_SIZE 512u
-#endif
-
 /**
  * @brief Caller-owned opaque context for incremental AES-256-GCM decryption.
  *
@@ -72,6 +62,8 @@ typedef struct suf2_gcm {
  * The integration supplies this function by adapting its selected provider.
  * Must succeed before calling @ref suf2_sha256_update or
  * @ref suf2_sha256_finish on this context.
+ * On failure, release any partially acquired resources; the caller does not
+ * finalize a failed start. The context need not be zeroed before starting.
  */
 suf2_status_t suf2_sha256_start(suf2_sha256_t *ctx);
 
@@ -85,6 +77,8 @@ suf2_status_t suf2_sha256_start(suf2_sha256_t *ctx);
  * The integration supplies this function by adapting its selected provider.
  * Calls may split the input into any number of chunks; their order is
  * significant.
+ * Even when an update fails, the caller finalizes the context once to release
+ * resources. Cleanup must not replace the original update failure.
  */
 suf2_status_t suf2_sha256_update(suf2_sha256_t *ctx, const uint8_t *data, uint32_t len);
 
@@ -153,6 +147,8 @@ suf2_status_t suf2_hkdf_sha256(const uint8_t salt[SUF2_SALT_SIZE], const uint8_t
  * The integration supplies this function by adapting its selected provider.
  * Must succeed before calling @ref suf2_gcm_update or
  * @ref suf2_gcm_finish on this context.
+ * On failure, release any partially acquired resources; the caller does not
+ * finalize a failed start. The context need not be zeroed before starting.
  */
 suf2_status_t suf2_gcm_start(suf2_gcm_t *ctx, const uint8_t key[SUF2_AES_KEY_SIZE],
                              const uint8_t nonce[12], const uint8_t *aad, uint32_t aad_len);
@@ -174,6 +170,8 @@ suf2_status_t suf2_gcm_start(suf2_gcm_t *ctx, const uint8_t key[SUF2_AES_KEY_SIZ
  * The provider may buffer up to 15 bytes, so @p written may be less than
  * @p len. Produced bytes are unauthenticated until @ref suf2_gcm_finish
  * succeeds; callers must not use them earlier.
+ * After an update failure the caller still finalizes once for cleanup,
+ * discarding all output and retaining the original failure.
  */
 suf2_status_t suf2_gcm_update(suf2_gcm_t *ctx, const uint8_t *input, uint32_t len,
                               uint8_t *output, uint32_t capacity, uint32_t *written);

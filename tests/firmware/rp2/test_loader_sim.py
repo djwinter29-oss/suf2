@@ -18,7 +18,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools" / "firmware"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "firmware"))
 from suf2_region_pack import build_package  # noqa: E402
 
 SIM = os.environ.get("SUF2_SIM_LOADER", "")

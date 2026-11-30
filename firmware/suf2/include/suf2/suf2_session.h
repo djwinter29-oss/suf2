@@ -12,9 +12,11 @@
  * plaintext remains a candidate until final manifest signature and
  * image-digest verification succeeds.
  *
- * Each call returns an independent result. The library does not retain a
- * status from one call or carry it into a later call. A per-call result does
- * not by itself make processing concurrent-safe. Use one package crypto
+ * Each call returns its own diagnostic result. The context retains package
+ * binding and a failure latch: rejected matching input prevents further
+ * processing until explicit reset. Ignored traffic and invalid arguments
+ * leave that state unchanged. A per-call result does not by itself make
+ * processing concurrent-safe. Use one package crypto
  * session per package and separate output buffers. Calls using the same
  * package crypto session must be externally synchronized.
  *

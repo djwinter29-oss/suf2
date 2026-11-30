@@ -2,15 +2,10 @@
 // Copyright (c) 2026 Ji Dong
 
 /**
- * @file suf2_format.c
+ * @file suf2_status.c
  * @brief Stable text names for shared SUF2 status codes.
  */
 #include "suf2/suf2_types.h"
-
-#include <string.h>
-
-#include "suf2_common.h"
-#include "suf2_format.h"
 
 /**
  * @brief Return the stable text name for a SUF2 status value.

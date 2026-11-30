@@ -71,7 +71,7 @@ copies or another format-summary file.
 - Both demo bootloaders keep implementation files, private headers, app helpers
   and ports under `suf2-boot/src/`; project CMake entry points and guides remain
   at the top level. Retained RP2 integration fixtures live outside the demos in
-  `firmware/suf2/tests/rp2/`.
+  `tests/firmware/rp2/`.
 - `firmware/lib/`: pinned third-party git submodules. Do not edit vendored
   sources or change their revisions as a side effect of another task.
 - `tools/host/`: `run_python.sh`, `run_dotnet.sh`, `run_dashboard.sh`, and
@@ -171,6 +171,10 @@ Unity and CMock. Use the latest Ceedling release without Gemfile/Bundler or a
 version pin; CI installs it on each run. Mock the crypto contract for isolated tests; retain native
 tests with real crypto and the board simulation for integration evidence.
 Keep generated mocks and reports in ignored `build/ceedling-suf2/`.
+Keep `firmware/suf2/tests/` limited to Ceedling tests of portable sources.
+System-level native, consumer, fuzz, vector, resource and retained demo checks
+belong in `tests/firmware/`. Retained Ceedling integration regressions use its
+separate `project.yml` and ignored `build/ceedling-firmware-integration/`.
 
 Do not develop unit tests for code in `firmware/boards/`: it is demo code.
 Firmware unit-test development belongs to reusable code in `firmware/suf2/`,

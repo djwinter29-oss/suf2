@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "suf2/suf2_build_config.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -21,19 +22,7 @@ extern "C" {
 #define SUF2_TAG_SIZE 16u
 #define SUF2_PRODUCT_NAME_SIZE 12u
 #define SUF2_CREATOR_NAME_SIZE 16u
-#define SUF2_MAX_REGIONS 4u
 #define SUF2_MAX_MANIFEST_SIZE (120u + 40u * SUF2_MAX_REGIONS)
-
-#ifndef SUF2_SHA256_CTX_SIZE
-/**
- * @brief Storage capacity, in bytes, reserved for the selected SHA-256 context.
- *
- * Overrides must agree between the library, provider and every caller.
- * The provider context must fit and satisfy its alignment within
- * @ref suf2_sha256_t.
- */
-#define SUF2_SHA256_CTX_SIZE 128u
-#endif
 
 /**
  * @brief Opaque SHA-256 storage shared by the region API and its provider.
@@ -47,7 +36,14 @@ typedef struct {
     } u; /**< Opaque aligned storage. */
 } suf2_sha256_t;
 
-/** @brief Firmware API status and bootloader diagnostic codes. */
+/**
+ * @brief Provider/API status and retained prototype bootloader diagnostics.
+ *
+ * Session and manifest APIs use their own result enums. Collection, policy
+ * and storage values here remain for existing demo compatibility; they do not
+ * assign those responsibilities to the library. New integration-specific
+ * diagnostics belong to the integration, not this shared enum.
+ */
 typedef enum {
     SUF2_OK = 0,
     SUF2_E_BLOCK_FORMAT = 10,

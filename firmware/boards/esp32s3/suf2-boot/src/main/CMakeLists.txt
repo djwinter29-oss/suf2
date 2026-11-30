@@ -3,7 +3,7 @@ set(_core "${_repo}/firmware/suf2")
 set(_usb "${_repo}/firmware/lib/tinyusb/src")
 idf_component_register(
     SRCS "loader_main.c" "usb.c" "receiver.c" "../port/flash_port.c" "../port/suf2_disk_port.c"
-        "${_core}/src/suf2_format.c" "${_core}/src/suf2_manifest.c"
+        "${_core}/src/suf2_status.c" "${_core}/src/suf2_manifest.c"
         "${_core}/src/suf2_region.c"
         "${_core}/src/suf2_session.c" "${_core}/src/suf2_disk.c"
         "../image_check.c" "../slot_store.c" "../port/suf2_key_port.c"
@@ -15,4 +15,10 @@ idf_component_register(
     PRIV_INCLUDE_DIRS "${_core}/src"
     REQUIRES esp_system spi_flash mbedtls usb esp_hw_support)
 target_compile_features(${COMPONENT_LIB} PRIVATE c_std_11)
-target_compile_definitions(${COMPONENT_LIB} PUBLIC SUF2_SHA256_CTX_SIZE=256)
+set(SUF2_DEFAULT_SHA256_CTX_SIZE 256)
+include("${_core}/suf2_build_config.cmake")
+suf2_apply_build_config(${COMPONENT_LIB} PUBLIC)
+if (SUF2_REPORT_STACK_USAGE)
+    target_sources(${COMPONENT_LIB} PRIVATE "${_repo}/tests/firmware/resource_sizes.c")
+    target_compile_options(mbedcrypto PRIVATE -fstack-usage -fcallgraph-info=su)
+endif()

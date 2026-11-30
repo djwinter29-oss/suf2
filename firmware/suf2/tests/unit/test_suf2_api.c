@@ -306,6 +306,60 @@ void test_block_limits_are_checked_before_decryption(void)
                       suf2_session_process(&session, &block_policy, packet, plaintext, &metadata));
 }
 
+void test_failed_gcm_start_is_not_finalized_and_never_publishes_outputs(void)
+{
+    uint8_t expected[sizeof plaintext];
+    suf2_block_metadata_t expected_metadata = metadata;
+    memcpy(expected, plaintext, sizeof expected);
+    encrypt_packet();
+    expect_key(SUF2_KEY_OK);
+    suf2_gcm_start_ExpectAnyArgsAndReturn(SUF2_E_CRYPTO_BACKEND);
+    TEST_ASSERT_EQUAL(SUF2_SESSION_BACKEND_FAILED,
+                      suf2_session_process(&session, &block_policy, packet, plaintext, &metadata));
+    TEST_ASSERT_EQUAL_MEMORY(expected, plaintext, sizeof expected);
+    TEST_ASSERT_EQUAL_MEMORY(&expected_metadata, &metadata, sizeof metadata);
+    TEST_ASSERT_EQUAL(SUF2_SESSION_FAILED,
+                      suf2_session_process(&session, &block_policy, packet, plaintext, &metadata));
+}
+
+void test_gcm_rejects_inconsistent_provider_lengths_without_publishing_outputs(void)
+{
+    static const uint32_t counts[][2] = {{18, 0}, {17, 1}, {0, 18}, {1, 0}};
+    uint8_t expected[sizeof plaintext];
+    suf2_block_metadata_t expected_metadata = metadata;
+    memcpy(expected, plaintext, sizeof expected);
+    encrypt_packet();
+    for (unsigned i = 0; i < sizeof counts / sizeof counts[0]; i++) {
+        suf2_package_crypto_session_clear(&session);
+        expect_key(SUF2_KEY_OK);
+        suf2_gcm_start_ExpectAnyArgsAndReturn(SUF2_OK);
+        suf2_gcm_update_ExpectAnyArgsAndReturn(SUF2_OK);
+        suf2_gcm_update_ReturnThruPtr_written(&counts[i][0]);
+        suf2_gcm_finish_ExpectAnyArgsAndReturn(SUF2_OK);
+        suf2_gcm_finish_ReturnThruPtr_written(&counts[i][1]);
+        TEST_ASSERT_EQUAL(SUF2_SESSION_BACKEND_FAILED,
+                          suf2_session_process(&session, &block_policy, packet, plaintext, &metadata));
+        TEST_ASSERT_EQUAL_MEMORY(expected, plaintext, sizeof expected);
+        TEST_ASSERT_EQUAL_MEMORY(&expected_metadata, &metadata, sizeof metadata);
+    }
+}
+
+void test_failed_gcm_update_is_finalized_once_and_preserves_the_first_error(void)
+{
+    uint8_t expected[sizeof plaintext];
+    memcpy(expected, plaintext, sizeof expected);
+    encrypt_packet();
+    expect_key(SUF2_KEY_OK);
+    suf2_gcm_start_ExpectAnyArgsAndReturn(SUF2_OK);
+    suf2_gcm_update_ExpectAnyArgsAndReturn(SUF2_E_CRYPTO_BACKEND);
+    suf2_gcm_finish_ExpectAnyArgsAndReturn(SUF2_E_GCM_TAG);
+    TEST_ASSERT_EQUAL(SUF2_SESSION_BACKEND_FAILED,
+                      suf2_session_process(&session, &block_policy, packet, plaintext, &metadata));
+    TEST_ASSERT_EQUAL_MEMORY(expected, plaintext, sizeof expected);
+    TEST_ASSERT_EQUAL(SUF2_SESSION_FAILED,
+                      suf2_session_process(&session, &block_policy, packet, plaintext, &metadata));
+}
+
 void test_region_hash_accumulates_only_plaintext_and_publishes_exact_digest(void)
 {
     suf2_region_t region = SUF2_REGION_INITIALIZER;

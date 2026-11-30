@@ -13,6 +13,9 @@ reusable workflows.
 
 - Runs Ceedling unit tests (Unity/CMock), native verifier tests and the loader simulation
   (`tools/firmware/build.sh --test-only`).
+- Keeps portable source tests in `firmware/suf2/tests/` and system checks in
+  [tests/firmware/](../../tests/firmware/), including a separate Ceedling project
+  for retained integration regressions.
 - Uploads the unit-test reports, including JUnit XML.
 - Builds the RP2040 and RP2350 loaders with the published development test keys.
 - Cross-builds the ESP32-S3 custom bootloader, USB recovery app and signed native

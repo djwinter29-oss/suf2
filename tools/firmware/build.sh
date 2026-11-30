@@ -79,19 +79,21 @@ prepare_signing_key() {
 }
 
 run_tests() {
-    echo "==> Ceedling unit tests"
-    [[ $clean == 1 ]] && "$repo/tools/firmware/run_unit_tests.sh" clobber
+    echo "==> Ceedling portable source tests"
+    if [[ $clean == 1 ]]; then
+        "$repo/tools/firmware/run_unit_tests.sh" clobber
+        "$repo/tools/firmware/run_unit_tests.sh" --integration clobber
+    fi
     "$repo/tools/firmware/run_unit_tests.sh"
+    echo "==> Ceedling retained integration regressions"
+    "$repo/tools/firmware/run_unit_tests.sh" --integration
     need_submodules core
-    local dir
-    for src in firmware/suf2 firmware/suf2/tests/rp2; do
-        dir=$repo/build/$(basename "$(dirname "$src")")-$(basename "$src")
-        [[ $clean == 1 ]] && rm -rf "$dir"
-        echo "==> testing $src"
-        cmake -S "$repo/$src" -B "$dir" "${generator[@]}"
-        cmake --build "$dir"
-        ctest --test-dir "$dir" --output-on-failure
-    done
+    local dir=$repo/build/tests-firmware
+    [[ $clean == 1 ]] && rm -rf "$dir"
+    echo "==> native firmware system checks"
+    cmake -S "$repo/tests/firmware" -B "$dir" "${generator[@]}" "${extra[@]}"
+    cmake --build "$dir"
+    ctest --test-dir "$dir" --output-on-failure
 }
 
 build_board() {

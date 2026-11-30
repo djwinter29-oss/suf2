@@ -8,6 +8,9 @@ This file records what is and is not done. The [specification](spec/suf2-specifi
 - It has not had an independent security review and has not been validated on hardware.
 - The [conformance catalogue](spec/conformance.md) lists intended test cases. Focused portable regression tests execute PR9 and B43-B45; the remaining catalogue cases have not been executed against the current-format implementation.
 - Documentation checks and cryptographic models used while writing the specification are not implementation conformance and are not hardware evidence.
+- The catalogue now maps additional implementation assertions to related cases,
+  with fixture/strategy differences stated explicitly. This mapping does not
+  mark unexecuted full catalogue cases as passed.
 
 ## Implementation status
 
@@ -33,10 +36,25 @@ of hardware behavior.
 Ceedling tests cover the portable contracts and retained demo regressions.
 Native real-crypto tests exercise streaming and buffered installation with the
 RP2 Mbed TLS port, including a dashboard-generated encrypted fixture.
+Frozen WebCrypto vectors cover signed-only, firmware-only and fully encrypted
+transport, sparse regions and an enlarged eight-region fragmented manifest.
+Independent message-hashing/prehashed signatures cover the same manifest once;
+double-hashed and region-digest-only signatures reject. Seed checks require
+successful signature verification and GCM authentication, not just parser reachability.
 The RP2 flash/USB simulation covers interrupted installation. Storage
 regressions cover excluded-sector preservation, slot-map preflight and silent
 programming corruption. These checks do not execute the ESP32-S3 ROM crypto
 port or establish hardware behavior.
+
+The portable library now exports sanitizer runtime link requirements to
+consumers. Independent C/C++ checks cover default, compact and sanitized
+configurations. Local fuzz campaigns explicitly select UBSan: both GCC and
+Clang ASan runtimes fail during allocator address-space initialization on the
+current AArch64 development host. Default CI campaigns retain ASan+UBSan;
+their results must be reported separately from local UBSan evidence.
+Compiler/object measurements distinguish core storage and partial stack
+estimates from provider heap use and actual MCU resource budgets; see the
+[firmware resource guidance](../firmware/README.md#resource-evidence-and-remaining-platform-gates).
 
 ## Earlier experiments
 
@@ -57,8 +75,8 @@ The current format rejects the flag values 0 through 7 before any content is pro
 | Provision product key IDs | Development ID maps exist; define protected production maps for signing and dedicated master keys. Reject zero IDs, unknown IDs and ambiguous mappings |
 | Encrypted producer validation | The dashboard and reference firmware producer implement package encryption. Expand independent coverage of fresh salts, one encryption per block number and changed-run rebuilds; assess salt-collision risk for each deployment |
 | Conformance coverage | Implement the catalogue cases and report results for each supported processing strategy |
-| Test vectors | The specification includes one informative signed-only byte example. Publish broader vectors covering several region counts and every encryption mode, including fragmented manifests, changed-region attacks and reordered reception |
-| Resource measurements | Measure reception limits, manifest retention, duplicate-detection storage, per-region boot hashing, flash alignment and short-region overhead on real boards |
+| Test vectors | Frozen dashboard signed/encrypted sparse and fragmented vectors are checked by the native receiver. Extend selective-encryption, changed-region attack and additional count/reordering variants; do not infer complete vector coverage |
+| Resource measurements | Compiler/layout and sample native-allocation reports exist. Measure task/interrupt high-water marks, provider allocation peaks, reception limits, flash alignment and short-region overhead on real boards |
 | Product storage integrations | Adapt the demo storage to product layouts and validate sparse mappings, excluded-byte preservation and interruption-safe commit on hardware. Authorize any special configuration regions separately |
 | Independent review | Commission a security review of the format and of the first implementation before making assurance claims |
 | First release | Record the frozen format contract and matching implementations under the [release guidance](deployment/releasing.md#cutting-a-release) |

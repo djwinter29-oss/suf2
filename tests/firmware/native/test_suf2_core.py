@@ -22,8 +22,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, utils
+import hashlib
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools" / "firmware"))
@@ -204,6 +205,32 @@ fs.writeFileSync(process.argv[1], r.bytes);
                                                    capture_output=True, text=True).stdout)
                 self.assert_ok(result)
 
+    def test_frozen_dashboard_known_answers_preserve_every_region(self):
+        fixture = json.loads((Path(__file__).parents[1] / "vectors/dashboard.json").read_text())
+        master = Path(self.tmp.name) / "vector-master.bin"
+        master.write_bytes(bytes.fromhex(fixture["test_master_hex"]))
+        max_regions = int(os.environ.get("SUF2_TEST_MAX_REGIONS", "4"))
+        for vector in fixture["vectors"]:
+            for strategy in ("flash", "ram"):
+                with self.subTest(vector=vector["name"], strategy=strategy):
+                    package = Path(self.tmp.name) / "vector.suf2"
+                    package.write_bytes(bytes.fromhex(vector["package_hex"]))
+                    installed = Path(self.tmp.name) / "vector-installed.bin"
+                    args = [HARNESS, "--stream", str(package), "--strategy", strategy,
+                            "--key", f"{fixture['signing_key_id']}:{fixture['public_key_hex']}",
+                            "--master-file", f"{fixture['master_key_id']}:{master}",
+                            "--installed-out", str(installed)]
+                    result = json.loads(subprocess.run(args, check=True, capture_output=True, text=True).stdout)
+                    if len(vector["regions"]) > max_regions:
+                        self.assert_failed(result, "BLOCK_BOUNDS")
+                        continue
+                    self.assert_ok(result)
+                    data = installed.read_bytes()
+                    for region in vector["regions"]:
+                        expected = bytes.fromhex(region["plaintext_hex"])
+                        offset = region["address"] - BASE
+                        self.assertEqual(data[offset:offset + len(expected)], expected)
+
     # ---- Block and session rules ---------------------------------------------
 
     def test_block_header_rules(self):
@@ -342,6 +369,37 @@ fs.writeFileSync(process.argv[1], r.bytes);
                 r = self.run_stream([block] + blocks[1:])
                 self.assertNotEqual(r["install"], "OK", r)
                 self.assertEqual(r["meta"], "EMPTY", r)
+
+    def test_message_and_prehashed_signatures_cover_the_same_manifest_once(self):
+        fixture = json.loads((Path(__file__).parents[1] / "vectors/dashboard.json").read_text())
+        vector = fixture["vectors"][0]
+        manifest = bytes.fromhex(vector["manifest_hex"])
+        unsigned = manifest[:-64]
+        key = serialization.load_pem_private_key((ROOT / "secret/signing-private.pem").read_bytes(), None)
+        self.assertEqual(public_point(key).hex(), fixture["public_key_hex"])
+        digest = hashlib.sha256(b"SUF2-REGION-MANIFEST\0" + unsigned).digest()
+        cases = (
+            ("prehashed", digest, ec.ECDSA(utils.Prehashed(hashes.SHA256())), "OK"),
+            ("double hash", digest, ec.ECDSA(hashes.SHA256()), "SIGNATURE"),
+            ("region digest only", bytes.fromhex(vector["regions"][0]["sha256"]),
+             ec.ECDSA(hashes.SHA256()), "SIGNATURE"),
+        )
+        for strategy in ("flash", "ram"):
+            self.assert_ok(self.run_stream(split(bytes.fromhex(vector["package_hex"])), strategy,
+                                           key_id=1, key=key, master=False))
+            for name, message, algorithm, expected in cases:
+                with self.subTest(strategy=strategy, signing=name):
+                    r, s = utils.decode_dss_signature(key.sign(message, algorithm))
+                    s = min(s, N - s)
+                    signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+                    blocks = split(bytes.fromhex(vector["package_hex"]))
+                    blocks[0] = patch(blocks[0], 76 + len(unsigned), signature)
+                    result = self.run_stream(blocks, strategy, key_id=1, key=key, master=False)
+                    self.assertEqual(result["verify"], expected, result)
+                    if expected == "OK":
+                        self.assert_ok(result)
+                    else:
+                        self.assertEqual((result["install"], result["meta"]), ("-", "EMPTY"), result)
 
     def test_plaintext_digest_mismatch_blocks_installation(self):
         blocks = self.build()
