@@ -189,14 +189,16 @@ Use the hosted dashboard or downloaded .NET app/CLI without cloning the
 repository. Install the Python package from PyPI, or follow the
 [source installation guide](../host/python/README.md) for a checkout.
 
-The release automation now also builds board-specific signing-only demo
+The release automation builds board-specific signing-only demo
 archives using the `firmware-release` environment's protected signing key.
 These contain matched loader/provisioning and signed blink images, a public
 verification key, licenses and instructions, with separate archive checksums.
 AES master keys are excluded. PR builds continue to use public development
-fixtures without access to the release secret. The v0.0.5 release includes
-archives for RP2040, RP2350 and ESP32-S3; expand **Show all assets** on the
-release page if GitHub initially truncates the asset list.
+fixtures without access to the release secret. The latest published v0.0.6
+release includes archives for RP2040, RP2350 and ESP32-S3, but not STM32H753.
+The release workflow now packages STM32H753 for future releases; a new release
+must be published before its archive appears. Expand **Show all assets** on
+the release page if GitHub initially truncates the asset list.
 These are not generic product bootloader binaries. Production
 signing/provisioning and release qualification remain separate gates under the
 [release guidance](deployment/releasing.md). This page is not a live CI result;

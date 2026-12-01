@@ -135,11 +135,15 @@ board. Archive filenames include the release version, which changes over time.
 | --- | --- | --- |
 | RP2040 | `-rp2040.zip` | `rp2040.uf2`, signed `blink.suf2` |
 | RP2350 | `-rp2350.zip` | `rp2350.uf2`, signed `blink.suf2` |
+| STM32H753 | `-stm32h753.zip` | `stm32h753.bin`, signed `blink.suf2` |
 | ESP32-S3 | `-esp32s3.zip` | `esp32s3.bin`, signed `blink.suf2` |
 
-The current release assets do not include an STM32H753 firmware archive; use
-the [STM32H7 guide](firmware/boards/stm32h7/README.md) to build that demo from
-source.
+The latest published release, v0.0.6, predates STM32H753 release packaging and
+does not contain that archive. It will be available only in a later release;
+until then, use the [STM32H7 guide](firmware/boards/stm32h7/README.md) to build
+the demo from source. The STM32 package uses ST-LINK/SWD for initial
+provisioning; copying updates through SUF2BOOT has not yet been tested on
+hardware.
 
 Each archive also includes the matching verification public key, instructions
 and licenses. The release packages use a protected release key, not the

@@ -103,10 +103,12 @@ class ArtifactPackaging(unittest.TestCase):
         repo = self.directory / "repo"
         repo.mkdir()
         (repo / "LICENSE").write_text("project license")
-        for library in ("mbedtls", "pico-sdk", "esp-idf", "tinyusb"):
+        for library in ("mbedtls", "pico-sdk", "esp-idf", "tinyusb", "CMSIS_5", "cmsis_device_h7"):
             folder = repo / "firmware/lib" / library
             (folder / "nested").mkdir(parents=True)
-            (folder / "LICENSE").write_text(library + " license")
+            license_name = {"CMSIS_5": "LICENSE.txt", "cmsis_device_h7": "LICENSE.md"}.get(
+                library, "LICENSE")
+            (folder / license_name).write_text(library + " license")
             (folder / "nested/NOTICE.txt").write_text(library + " notice")
         public = self.directory / "public.pem"
         public.write_text("public fixture")
@@ -115,7 +117,10 @@ class ArtifactPackaging(unittest.TestCase):
             with self.subTest(board=board):
                 build = self.directory / board
                 build.mkdir()
-                loader = "esp32s3.bin" if board == "esp32s3" else board + ".uf2"
+                loader = {
+                    "esp32s3": "esp32s3.bin",
+                    "stm32h753": "stm32h753.bin",
+                }.get(board, board + ".uf2")
                 (build / loader).write_bytes(b"loader fixture")
                 (build / "blink.suf2").write_bytes(b"signed package fixture")
                 (build / "signing-private.pem").write_text("must not be copied")
@@ -131,8 +136,18 @@ class ArtifactPackaging(unittest.TestCase):
                     self.assertIn("blink.suf2", names)
                     self.assertIn("signing-public.pem", names)
                     self.assertIn("licenses/mbedtls/nested/NOTICE.txt", names)
+                    if board == "stm32h753":
+                        self.assertIn("licenses/CMSIS_5/nested/NOTICE.txt", names)
+                        self.assertIn("licenses/cmsis_device_h7/nested/NOTICE.txt", names)
+                        self.assertIn("licenses/CMSIS_5/LICENSE.txt", names)
+                        self.assertIn("licenses/cmsis_device_h7/LICENSE.md", names)
                     self.assertNotIn("signing-private.pem", names)
                     self.assertIn(b"AES decryption: disabled", package.read("DEMO.txt"))
+                    demo = package.read("DEMO.txt")
+                    if board == "stm32h753":
+                        self.assertIn(b"ST-LINK/SWD", demo)
+                        self.assertIn(b"0x08000000", demo)
+                        self.assertIn(b"has not yet been tested on hardware", demo)
                 self.assertEqual((output / f"SHA256SUMS-firmware-{board}.txt").read_text(),
                                  f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
 
