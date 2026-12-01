@@ -35,6 +35,7 @@ CASE_ASSERTIONS = {
     "test_signature_plaintext_and_encrypted_tag_mutations_are_rejected": ("S1", "E1", "E3", "I1"),
     "test_image_index_order_is_not_repaired_by_sorting_addresses": ("T51",),
     "test_requested_product_family_and_image_window_are_enforced": ("T45",),
+    "test_encryption_requires_the_selected_master_and_exact_key_file": ("E17",),
 }
 
 
@@ -169,7 +170,7 @@ def main():
     )
     report = {
         "schema": "suf2-conformance-evidence/v1",
-        "scope": "Native portable package-verifier assertions only; no board runtime, install, or hardware evidence.",
+        "scope": "Native portable verification of frozen and Python-produced packages; no full producer-pipeline, board runtime, installation, or hardware evidence.",
         "overall": "partial" if result.wasSuccessful() else "failure",
         "full_catalogue_pass": False,
         "verifier": str(verifier),

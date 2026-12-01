@@ -222,33 +222,12 @@ a complete bootloader or a hardware root of trust. Start with the
 For alternatives and trade-offs, see
 [how SUF2 relates to other projects](docs/why-suf2.md#how-suf2-relates-to-other-projects).
 
-## Documentation sources of truth
+## Documentation
 
-Use these documents as the authoritative source for each topic; other guides
-link to them instead of restating their detailed requirements.
-
-| Topic | Primary document |
-| --- | --- |
-| Motivation and design trade-offs | [Why SUF2?](docs/why-suf2.md) |
-| General firmware-update threats and secure-boot trust chain | [Threat model](docs/reference/threat-model.md), [trust chain](docs/reference/trust-chain.md) and [secure-boot lifecycle](docs/reference/secure-boot-lifecycle.md) |
-| Exact package format, cryptography and receiver requirements | [Specification](docs/spec/suf2-specification.md) |
-| Test fixtures, cases and expected results | [Conformance catalogue](docs/spec/conformance.md) |
-| SUF2-specific security rationale and limits | [Security design](docs/security/security-design.md) |
-| Receiver design and board integration | [Design guidelines](docs/implementers/design-guidelines.md) and [platform integration](docs/implementers/platform-integration.md) |
-| Local demo builds with your own keys and optional encryption | [Developer build guide](docs/implementers/building-demos.md) |
-| Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](docs/cli.md) |
-| Runtime setup and implementation-specific usage | [Host](host/README.md) and [firmware](firmware/README.md) guides |
-| Implementation compatibility, evidence and release availability | [Project status](docs/status.md) |
-| Release gates, packaging and publishing setup | [Release guide](docs/deployment/releasing.md) |
-
-The threat model, trust chain and lifecycle are reusable, platform-independent
-references. The specification defines requirements; the security design
-explains SUF2-specific protections and limits. Neither is evidence that an
-implementation meets those requirements.
-
-Contributors: follow this map when updating documentation. Change another
-document only when its own explanation, usage or implementation guidance
-changes; do not copy wire-format details into every guide.
+Use the [documentation index](docs/README.md) to choose a reading path and
+find the authoritative document for each topic. Contributors should update
+the document that owns changed behavior or guidance, and link to it rather
+than copying detailed requirements into other guides.
 
 ## License
 

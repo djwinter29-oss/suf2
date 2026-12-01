@@ -24,7 +24,8 @@ changes, not just because a linked wire-format detail changed.
 
 ## Documentation ownership
 
-Follow the [source-of-truth map in the root README](../README.md#documentation-sources-of-truth).
+Follow the [documentation index](../docs/README.md) for reading paths and
+document ownership.
 Do not duplicate wire-format details in other documents.
 
 Keep READMEs, rationale and integration guides free of copied wire tables,
