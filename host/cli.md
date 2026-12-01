@@ -7,8 +7,8 @@ usual UF2-style workflow. Ordinary UF2 loaders cannot install SUF2 packages.
 
 This guide owns shared CLI usage. See the [Python README](python/README.md) or
 [.NET README](dotnet/README.md) for installation, runtime requirements and
-implementation checks. Both tools are prototypes targeting the current draft;
-see [implementation status](../docs/status.md) for evidence and limitations.
+implementation checks. The [project status](../docs/status.md) records current
+compatibility and evidence.
 
 ## Choose an entry point
 

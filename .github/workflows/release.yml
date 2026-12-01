@@ -87,7 +87,7 @@ jobs:
           cd build
           wheel-check/bin/suf2 --help > /dev/null
           wheel-check/bin/python -c \
-            "import os; from importlib.metadata import version; assert version('suf2-host') == os.environ['VERSION']"
+            "import os; from importlib.metadata import version; assert version('suf2') == os.environ['VERSION']"
 
       - name: Checksum wheel
         working-directory: dist

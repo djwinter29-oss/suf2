@@ -7,7 +7,8 @@ then drag a signed blink application onto **SUF2BOOT**.
 This is a development demo, not a production-ready secure-boot solution. It does
 not enable hardware secure boot or flash encryption, disable ROM download/debug
 access, or burn eFuses. Package authentication does not protect a replaceable
-loader or its trusted keys. See the [security limits](../../README.md#security-limits).
+loader or its trusted keys. See the
+[security limits](../../README.md#before-using-this-in-a-product).
 
 ## 1. Build the two images
 

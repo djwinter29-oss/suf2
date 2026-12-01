@@ -64,7 +64,7 @@ You can run most of this locally with `tools/host/run_tests.sh`,
 
 ### Qualification claims
 
-Prototype host-tool releases do not establish product qualification. Before
+Releasing host tools does not establish product qualification. Before
 claiming a product integration is qualified, the product owner must record:
 
 - The exact library revision, wire profile, provider, configuration and producer
@@ -85,19 +85,13 @@ complete this checklist.
 
 For the first publication of a format, record its frozen contract, including
 the per-block discriminator, and identify the matching producer and receiver
-versions. Keep the implementation inventory in [SUF2 status](../status.md);
-release notes must distinguish format compatibility from implementation support.
+implementations. Keep the implementation inventory in
+[SUF2 status](../status.md); release notes must distinguish format
+compatibility from implementation support.
 
 1. Merge everything into `main` and wait for PR Check to pass on that commit.
-2. Tag the commit and push the tag:
-
-   ```sh
-   git tag v1.2.3
-   git push origin v1.2.3
-   ```
-
-   Tags must be exactly `vMAJOR.MINOR.PATCH`: no leading zeros and no
-   suffixes such as `-rc1`.
+2. Create and push a tag using the exact `v<major>.<minor>.<patch>` format,
+   with no leading zeros or prerelease suffix.
 
 3. The **Release** workflow ([release.yml](../../.github/workflows/release.yml))
    runs both validations again and builds the release files. Before it
@@ -114,15 +108,16 @@ Release run. There is no need to move the tag or bypass the gate. A runner that
 remains queued without being assigned must still obtain capacity; waiting does
 not make the tests optional.
 
-The GitHub release contains:
+The GitHub release contains these files; `<version>` is derived from the
+release tag:
 
 | File | What it is |
 | --- | --- |
-| `suf2_host-1.2.3-py3-none-any.whl` | Python CLI (`pip install` it, then run `suf2`) |
-| `suf2-dotnet-v1.2.3-linux-x64.tar.gz` | Self-contained .NET Avalonia app and CLI; Linux WebView libraries are system prerequisites |
-| `suf2-dotnet-v1.2.3-osx-arm64.tar.gz` | The same for Apple silicon Macs |
-| `suf2-dotnet-v1.2.3-win-x64.zip` | The same for Windows |
-| `suf2-dashboard-v1.2.3.zip` | Offline copy of the dashboard; serve it from any static web server |
+| `suf2-<version>-py3-none-any.whl` | Python CLI (`pip install` it, then run `suf2`) |
+| `suf2-dotnet-v<version>-linux-x64.tar.gz` | Self-contained Avalonia app and CLI; Linux WebView libraries are system prerequisites |
+| `suf2-dotnet-v<version>-osx-arm64.tar.gz` | The same for Apple silicon Macs |
+| `suf2-dotnet-v<version>-win-x64.zip` | The same for Windows |
+| `suf2-dashboard-v<version>.zip` | Offline copy of the dashboard; serve it from any static web server |
 | `SHA256SUMS-*.txt` | SHA-256 checksums for each of the above |
 
 The wheel, dashboard and .NET archives carry SUF2's full license text.
@@ -153,7 +148,7 @@ When the release is published, two follow-up workflows start:
 
 - [publish-pypi.yml](../../.github/workflows/publish-pypi.yml) downloads the
   wheel from the release, checks its checksum, name and version, and uploads
-  it to PyPI as `suf2-host`.
+  it to PyPI as `suf2`.
 - [publish-dashboard.yml](../../.github/workflows/publish-dashboard.yml)
   deploys the dashboard from the tagged commit to GitHub Pages.
 
@@ -162,14 +157,14 @@ failed or draft release never reaches PyPI or Pages.
 
 ### Rehearsing a release
 
-Run **Release** by hand from the Actions tab and give it a tag such as
-`v1.2.3`. It builds and uploads every file as a workflow artifact, but it
+Run **Release** by hand from the Actions tab and give it a valid release tag.
+It builds and uploads every file as a workflow artifact, but it
 creates no tag and no release. **Publish .NET app** can also be run on its
 own the same way.
 
 To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a
-`0.0.0.devN` version, and PyPI versions can never be reused or deleted.
+development prerelease, and published versions can never be reused or deleted.
 
 ## Why the release has no loader binaries
 
@@ -207,7 +202,7 @@ Until you change this, Pages keeps serving the old `gh-pages` branch. Once
 the switch is made and the first deployment succeeds, that branch can be
 deleted.
 
-**PyPI.** On PyPI, add a trusted publisher for the `suf2-host` project, or a
+**PyPI.** On PyPI, add a trusted publisher for the `suf2` project, or a
 pending publisher if the project does not exist yet:
 
 | Field | Value |

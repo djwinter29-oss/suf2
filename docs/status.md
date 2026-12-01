@@ -170,7 +170,7 @@ PR9 and B43-B45 still lack executed integration evidence.
 
 Release, PyPI and dashboard deployment workflows exist. As of the check date
 above, no GitHub release is published, and the configured public dashboard and
-`suf2-host` PyPI endpoints are not serving a published tool. Use the
+`suf2` PyPI endpoints are not serving a published tool. Use the
 [source-tree launchers](../host/README.md#running-from-the-source-tree) and
 board build scripts.
 

@@ -36,7 +36,25 @@ UF2 is familiar in microcontroller workflows, including copying a file to a devi
 
 SUF2 is aimed primarily at USB firmware updates. It favors a simple format and an easy update workflow over maximum payload efficiency: USB is fast enough that inherited UF2 overhead is usually acceptable. This is a deliberate trade-off, not a requirement to use USB. Other transports can carry the blocks, but their bandwidth and storage costs need separate consideration.
 
+Physical access also changes the recovery trade-off. Unlike an unattended
+remote update, a USB file-copy update usually has someone nearby who can retry
+the transfer. Some products can therefore accept losing the old application
+during an interrupted update, as long as an independent trusted recovery path
+remains usable. That can make single-slot destructive recovery practical on
+storage-constrained devices. It is not a universal USB assumption: products
+that need continuous application availability must choose a storage and recovery
+strategy that preserves it. A cable and a nearby user do not establish firmware
+authorization or relax verification requirements.
+
 Useful chunk sizes can accommodate different flash programming units without changing the physical block. Repeating package encryption context in each selected block costs space but retains independent arbitrary-order decryption. The specification owns the [payload bounds](spec/suf2-specification.md#payload-size) and [chunking rules](spec/suf2-specification.md#5-package-layout).
+
+This matters because dragging one file does not create a sequential stream at
+the receiver. An encrypted block must be decryptable without its predecessor
+or the manifest arriving first. Each carries the context needed for that
+operation, while its global block number selects its nonce. Successful
+decryption still does not authorize an image: the complete signed manifest,
+local policy, exact coverage and region digests must all pass before boot
+eligibility.
 
 Provisioning-assigned key selectors keep the format compact without making keys weaker. They select protected local keys, not key material or globally unique identities. Distinct encrypted selections and plaintext placeholders avoid ambiguous lookup behavior; the [identifier rules](spec/suf2-specification.md#61-identifiers) define valid values.
 
@@ -123,6 +141,5 @@ show the costs.
 - Interrupted reception requires the whole package to be sent again. A bootloader may recover an interrupted installation from a complete stored candidate, but must re-authenticate it first.
 - Sparse regions do not authorize writes to arbitrary addresses or execution from unchecked gaps. Device configuration words require explicit local policy and safe programming/readback; a signature is not permission to provision security settings.
 
-## Project status
-
-SUF2 is a design-stage proposal, not a reviewed or hardware-validated product. For prototype compatibility, see [implementation status](status.md). The [documentation index](README.md) gives the reading order.
+For current implementation compatibility, evidence and release availability,
+see [project status](status.md).

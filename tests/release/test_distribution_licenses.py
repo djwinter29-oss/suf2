@@ -24,12 +24,12 @@ class DistributionLicenseTests(unittest.TestCase):
     def test_wheel_requires_declared_complete_license_text(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "suf2.whl"
-            prefix = "suf2_host-1.2.3.dist-info/"
+            prefix = "suf2-1.2.3.dist-info/"
             for license_text in ((ROOT / "LICENSE").read_bytes(), None, b"BSD-3-Clause"):
                 with self.subTest(license_text=license_text is not None):
                     with ZipFile(path, "w") as archive:
                         archive.writestr(prefix + "METADATA",
-                                         "Name: suf2-host\nLicense-Expression: BSD-3-Clause\n"
+                                         "Name: suf2\nLicense-Expression: BSD-3-Clause\n"
                                          "License-File: LICENSE\n")
                         if license_text is not None:
                             archive.writestr(prefix + "licenses/LICENSE", license_text)

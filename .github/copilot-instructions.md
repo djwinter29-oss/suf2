@@ -15,8 +15,6 @@ hardware-validated without evidence.
 - [Design guidelines](../docs/implementers/design-guidelines.md) and
   [platform integration](../docs/implementers/platform-integration.md):
   receiver and board integration requirements.
-- [Documentation index](../docs/README.md): reading order and document ownership.
-
 Keep reusable material in `docs/reference/` platform- and format-independent.
 Put SUF2-specific requirements in `docs/spec/` or `docs/security/`, integration
 guidance in `docs/implementers/`, and release instructions in `docs/deployment/`.
@@ -26,11 +24,8 @@ changes, not just because a linked wire-format detail changed.
 
 ## Documentation ownership
 
-Follow the [documentation ownership rules](../docs/README.md#documentation-ownership).
-The specification owns exact wire fields, offsets, sizes, flags, identifiers,
-cryptographic construction and wire-derived resource examples. The conformance
-catalogue owns fixtures, cases and expected results; it references the
-specification rather than redefining the format.
+Follow the [source-of-truth map in the root README](../README.md#documentation-sources-of-truth).
+Do not duplicate wire-format details in other documents.
 
 Keep READMEs, rationale and integration guides free of copied wire tables,
 numeric draft-format summaries and exhaustive lists of fields not yet

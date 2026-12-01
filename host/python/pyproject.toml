@@ -3,7 +3,7 @@ requires = ["setuptools>=77", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "suf2-host"
+name = "suf2"
 dynamic = ["version"]
 description = "Draft SUF2 signed firmware packer"
 readme = "README.md"

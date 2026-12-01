@@ -4,14 +4,12 @@ The host tools include a Python CLI, a .NET Avalonia desktop app with CLI mode,
 and a browser dashboard. The .NET desktop UI embeds the same local dashboard
 assets as the browser version. Its UI therefore uses the dashboard's region
 manifest and optional encryption implementation. The .NET CLI is an independent
-implementation of the same current draft profile.
+implementation of the same current region-table profile.
 
-The Python CLI, .NET CLI and dashboard use the current region-table draft and
-support optional package encryption. These runnable
-prototypes are not proof of full draft conformance or platform assurance. See the
-[specification](../docs/spec/suf2-specification.md) and
-[prototype support](../docs/status.md) for the contract and implementation
-status.
+The Python CLI, .NET CLI and dashboard support optional package encryption.
+The [specification](../docs/spec/suf2-specification.md) defines the contract;
+[project status](../docs/status.md) records implementation compatibility,
+evidence and release availability.
 
 All three packers use provisioned numeric key IDs and printable product
 names. Tests cover selected producer and interoperability behavior,
@@ -26,15 +24,13 @@ not the complete receiver/platform catalogue.
 | [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
 
 Python and the .NET CLI accept BIN, Intel HEX and little-endian ELF32/ELF64;
-all produce the current profile. The dashboard also accepts ordinary UF2 input. The current
-host implementations are prototypes; see the support status before relying on
-any profile for a product.
-Authentication is mandatory.
-No tool offers an unsigned option.
+all produce the current profile. The dashboard also accepts ordinary UF2 input.
+Authentication is mandatory; no tool offers an unsigned option.
 
-Open the [public dashboard](https://djwinter29-oss.github.io/suf2/) to try
+Use the [local dashboard launcher](#running-from-the-source-tree) to try
 browser packing with the bundled public demo signing key, or select your own
-key locally.
+key locally. The root README links to the hosted dashboard when it is
+available.
 
 ## Running from the source tree
 
@@ -78,14 +74,15 @@ can read the selected key: trust the exact deployed version, and prefer an
 offline CLI or protected signer for production. GitHub Pages supplies hosting,
 not a trusted signing service.
 
-## Current limits
+## Security and qualification boundaries
 
-These are runnable prototypes, not security-reviewed production tools.
 All producers support optional transit encryption using the current
 [cryptographic construction](../docs/spec/suf2-specification.md#7-cryptographic-construction):
 a dedicated master key and fresh salt, not the legacy direct-AES fixture.
 No encrypted-producer conformance is claimed; deployment-specific salt-collision
-risk and key provisioning still need assessment.
+risk and key provisioning still need assessment. These details do not establish
+full format conformance or platform assurance; see
+[project status](../docs/status.md).
 
 Key rotation, certificate trust-chain validation, remote signing, deployment
 to devices and GitHub release automation are not part of these packers.
