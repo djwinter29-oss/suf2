@@ -1,7 +1,7 @@
 # Python CLI
 
 The Python implementation is CLI-only. See the common
-[CLI user guide](https://github.com/djwinter29-oss/suf2/blob/main/docs/cli.md) for commands, options, image conversion, signing,
+[CLI user guide](https://github.com/djwinter29-oss/suf2/blob/main/host/command-line-guide.md) for commands, options, image conversion, signing,
 encryption and build/CI usage.
 
 ## Install in a virtual environment (recommended)

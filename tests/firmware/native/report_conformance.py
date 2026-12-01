@@ -23,12 +23,15 @@ RANGE_PATTERN = re.compile(
 CASE_ASSERTIONS = {
     "test_frozen_packages_verify_every_region_without_boot_or_install_results": (
         "V1", "V4", "V19", "V20", "V21", "V22", "V23", "V28", "V30", "V32",
+        "E1", "E22", "E25",
     ),
     "test_python_cli_current_profile_packages_verify_with_portable_library": ("I1",),
     "test_package_block_count_boundaries_and_indices_are_enforced": (
         "T24", "T25", "T26", "T43",
     ),
     "test_reverse_arrival_uses_global_indices_not_address_sorting": ("V5",),
+    "test_fragmented_interleaved_vector_uses_global_block_indices": ("V49",),
+    "test_v49_interleaved_vectors_accept_every_arrival_order": ("V49",),
     "test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages": ("I8", "T54", "T58"),
     "test_full_capacity_image_last_byte_is_authenticated_or_hashed": ("E2", "I1"),
     "test_alternate_key_ids_require_exact_authorized_mappings": ("V30",),

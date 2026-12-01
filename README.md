@@ -4,7 +4,7 @@
 [![Release workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/badge.svg)](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-**Quick links:** [Package firmware](#try-it) · [Download demo firmware](#try-the-bootloader-demos) · [Integrate a receiver](#what-you-can-reuse) · [Specification](docs/spec/suf2-specification.md) · [Project status](docs/status.md)
+**Quick links:** [Package firmware](#try-it) · [Download demo firmware](#try-the-bootloader-demos) · [Integrate a receiver](#what-you-can-reuse) · [Specification](docs/spec/suf2-specification.md) · [Implementation status](docs/project/implementation-status.md)
 
 **Keep the UF2 update experience. Add mandatory firmware authentication.**
 
@@ -65,7 +65,7 @@ cannot install it. Provision a SUF2-aware loader first, then copy updates to its
 Someone with a USB cable can usually retry an update, making simpler recovery
 designs practical for some products. But file blocks can arrive out of order,
 so SUF2 supports independent block decryption without relaxing image
-authentication. See [Why SUF2?](docs/why-suf2.md#why-use-uf2) for the USB,
+authentication. See [Why SUF2?](docs/project/rationale.md#why-use-uf2) for the USB,
 storage and encryption trade-offs.
 
 ## Try it
@@ -75,12 +75,12 @@ signed `.suf2` files. The browser and desktop dashboards can import ordinary
 UF2 too.
 
 For your first package, follow the
-[Pack your first image walkthrough](docs/cli.md#pack-your-first-image).
+[Pack your first image walkthrough](host/command-line-guide.md#pack-your-first-image).
 
 For custom layouts, all three tools support separate address regions and
 optional transit encryption. Match the product, key, family, and address
 settings to your receiver; defaults differ across boards. See
-[project status](docs/status.md) for compatibility details.
+[implementation status](docs/project/implementation-status.md) for compatibility details.
 
 All three options process firmware and keys locally without uploading them.
 The browser and desktop dashboards do not persist selected keys, but their
@@ -119,12 +119,12 @@ python -m suf2 --help
 ```
 
 See the [Python guide](host/python/README.md) for installation and the
-[CLI guide](docs/cli.md) for packaging commands, signing and encryption
+[CLI guide](host/command-line-guide.md) for packaging commands, signing and encryption
 options.
 Contributors can use the
 [source-tree instructions](host/README.md#running-from-the-source-tree).
 Publication status is tracked in
-[project status](docs/status.md#distribution-and-automation).
+[implementation status](docs/project/implementation-status.md#distribution-and-automation).
 
 ## Try the bootloader demos
 
@@ -205,7 +205,7 @@ a complete bootloader or a hardware root of trust. Start with the
   arrange an independent security review.
 
 For alternatives and trade-offs, see
-[how SUF2 relates to other projects](docs/why-suf2.md#how-suf2-relates-to-other-projects).
+[how SUF2 relates to other projects](docs/project/rationale.md#how-suf2-relates-to-other-projects).
 
 ## Documentation
 

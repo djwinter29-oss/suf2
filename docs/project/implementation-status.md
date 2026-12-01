@@ -1,9 +1,9 @@
-# SUF2 status
+# SUF2 implementation status
 
 Last checked: 2026-12-01.
 
 This file records implementation compatibility, available evidence and open
-work. The [specification](spec/suf2-specification.md) owns the format and
+work. The [specification](../spec/suf2-specification.md) owns the format and
 receiver requirements; this page does not redefine them. A feature being
 implemented does not establish conformance, hardware behavior or product
 readiness.
@@ -31,16 +31,16 @@ need to match before integrating packaging into a build or CI pipeline.
 
 | Component | What it does today |
 | --- | --- |
-| [Browser dashboard](../host/direct/README.md) | Produces packages under the current SUF2 profile with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
-| [.NET desktop UI](../host/dotnet/README.md) | Embeds the dashboard and uses its package implementation, not the .NET CLI packer |
-| [Python CLI](../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption; also used by firmware builds and native package tests |
-| [.NET CLI](../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption; desktop UI remains dashboard-based |
-| [Portable C library](../firmware/README.md#the-library) | Processes blocks, authenticates assembled manifests with borrowed views, hashes exact-length plaintext regions and supports per-package decryption through integration-supplied crypto/key ports |
-| [Virtual FAT16 drive](../firmware/suf2/include/suf2/suf2_disk.h) | Generates reads for the index, information and status files; `SUF2_DISK_INFO_TEXT` optionally replaces the information callback with compile-time text; host writes remain an integration port |
-| [RP2040/RP2350 demo](../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
-| [STM32H753 demo](../firmware/boards/stm32h7/README.md) | Register-level port reusing the RP2 receiver and USB glue; streams through a one-sector RAM cache into a single application slot, verifies, then journals and commits; every boot authenticates and hashes afresh |
-| [Black Pill demo](../firmware/boards/blackpill/README.md) | Experimental STM32F411CEU6 port using the shared STM32 boot flow; streams into a single application slot with lazy sector erase and bounded word programming; cross-build and package verification only, no hardware validation |
-| [ESP32-S3 demo](../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance |
+| [Browser dashboard](../../host/direct/README.md) | Produces packages under the current SUF2 profile with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
+| [.NET desktop UI](../../host/dotnet/README.md) | Embeds the dashboard and uses its package implementation, not the .NET CLI packer |
+| [Python CLI](../../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption; also used by firmware builds and native package tests |
+| [.NET CLI](../../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption; desktop UI remains dashboard-based |
+| [Portable C library](../../firmware/README.md#the-library) | Processes blocks, authenticates assembled manifests with borrowed views, hashes exact-length plaintext regions and supports per-package decryption through integration-supplied crypto/key ports |
+| [Virtual FAT16 drive](../../firmware/suf2/include/suf2/suf2_disk.h) | Generates reads for the index, information and status files; `SUF2_DISK_INFO_TEXT` optionally replaces the information callback with compile-time text; host writes remain an integration port |
+| [RP2040/RP2350 demo](../../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
+| [STM32H753 demo](../../firmware/boards/stm32h7/README.md) | Register-level port reusing the RP2 receiver and USB glue; streams through a one-sector RAM cache into a single application slot, verifies, then journals and commits; every boot authenticates and hashes afresh |
+| [Black Pill demo](../../firmware/boards/blackpill/README.md) | Experimental STM32F411CEU6 port using the shared STM32 boot flow; streams into a single application slot with lazy sector erase and bounded word programming; cross-build and package verification only, no hardware validation |
+| [ESP32-S3 demo](../../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance |
 
 All producers preserve sparse address regions and offer explicit gap filling.
 Authentication is mandatory. Python output is checked by the portable receiver;
@@ -48,7 +48,7 @@ Authentication is mandatory. Python output is checked by the portable receiver;
 encryption modes, with optional native C verification. Wider qualification
 and full conformance remain open work.
 
-Python and .NET now share [CLI syntax](cli.md),
+Python and .NET now share [CLI syntax](../../host/command-line-guide.md),
 including an optional leading `--cli`, matching help, argument diagnostics,
 defaults and success summaries. File-format and crypto failure details may
 differ between implementations. With no arguments, Python shows help while
@@ -64,10 +64,10 @@ this is an implementation choice, not a library-wide key-table requirement.
 
 The demos have organized boot, update, storage and USB responsibilities,
 with recovery/main orchestration separate from crypto/key adapters. The
-[RP2 guide](../firmware/boards/rp2/README.md),
-[STM32H7 guide](../firmware/boards/stm32h7/README.md),
-[Black Pill guide](../firmware/boards/blackpill/README.md) and
-[ESP32-S3 guide](../firmware/boards/esp32s3/README.md) document initial
+[RP2 guide](../../firmware/boards/rp2/README.md),
+[STM32H7 guide](../../firmware/boards/stm32h7/README.md),
+[Black Pill guide](../../firmware/boards/blackpill/README.md) and
+[ESP32-S3 guide](../../firmware/boards/esp32s3/README.md) document initial
 provisioning, flash segments, signed blink updates and recovery commands.
 
 | Target | Initial provisioning image | Application update |
@@ -95,9 +95,9 @@ Latest local host checks on 2026-11-30:
 
 | Check | Result and scope |
 | --- | --- |
-| [Python tests](../host/python/tests/) | 22 tests passed, including CLI routing, strict argument validation, image conversion, packaging and cleanup after output failures |
-| [.NET tests](../host/dotnet/suf2.Tests/) | 28 tests passed in Release configuration, covering packaging and desktop/CLI launch behavior |
-| [Cross-CLI interoperability check](../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity checks and 62 package cases passed, including ignored ELF headers, accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
+| [Python tests](../../host/python/tests/) | 22 tests passed, including CLI routing, strict argument validation, image conversion, packaging and cleanup after output failures |
+| [.NET tests](../../host/dotnet/suf2.Tests/) | 28 tests passed in Release configuration, covering packaging and desktop/CLI launch behavior |
+| [Cross-CLI interoperability check](../../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity checks and 62 package cases passed, including ignored ELF headers, accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
 
 These are local working-tree results, not a published release or a claim that
 the same revision has passed CI. The self-check compares signed metadata and
@@ -124,6 +124,9 @@ selective and manifest-only transport, sparse regions, full-capacity image
 blocks, alternate/maximum key IDs and an enlarged eight-region manifest.
 Test-only WebCrypto reblocking of dashboard-signed manifests exercises fragments
 through header and region fields without changing the dashboard UI's modes.
+The interleaved image-zero fixture now has signed-only and fully encrypted
+forms; the native test checks all 24 arrival orders for each and rejects
+bad-tag, wrong-nonce and earlier-AAD-domain variants.
 Frozen message-hashing signatures are checked by the prehashed provider;
 portable mocks also check the exact signature-domain/prefix inputs. Native
 provider checks reject malformed/off-curve public points and repeat chunked
@@ -151,9 +154,9 @@ current AArch64 development host. Default CI campaigns retain ASan+UBSan;
 their results must be reported separately from local UBSan evidence.
 Compiler/object measurements distinguish core storage and partial stack
 estimates from provider heap use and actual MCU resource budgets; see the
-[firmware resource guidance](../firmware/README.md#resource-evidence-and-remaining-platform-gates).
+[firmware resource guidance](../../firmware/README.md#resource-evidence-and-remaining-platform-gates).
 
-The [conformance catalogue](spec/conformance.md) maps related assertions to
+The [conformance catalogue](../spec/conformance.md) maps related assertions to
 intended cases. Default and enlarged native builds produce machine-readable
 reports: successful related assertions are **Partial**, while full cases
 without complete evidence remain **Not run**. A successful report still sets
@@ -184,6 +187,8 @@ not upgrade the whole case to Pass.
 | --- | --- | --- |
 | V1, V4, V19, V23, V32 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; `dashboard.json` | Signed, firmware-encrypted and fully encrypted frozen vectors authenticate and match every region digest when their region count fits the build; above-capacity vectors reject. Other counts and fragmentation boundaries remain separate cases |
 | V20-V22, V28, V30 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; custom WebCrypto vectors | Selective and manifest-only encryption, full-capacity plaintext/encrypted image blocks, alternate/maximum key IDs, and mixed-encryption fragments splitting magic, count and region entries verify all digests. Other interleavings and fragmentation patterns remain separate cases |
+| V49 | `test_fragmented_interleaved_vector_uses_global_block_indices`, `test_v49_interleaved_vectors_accept_every_arrival_order`; `dashboard.json` | The 300-byte image / 160-byte manifest fixture verifies in signed-only and fully encrypted modes for all 24 arrival orders under the portable verifier's configured policy; other receiver strategies and hardware behavior are not covered |
+| E1, E22, E25 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; negative `dashboard.json` vectors | A changed tag, nonce index or earlier AAD domain rejects during block authentication; this does not establish exhaustive crypto coverage |
 | V30, E1, E2 | `test_alternate_key_ids_require_exact_authorized_mappings`, `test_full_capacity_image_last_byte_is_authenticated_or_hashed` | Unknown signing/master mappings reject even with the correct test key under another ID; changing the last useful byte of a full-capacity image block rejects in plaintext and encrypted transport |
 | I1 | `test_python_cli_current_profile_packages_verify_with_portable_library` | Each image block in supported Python-produced one/two/eight-region packages is mutated independently: plaintext in signing-only mode and ciphertext in encrypted modes. Verification rejects each mutation; encrypted-tag changes also reject |
 | T50 | `test_requested_product_family_and_image_window_are_enforced` | Product, family and image-window mismatches reject; the image-first ordering and write-safety conditions in the full case remain untested |
@@ -200,15 +205,15 @@ not upgrade the whole case to Pass.
 | E5 | `test_session_firmware_required_policy_allows_plaintext_manifest_but_not_image` | Firmware-required policy accepts plaintext manifest but rejects plaintext image; all-block-required policy remains a separate case |
 | E17 | `test_encryption_requires_the_selected_master_and_exact_key_file` | Encrypted package rejects when the selected master key is unavailable; no install or candidate-write behavior is tested |
 
-Sources: [portable manifest cases](../firmware/suf2/tests/test_suf2_manifest.c),
-[portable session cases](../firmware/suf2/tests/test_suf2_session.c),
-[native package cases](../tests/firmware/native/test_package_verification.py),
-[prehashed provider checks](../tests/firmware/native/test_crypto_vectors.py)
-and [frozen dashboard vectors](../tests/firmware/vectors/dashboard.json).
+Sources: [portable manifest cases](../../firmware/suf2/tests/test_suf2_manifest.c),
+[portable session cases](../../firmware/suf2/tests/test_suf2_session.c),
+[native package cases](../../tests/firmware/native/test_package_verification.py),
+[prehashed provider checks](../../tests/firmware/native/test_crypto_vectors.py)
+and [frozen dashboard vectors](../../tests/firmware/vectors/dashboard.json).
 The provider checks also exercise malformed/off-curve public points and
 repeated valid/invalid GCM tags at several update splits; allocation-instrumented
 builds check cleanup after every operation. They do not execute platform ROM.
-The [fuzz entry](../tests/firmware/fuzz/fuzz_suf2.c) also checks raw
+The [fuzz entry](../../tests/firmware/fuzz/fuzz_suf2.c) also checks raw
 manifests, block sequences and region hashing. Its fixed-key smoke test
 requires successful signature verification and GCM authentication. Assertions
 check unchanged outputs on failure, unchanged session state for invalid
@@ -246,7 +251,7 @@ Distribution availability checked on 2026-12-01:
 
 Use the hosted dashboard or downloaded .NET app/CLI without cloning the
 repository. Install the Python package from PyPI, or follow the
-[source installation guide](../host/python/README.md) for a checkout.
+[source installation guide](../../host/python/README.md) for a checkout.
 
 The release automation builds board-specific signing-only demo
 archives using the `firmware-release` environment's protected signing key.
@@ -259,7 +264,7 @@ and ESP32-S3. Expand
 **Show all assets** on the release page if GitHub initially truncates the asset list.
 These are not generic product bootloader binaries. Production
 signing/provisioning and release qualification remain separate gates under the
-[release guidance](deployment/releasing.md). This page is not a live CI result;
+[release guidance](../deployment/releasing.md). This page is not a live CI result;
 consult the [workflow runs](https://github.com/djwinter29-oss/suf2/actions)
 for a particular commit.
 
@@ -269,7 +274,7 @@ Earlier signed-header, direct-key encryption and untyped transport experiments
 are not compatible with the current profile. Current Python and .NET CLIs
 replace their earlier signed-only profile and do not emit it as a fallback.
 Exact acceptance rules belong to the
-[specification](spec/suf2-specification.md#11-releases-and-compatibility).
+[specification](../spec/suf2-specification.md#11-releases-and-compatibility).
 
 ## Open work
 
@@ -278,8 +283,8 @@ Exact acceptance rules belong to the
 | Provision product key IDs | Development ID maps exist; define protected production maps for signing and dedicated master keys. Reject zero IDs, unknown IDs and ambiguous mappings |
 | Encrypted producer validation | Python, .NET and the dashboard implement encryption. Expand independent coverage of fresh salts, one encryption per block number and changed-run rebuilds; assess salt-collision risk for each deployment |
 | Conformance coverage | Implement the catalogue cases and report results for each supported processing strategy |
-| Test vectors | Frozen dashboard/WebCrypto vectors include selective encryption, manifest-only encryption, arbitrary field fragmentation and key-ID boundaries. Extend changed-region attacks and additional count/reordering variants; do not infer complete vector coverage |
+| Test vectors | Frozen dashboard/WebCrypto vectors now include the interleaved image-zero case in signed-only and fully encrypted modes, all 24 arrival orders, and tag/nonce/AAD negative packages. Extend changed-region attacks and additional count/mode combinations; do not infer complete vector coverage |
 | Resource measurements | Compiler/layout and sample native-allocation reports exist. Measure task/interrupt high-water marks, provider allocation peaks, reception limits, flash alignment and short-region overhead on real boards |
 | Product storage integrations | Adapt the demo storage to product layouts and validate sparse mappings, excluded-byte preservation and interruption-safe commit on hardware. Authorize any special configuration regions separately |
 | Independent review | Commission a security review of the format and of the first implementation before making assurance claims |
-| First release | Freeze the release contract and matching implementations, record qualification evidence and follow the [release gates](deployment/releasing.md#cutting-a-release) |
+| First release | Freeze the release contract and matching implementations, record qualification evidence and follow the [release gates](../deployment/releasing.md#cutting-a-release) |

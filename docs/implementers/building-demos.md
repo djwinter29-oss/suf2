@@ -117,7 +117,7 @@ matching signing pair there, reuse it by skipping `keygen`; it refuses to
 overwrite existing keys. The command creates `signing-private.pem` and
 `signing-public.pem`, with owner-only Unix permissions. These are local test
 credentials, not product keys. Python and .NET provide equivalent
-[key-generation commands](../cli.md#generate-local-test-keys).
+[key-generation commands](../../host/command-line-guide.md#generate-local-test-keys).
 
 ## 4. Build a signing-only loader and blink package
 
@@ -187,7 +187,7 @@ tools/host/run_python.sh pack \
 Signing remains mandatory. The key IDs must match those provisioned in the
 loader. Use a new output filename when repeating this command; existing
 packages are never overwritten, and each new encryption run generates a fresh
-salt. See the [CLI guide](../cli.md#signing-keys-and-optional-transit-encryption)
+salt. See the [CLI guide](../../host/command-line-guide.md#signing-keys-and-optional-transit-encryption)
 for encryption modes and limits.
 
 For ESP32-S3, `blink.bin` must be the complete ESP-IDF application BIN at

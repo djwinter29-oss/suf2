@@ -10,12 +10,12 @@ Reference integrations are in [firmware/](../../firmware/README.md). They show t
 
 These integrations use the previous contiguous transport draft (flags 0/1, a
 plaintext manifest and image-only GCM), not the contract in the
-[specification](../spec/suf2-specification.md); see the [status record](../status.md). They use
+[specification](../spec/suf2-specification.md); see the [implementation status](../project/implementation-status.md). They use
 incremental chunk processing into separate plaintext staging. They verify
 the candidate, copy it, verify the installed image and commit last. They do not
 demonstrate every processing or storage option permitted by the specification.
 
-The [prototype support status](../status.md)
+The [prototype support status](../project/implementation-status.md)
 owns the draft-to-implementation comparison; this guide does not repeat a
 field-by-field migration checklist.
 Sparse support needs per-range write/read policy, exact region coverage,

@@ -8,7 +8,7 @@ implementation of the same current region-table profile.
 
 The Python CLI, .NET CLI and dashboard support optional package encryption.
 The [specification](../docs/spec/suf2-specification.md) defines the contract;
-[project status](../docs/status.md) records implementation compatibility,
+[implementation status](../docs/project/implementation-status.md) records implementation compatibility,
 evidence and release availability.
 
 All three packers use provisioned numeric key IDs and printable product
@@ -44,9 +44,9 @@ Each script works from any directory and needs no install step:
 
 ## Shared CLI syntax
 
-The [common CLI user guide](../docs/cli.md) owns Python/.NET commands, options, defaults,
+The [common CLI user guide](command-line-guide.md) owns Python/.NET commands, options, defaults,
 packaging examples, encryption and build/CI behavior.
-Both CLIs also provide [local test-key generation](../docs/cli.md#generate-local-test-keys)
+Both CLIs also provide [local test-key generation](command-line-guide.md#generate-local-test-keys)
 with `suf2 keygen --output DIRECTORY`.
 Runtime installation and checks remain in the [Python](python/README.md) and [.NET](dotnet/README.md)
 READMEs.
@@ -55,7 +55,7 @@ READMEs.
 
 All producers preserve included addresses and sparse regions without silent
 rebasing, gap filling or discarded loaded bytes. See the
-[CLI conversion rules](../docs/cli.md#input-conversion-and-address-policy) or the
+[CLI conversion rules](command-line-guide.md#input-conversion-and-address-policy) or the
 [dashboard guide](direct/README.md#build-a-package) for accepted inputs,
 explicit filling and implementation limits.
 
@@ -83,7 +83,7 @@ a dedicated master key and fresh salt, not the legacy direct-AES fixture.
 No encrypted-producer conformance is claimed; deployment-specific salt-collision
 risk and key provisioning still need assessment. These details do not establish
 full format conformance or platform assurance; see
-[project status](../docs/status.md).
+[implementation status](../docs/project/implementation-status.md).
 
 Key rotation, certificate trust-chain validation, remote signing, deployment
 to devices and GitHub release automation are not part of these packers.

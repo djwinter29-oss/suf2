@@ -22,7 +22,7 @@ draft's key-selection and provisioning requirements. The dashboard and firmware
 use numeric signing and master-key IDs (the development ID is 1) with the dedicated
 master fixture and reject the legacy direct AES bundle. Python and .NET use
 the same numeric IDs and master-key bundle. Follow
-[prototype support](../docs/status.md) when
+[prototype support](../docs/project/implementation-status.md) when
 planning matching producer and device provisioning changes. Do not truncate
 existing IDs to make them fit another contract.
 
@@ -42,7 +42,7 @@ the page code can access it. Do not put product keys in this repository or
 provide them to an untrusted web page.
 
 For local tests, the Python and .NET CLIs provide
-[`keygen`](../docs/cli.md#generate-local-test-keys); its master bundles are also
+[`keygen`](../host/command-line-guide.md#generate-local-test-keys); its master bundles are also
 marked test-only. For your own product, generate and manage signing and dedicated
 master keys through a protected process, not this test-key command.
 The legacy direct-AES fixture is not used by current tools. Pass

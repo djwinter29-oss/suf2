@@ -10,7 +10,7 @@ UF2-derived SUF2 transport, also implemented by the current firmware.
 A dashboard-generated encrypted fixture is exercised by the library package
 tests, but no full conformance or hardware validation is claimed. The dashboard
 is not a production release tool. The Python and .NET CLIs also emit the current
-profile. See [implementation status](../../docs/status.md).
+profile. See [implementation status](../../docs/project/implementation-status.md).
 
 The default signing and encryption choices use intentionally public test
 fixtures. They are for demonstrations only and provide no production trust or

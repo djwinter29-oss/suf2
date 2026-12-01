@@ -87,7 +87,7 @@ complete this checklist.
 For the first publication of a format, record its frozen contract, including
 the per-block discriminator, and identify the matching producer and receiver
 implementations. Keep the implementation inventory in
-[SUF2 status](../status.md); release notes must distinguish format
+[implementation status](../project/implementation-status.md); release notes must distinguish format
 compatibility from implementation support.
 
 1. Merge everything into `main` and wait for PR Check to pass on that commit.

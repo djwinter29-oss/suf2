@@ -5,7 +5,7 @@ it opens an Avalonia desktop window containing the existing Direct Dashboard.
 The dashboard assets are bundled with the app and served from a loopback-only
 local server; it does not load scripts or assets from the network. Any
 arguments select the .NET CLI, and `--cli` can be used as an explicit
-prefix. See the common [CLI user guide](../../docs/cli.md) for commands, options, image
+prefix. See the common [CLI user guide](../command-line-guide.md) for commands, options, image
 conversion, signing, encryption and build/CI usage.
 
 The Avalonia UI uses the Direct Dashboard package builder. The independent

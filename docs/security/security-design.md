@@ -6,7 +6,7 @@ The tables below map the [threat model](../reference/threat-model.md) to the [sp
 
 This analysis follows the region-table format defined by the specification.
 Exact fields, encodings, bounds and algorithms belong there, not in this
-threat mapping. See [implementation status](../status.md)
+threat mapping. See [implementation status](../project/implementation-status.md)
 for implementation differences; current tests are not evidence of complete
 conformance.
 
@@ -184,7 +184,7 @@ the [trust-chain requirements](../reference/trust-chain.md#2-requirements-for-a-
 define what a verified-boot claim must establish. The table assigns the work
 needed for those claims. "Required" is relative to the attacker's stated
 capabilities, not a promise that the SUF2 library or current implementations already
-provide the control. See [implementation status](../status.md) for what has
+provide the control. See [implementation status](../project/implementation-status.md) for what has
 actually been built and tested.
 
 | Claim | Responsibility | Accountable owner | Boundary |
@@ -249,9 +249,9 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | ID | Treatment | How | Reference | Test |
 | --- | --- | --- | --- | --- |
 | U1 | Mitigated | Mandatory signature check against a provisioned key; no unsigned mode | spec 7, 9 | S1a–S1j, S2–S10, S24–S26, S28 |
-| U2 | Mitigated | Complete manifest signature, signed target matching, exact manifest/region coverage, stored region digests and encrypted-block tags. Transport chunking is not signed authorization | spec 3–7, 9 | S1a–S1j, S33–S35, S37, T73a–T73d, I1, I4–I8, I9–I10, E1, E2–E3, E11–E13, E18–E23, E24–E26, E27–E31, T62, T65, T69, T78–T83 |
-| U3 | Mitigated | One-update collection, address ordering, count/duplicate and encrypted salt/key checks, exact coverage and signed region digests. Matching-salt or signed-only mixed content may pass early checks but cannot authorize different region content or missing/extra ranges. Pre-manifest input remains provisional; other families are filtered | spec 4, 5, 8 | T2, T19–T20, T3, T31, T48, T62–T63, T65, T68 |
-| U4 | Mitigated | Originals, fingerprints or qualifying authenticated readback preserve duplicate identity during collection. Closed input is ignored without comparison; required local failures still prevent commit. Missing global indices or manifest/image bytes cannot authorize firmware | spec 8 | V5–V8, V17–V18, V41–V46, V47a–V47f, T1, T13–T15, T21, T22–T30, T46–T47, T71, T74–T83, I2, I3 |
+| U2 | Mitigated | Complete manifest signature, signed target matching, exact manifest/region coverage, stored region digests and encrypted-block tags. Transport chunking is not signed authorization | spec 3–7, 9 | S1a–S1j, S33–S35, S37, T73a–T73d, I1, I4–I8, I9–I10, E1, E2–E3, E11–E13, E18–E23, E24–E26, E27–E31, T62a–T62b, T65, T69, T78–T83 |
+| U3 | Mitigated | One-update collection, address ordering, count/duplicate and encrypted salt/key checks, exact coverage and signed region digests. Matching-salt or signed-only mixed content may pass early checks but cannot authorize different region content or missing/extra ranges. Pre-manifest input remains provisional; other families are filtered | spec 4, 5, 8 | T2, T19–T20, T3, T31, T48, T62a–T62b, T63, T65, T68 |
+| U4 | Mitigated | Originals, fingerprints or qualifying authenticated readback preserve duplicate identity during collection. Closed input is ignored without comparison; required local failures still prevent commit. Missing global indices or manifest/image bytes cannot authorize firmware | spec 8 | V5–V8, V17–V18, V41a–V41e, V42a–V42b, V43a–V43b, V44a–V44c, V45–V46, V47a–V47f, T1, T13–T15, T21, T22a–T22c, T23–T30, T46, T47a–T47d, T71, T74, T75a–T75c, T76–T83, I2, I3 |
 | U5 | Partial | Fixed encodings, checked arithmetic and protected resource limits; allocation is an implementation choice. Evidence depends on fuzzing, not the format alone | DG 1 | T4, T5–T6, T7, T8–T9, T16–T17, T32–T35, T78–T83; fuzzing plan (gap) |
 | U6 | Mitigated | Explicit types separate manifest offsets from image addresses at any global index. Preconfigured limits bound assembly/staging; signed ranges and exact coverage govern authorization. Sparse headers cannot authorize protected or gap writes | spec 3–6, 8; TC 2 | T17, T50, T54–T56, T57–T59, T61, T65, T69, T70, T78–T83, I8, I9–I10, E18, S16, S34, B17, B29, B30–B33 |
 | U7 | Partial | Protected limits and documented local reset events bound resource use. Someone with access to the update interface can still keep the device in update mode | spec 8; DG 5 | T14, T15, T18 |
@@ -266,7 +266,7 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 
 | ID | Treatment | How | Reference | Test |
 | --- | --- | --- | --- | --- |
-| H1 | Mitigated | Signature verification and signed familyID matching the protected target and every collected block, including signed-only packages; boot rechecks retained familyID | spec 3, 6, 9 | S1g, S37, T73a–T73d, B35, I1, V40 |
+| H1 | Mitigated | Signature verification and signed familyID matching the protected target and every collected block, including signed-only packages; boot rechecks retained familyID | spec 3, 6, 9 | S1g, S37, T73a–T73d, B35, I1, V40a–V40c |
 | H2 | Accepted | Signed security_version permits separately specified policy, but v0.1 defines no anti-rollback enforcement or protected counter management | spec 6.3, 12 | B8, V38 (document acceptance without enforcement), S1f |
 | H3 | Mitigated | Canonical signed product name checked against protected local policy. Informational creator/timestamp metadata is not authorization | spec 6, 9 | S15, S30–S31, S32, V31, V33, PR10 |
 | H4 | External | Delivery-service availability | none | none |
@@ -281,7 +281,7 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | K2 | External | Build and signing pipeline security | none | none |
 | K3 | Partial | Test keys are labelled, and production configurations must reject them | DG 6; TC 6 | B20 (planned; not yet run) |
 | K4 | Accepted | A key per product or fleet segment limits the blast radius compared with one fleet-wide key, but extraction exposes packages protected by that key across its devices. Hardware resistance to key extraction is a platform concern | DG 6 | platform key-extraction review |
-| K5 | Partial | Dedicated masters, fresh salts and actual global-index nonces separate runs and types. One session derivation binds exact ID/salt; cleanup waits for closed collection and completed encrypted work. No silent rederivation or fallback. Salt-collision/GCM limits remain; receivers cannot prove salt freshness | spec 7; DG 6 | PR11–PR15, PR20–PR21, E27–E31, T68, T69, T72, V39a–V39f, V44, V46 (planned; not yet run) |
+| K5 | Partial | Dedicated masters, fresh salts and actual global-index nonces separate runs and types. One session derivation binds exact ID/salt; cleanup waits for closed collection and completed encrypted work. No silent rederivation or fallback. Salt-collision/GCM limits remain; receivers cannot prove salt freshness | spec 7; DG 6 | PR11a–PR11c, PR12–PR15, PR20–PR21, E27–E31, T68, T69, T72, V39a–V39f, V44a–V44c, V46 (planned; not yet run) |
 | K6 | Mitigated | Only provisioned keys are trusted. Separate protected signing/encryption mappings and rejection of invalid, unknown or duplicate assignments prevent default-key fallback; plaintext placeholders never select keys | spec 6.1, 9 | S8–S10, S29, E4, V30, T64, PR7–PR8 |
 | K7 | Partial | Published incompatible formats need per-block discrimination before writes; no backward-compatibility guarantee is made for unpublished changes. Failed GCM never falls back to plaintext. Local policy enforces encryption independently of signed region authorization | spec 7, 9, 11 | S11–S14, S23, S33, E5–E7, E15, E17, T49 |
 | K8 | Accepted | v0.1 has no key-revocation or retirement mechanism; a provisioned key remains trusted | spec 12 | none |
@@ -302,7 +302,7 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 | P1 | Partial | The installed image and retained manifest are verified at every boot. Modification is detected, not prevented | spec 9; DG 4 | B3, B4, B21 |
 | P2 | Platform | Requires a root of trust established by trusted provisioning, plus a trust anchor and boot policy protected against the stated attacker; the verifier may be immutable or authenticated by an earlier trusted stage | TC 2 (items 1, 2) | platform walkthrough |
 | P3 | Platform | Checked code must stay unchanged until handoff (TC 2 item 5). Keeping it unchanged while it runs is a separate runtime protection the platform must provide (TC 4) | TC 2 (item 5); TC 4 | platform walkthrough |
-| P4 | Platform | SUF2 encryption is transit-only. Independent encrypted storage may protect confidentiality, but verification must use the decrypted execution view and exact signed manifest; at-rest keys and mechanisms are outside SUF2 | spec 8.3, 9.2, 12 | B36-B38; platform review |
+| P4 | Platform | SUF2 encryption is transit-only. Independent encrypted storage may protect confidentiality, but verification must use the decrypted execution view and exact signed manifest; at-rest keys and mechanisms are outside SUF2 | spec 8.3, 9.2, 12 | B36a–B36c, B37a–B37c, B38a–B38c; platform review |
 | P5 | Partial | Staging, inactive slots or destructive recovery are platform choices. The old image may be lost; incomplete candidates remain ineligible and independent trusted recovery is required when needed | spec 8.3; DG 3 | B1, B2a–B2d, B5, B23–B25 |
 | P6 | Accepted | Verification failure enters recovery; watchdogs and health checks are the integrator's job | DG 3, 5 | none |
 | P7 | Accepted | Hardware attacks are outside the v0.1 profile | none | none |
@@ -361,7 +361,7 @@ SUF2 does not provide a hardware root of trust, so the outcome depends on the pl
 | Device secrets resist physical extraction and secret-dependent timing | Platform and cryptographic-library review |
 | Repeated updates do not exceed the target's flash endurance assumptions | Target-specific endurance analysis |
 
-Known gaps: executable fuzzing and producer-test harnesses (PR1, PR11–PR16, K5), platform assurance tests (including B20–B21), a side-channel review (U11), flash-endurance analysis (P13), provisioning evidence (P10), recovery-path tests (P12), and platform walkthroughs. B14 covers the normal update-mode request in U12.
+Known gaps: executable fuzzing and producer-test harnesses (PR1, PR11a–PR11c, PR12–PR16, K5), platform assurance tests (including B20–B21), a side-channel review (U11), flash-endurance analysis (P13), provisioning evidence (P10), recovery-path tests (P12), and platform walkthroughs. B14 covers the normal update-mode request in U12.
 
 ## Decisions for v0.1 and future work
 
