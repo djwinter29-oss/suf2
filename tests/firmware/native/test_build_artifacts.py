@@ -1,16 +1,39 @@
 #!/usr/bin/env python3
 """Merged-loader artifact checks; no demo boot or storage code executes."""
 import importlib.util
+import io
 import json
 from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("verify_build", ROOT / "tools/release/verify-build.py")
+spec = importlib.util.spec_from_file_location("verify_build", ROOT / "tests/firmware/verify-build.py")
 verify_build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify_build)
+spec = importlib.util.spec_from_file_location("production_guard", ROOT / "tests/firmware/check_production_guard.py")
+production_guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(production_guard)
+
+
+class ProductionGuardChecks(unittest.TestCase):
+    def test_only_the_expected_key_rejection_counts_as_a_passing_guard(self):
+        for status, output, accepted in (
+                (1, "example/test key\n folder is not allowed", True),
+                (1, "No CMAKE_C_COMPILER could be found", False),
+                (0, "configured successfully", False)):
+            with self.subTest(status=status, output=output):
+                result = subprocess.CompletedProcess([], status, stdout=output, stderr="")
+                with patch.object(production_guard.subprocess, "run", return_value=result), \
+                        patch("sys.stdout", new_callable=io.StringIO):
+                    if accepted:
+                        production_guard.check_guard("rp2040", ROOT / "build/guard-fixture")
+                    else:
+                        with self.assertRaises(ValueError):
+                            production_guard.check_guard("rp2040", ROOT / "build/guard-fixture")
 
 
 class MergedLoaderArtifacts(unittest.TestCase):

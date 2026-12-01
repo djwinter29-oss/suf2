@@ -1,13 +1,13 @@
 # Python CLI
 
 The Python implementation is CLI-only. See the common
-[CLI user guide](../cli.md) for commands, options, image conversion, signing,
+[CLI user guide](https://github.com/djwinter29-oss/suf2/blob/main/docs/cli.md) for commands, options, image conversion, signing,
 encryption and build/CI usage.
 
 ## Install in a virtual environment (recommended)
 
 Requires Python 3.10+; installation includes the `cryptography` dependency.
-The wheel includes SUF2's [BSD-3-Clause license](LICENSE); dependency
+The wheel includes SUF2's [BSD-3-Clause license](https://github.com/djwinter29-oss/suf2/blob/main/LICENSE); dependency
 distributions provide their own license texts and notices.
 From the repository root:
 
@@ -63,6 +63,32 @@ isolated venv.
 
 If pip reports an externally managed environment, use a venv rather than
 overriding the system Python's protections.
+
+## Published packages and installed version
+
+Once a release is published to PyPI, install it with the selected interpreter:
+
+```sh
+python -m pip install suf2
+```
+
+Inspect the version installed in that same interpreter:
+
+```sh
+python -m pip show suf2
+python -c "import suf2; print(suf2.__version__)"
+```
+
+Both report the installed distribution version. A release tag such as
+`v1.2.3` produces package version `1.2.3`; there is no manually maintained
+version constant to update for each release. Installed Git checkouts can
+have development versions. A source-only checkout without distribution
+metadata reports `0.0.0.dev0`, which is not a released version.
+
+This is the host package version, not the SUF2 wire profile or the firmware's
+`--security-version` counter. See the
+[release guide](https://github.com/djwinter29-oss/suf2/blob/main/docs/deployment/releasing.md)
+for artifact versioning and publication gates.
 
 ## Run from the source tree
 

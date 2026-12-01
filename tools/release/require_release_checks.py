@@ -12,6 +12,8 @@ import sys
 import time
 from urllib.parse import quote
 
+from release_version import version_from_tag
+
 
 def require_successful_run(repository: str, workflow: str, sha: str, tag: str | None = None,
                            *, wait_seconds: int = 0) -> None:
@@ -52,13 +54,26 @@ def main() -> int:
     selection.add_argument("--tag", help="release tag; requires PR Check and Release to have passed")
     selection.add_argument("--sha", help="commit; requires PR Check to have passed")
     parser.add_argument("--expected-sha", help="fail unless the tag or commit resolves to this SHA")
+    parser.add_argument("--published", action="store_true",
+                        help="also require a final published release and emit its validated version")
     parser.add_argument("--wait-seconds", type=int, default=0,
                         help="wait up to this many seconds per workflow for active checks (default: 0)")
     arguments = parser.parse_args()
     if arguments.wait_seconds < 0:
         parser.error("--wait-seconds must be nonnegative")
+    if arguments.published and not arguments.tag:
+        parser.error("--published requires --tag")
     repository = os.environ["GITHUB_REPOSITORY"]
     try:
+        version = None
+        if arguments.published:
+            version = version_from_tag(arguments.tag)
+            release = subprocess.run(
+                ["gh", "release", "view", arguments.tag, "--repo", repository,
+                 "--json", "isDraft,isPrerelease"], check=True, capture_output=True, text=True)
+            metadata = json.loads(release.stdout)
+            if metadata["isDraft"] is not False or metadata["isPrerelease"] is not False:
+                raise RuntimeError("The selected release must be published, final and not a draft")
         result = subprocess.run(
             ["gh", "api", f"repos/{repository}/commits/{quote(arguments.tag or arguments.sha, safe='')}"],
             check=True, capture_output=True, text=True,
@@ -73,6 +88,8 @@ def main() -> int:
         if output_file := os.environ.get("GITHUB_OUTPUT"):
             with open(output_file, "a", encoding="utf-8") as output:
                 output.write(f"sha={sha}\n")
+                if version is not None:
+                    output.write(f"version={version}\n")
     except (subprocess.CalledProcessError, RuntimeError, KeyError, ValueError) as error:
         print(f"Required tests have not passed: {error}", file=sys.stderr)
         return 1

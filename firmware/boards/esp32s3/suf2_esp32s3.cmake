@@ -26,7 +26,7 @@ endif()
 set(SUF2_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 set(SUF2_EXECUTION_BASE 0x42000000)
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 set(_keys ${SUF2_TRUSTED_KEYS})
 set(_key_args)
 if (SUF2_PRODUCTION)
@@ -44,7 +44,7 @@ elseif (NOT _keys)
     endif()
 endif()
 execute_process(
-    COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/tools/firmware/suf2_keys_header.py"
+    COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_keys_header.py"
         --output "${SUF2_GENERATED_DIR}/suf2_keys.h" ${_key_args} ${_keys}
     RESULT_VARIABLE _result ERROR_VARIABLE _error)
 if (NOT _result EQUAL 0)
@@ -54,13 +54,13 @@ list(GET _keys 0 _signing_key)
 string(REGEX REPLACE ":.*$" "" SUF2_SIGNING_KEY_ID "${_signing_key}")
 string(REGEX REPLACE "^0+" "" SUF2_SIGNING_KEY_ID "${SUF2_SIGNING_KEY_ID}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${SUF2_REPO_DIR}/tools/firmware/suf2_keys_header.py")
+    "${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_keys_header.py")
 foreach (_entry ${_keys})
     string(REGEX REPLACE "^[0-9]+:" "" _entry_path "${_entry}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_entry_path}")
 endforeach()
 if (CMAKE_CURRENT_SOURCE_DIR STREQUAL "${SUF2_ESP32_DIR}/suf2-boot")
-    include("${SUF2_REPO_DIR}/tools/firmware/suf2_decryption_keys.cmake")
+    include("${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_decryption_keys.cmake")
 endif()
 set(SUF2_HAS_DECRYPTION_KEY OFF)
 if (SUF2_DECRYPTION_KEYS)

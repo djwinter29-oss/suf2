@@ -5,10 +5,10 @@ firmware into authenticated `.suf2` packages. Use either in a local build or CI
 pipeline, then copy the package to a compatible SUF2-aware receiver using the
 usual UF2-style workflow. Ordinary UF2 loaders cannot install SUF2 packages.
 
-This guide owns shared CLI usage. See the [Python README](python/README.md) or
-[.NET README](dotnet/README.md) for installation, runtime requirements and
-implementation checks. Both tools are prototypes targeting the current draft;
-see [implementation status](../docs/status.md) for evidence and limitations.
+This guide owns shared CLI usage. See the [Python README](../host/python/README.md) or
+[.NET README](../host/dotnet/README.md) for installation, runtime requirements and
+implementation checks. The [project status](status.md) records current
+compatibility and evidence.
 
 ## Choose an entry point
 
@@ -31,7 +31,7 @@ where it was installed locally. Without activation, replace `python` with
 `.venv/bin/python` on POSIX or `.\.venv\Scripts\python.exe` on Windows.
 The `suf2` console command requires the venv or user scripts directory on `PATH`;
 `python -m suf2` selects the Python runtime explicitly. See
-[Python installation](python/README.md) for venv, user-local and source-tree
+[Python installation](../host/python/README.md) for venv, user-local and source-tree
 instructions.
 
 Replace one entry point with another without changing `ARGS`. One optional
@@ -42,10 +42,45 @@ python -m suf2 --cli --help
 ./suf2 --cli --help
 ```
 
-`--help`, `-h`, `pack --help` and `pack -h` show the same help; each also accepts
+`--help`, `-h`, `pack --help` and `keygen --help` show the same help; command
+help also accepts `-h`, and each form accepts
 the leading `--cli`. `--cli` alone shows help. The intentional launch difference
 is **no arguments**: Python prints help, while .NET opens its desktop dashboard.
 The desktop UI uses the browser dashboard's packer, not the .NET CLI packer.
+
+## Generate local test keys
+
+Both CLIs provide the same key-generation command:
+
+```sh
+python -m suf2 keygen --output /private/path/local-test-keys
+./suf2 keygen --output /private/path/other-local-test-keys
+```
+
+Each invocation creates fresh `signing-private.pem` (unencrypted PKCS#8 P-256),
+the matching `signing-public.pem` (SubjectPublicKeyInfo), and `master-key.pem`
+(the current `SUF2 AES-256 MASTER KEY` bundle). The master bundle is marked
+test-only; these keys are for local testing, not products.
+
+Use `--signing-only` for just the signing pair, or `--master-only` for just the
+master bundle. The flags are mutually exclusive. `--output` is required, and
+any selected filename that already exists causes an error without replacing
+keys. You can add a master bundle to an existing signing-only directory using
+`--master-only`. Failed writes remove files created by that invocation; cleanup
+failures report the incomplete paths.
+
+On Unix, new output directories use mode `0700` and key files use `0600`.
+An existing output directory must not allow group or other access; the command
+does not change its permissions. On Windows, restrict the directory's ACLs
+before generating keys. Choose a protected parent directory on either platform.
+Keys are written locally, never printed or uploaded. Custom output directories
+may not be Git-ignored; never commit private or master keys.
+
+This replaces the standalone `tools/keys/generate-keys.py` utility. It does
+not generate its obsolete `encryption-key.pem` direct-AES bundle or accept
+`--aes-only`; current packers and firmware key tools reject that legacy format.
+Key generation does not provision devices or assign key IDs. Configure matching
+nonzero signing/master-key IDs separately when packing and provisioning.
 
 ## Pack your first image
 
@@ -135,7 +170,7 @@ These are the current CLI input rules, not a definition of the wire format:
   Segment bounds and `filesz <= memsz` are checked; BSS is not synthesized.
   Extended program-header counts are unsupported.
 
-The CLIs do not accept UF2 input; use the [dashboard](direct/README.md) for its
+The CLIs do not accept UF2 input; use the [dashboard](../host/direct/README.md) for its
 ordinary-UF2 conversion support.
 
 All loaded bytes are included at their original addresses. Overlaps fail even
@@ -184,7 +219,7 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
   -out /private/path/signing-private.pem
 ```
 
-For local test material, see [key tooling](../tools/keys/README.md). Never commit
+For local test material, use [keygen](#generate-local-test-keys). Never commit
 private keys. The committed keys in [secret/](../secret/README.md) are public
 development fixtures: they provide no production trust or confidentiality.
 The tools process keys and firmware locally, without server uploads or
@@ -247,6 +282,6 @@ build-system value such as `SOURCE_DATE_EPOCH`.
 | Cannot read input/keys or create output | Check paths and permissions, the output parent directory, and whether the output already exists |
 | Package builds but the receiver rejects it | Check product, family, provisioned key IDs, authorized addresses and receiver resource limits against the board/product configuration |
 
-The [specification](../docs/spec/suf2-specification.md) owns the exact format
+The [specification](spec/suf2-specification.md) owns the exact format
 and cryptographic construction. Packaging success is not full conformance,
 hardware validation, platform secure boot or anti-rollback enforcement.

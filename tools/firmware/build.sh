@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Build the SUF2 loader and example app, and optionally run the host tests.
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
+# Build the SUF2 loader and example app, and optionally run portable firmware tests.
 set -euo pipefail
 
 usage() {
@@ -40,7 +42,12 @@ extra=()
 while [[ $# -gt 0 ]]; do
     case $1 in
         rp2040|rp2350|esp32s3|all) board=$1 ;;
-        --key) key=$(realpath "$2"); shift ;;
+        --key)
+            if [[ $# -lt 2 || -z $2 || $2 == -* ]]; then
+                echo "error: --key requires a file path" >&2
+                exit 2
+            fi
+            key=$(realpath "$2"); shift ;;
         --no-sign) sign=0 ;;
         --test) test=1 ;;
         --test-only) test=1; build_boards=0 ;;
@@ -128,8 +135,8 @@ build_esp32() {
     if [[ ! -f $repo/firmware/lib/tinyusb/src/tusb.h ]]; then
         git -C "$repo" submodule update --init firmware/lib/tinyusb
     fi
-    # shellcheck source=tools/firmware/esp_idf_env.sh
-    source "$repo/tools/firmware/esp_idf_env.sh"
+    # shellcheck source=tools/firmware/lib/esp_idf_env.sh
+    source "$repo/tools/firmware/lib/esp_idf_env.sh"
     suf2_esp32_environment "$repo"
     [[ $clean == 1 ]] && rm -rf "$dir"
     if [[ $sign == 1 ]]; then

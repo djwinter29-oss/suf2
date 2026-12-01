@@ -6,10 +6,13 @@ import os
 from contextlib import ExitStack
 from pathlib import Path
 import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import call, patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/release"))
 spec = importlib.util.spec_from_file_location(
     "require_release_checks", ROOT / "tools/release/require_release_checks.py")
 gate = importlib.util.module_from_spec(spec)
@@ -84,14 +87,13 @@ class ReleaseChecks(unittest.TestCase):
         self.sleep.assert_not_called()
 
     def test_tag_selection_ignores_other_commits_events_and_branches(self):
-        self.api.return_value = response(
-            dict(self.passed_run, head_branch="v1.2.3"),
-            dict(self.passed_run, run_number=11),
-            dict(self.passed_run, run_number=12, head_sha="b" * 40, head_branch="v1.2.3"),
-            dict(self.passed_run, run_number=13, event="workflow_dispatch", head_branch="v1.2.3"),
-            dict(self.passed_run, run_number=14, event="pull_request", head_branch="v1.2.3"),
-        )
-        gate.require_successful_run(REPOSITORY, "release.yml", SHA, "v1.2.3", wait_seconds=60)
+        tagged = dict(self.passed_run, head_branch="v1.2.3")
+        for field, value in (("head_sha", "b" * 40), ("head_branch", "main"),
+                             ("event", "workflow_dispatch"), ("event", "pull_request")):
+            with self.subTest(field=field, value=value):
+                self.api.return_value = response(
+                    tagged, dict(tagged, run_number=11, conclusion="failure", **{field: value}))
+                gate.require_successful_run(REPOSITORY, "release.yml", SHA, "v1.2.3", wait_seconds=60)
         self.sleep.assert_not_called()
         self.assertIn("Passed release.yml", self.output.getvalue())
 
@@ -111,6 +113,36 @@ class ReleaseChecks(unittest.TestCase):
             call(REPOSITORY, "pr-check.yml", SHA, wait_seconds=60),
             call(REPOSITORY, "release.yml", SHA, "v1.2.3", wait_seconds=60),
         ])
+
+    def test_published_gate_emits_version_only_after_final_release_and_checks_pass(self):
+        self.api.side_effect = [
+            subprocess.CompletedProcess([], 0, stdout=json.dumps({"isDraft": False, "isPrerelease": False})),
+            subprocess.CompletedProcess([], 0, stdout=json.dumps({"sha": SHA})),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            environment = {"GITHUB_REPOSITORY": REPOSITORY, "GITHUB_OUTPUT": str(output)}
+            with patch.dict(os.environ, environment, clear=True), \
+                    patch.object(gate.sys, "argv", ["gate", "--tag", "v1.2.3", "--published"]), \
+                    patch.object(gate, "require_successful_run") as require:
+                self.assertEqual(gate.main(), 0)
+            self.assertEqual(output.read_text(), f"sha={SHA}\nversion=1.2.3\n")
+            self.assertEqual(require.call_count, 2)
+
+    def test_published_gate_blocks_draft_and_prerelease_before_checking_runs(self):
+        for metadata in ({"isDraft": True, "isPrerelease": False},
+                         {"isDraft": False, "isPrerelease": True}):
+            with self.subTest(metadata=metadata):
+                self.api.side_effect = [
+                    subprocess.CompletedProcess([], 0, stdout=json.dumps(metadata)),
+                ]
+                with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPOSITORY}, clear=True), \
+                        patch.object(gate.sys, "argv", ["gate", "--tag", "v1.2.3", "--published"]), \
+                        patch.object(gate, "require_successful_run") as require, \
+                        patch("sys.stderr", new_callable=io.StringIO) as errors:
+                    self.assertEqual(gate.main(), 1)
+                    self.assertIn("must be published, final", errors.getvalue())
+                    require.assert_not_called()
 
 
 if __name__ == "__main__":

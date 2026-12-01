@@ -15,8 +15,6 @@ hardware-validated without evidence.
 - [Design guidelines](../docs/implementers/design-guidelines.md) and
   [platform integration](../docs/implementers/platform-integration.md):
   receiver and board integration requirements.
-- [Documentation index](../docs/README.md): reading order and document ownership.
-
 Keep reusable material in `docs/reference/` platform- and format-independent.
 Put SUF2-specific requirements in `docs/spec/` or `docs/security/`, integration
 guidance in `docs/implementers/`, and release instructions in `docs/deployment/`.
@@ -26,11 +24,8 @@ changes, not just because a linked wire-format detail changed.
 
 ## Documentation ownership
 
-Follow the [documentation ownership rules](../docs/README.md#documentation-ownership).
-The specification owns exact wire fields, offsets, sizes, flags, identifiers,
-cryptographic construction and wire-derived resource examples. The conformance
-catalogue owns fixtures, cases and expected results; it references the
-specification rather than redefining the format.
+Follow the [source-of-truth map in the root README](../README.md#documentation-sources-of-truth).
+Do not duplicate wire-format details in other documents.
 
 Keep READMEs, rationale and integration guides free of copied wire tables,
 numeric draft-format summaries and exhaustive lists of fields not yet
@@ -76,11 +71,12 @@ copies or another format-summary file.
   do not add host bootloader simulations or demo unit tests.
 - `firmware/lib/`: pinned third-party git submodules. Do not edit vendored
   sources or change their revisions as a side effect of another task.
-- `tools/host/`: `run_python.sh`, `run_dotnet.sh`, `run_dashboard.sh`, and
-  `run_tests.sh`.
-- `tools/firmware/`: `build.sh`, `flash.sh`, and key-header generation.
-- `tools/release/`: release helpers.
-- `tests/`: Bash entry points under `runner/` and firmware system checks. Firmware
+- `tools/host/`: `run_python.sh`, `run_dotnet.sh`, and `run_dashboard.sh`.
+- `firmware/boards/cmake/`: shared board CMake support and internal key-header generators.
+- `tools/firmware/`: build/flash scripts; sourced ESP-IDF setup lives under `lib/`.
+- `tools/release/`: release version resolution, artifact packaging, notice generation and publication gates.
+- `tests/`: Bash entry points under `runner/`, release artifact checks under `release/`
+  and firmware system checks under `firmware/`. Firmware
   resource probes, reports and reporter tests belong in `tests/firmware/resources/`.
 
 Keep operational shell scripts under `tools/`, not directly in `host/` or
@@ -142,14 +138,14 @@ PYTHONPATH=host/python/src python3 -m unittest discover -s host/python/tests -v
 
 # .NET app, tests and independent CLI checks
 dotnet test host/dotnet/suf2.slnx -c Release
-python3 host/dotnet/selfcheck.py
+python3 tests/host/check_cli_interop.py
 
 # Dashboard
 npm --prefix host/direct run checks
 npm --prefix host/direct test
 
 # Full host checks (inspect output: missing dotnet/npm may be skipped)
-tools/host/run_tests.sh
+tests/runner/run_host_tests.sh
 
 # Ceedling unit tests (gem install ceedling --no-document first)
 tests/runner/run_unit_tests.sh

@@ -1,4 +1,5 @@
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -9,27 +10,52 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def load_tool(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / f"tools/release/{name}.py")
+def load_tool(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-dotnet = load_tool("dotnet_notices")
-wheel = load_tool("check_python_wheel")
+dotnet = load_tool("dotnet_notices", ROOT / "tools/release/dotnet_notices.py")
+wheel = load_tool("check_python_wheel", Path(__file__).with_name("check_python_wheel.py"))
 
 
 class DistributionLicenseTests(unittest.TestCase):
+    def test_released_wheel_staging_requires_matching_checksum_and_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "suf2-1.2.3-py3-none-any.whl"
+            for index, failure in enumerate((None, "checksum", "metadata", "duplicate")):
+                with self.subTest(failure=failure):
+                    with ZipFile(package, "w") as archive:
+                        version = "9.9.9" if failure == "metadata" else "1.2.3"
+                        archive.writestr("suf2-1.2.3.dist-info/METADATA",
+                                         f"Name: suf2\nVersion: {version}\nLicense-Expression: BSD-3-Clause\n"
+                                         "License-File: LICENSE\n")
+                        archive.writestr("suf2-1.2.3.dist-info/licenses/LICENSE",
+                                         (ROOT / "LICENSE").read_bytes())
+                    digest = "0" * 64 if failure == "checksum" else hashlib.sha256(package.read_bytes()).hexdigest()
+                    entry = f"{digest}  {package.name}\n"
+                    (root / "SHA256SUMS-python.txt").write_text(entry * (2 if failure == "duplicate" else 1))
+                    output = root / f"stage-{index}"
+                    if failure:
+                        with self.assertRaises(ValueError):
+                            wheel.stage_released_wheel(package, "1.2.3", output)
+                        self.assertFalse(output.exists())
+                    else:
+                        wheel.stage_released_wheel(package, "1.2.3", output)
+                        self.assertEqual((output / package.name).read_bytes(), package.read_bytes())
+
     def test_wheel_requires_declared_complete_license_text(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "suf2.whl"
-            prefix = "suf2_host-1.2.3.dist-info/"
+            prefix = "suf2-1.2.3.dist-info/"
             for license_text in ((ROOT / "LICENSE").read_bytes(), None, b"BSD-3-Clause"):
                 with self.subTest(license_text=license_text is not None):
                     with ZipFile(path, "w") as archive:
                         archive.writestr(prefix + "METADATA",
-                                         "Name: suf2-host\nLicense-Expression: BSD-3-Clause\n"
+                                         "Name: suf2\nLicense-Expression: BSD-3-Clause\n"
                                          "License-File: LICENSE\n")
                         if license_text is not None:
                             archive.writestr(prefix + "licenses/LICENSE", license_text)

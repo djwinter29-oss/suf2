@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Current-profile CLI checks against Python, OpenSSL and an optional C verifier."""
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
+"""Cross-check Python and .NET CLIs with OpenSSL and an optional C verifier."""
 import argparse
 import base64
 import hashlib
@@ -15,8 +17,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-ROOT = Path(__file__).resolve().parent
-DLL = ROOT / "suf2/bin/Release/net10.0/suf2.dll"
+ROOT = Path(__file__).resolve().parents[2]
+DLL = ROOT / "host/dotnet/suf2/bin/Release/net10.0/suf2.dll"
 ORDER = int("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
 
 
@@ -59,7 +61,7 @@ def main():
         verifier = verifier.resolve()
     if not DLL.is_file():
         raise SystemExit("Build first: dotnet build host/dotnet/suf2.slnx -c Release")
-    work = ROOT.parents[1] / "build/dotnet-checks" / uuid.uuid4().hex
+    work = ROOT / "build/cli-interop" / uuid.uuid4().hex
     work.mkdir(parents=True, mode=0o700)
     checks = 0
     try:
@@ -80,7 +82,7 @@ def main():
         master_raw = work / "master.raw"
         master_raw.write_bytes(master)
         master_raw.chmod(0o600)
-        environment = dict(os.environ, PYTHONPATH=str(ROOT.parent / "python/src"))
+        environment = dict(os.environ, PYTHONPATH=str(ROOT / "host/python/src"))
 
         def syntax(args, code, message=None):
             dotnet = subprocess.run(["dotnet", str(DLL), *args], capture_output=True, text=True)
@@ -96,7 +98,8 @@ def main():
         help_text = syntax(["--help"], 0)
         for args in (["-h"], ["pack", "--help"], ["pack", "-h"], ["--cli"],
                      ["--cli", "--help"], ["--cli", "-h"], ["--cli", "pack", "--help"],
-                     ["--cli", "pack", "-h"]):
+                     ["--cli", "pack", "-h"], ["keygen", "--help"], ["keygen", "-h"],
+                     ["--cli", "keygen", "--help"], ["--cli", "keygen", "-h"]):
             assert syntax(args, 0) == help_text
         assert help_text.endswith("\n") and not help_text.endswith("\n\n")
         python_empty = subprocess.run([sys.executable, "-m", "suf2"], env=environment,
@@ -111,6 +114,16 @@ def main():
             (["pack", "--input"], "Unknown, duplicate or incomplete option"),
             (["pack", "--input=firmware.bin"], "Unknown, duplicate or incomplete option"),
             (["pack", "--INPUT", "firmware.bin"], "Unknown, duplicate or incomplete option"),
+            (["keygen"], "Missing --output."),
+            (["keygen", "--output", ""], "Missing --output."),
+            (["keygen", "--output"], "Unknown, duplicate or incomplete option"),
+            (["keygen", "--output=x"], "Unknown, duplicate or incomplete option"),
+            (["keygen", "--output", "unused", "--output", "other"], "Unknown, duplicate or incomplete option"),
+            (["keygen", "--output", "unused", "--master-only", "--master-only"],
+             "Unknown, duplicate or incomplete option"),
+            (["keygen", "--output", "unused", "--signing-only", "--master-only"],
+             "Use only one of --signing-only and --master-only."),
+            (["keygen", "--output", "unused", "--aes-only"], "Unknown, duplicate or incomplete option"),
         ]
         for index in range(0, len(required), 2):
             argument_cases.append((["pack", *required[:index], *required[index + 2:]],
@@ -331,7 +344,80 @@ def main():
         pack("empty-name.bin", b"x", b"x", product="")
         pack("explicit-cli.bin", image, image, explicit_cli=True)
         pack("explicit-cli-encrypted.bin", image, image, mode="all", explicit_cli=True)
-        print(f"PASS: shared CLI syntax/help/diagnostics and {checks} package cases, "
+
+        for producer, prefix in (("python", [sys.executable, "-m", "suf2"]),
+                                 ("dotnet", ["dotnet", str(DLL)])):
+            for kind, flags, names in (
+                    ("all", [], {"signing-private.pem", "signing-public.pem", "master-key.pem"}),
+                    ("signing", ["--signing-only"], {"signing-private.pem", "signing-public.pem"}),
+                    ("master", ["--master-only"], {"master-key.pem"})):
+                directory = work / f"{producer}-{kind}-keys"
+                args = [*prefix, "--cli", "keygen", "--output", str(directory), *flags]
+                result = subprocess.run(args, env=environment, capture_output=True, text=True)
+                assert (result.returncode, result.stdout, result.stderr) == (
+                    0, "Created local key material. Never use it in production.\n", ""), result
+                assert {path.name for path in directory.iterdir()} == names
+                original = {name: (directory / name).read_bytes() for name in names}
+                if os.name == "posix":
+                    assert directory.stat().st_mode & 0o777 == 0o700
+                    assert all((directory / name).stat().st_mode & 0o777 == 0o600 for name in names)
+                if kind != "master":
+                    derived = command("openssl", "pkey", "-in", str(directory / "signing-private.pem"),
+                                      "-pubout").stdout
+                    assert derived == original["signing-public.pem"]
+                if kind != "signing":
+                    bundle = original["master-key.pem"].decode("ascii").splitlines()
+                    assert bundle[0] == "-----BEGIN SUF2 AES-256 MASTER KEY-----"
+                    assert bundle[-1] == "-----END SUF2 AES-256 MASTER KEY-----"
+                    payload = base64.b64decode("".join(bundle[1:-1]), validate=True)
+                    assert len(payload) == 41 and payload[:9] == b"SUF2KMR1\1" and any(payload[9:])
+                refused = subprocess.run(args, env=environment, capture_output=True, text=True)
+                assert refused.returncode == 1 and refused.stdout == ""
+                assert "refusing to overwrite keys" in refused.stderr
+                assert all((directory / name).read_bytes() == value for name, value in original.items())
+
+            signing_only = work / f"{producer}-signing-keys"
+            original = {path.name: path.read_bytes() for path in signing_only.iterdir()}
+            subprocess.run([*prefix, "keygen", "--master-only", "--output", str(signing_only)],
+                           env=environment, check=True, stdout=subprocess.PIPE)
+            assert {path.name for path in signing_only.iterdir()} == {
+                "signing-private.pem", "signing-public.pem", "master-key.pem"}
+            assert all((signing_only / name).read_bytes() == value for name, value in original.items())
+
+            existing = work / f"{producer}-existing-master"
+            existing.mkdir(mode=0o700)
+            (existing / "master-key.pem").write_bytes(b"existing key")
+            refused = subprocess.run([*prefix, "keygen", "--output", str(existing)],
+                                     env=environment, capture_output=True, text=True)
+            assert refused.returncode == 1 and "refusing to overwrite keys" in refused.stderr
+            assert {path.name for path in existing.iterdir()} == {"master-key.pem"}
+            assert (existing / "master-key.pem").read_bytes() == b"existing key"
+            if os.name == "posix":
+                shared = work / f"{producer}-shared-directory"
+                shared.mkdir()
+                shared.chmod(0o755)
+                refused = subprocess.run([*prefix, "keygen", "--output", str(shared)],
+                                         env=environment, capture_output=True, text=True)
+                assert refused.returncode == 1 and "group or other access" in refused.stderr
+                assert shared.stat().st_mode & 0o777 == 0o755 and not list(shared.iterdir())
+                link_directory = work / f"{producer}-dangling-key"
+                link_directory.mkdir(mode=0o700)
+                (link_directory / "signing-public.pem").symlink_to(link_directory / "missing.pem")
+                refused = subprocess.run([*prefix, "keygen", "--output", str(link_directory)],
+                                         env=environment, capture_output=True, text=True)
+                assert refused.returncode == 1 and "refusing to overwrite keys" in refused.stderr
+                assert {path.name for path in link_directory.iterdir()} == {"signing-public.pem"}
+                assert (link_directory / "signing-public.pem").is_symlink()
+
+            directory = work / f"{producer}-all-keys"
+            key, public = directory / "signing-private.pem", directory / "signing-public.pem"
+            master_path = directory / "master-key.pem"
+            point = command("openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER").stdout[-65:]
+            master = base64.b64decode(master_path.read_text().splitlines()[1], validate=True)[9:]
+            master_raw.write_bytes(master)
+            pack("generated-keys.bin", image, image, signing_key=key, mode="all")
+
+        print(f"PASS: shared key generation, CLI syntax/help/diagnostics and {checks} package cases, "
               "current wire fields, decryption, OpenSSL signatures and overwrite checks")
     finally:
         shutil.rmtree(work)

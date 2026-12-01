@@ -4,7 +4,7 @@ on:
   push:
     tags:
       # Tag filters are globs, not regular expressions. This matches any
-      # vX.Y.Z-looking tag; resolve-release-version.sh rejects the rest.
+      # vX.Y.Z-looking tag; release_version.py rejects the rest.
       - "v[0-9]*.[0-9]*.[0-9]*"
   workflow_dispatch:
     inputs:
@@ -35,7 +35,7 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -eu
-          VERSION=$(tools/release/resolve-release-version.sh "$TAG")
+          VERSION=$(python3 tools/release/release_version.py "$TAG")
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
@@ -48,6 +48,13 @@ jobs:
     name: Host validation
     needs: version
     uses: ./.github/workflows/host-validation.yml
+
+  firmware-packages:
+    name: Signed demo firmware
+    needs: [version, firmware-validation, host-validation]
+    uses: ./.github/workflows/release-firmware.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   dotnet-packages:
     name: .NET app
@@ -73,7 +80,7 @@ jobs:
 
       - name: Build wheel
         env:
-          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.version.outputs.version }}
+          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SUF2: ${{ needs.version.outputs.version }}
         run: python -m pip wheel --no-deps host/python --wheel-dir dist
 
       - name: Verify installed wheel
@@ -81,13 +88,10 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -eu
-          python tools/release/check_python_wheel.py dist/*.whl
+          python tests/release/check_python_wheel.py dist/*.whl
           python -m venv build/wheel-check
           build/wheel-check/bin/pip install dist/*.whl
-          cd build
-          wheel-check/bin/suf2 --help > /dev/null
-          wheel-check/bin/python -c \
-            "import os; from importlib.metadata import version; assert version('suf2-host') == os.environ['VERSION']"
+          build/wheel-check/bin/python tests/release/check_installed_wheel.py --version "$VERSION"
 
       - name: Checksum wheel
         working-directory: dist
@@ -118,13 +122,7 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          set -eu
-          site="build/suf2-dashboard-v$VERSION"
-          python3 host/direct/dashboard_site.py build --output "$site" --version "$VERSION"
-          python3 host/direct/dashboard_site.py verify --output "$site" --version "$VERSION"
-          mkdir dist
-          (cd build && zip -qr "../dist/suf2-dashboard-v$VERSION.zip" "suf2-dashboard-v$VERSION")
-          (cd dist && sha256sum "suf2-dashboard-v$VERSION.zip" > SHA256SUMS-dashboard.txt)
+          python3 tools/release/package_artifacts.py dashboard --version "$VERSION"
 
       - name: Upload dashboard archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -135,7 +133,7 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: [version, firmware-validation, host-validation, dotnet-packages, python-package, dashboard-package]
+    needs: [version, firmware-validation, host-validation, firmware-packages, dotnet-packages, python-package, dashboard-package]
     # A manual run is a rehearsal; only a pushed tag publishes.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -176,4 +174,4 @@ jobs:
           body: |
             Host tools for packing SUF2 images: the Python wheel, standalone .NET UI/CLI builds and an offline copy of the dashboard. All producers target the current draft profile with mandatory signing and optional transit encryption. Each archive has a `SHA256SUMS` file next to it.
 
-            **No loader binaries are attached.** A SUF2 loader embeds the keys it trusts and the product ID it accepts, so every product must build its own loader from this tag with its own keys. See `docs/deployment/releasing.md`.
+            Board-specific firmware archives contain signing-only demo loaders and matching signed blink updates. These trust the release public key, not the dashboard's public development key, and contain no AES master keys. They demonstrate the workflow; they are not production-ready or hardware-validated. Products must build and qualify their own trust configuration. See `docs/deployment/releasing.md`.

@@ -4,14 +4,12 @@ The host tools include a Python CLI, a .NET Avalonia desktop app with CLI mode,
 and a browser dashboard. The .NET desktop UI embeds the same local dashboard
 assets as the browser version. Its UI therefore uses the dashboard's region
 manifest and optional encryption implementation. The .NET CLI is an independent
-implementation of the same current draft profile.
+implementation of the same current region-table profile.
 
-The Python CLI, .NET CLI and dashboard use the current region-table draft and
-support optional package encryption. These runnable
-prototypes are not proof of full draft conformance or platform assurance. See the
-[specification](../docs/spec/suf2-specification.md) and
-[prototype support](../docs/status.md) for the contract and implementation
-status.
+The Python CLI, .NET CLI and dashboard support optional package encryption.
+The [specification](../docs/spec/suf2-specification.md) defines the contract;
+[project status](../docs/status.md) records implementation compatibility,
+evidence and release availability.
 
 All three packers use provisioned numeric key IDs and printable product
 names. Tests cover selected producer and interoperability behavior,
@@ -23,18 +21,15 @@ not the complete receiver/platform catalogue.
 | [dotnet/](dotnet/) | Avalonia desktop app using the Direct Dashboard, plus its existing .NET CLI |
 | [direct/](direct/) | Static browser dashboard, deployable to GitHub Pages |
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
-| [../tools/keys/](../tools/keys/README.md) | Optional local test-key generation |
 
 Python and the .NET CLI accept BIN, Intel HEX and little-endian ELF32/ELF64;
-all produce the current profile. The dashboard also accepts ordinary UF2 input. The current
-host implementations are prototypes; see the support status before relying on
-any profile for a product.
-Authentication is mandatory.
-No tool offers an unsigned option.
+all produce the current profile. The dashboard also accepts ordinary UF2 input.
+Authentication is mandatory; no tool offers an unsigned option.
 
-Open the [public dashboard](https://djwinter29-oss.github.io/suf2/) to try
+Use the [local dashboard launcher](#running-from-the-source-tree) to try
 browser packing with the bundled public demo signing key, or select your own
-key locally.
+key locally. The root README links to the hosted dashboard when it is
+available.
 
 ## Running from the source tree
 
@@ -43,22 +38,24 @@ Each script works from any directory and needs no install step:
 | Script | Runs |
 | --- | --- |
 | `tools/host/run_python.sh ARGS` | the Python CLI (needs the `cryptography` package) |
-| `tools/host/run_dotnet.sh [ARGS]` | the .NET Avalonia dashboard with no arguments, or the CLI; builds it first if sources changed |
+| `tools/host/run_dotnet.sh [ARGS]` | the .NET Avalonia dashboard with no arguments, or the CLI; runs an incremental MSBuild build first |
 | `tools/host/run_dashboard.sh [PORT]` | serves a temporary dashboard copy with its Git-derived version at `http://127.0.0.1:8000/` |
-| `tools/host/run_tests.sh` | every check listed under [Checks](#checks) |
+| `tests/runner/run_host_tests.sh` | every check listed under [Checks](#checks) |
 
 ## Shared CLI syntax
 
-The [common CLI user guide](cli.md) owns Python/.NET commands, options, defaults,
-packaging examples, encryption and build/CI behavior. Runtime installation and
-checks remain in the [Python](python/README.md) and [.NET](dotnet/README.md)
+The [common CLI user guide](../docs/cli.md) owns Python/.NET commands, options, defaults,
+packaging examples, encryption and build/CI behavior.
+Both CLIs also provide [local test-key generation](../docs/cli.md#generate-local-test-keys)
+with `suf2 keygen --output DIRECTORY`.
+Runtime installation and checks remain in the [Python](python/README.md) and [.NET](dotnet/README.md)
 READMEs.
 
 ## Image conversion
 
 All producers preserve included addresses and sparse regions without silent
 rebasing, gap filling or discarded loaded bytes. See the
-[CLI conversion rules](cli.md#input-conversion-and-address-policy) or the
+[CLI conversion rules](../docs/cli.md#input-conversion-and-address-policy) or the
 [dashboard guide](direct/README.md#build-a-package) for accepted inputs,
 explicit filling and implementation limits.
 
@@ -78,14 +75,15 @@ can read the selected key: trust the exact deployed version, and prefer an
 offline CLI or protected signer for production. GitHub Pages supplies hosting,
 not a trusted signing service.
 
-## Current limits
+## Security and qualification boundaries
 
-These are runnable prototypes, not security-reviewed production tools.
 All producers support optional transit encryption using the current
 [cryptographic construction](../docs/spec/suf2-specification.md#7-cryptographic-construction):
 a dedicated master key and fresh salt, not the legacy direct-AES fixture.
 No encrypted-producer conformance is claimed; deployment-specific salt-collision
-risk and key provisioning still need assessment.
+risk and key provisioning still need assessment. These details do not establish
+full format conformance or platform assurance; see
+[project status](../docs/status.md).
 
 Key rotation, certificate trust-chain validation, remote signing, deployment
 to devices and GitHub release automation are not part of these packers.
@@ -95,11 +93,12 @@ to devices and GitHub release automation are not part of these packers.
 ```sh
 PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 dotnet test host/dotnet/suf2.slnx -c Release
-python host/dotnet/selfcheck.py
+python tests/host/check_cli_interop.py
+npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
 
-Run these from the repository root, or run `tools/host/run_tests.sh`, which skips
+Run these from the repository root, or run `tests/runner/run_host_tests.sh`, which skips
 .NET or the dashboard if `dotnet` or `npm` is missing. CLI interoperability checks
 exercise BIN, HEX, ELF32 and ELF64 conversion and independently verify signed
 metadata. The .NET self-check compares both CLIs, independently decrypts their

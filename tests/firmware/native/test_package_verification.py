@@ -44,35 +44,6 @@ class PackageVerification(unittest.TestCase):
         self.assertTrue(result.stderr)
         self.assertEqual(result.stdout, "")
 
-    def test_reference_producer_validates_signing_ids_before_creating_output(self):
-        from cryptography.hazmat.primitives import serialization
-
-        root = Path(__file__).resolve().parents[3]
-        public = serialization.load_pem_public_key((root / "secret/signing-public.pem").read_bytes())
-        public_hex = public.public_bytes(
-            serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint).hex()
-        image = self.directory / "image.bin"
-        image.write_bytes(b"firmware")
-        for key_id in (0, -1, 1 << 32, 1, 0xFFFFFFFF):
-            with self.subTest(key_id=key_id):
-                output = self.directory / f"reference-{key_id}.suf2"
-                result = subprocess.run(
-                    [sys.executable, str(root / "tools/firmware/suf2_region_pack.py"),
-                     "--region", f"0x1000:{image}", "--key", str(root / "secret/signing-private.pem"),
-                     "--key-id", str(key_id), "--output", str(output)],
-                    capture_output=True, text=True)
-                if key_id <= 0 or key_id > 0xFFFFFFFF:
-                    self.assertNotEqual(result.returncode, 0)
-                    self.assertIn("signing-key ID", result.stderr)
-                    self.assertEqual(result.stdout, "")
-                    self.assertFalse(output.exists())
-                else:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    verified = self.run_package(output.read_bytes(), master=False, signing_id=key_id,
-                                                public_key=public_hex,
-                                                extra=("--product", "suf2 demo", "--base", "0x1000"))
-                    self.assertEqual(verified.returncode, 0, verified.stderr)
-
     def test_python_cli_current_profile_packages_verify_with_portable_library(self):
         from cryptography.hazmat.primitives import serialization
 
@@ -91,6 +62,7 @@ class PackageVerification(unittest.TestCase):
             return ":" + (record + bytes([-sum(record) % 256])).hex() + "\n"
 
         for regions in (1, 2, 8):
+            signing_id = 0xFFFFFFFF if regions == 2 else 1
             image = self.directory / "image.hex"
             image.write_text("".join(hex_record(0x1000 + index * 0x100, 0, b"abcd")
                                      for index in range(regions)) + hex_record(0, 1))
@@ -100,7 +72,7 @@ class PackageVerification(unittest.TestCase):
                     command = [sys.executable, "-m", "suf2", "pack",
                                "--input", str(image), "--output", str(output),
                                "--key", str(root / "secret/signing-private.pem"),
-                               "--product", "suf2 demo", "--key-id", "1",
+                               "--product", "suf2 demo", "--key-id", str(signing_id),
                                "--family", "0x12345678", "--base", "0x1000",
                                "--security-version", "42", "--creator", "python-native",
                                "--encrypt", mode]
@@ -110,7 +82,7 @@ class PackageVerification(unittest.TestCase):
                     self.assertEqual(packed.returncode, 0, packed.stderr)
                     package = output.read_bytes()
                     policy = ("--product", "suf2 demo", "--base", "0x1000")
-                    result = self.run_package(package, signing_id=1, master_id=1,
+                    result = self.run_package(package, signing_id=signing_id, master_id=1,
                                               public_key=public_hex, extra=policy)
                     if regions > MAX_REGIONS:
                         self.assert_rejected(result)
@@ -118,13 +90,21 @@ class PackageVerification(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertEqual(json.loads(result.stdout),
                                      {"verify": "OK", "regions": regions, "image_bytes": regions * 4})
+                    mutations = [
+                        offset + 76 for offset in range(0, len(package), 512)
+                        if not struct.unpack_from("<I", package, offset + 36)[0] & 2
+                    ]
                     if mode != "none":
-                        changed = bytearray(package)
-                        offset = next(offset for offset in range(0, len(changed), 512)
-                                      if struct.unpack_from("<I", changed, offset + 36)[0] & 1)
-                        changed[offset + 60] ^= 1
-                        self.assert_rejected(self.run_package(
-                            changed, signing_id=1, master_id=1, public_key=public_hex, extra=policy))
+                        mutations.append(next(
+                            offset + 60 for offset in range(0, len(package), 512)
+                            if struct.unpack_from("<I", package, offset + 36)[0] & 1))
+                    for offset in mutations:
+                        with self.subTest(mutation_offset=offset):
+                            changed = bytearray(package)
+                            changed[offset] ^= 1
+                            self.assert_rejected(self.run_package(
+                                changed, signing_id=signing_id, master_id=1,
+                                public_key=public_hex, extra=policy))
 
     def test_frozen_packages_verify_every_region_without_boot_or_install_results(self):
         for vector in FIXTURE["vectors"]:
@@ -138,31 +118,6 @@ class PackageVerification(unittest.TestCase):
                     "verify": "OK", "regions": len(vector["regions"]),
                     "image_bytes": sum(len(bytes.fromhex(r["plaintext_hex"])) for r in vector["regions"])
                 })
-
-    def test_supported_region_count_boundaries_verify_frozen_packages(self):
-        supported = [v for v in FIXTURE["vectors"] if len(v["regions"]) <= MAX_REGIONS]
-        if not supported:
-            self.skipTest("build supports none of the frozen region-count fixtures")
-        for vector in (next(v for v in supported if len(v["regions"]) == 1),
-                       max(supported, key=lambda v: len(v["regions"]))):
-            with self.subTest(vector=vector["name"]):
-                result = self.run_vector(vector)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertEqual(json.loads(result.stdout)["regions"], len(vector["regions"]))
-
-    def test_changed_plaintext_in_each_image_block_is_rejected_by_package_verification(self):
-        supported = [v for v in FIXTURE["vectors"] if len(v["regions"]) <= MAX_REGIONS]
-        if not supported:
-            self.skipTest("build supports none of the frozen region-count fixtures")
-        vector = max(supported, key=lambda v: len(v["regions"]))
-        original = bytes.fromhex(vector["package_hex"])
-        baseline = self.run_vector(vector, original)
-        self.assertEqual(baseline.returncode, 0, baseline.stderr)
-        for block_index in range(1, len(original) // 512):
-            with self.subTest(block_index=block_index):
-                package = bytearray(original)
-                package[block_index * 512 + 76] ^= 1
-                self.assert_rejected(self.run_vector(vector, package))
 
     def test_package_block_count_boundaries_and_indices_are_enforced(self):
         vector = next(v for v in FIXTURE["vectors"] if v["name"] == "signed-short")

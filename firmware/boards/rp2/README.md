@@ -7,7 +7,7 @@ This is a development demo of the draft SUF2 profile, not a production-ready
 secure-boot solution. RP2040 has no hardware secure boot; this RP2350 demo
 does not enable hardware secure boot or provision OTP. Protecting the loader
 and its trusted keys is a separate platform responsibility. See the
-[security limits](../../README.md#security-limits).
+[security limits](../../README.md#before-using-this-in-a-product).
 
 ## 1. Build the two images
 

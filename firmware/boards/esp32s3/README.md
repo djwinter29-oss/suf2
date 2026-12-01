@@ -7,7 +7,8 @@ then drag a signed blink application onto **SUF2BOOT**.
 This is a development demo, not a production-ready secure-boot solution. It does
 not enable hardware secure boot or flash encryption, disable ROM download/debug
 access, or burn eFuses. Package authentication does not protect a replaceable
-loader or its trusted keys. See the [security limits](../../README.md#security-limits).
+loader or its trusted keys. See the
+[security limits](../../README.md#before-using-this-in-a-product).
 
 ## 1. Build the two images
 
@@ -18,7 +19,7 @@ You need:
 - UART access for provisioning, logs and blink's update command.
 - Native USB OTG access for SUF2BOOT: GPIO19 is D-, GPIO20 is D+. A USB-UART-only
   connector cannot expose the update drive.
-- CMake 3.16+, Ninja, Python with `cryptography`, and the ESP-IDF tools.
+- CMake 3.16+, Ninja, Python 3.10+ with `cryptography`, and the ESP-IDF tools.
 
 Run these commands from the repository root:
 
@@ -129,10 +130,10 @@ complete native BIN, not a merged flash image, ELF, or flat ELF/HEX conversion.
 For example, with the development settings:
 
 ```sh
-python3 tools/firmware/suf2_region_pack.py \
-  --region 0x42000000:build/esp32s3/blink/blink.bin \
+tools/host/run_python.sh pack \
+  --input build/esp32s3/blink/blink.bin --base 0x42000000 \
   --output my-blink.suf2 --key secret/signing-private.pem --key-id 1 \
-  --product SUF2ESP32S3 --family 0xc47e5767
+  --product SUF2ESP32S3 --family 0xc47e5767 --creator suf2-firmware
 ```
 
 Both stages accept exactly one region at that window base. This experimental

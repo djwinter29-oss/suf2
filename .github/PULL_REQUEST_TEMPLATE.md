@@ -17,7 +17,7 @@
 
 ## Testing
 
-<!-- List the commands/suites you ran, e.g. tools/host/run_tests.sh,
+<!-- List the commands/suites you ran, e.g. tests/runner/run_host_tests.sh,
      tools/firmware/build.sh --test-only, tools/firmware/build.sh all,
      or tests/runner/syntax-check-shell.sh. -->
 <!-- Note checks you could NOT run. Distinguish simulation and flash dry runs
@@ -25,7 +25,7 @@
 
 ## Checklist
 
-- [ ] I checked the relevant [SUF2 documentation](../docs/README.md)
+- [ ] I checked the relevant docs using the [README source-of-truth map](../README.md#documentation-sources-of-truth)
 - [ ] Docs were updated to match behavior changes
 - [ ] No unrelated changes are included
 - [ ] No private keys or other secrets are included

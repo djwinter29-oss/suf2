@@ -46,7 +46,7 @@ if (SUF2_MAX_PACKAGE_BLOCKS LESS 2 OR SUF2_MAX_PACKAGE_BLOCKS GREATER 4294967295
     message(FATAL_ERROR "SUF2_MAX_PACKAGE_BLOCKS must fit in the receiver's uint32_t capacity")
 endif()
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 
 # ---- Flash layout ----------------------------------------------------------
 #
@@ -125,14 +125,14 @@ if (SUF2_PRODUCTION)
         --forbid-dir "${_shared}" --forbid-dir "${SUF2_REPO_DIR}/host/shared")
 endif()
 execute_process(
-    COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/tools/firmware/suf2_keys_header.py"
+    COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_keys_header.py"
             --output "${SUF2_GENERATED_DIR}/suf2_keys.h" ${_keys_args} ${_keys}
     RESULT_VARIABLE _rc ERROR_VARIABLE _err)
 if (NOT _rc EQUAL 0)
     message(FATAL_ERROR "SUF2: could not build the trusted key table:\n${_err}")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${SUF2_REPO_DIR}/tools/firmware/suf2_keys_header.py")
+    "${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_keys_header.py")
 foreach (_entry ${_keys})
     string(REGEX REPLACE "^[0-9]+:" "" _entry_path "${_entry}")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_entry_path}")
@@ -141,7 +141,7 @@ list(LENGTH SUF2_DECRYPTION_KEYS _master_key_count)
 if (_master_key_count GREATER 1)
     message(FATAL_ERROR "RP2 supports at most one SUF2_DECRYPTION_KEYS ID:PATH entry")
 endif()
-include("${SUF2_REPO_DIR}/tools/firmware/suf2_decryption_keys.cmake")
+include("${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_decryption_keys.cmake")
 list(LENGTH SUF2_DECRYPTION_KEYS _master_key_count)
 
 configure_file("${SUF2_RP2_DIR}/suf2_board_config.h.in" "${SUF2_GENERATED_DIR}/suf2_board_config.h")
@@ -204,14 +204,15 @@ function(suf2_rp2_add_app TARGET)
         if (SUF2_PRODUCTION)
             message(FATAL_ERROR "Do not pack with SUF2_SIGNING_KEY in a production build; sign releases offline")
         endif()
-        set(packer "${SUF2_REPO_DIR}/tools/firmware/suf2_region_pack.py")
-        set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${SUF2_SIGNING_KEY}" "${packer}")
+        file(GLOB packer_sources CONFIGURE_DEPENDS "${SUF2_REPO_DIR}/host/python/src/suf2/*.py")
+        set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${SUF2_SIGNING_KEY}" ${packer_sources})
         add_custom_command(TARGET ${TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E rm -f "${out}"
-            COMMAND ${Python3_EXECUTABLE} "${packer}"
-                --region "${SUF2_APP_BASE}:${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.bin"
+            COMMAND ${CMAKE_COMMAND} -E env "PYTHONPATH=${SUF2_REPO_DIR}/host/python/src"
+                ${Python3_EXECUTABLE} -m suf2 pack
+                --input "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.bin" --base "${SUF2_APP_BASE}"
                 --output "${out}" --key "${SUF2_SIGNING_KEY}" --key-id "${SUF2_SIGNING_KEY_ID}"
-                --product "${_name}" --family ${SUF2_FAMILY_ID_VALUE}
+                --product "${_name}" --family ${SUF2_FAMILY_ID_VALUE} --creator suf2-firmware
             COMMENT "Packing ${TARGET}.suf2"
             BYPRODUCTS "${out}"
             VERBATIM)

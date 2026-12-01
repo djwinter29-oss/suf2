@@ -10,6 +10,7 @@ internal sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Title = $"SUF2 {AppVersion.Display}";
         _dashboardServer = new DashboardServer(Path.Combine(AppContext.BaseDirectory, "web"));
         var webView = this.FindControl<NativeWebView>("DashboardWebView")
             ?? throw new InvalidOperationException("The dashboard WebView is missing from the main window.");

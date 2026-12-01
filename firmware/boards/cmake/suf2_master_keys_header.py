@@ -14,7 +14,7 @@ from pathlib import Path
 from suf2_keys_header import is_under
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "host/python/src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "host/python/src"))
 from suf2.keys import load_master_key as load_key
 
 
