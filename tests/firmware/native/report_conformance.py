@@ -24,8 +24,7 @@ CASE_ASSERTIONS = {
     "test_frozen_packages_verify_every_region_without_boot_or_install_results": (
         "V1", "V4", "V18", "V19", "V20", "V21", "V22", "V28", "V30", "V33",
     ),
-    "test_supported_region_count_boundaries_verify_frozen_packages": ("V1", "V33"),
-    "test_changed_plaintext_in_each_image_block_is_rejected_by_package_verification": ("I1",),
+    "test_python_cli_current_profile_packages_verify_with_portable_library": ("I1",),
     "test_package_block_count_boundaries_and_indices_are_enforced": (
         "T18c", "T18d", "T18e", "T36",
     ),

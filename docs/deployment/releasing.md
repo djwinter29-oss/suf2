@@ -140,9 +140,15 @@ dependency. Changes to dependencies must include a notice review.
 
 Workflow YAML keeps job wiring, setup, permissions and secret bindings. Release
 orchestration lives in [package_artifacts.py](../../tools/release/package_artifacts.py)
-for .NET/dashboard archives and
-[firmware_release.py](../../tools/release/firmware_release.py) for firmware
-public-key derivation, host-CLI signing and archives. Validation commands live
+for all release archives, using its `dotnet`, `dashboard` and `firmware`
+subcommands. [firmware_release.py](../../tools/release/firmware_release.py) handles
+only public-key derivation and host-CLI signing; archiving does not receive the
+private signing key. Version resolution and archive/publication validation
+share [release_version.py](../../tools/release/release_version.py); run
+`python3 tools/release/release_version.py v1.2.3` to resolve a tag locally.
+Only final `vMAJOR.MINOR.PATCH` tags without leading zeroes or extra text are
+accepted. Python tools import the validator directly, without invoking Bash.
+Validation commands live
 under [tests/release/](../../tests/release/) and
 [tests/firmware/](../../tests/firmware/); both publishing workflows reuse the
 [release gate](../../tools/release/require_release_checks.py) with `--published`

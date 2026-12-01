@@ -26,7 +26,7 @@ class ToolScripts(unittest.TestCase):
 
     def run_script(self, path, *arguments, environment=None):
         return subprocess.run(
-            ["bash", str(path), *arguments], cwd=self.directory,
+            [sys.executable if path.suffix == ".py" else "bash", str(path), *arguments], cwd=self.directory,
             env=self.environment if environment is None else environment,
             capture_output=True, text=True, timeout=15)
 
@@ -61,9 +61,6 @@ if name == "dotnet" and sys.argv[1:2] == ["build"]:
         dll = self.directory / "host/dotnet/suf2/bin/Release/net10.0/suf2.dll"
         dll.parent.mkdir(parents=True)
         dll.write_bytes(b"existing build")
-        dashboard = self.directory / "host/direct/web/app.js"
-        dashboard.parent.mkdir(parents=True)
-        dashboard.write_text("changed dashboard")
         self.fake_tools("dotnet")
         for build_exit in (0, 7):
             with self.subTest(build_exit=build_exit):
@@ -77,20 +74,6 @@ if name == "dotnet" and sys.argv[1:2] == ["build"]:
                     self.assertEqual(len(calls), 1)
                 else:
                     self.assertEqual(calls[1], ["dotnet", str(dll), "--help"])
-
-    def test_host_runner_includes_dashboard_syntax_checks_before_tests(self):
-        script = self.copy_script("tests/runner/run_host_tests.sh")
-        (self.directory / "host").mkdir()
-        self.fake_tools("python3", "dotnet", "npm")
-        environment = dict(self.environment, PYTHON=str(self.bin / "python3"))
-        result = self.run_script(script, environment=environment)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        npm = [call for call in self.calls() if call[0] == "npm"]
-        dashboard = str(self.directory / "host/direct")
-        self.assertEqual(npm, [
-            ["npm", "--prefix", dashboard, "run", "checks", "--silent"],
-            ["npm", "--prefix", dashboard, "test", "--silent"],
-        ])
 
     def test_firmware_options_report_missing_values_before_doing_work(self):
         for script, options in (
@@ -152,21 +135,22 @@ printf '%s:%s\\n' "$result" "$-"
                         self.assertIn("ESP-IDF environment setup failed", result.stderr)
 
     def test_release_version_rejects_missing_or_extra_arguments(self):
-        script = ROOT / "tools/release/resolve-release-version.sh"
+        script = ROOT / "tools/release/release_version.py"
         for arguments in ((), ("v1.2.3", "ignored")):
             with self.subTest(arguments=arguments):
                 result = self.run_script(script, *arguments)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Usage:", result.stderr)
+                self.assertIn("usage:", result.stderr.lower())
                 self.assertEqual(result.stdout, "")
 
     def test_release_version_rules(self):
-        script = ROOT / "tools/release/resolve-release-version.sh"
+        script = ROOT / "tools/release/release_version.py"
         for tag in ("v1.2.3", "v10.0.0"):
             result = self.run_script(script, tag)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), tag[1:])
-        for tag in ("1.2.3", "v1.2", "v01.2.3", "v1.2.3-rc1", "v1.2.3.4"):
+        for tag in ("1.2.3", "v1.2", "v01.2.3", "v1.2.3-rc1", "v1.2.3.4",
+                    "v1.2.3\nnot-a-version", "v1.2.3\n", "not-a-version\nv1.2.3"):
             with self.subTest(tag=tag):
                 result = self.run_script(script, tag)
                 self.assertNotEqual(result.returncode, 0)

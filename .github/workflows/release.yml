@@ -4,7 +4,7 @@ on:
   push:
     tags:
       # Tag filters are globs, not regular expressions. This matches any
-      # vX.Y.Z-looking tag; resolve-release-version.sh rejects the rest.
+      # vX.Y.Z-looking tag; release_version.py rejects the rest.
       - "v[0-9]*.[0-9]*.[0-9]*"
   workflow_dispatch:
     inputs:
@@ -35,7 +35,7 @@ jobs:
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -eu
-          VERSION=$(tools/release/resolve-release-version.sh "$TAG")
+          VERSION=$(python3 tools/release/release_version.py "$TAG")
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 

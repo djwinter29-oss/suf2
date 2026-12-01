@@ -74,7 +74,7 @@ copies or another format-summary file.
 - `tools/host/`: `run_python.sh`, `run_dotnet.sh`, and `run_dashboard.sh`.
 - `firmware/boards/cmake/`: shared board CMake support and internal key-header generators.
 - `tools/firmware/`: build/flash scripts; sourced ESP-IDF setup lives under `lib/`.
-- `tools/release/`: release version resolution, notice generation and publication gates.
+- `tools/release/`: release version resolution, artifact packaging, notice generation and publication gates.
 - `tests/`: Bash entry points under `runner/`, release artifact checks under `release/`
   and firmware system checks under `firmware/`. Firmware
   resource probes, reports and reporter tests belong in `tests/firmware/resources/`.

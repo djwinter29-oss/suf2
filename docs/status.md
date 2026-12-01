@@ -46,7 +46,7 @@ Authentication is mandatory. Python output is checked by the portable receiver;
 encryption modes, with optional native C verification. Wider qualification
 and full conformance remain open work.
 
-Python and .NET now share [CLI syntax](../host/cli.md),
+Python and .NET now share [CLI syntax](cli.md),
 including an optional leading `--cli`, matching help, argument diagnostics,
 defaults and success summaries. File-format and crypto failure details may
 differ between implementations. With no arguments, Python shows help while

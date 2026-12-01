@@ -7,11 +7,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
 from urllib.parse import quote
+
+from release_version import version_from_tag
 
 
 def require_successful_run(repository: str, workflow: str, sha: str, tag: str | None = None,
@@ -66,9 +67,7 @@ def main() -> int:
     try:
         version = None
         if arguments.published:
-            resolver = Path(__file__).resolve().with_name("resolve-release-version.sh")
-            version = subprocess.run(["bash", str(resolver), arguments.tag], check=True,
-                                     capture_output=True, text=True).stdout.strip()
+            version = version_from_tag(arguments.tag)
             release = subprocess.run(
                 ["gh", "release", "view", arguments.tag, "--repo", repository,
                  "--json", "isDraft,isPrerelease"], check=True, capture_output=True, text=True)

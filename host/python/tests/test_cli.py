@@ -143,7 +143,8 @@ class CliTests(unittest.TestCase):
             numeric[numeric.index("--family") + 1] = value
             with self.assertRaisesRegex(ValueError, "Invalid family value"):
                 parse(numeric)
-        for extra in (["--key-id", "0"], ["--family", "-1"], ["--family", "4294967296"],
+        for extra in (["--key-id", "0"], ["--key-id", "-1"], ["--key-id", "4294967296"],
+                      ["--family", "-1"], ["--family", "4294967296"],
                       ["--product", "too long name"], ["--creator", "a" * 16],
                       ["--security-version", "4294967296"], ["--timestamp", "18446744073709551616"],
                       ["--encrypt", "all"], ["--master-key", "key.pem"],

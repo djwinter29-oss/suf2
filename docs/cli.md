@@ -5,9 +5,9 @@ firmware into authenticated `.suf2` packages. Use either in a local build or CI
 pipeline, then copy the package to a compatible SUF2-aware receiver using the
 usual UF2-style workflow. Ordinary UF2 loaders cannot install SUF2 packages.
 
-This guide owns shared CLI usage. See the [Python README](python/README.md) or
-[.NET README](dotnet/README.md) for installation, runtime requirements and
-implementation checks. The [project status](../docs/status.md) records current
+This guide owns shared CLI usage. See the [Python README](../host/python/README.md) or
+[.NET README](../host/dotnet/README.md) for installation, runtime requirements and
+implementation checks. The [project status](status.md) records current
 compatibility and evidence.
 
 ## Choose an entry point
@@ -31,7 +31,7 @@ where it was installed locally. Without activation, replace `python` with
 `.venv/bin/python` on POSIX or `.\.venv\Scripts\python.exe` on Windows.
 The `suf2` console command requires the venv or user scripts directory on `PATH`;
 `python -m suf2` selects the Python runtime explicitly. See
-[Python installation](python/README.md) for venv, user-local and source-tree
+[Python installation](../host/python/README.md) for venv, user-local and source-tree
 instructions.
 
 Replace one entry point with another without changing `ARGS`. One optional
@@ -135,7 +135,7 @@ These are the current CLI input rules, not a definition of the wire format:
   Segment bounds and `filesz <= memsz` are checked; BSS is not synthesized.
   Extended program-header counts are unsupported.
 
-The CLIs do not accept UF2 input; use the [dashboard](direct/README.md) for its
+The CLIs do not accept UF2 input; use the [dashboard](../host/direct/README.md) for its
 ordinary-UF2 conversion support.
 
 All loaded bytes are included at their original addresses. Overlaps fail even
@@ -247,6 +247,6 @@ build-system value such as `SOURCE_DATE_EPOCH`.
 | Cannot read input/keys or create output | Check paths and permissions, the output parent directory, and whether the output already exists |
 | Package builds but the receiver rejects it | Check product, family, provisioned key IDs, authorized addresses and receiver resource limits against the board/product configuration |
 
-The [specification](../docs/spec/suf2-specification.md) owns the exact format
+The [specification](spec/suf2-specification.md) owns the exact format
 and cryptographic construction. Packaging success is not full conformance,
 hardware validation, platform secure boot or anti-rollback enforcement.

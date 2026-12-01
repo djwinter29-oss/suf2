@@ -95,7 +95,7 @@ jobs:
           BOARD: ${{ matrix.board }}
           VERSION: ${{ inputs.version }}
         run: |
-          python3 tools/release/firmware_release.py archive \
+          python3 tools/release/package_artifacts.py firmware \
             --board "$BOARD" --version "$VERSION" --build-dir "build/$BOARD" \
             --public-key "$RUNNER_TEMP/suf2-release-public.pem" --output-dir dist
 

@@ -1,7 +1,7 @@
 # Python CLI
 
 The Python implementation is CLI-only. See the common
-[CLI user guide](../cli.md) for commands, options, image conversion, signing,
+[CLI user guide](../../docs/cli.md) for commands, options, image conversion, signing,
 encryption and build/CI usage.
 
 ## Install in a virtual environment (recommended)

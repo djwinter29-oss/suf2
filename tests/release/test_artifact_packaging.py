@@ -120,11 +120,11 @@ class ArtifactPackaging(unittest.TestCase):
                 (build / "blink.suf2").write_bytes(b"signed package fixture")
                 (build / "signing-private.pem").write_text("must not be copied")
                 output = self.directory / "dist"
-                with patch.object(firmware, "ROOT", repo), patch.object(firmware, "validate_version"), \
+                with patch.object(artifacts, "ROOT", repo), patch.object(artifacts, "validate_version"), \
                         patch.object(firmware, "package_settings", return_value=settings):
-                    archive = firmware.archive_firmware(build, board, "1.2.3", public, output)
+                    archive = artifacts.package_firmware(build, board, "1.2.3", public, output)
                     with self.assertRaisesRegex(ValueError, "existing archive"):
-                        firmware.archive_firmware(build, board, "1.2.3", public, output)
+                        artifacts.package_firmware(build, board, "1.2.3", public, output)
                 with ZipFile(archive) as package:
                     names = package.namelist()
                     self.assertIn(loader, names)

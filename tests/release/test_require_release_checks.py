@@ -6,11 +6,13 @@ import os
 from contextlib import ExitStack
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import call, patch
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools/release"))
 spec = importlib.util.spec_from_file_location(
     "require_release_checks", ROOT / "tools/release/require_release_checks.py")
 gate = importlib.util.module_from_spec(spec)
@@ -85,14 +87,13 @@ class ReleaseChecks(unittest.TestCase):
         self.sleep.assert_not_called()
 
     def test_tag_selection_ignores_other_commits_events_and_branches(self):
-        self.api.return_value = response(
-            dict(self.passed_run, head_branch="v1.2.3"),
-            dict(self.passed_run, run_number=11),
-            dict(self.passed_run, run_number=12, head_sha="b" * 40, head_branch="v1.2.3"),
-            dict(self.passed_run, run_number=13, event="workflow_dispatch", head_branch="v1.2.3"),
-            dict(self.passed_run, run_number=14, event="pull_request", head_branch="v1.2.3"),
-        )
-        gate.require_successful_run(REPOSITORY, "release.yml", SHA, "v1.2.3", wait_seconds=60)
+        tagged = dict(self.passed_run, head_branch="v1.2.3")
+        for field, value in (("head_sha", "b" * 40), ("head_branch", "main"),
+                             ("event", "workflow_dispatch"), ("event", "pull_request")):
+            with self.subTest(field=field, value=value):
+                self.api.return_value = response(
+                    tagged, dict(tagged, run_number=11, conclusion="failure", **{field: value}))
+                gate.require_successful_run(REPOSITORY, "release.yml", SHA, "v1.2.3", wait_seconds=60)
         self.sleep.assert_not_called()
         self.assertIn("Passed release.yml", self.output.getvalue())
 
@@ -115,7 +116,6 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_published_gate_emits_version_only_after_final_release_and_checks_pass(self):
         self.api.side_effect = [
-            subprocess.CompletedProcess([], 0, stdout="1.2.3\n"),
             subprocess.CompletedProcess([], 0, stdout=json.dumps({"isDraft": False, "isPrerelease": False})),
             subprocess.CompletedProcess([], 0, stdout=json.dumps({"sha": SHA})),
         ]
@@ -134,7 +134,6 @@ class ReleaseChecks(unittest.TestCase):
                          {"isDraft": False, "isPrerelease": True}):
             with self.subTest(metadata=metadata):
                 self.api.side_effect = [
-                    subprocess.CompletedProcess([], 0, stdout="1.2.3\n"),
                     subprocess.CompletedProcess([], 0, stdout=json.dumps(metadata)),
                 ]
                 with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPOSITORY}, clear=True), \

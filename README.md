@@ -134,7 +134,7 @@ Use your receiver's provisioned product, key ID, family and image address, not
 the illustrative values above.
 
 See the [Python setup guide](host/python/README.md) for virtual-environment
-setup and the [CLI guide](host/cli.md) for signing and encryption options.
+setup and the [CLI guide](docs/cli.md) for signing and encryption options.
 Publication availability is tracked in
 [project status](docs/status.md#distribution-and-automation);
 [source-tree instructions](host/README.md#running-from-the-source-tree) are
@@ -203,7 +203,7 @@ link to them instead of restating their detailed requirements.
 | Test fixtures, cases and expected results | [Conformance catalogue](docs/spec/conformance.md) |
 | SUF2-specific security rationale and limits | [Security design](docs/security/security-design.md) |
 | Receiver design and board integration | [Design guidelines](docs/implementers/design-guidelines.md) and [platform integration](docs/implementers/platform-integration.md) |
-| Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](host/cli.md) |
+| Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](docs/cli.md) |
 | Runtime setup and implementation-specific usage | [Host](host/README.md) and [firmware](firmware/README.md) guides |
 | Implementation compatibility, evidence and release availability | [Project status](docs/status.md) |
 | Release gates, packaging and publishing setup | [Release guide](docs/deployment/releasing.md) |

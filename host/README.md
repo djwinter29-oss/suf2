@@ -45,7 +45,7 @@ Each script works from any directory and needs no install step:
 
 ## Shared CLI syntax
 
-The [common CLI user guide](cli.md) owns Python/.NET commands, options, defaults,
+The [common CLI user guide](../docs/cli.md) owns Python/.NET commands, options, defaults,
 packaging examples, encryption and build/CI behavior. Runtime installation and
 checks remain in the [Python](python/README.md) and [.NET](dotnet/README.md)
 READMEs.
@@ -54,7 +54,7 @@ READMEs.
 
 All producers preserve included addresses and sparse regions without silent
 rebasing, gap filling or discarded loaded bytes. See the
-[CLI conversion rules](cli.md#input-conversion-and-address-policy) or the
+[CLI conversion rules](../docs/cli.md#input-conversion-and-address-policy) or the
 [dashboard guide](direct/README.md#build-a-package) for accepted inputs,
 explicit filling and implementation limits.
 
