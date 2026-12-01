@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [rp2040, rp2350, esp32s3]
+        board: [rp2040, rp2350, stm32h753, blackpill, esp32s3]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,10 +47,16 @@ jobs:
         run: python3 tools/release/firmware_release.py public-key --output "$RUNNER_TEMP/suf2-release-public.pem"
 
       - name: Fetch RP2 libraries
-        if: matrix.board != 'esp32s3'
+        if: matrix.board == 'rp2040' || matrix.board == 'rp2350'
         run: |
           git submodule update --init --depth 1 firmware/lib/mbedtls firmware/lib/pico-sdk
           git -C firmware/lib/pico-sdk submodule update --init --depth 1 lib/tinyusb
+
+      - name: Fetch STM32 libraries
+        if: matrix.board == 'stm32h753' || matrix.board == 'blackpill'
+        run: |
+          git submodule update --init --depth 1 firmware/lib/mbedtls firmware/lib/tinyusb \
+            firmware/lib/CMSIS_5 firmware/lib/cmsis_device_h7 firmware/lib/cmsis_device_f4
 
       - name: Install Arm GNU Toolchain
         if: matrix.board != 'esp32s3'

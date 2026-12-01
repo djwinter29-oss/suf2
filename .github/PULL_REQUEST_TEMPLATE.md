@@ -25,7 +25,7 @@
 
 ## Checklist
 
-- [ ] I checked the relevant docs using the [README source-of-truth map](../README.md#documentation-sources-of-truth)
+- [ ] I checked the relevant docs using the [documentation index](../docs/README.md)
 - [ ] Docs were updated to match behavior changes
 - [ ] No unrelated changes are included
 - [ ] No private keys or other secrets are included

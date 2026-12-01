@@ -1,0 +1,1 @@
+suf2_blackpill_add_loader(suf2_loader)

@@ -1,0 +1,47 @@
+# SUF2 documentation
+
+This index maps the documentation by audience and topic. The root
+[README](../README.md) is the project overview and quick-start; this page
+points to the authoritative documents for deeper design, implementation and
+release details.
+
+## Choose a reading path
+
+| If you want to… | Read |
+| --- | --- |
+| Understand the purpose and trade-offs | [Why SUF2?](why-suf2.md) |
+| Package firmware from the command line | [CLI user guide](cli.md), then the [Python](../host/python/README.md) or [.NET](../host/dotnet/README.md) setup guide |
+| Build and try a firmware demo | [Developer build guide](implementers/building-demos.md), then the matching board guide in [firmware/boards](../firmware/boards/) |
+| Design or integrate a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [design guidelines](implementers/design-guidelines.md) and [platform integration notes](implementers/platform-integration.md) |
+| Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [project status](status.md) |
+| Understand current support and evidence | [Project status](status.md) |
+| Prepare or publish a release | [Release guide](deployment/releasing.md) |
+
+## Document ownership
+
+Use the document in this table as the source of truth for each topic. Other
+guides should link to it rather than copy detailed requirements.
+
+| Topic | Authoritative document |
+| --- | --- |
+| Motivation and design trade-offs | [Why SUF2?](why-suf2.md) |
+| General firmware-update threats and secure-boot trust chain | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md) and [secure-boot lifecycle](reference/secure-boot-lifecycle.md) |
+| Exact package format, cryptography and receiver requirements | [Specification](spec/suf2-specification.md) |
+| Test fixtures, cases and expected results | [Conformance catalogue](spec/conformance.md) |
+| SUF2-specific security rationale and limits | [Security design](security/security-design.md) |
+| Receiver design and board integration | [Design guidelines](implementers/design-guidelines.md) and [platform integration](implementers/platform-integration.md) |
+| Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |
+| Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](cli.md) |
+| Implementation compatibility, evidence and release availability | [Project status](status.md) |
+| Release gates, packaging and publishing setup | [Release guide](deployment/releasing.md) |
+
+The threat model, trust chain and lifecycle are reusable, platform-independent
+references. The specification defines SUF2 requirements; the security design
+explains their rationale and limits. Neither is evidence that an
+implementation meets those requirements. The conformance catalogue describes
+intended cases, not proof that they pass.
+
+When behavior or design guidance changes, update the document that owns it.
+Keep reusable material separate from SUF2 requirements and integration
+guidance. Link to authoritative details rather than copying them into rationale,
+status or board guides.

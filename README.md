@@ -135,11 +135,17 @@ board. Archive filenames include the release version, which changes over time.
 | --- | --- | --- |
 | RP2040 | `-rp2040.zip` | `rp2040.uf2`, signed `blink.suf2` |
 | RP2350 | `-rp2350.zip` | `rp2350.uf2`, signed `blink.suf2` |
+| STM32H753 | `-stm32h753.zip` | `stm32h753.bin`, signed `blink.suf2` |
+| Black Pill (STM32F411CEU6) | `-blackpill.zip` | `blackpill.bin`, signed `blink.suf2` |
 | ESP32-S3 | `-esp32s3.zip` | `esp32s3.bin`, signed `blink.suf2` |
 
-The current release assets do not include an STM32H753 firmware archive; use
-the [STM32H7 guide](firmware/boards/stm32h7/README.md) to build that demo from
-source.
+The latest published release, v0.0.6, predates STM32H753 and Black Pill
+firmware packaging and contains neither archive. Both are configured for
+future releases; until a new release is published, build them from source
+using the [STM32H7 guide](firmware/boards/stm32h7/README.md) or
+[Black Pill guide](firmware/boards/blackpill/README.md). Their packages use
+ST-LINK/SWD for initial provisioning. Black Pill hardware behavior is
+untested; copying updates through SUF2BOOT on STM32H753 is also untested.
 
 Each archive also includes the matching verification public key, instructions
 and licenses. The release packages use a protected release key, not the
@@ -161,6 +167,7 @@ appropriate platform protection.
 | RP2040 / Pico | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2040` |
 | RP2350 / Pico 2 | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2350` |
 | STM32H753 / NUCLEO-H753ZI | [STM32H7 guide](firmware/boards/stm32h7/README.md) | `tools/firmware/build.sh stm32h753` |
+| WeAct Black Pill / STM32F411CEU6 | [Black Pill guide](firmware/boards/blackpill/README.md) | `tools/firmware/build.sh blackpill` |
 | ESP32-S3 | [ESP32-S3 guide](firmware/boards/esp32s3/README.md) | `tools/firmware/build.sh esp32s3` |
 
 Default development builds package a signed `blink.suf2` using intentionally
@@ -178,7 +185,9 @@ Current evidence includes host tests and cross-builds, plus limited runtime
 testing of the STM32H753 demo on one board: boot verification, pending-commit
 recovery, application handoff and return to update mode using the `u` command.
 Copying a package through SUF2BOOT and the blue-button entry remain untested.
-No demo has had an independent security review.
+The Black Pill port has only cross-build and package-verification evidence;
+its hardware behavior is untested. No demo has had an independent security
+review.
 
 ## What you can reuse
 
@@ -211,7 +220,7 @@ a complete bootloader or a hardware root of trust. Start with the
   firmware and source control; use a protected signing environment and
   provision the corresponding public verification keys.
 - **Establish the platform trust chain.** RP2040 has no hardware secure boot.
-  The RP2350, STM32H753 and ESP32-S3 demos do not provision hardware secure
+  The RP2350, STM32H753, Black Pill and ESP32-S3 demos do not provision hardware secure
   boot, lock recovery/debug paths, or program OTP/eFuses/option bytes.
 - **Do not confuse authentication with confidentiality or freshness.**
   Transit encryption is optional; demo firmware is installed in plaintext.
@@ -222,33 +231,12 @@ a complete bootloader or a hardware root of trust. Start with the
 For alternatives and trade-offs, see
 [how SUF2 relates to other projects](docs/why-suf2.md#how-suf2-relates-to-other-projects).
 
-## Documentation sources of truth
+## Documentation
 
-Use these documents as the authoritative source for each topic; other guides
-link to them instead of restating their detailed requirements.
-
-| Topic | Primary document |
-| --- | --- |
-| Motivation and design trade-offs | [Why SUF2?](docs/why-suf2.md) |
-| General firmware-update threats and secure-boot trust chain | [Threat model](docs/reference/threat-model.md), [trust chain](docs/reference/trust-chain.md) and [secure-boot lifecycle](docs/reference/secure-boot-lifecycle.md) |
-| Exact package format, cryptography and receiver requirements | [Specification](docs/spec/suf2-specification.md) |
-| Test fixtures, cases and expected results | [Conformance catalogue](docs/spec/conformance.md) |
-| SUF2-specific security rationale and limits | [Security design](docs/security/security-design.md) |
-| Receiver design and board integration | [Design guidelines](docs/implementers/design-guidelines.md) and [platform integration](docs/implementers/platform-integration.md) |
-| Local demo builds with your own keys and optional encryption | [Developer build guide](docs/implementers/building-demos.md) |
-| Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](docs/cli.md) |
-| Runtime setup and implementation-specific usage | [Host](host/README.md) and [firmware](firmware/README.md) guides |
-| Implementation compatibility, evidence and release availability | [Project status](docs/status.md) |
-| Release gates, packaging and publishing setup | [Release guide](docs/deployment/releasing.md) |
-
-The threat model, trust chain and lifecycle are reusable, platform-independent
-references. The specification defines requirements; the security design
-explains SUF2-specific protections and limits. Neither is evidence that an
-implementation meets those requirements.
-
-Contributors: follow this map when updating documentation. Change another
-document only when its own explanation, usage or implementation guidance
-changes; do not copy wire-format details into every guide.
+Use the [documentation index](docs/README.md) to choose a reading path and
+find the authoritative document for each topic. Contributors should update
+the document that owns changed behavior or guidance, and link to it rather
+than copying detailed requirements into other guides.
 
 ## License
 

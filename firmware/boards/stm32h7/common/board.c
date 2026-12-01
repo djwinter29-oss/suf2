@@ -63,6 +63,33 @@ void board_init(void)
     __enable_irq();
 }
 
+void board_usb_init(void)
+{
+    RCC->CR |= RCC_CR_HSI48ON;
+    while (!(RCC->CR & RCC_CR_HSI48RDY)) {}
+    RCC->D2CCIP2R |= RCC_D2CCIP2R_USBSEL;
+    RCC->APB1HENR |= RCC_APB1HENR_CRSEN;
+    (void)RCC->APB1HENR;
+    CRS->CFGR = (CRS->CFGR & ~CRS_CFGR_SYNCSRC) | CRS_CFGR_SYNCSRC_1;
+    CRS->CR |= CRS_CR_AUTOTRIMEN | CRS_CR_CEN;
+
+    PWR->CR3 |= PWR_CR3_USB33DEN;
+    while (!(PWR->CR3 & PWR_CR3_USB33RDY)) {}
+
+    RCC->AHB4ENR |= RCC_AHB4ENR_GPIOAEN;
+    (void)RCC->AHB4ENR;
+    for (unsigned pin = 11; pin <= 12; pin++) {
+        GPIOA->OSPEEDR |= 3u << (2 * pin);
+        GPIOA->AFR[1] = (GPIOA->AFR[1] & ~(15u << (4 * (pin - 8)))) | (10u << (4 * (pin - 8)));
+        GPIOA->MODER = (GPIOA->MODER & ~(3u << (2 * pin))) | (2u << (2 * pin));
+    }
+    GPIOA->MODER &= ~(3u << (2 * 9));
+
+    RCC->AHB1ENR |= RCC_AHB1ENR_USB2OTGFSEN;
+    (void)RCC->AHB1ENR;
+    USB_OTG_FS->GCCFG |= USB_OTG_GCCFG_VBDEN;
+}
+
 void board_deinit(void)
 {
     SysTick->CTRL = 0;

@@ -121,8 +121,14 @@ release tag:
 | `suf2-dashboard-v<version>.zip` | Offline copy of the dashboard; serve it from any static web server |
 | `suf2-firmware-v<version>-rp2040.zip` | RP2040 demo loader UF2 and matching signed blink update |
 | `suf2-firmware-v<version>-rp2350.zip` | RP2350 demo loader UF2 and matching signed blink update |
+| `suf2-firmware-v<version>-stm32h753.zip` | STM32H753 demo loader BIN for ST-LINK/SWD and matching signed blink update |
+| `suf2-firmware-v<version>-blackpill.zip` | Experimental STM32F411 Black Pill loader BIN for ST-LINK/SWD and matching signed blink update |
 | `suf2-firmware-v<version>-esp32s3.zip` | ESP32-S3 merged provisioning BIN and matching signed native-container blink update |
 | `SHA256SUMS-*.txt` | SHA-256 checksums for each of the above |
+
+The latest published release, v0.0.6, predates STM32H753 and Black Pill
+firmware packaging and contains neither archive. The workflow changes add them
+to future releases; they do not alter or republish v0.0.6.
 
 The wheel, dashboard and .NET archives carry SUF2's full license text.
 The Python package's [license copy](../../host/python/LICENSE) must stay identical
@@ -210,7 +216,8 @@ development prerelease, and published versions can never be reused or deleted.
 ## Signed demo firmware
 
 The [firmware packaging workflow](../../.github/workflows/release-firmware.yml)
-builds RP2040, RP2350 and ESP32-S3 demos after host and firmware validation.
+builds RP2040, RP2350, STM32H753, Black Pill and ESP32-S3 demos after host and
+firmware validation.
 Its jobs use the `firmware-release` environment. The
 `SUF2_RELEASE_SIGNING_KEY_PEM` environment secret must contain an unencrypted
 P-256 private PEM key distinct from the published development key. A missing,
@@ -241,12 +248,22 @@ AES master keys, private signing keys, application-project bootloader or ELF
 files. ESP32-S3 signs at execution base `0x42000000`; its merged provisioning
 BIN is separate from the signed application package.
 
-Release demos are signing-only and are not hardware-validated or
-production-ready. They do not trust the dashboard's public development signing
-key. Users can copy the supplied blink update, but must rebuild with their own
-public key to package and install their own firmware. Rotating the release
-signing secret changes trust for newly built loaders; earlier loaders need
-reprovisioning to accept that key.
+Release demos are signing-only, not production-ready or independently
+security-reviewed, and are not fully hardware-validated. The STM32H753 demo
+has partial board evidence; copying an update through SUF2BOOT remains
+untested. Its archive provides `stm32h753.bin` for manual ST-LINK/SWD
+provisioning at `0x08000000`; the debug port remains open and option-byte
+protections are not configured. The Black Pill port has cross-build and
+package-verification evidence only; its hardware behavior is untested. Its
+archive provides `blackpill.bin` for manual ST-LINK/SWD provisioning at
+`0x08000000`, with BOOT0 available for ROM recovery. See the
+[STM32H7 guide](../../firmware/boards/stm32h7/README.md) and
+[Black Pill guide](../../firmware/boards/blackpill/README.md) for limitations
+and board-specific evidence. These demos do not trust the dashboard's public
+development signing key. Users can copy the supplied blink update, but must
+rebuild with their own public key to package and install their own firmware.
+Rotating the release signing secret changes trust for newly built loaders;
+earlier loaders need reprovisioning to accept that key.
 
 PR validation continues to build with public development fixtures and retains
 its `suf2-dev-*` artifacts for 14 days. It does not access the release environment
@@ -312,5 +329,6 @@ Dependabot ([dependabot.yml](../../.github/dependabot.yml)) proposes weekly
 updates for the Python package and the pinned GitHub Actions. All actions are
 pinned to a full commit SHA, with the version in a comment.
 
-The `pico-sdk`, Mbed TLS, ESP-IDF and standalone TinyUSB submodules are updated by hand. Move them to a
-release tag, never a branch head, and note the change in the pull request.
+The `pico-sdk`, Mbed TLS, ESP-IDF, TinyUSB, CMSIS and STM32 device-header
+submodules are updated by hand. Move them to a release tag, never a branch
+head, and note the change in the pull request.

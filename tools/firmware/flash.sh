@@ -6,7 +6,7 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: tools/firmware/flash.sh [options] [rp2040|rp2350|stm32h753|esp32s3]
+Usage: tools/firmware/flash.sh [options] [rp2040|rp2350|stm32h753|blackpill|esp32s3]
 
 Writes the board's loader to the board, then optionally installs an app.
 Build first with tools/firmware/build.sh.
@@ -17,8 +17,8 @@ Loader methods (--method):
   picotool  load <board>.uf2 with picotool over USB (board in BOOTSEL)
   swd       program suf2-boot/<board>.elf with OpenOCD and a CMSIS-DAP probe
             (for example the Raspberry Pi Debug Probe)
-  stlink    STM32H753 only (default): program suf2-boot/stm32h753.elf into
-            internal flash with OpenOCD and the on-board ST-LINK. Option
+  stlink    STM32H753 or Black Pill (default): program the loader ELF into
+            internal flash with OpenOCD and an ST-LINK. Option
             bytes and read protection are never changed.
   serial    ESP32-S3 only: flash esp32s3.bin (merged bootloader, partition
             table and recovery app) at 0x0; requires --port
@@ -37,6 +37,7 @@ Examples:
   tools/firmware/flash.sh rp2040
   tools/firmware/flash.sh rp2350 --method swd --blink
   tools/firmware/flash.sh stm32h753 --blink
+  tools/firmware/flash.sh blackpill --blink --dry-run
   tools/firmware/flash.sh --app-only my_app.suf2
   tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink --dry-run
 EOF
@@ -54,7 +55,7 @@ dry=0
 
 while [[ $# -gt 0 ]]; do
     case $1 in
-        rp2040|rp2350|stm32h753|esp32s3) board=$1 ;;
+        rp2040|rp2350|stm32h753|blackpill|esp32s3) board=$1 ;;
         --method|--port|--app|--app-only|--timeout)
             if [[ $# -lt 2 || -z $2 || $2 == -* ]]; then
                 echo "error: $1 requires a value" >&2
@@ -80,7 +81,7 @@ dir=$repo/build/$board
 if [[ -z $method ]]; then
     case $board in
         esp32s3) method=serial ;;
-        stm32h753) method=stlink ;;
+        stm32h753|blackpill) method=stlink ;;
         *) method=uf2 ;;
     esac
 fi
@@ -141,8 +142,8 @@ flash_loader() {
     if [[ $board == esp32s3 && $method != serial ]]; then
         die "ESP32-S3 requires --method serial"
     fi
-    if [[ $board == stm32h753 && $method != stlink ]]; then
-        die "STM32H753 requires --method stlink"
+    if [[ ( $board == stm32h753 || $board == blackpill ) && $method != stlink ]]; then
+        die "$board requires --method stlink"
     fi
     case $method in
         serial)
@@ -173,10 +174,12 @@ flash_loader() {
             run "$pt" load -v -x "$uf2"
             ;;
         stlink)
-            [[ $board == stm32h753 ]] || die "stlink is supported for STM32H753 only"
+            [[ $board == stm32h753 || $board == blackpill ]] || die "stlink is supported for STM32 boards only"
             [[ -f $elf ]] || die "$elf not found; run tools/firmware/build.sh $board"
             [[ $dry == 1 ]] || command -v openocd >/dev/null || die "openocd not found"
-            run openocd -f interface/stlink.cfg -f target/stm32h7x.cfg \
+            local target=stm32h7x.cfg
+            [[ $board == blackpill ]] && target=stm32f4x.cfg
+            run openocd -f interface/stlink.cfg -f "target/$target" \
                 -c "program $elf verify reset exit"
             ;;
         swd)

@@ -162,8 +162,12 @@ jobs:
           retention-days: 14
 
   stm32h753:
-    name: Loader (STM32H753)
+    name: Loader (${{ matrix.board == 'stm32h753' && 'STM32H753' || 'Black Pill' }})
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [stm32h753, blackpill]
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,7 +177,7 @@ jobs:
       - name: Fetch libraries
         run: |
           git submodule update --init --depth 1 firmware/lib/mbedtls firmware/lib/tinyusb \
-            firmware/lib/CMSIS_5 firmware/lib/cmsis_device_h7
+            firmware/lib/CMSIS_5 firmware/lib/cmsis_device_h7 firmware/lib/cmsis_device_f4
 
       - name: Install build tools
         run: |
@@ -196,11 +200,13 @@ jobs:
       # build.sh uses the published development test key. AES keys must not
       # enter published binaries.
       - name: Build loader and signed blink example
+        env:
+          BOARD: ${{ matrix.board }}
         run: |
-          tools/firmware/build.sh stm32h753 -- -DSUF2_DECRYPTION_KEYS= \
+          tools/firmware/build.sh "$BOARD" -- -DSUF2_DECRYPTION_KEYS= \
             -DSUF2_REPORT_STACK_USAGE=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          python3 tests/firmware/resources/suf2_resources.py build/stm32h753 \
-            > build/stm32h753/resource-report.json
+          python3 tests/firmware/resources/suf2_resources.py "build/$BOARD" \
+            > "build/$BOARD/resource-report.json"
 
       - name: Build verification harness
         run: |
@@ -208,30 +214,36 @@ jobs:
           cmake --build build/tests-firmware --target suf2_verify_package
 
       - name: Verify build contract
+        env:
+          BOARD: ${{ matrix.board }}
         run: |
           python3 tests/firmware/verify-build.py \
-            --build-dir build/stm32h753 \
-            --board stm32h753 \
+            --build-dir "build/$BOARD" \
+            --board "$BOARD" \
             --verifier build/tests-firmware/native/suf2_verify_package \
             --public-key secret/signing-public.pem
 
       - name: Production build refuses test keys
+        env:
+          BOARD: ${{ matrix.board }}
         run: |
           python3 tests/firmware/check_production_guard.py \
-            --board stm32h753 --build-dir build/production-guard
+            --board "$BOARD" --build-dir "build/production-guard/$BOARD"
 
       - name: Flash command dry run
-        run: tools/firmware/flash.sh stm32h753 --blink --dry-run
+        env:
+          BOARD: ${{ matrix.board }}
+        run: tools/firmware/flash.sh "$BOARD" --blink --dry-run
 
       - name: Upload development build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: suf2-dev-stm32h753
+          name: suf2-dev-${{ matrix.board }}
           path: |
-            build/stm32h753/stm32h753.bin
-            build/stm32h753/stm32h753.elf
-            build/stm32h753/blink.suf2
-            build/stm32h753/resource-report.json
+            build/${{ matrix.board }}/${{ matrix.board }}.bin
+            build/${{ matrix.board }}/${{ matrix.board }}.elf
+            build/${{ matrix.board }}/blink.suf2
+            build/${{ matrix.board }}/resource-report.json
           if-no-files-found: error
           retention-days: 14
 

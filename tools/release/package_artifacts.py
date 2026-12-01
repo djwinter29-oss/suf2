@@ -72,6 +72,20 @@ def package_firmware(build, board, version, public, output):
         libraries = ("mbedtls", "esp-idf", "tinyusb")
         provisioning = ("Use ROM serial download to provision esp32s3.bin at offset 0x0.\n"
                         "Never flash a bootloader from the blink application project.")
+    elif board == "stm32h753":
+        loader, guide = "stm32h753.bin", "stm32h7"
+        libraries = ("mbedtls", "tinyusb", "CMSIS_5", "cmsis_device_h7")
+        provisioning = (
+            "Use ST-LINK/SWD to provision stm32h753.bin at 0x08000000. The debug port "
+            "remains open and option-byte protections are not configured.\n"
+            "Copying an update through SUF2BOOT has not yet been tested on hardware.")
+    elif board == "blackpill":
+        loader, guide = "blackpill.bin", "blackpill"
+        libraries = ("mbedtls", "tinyusb", "CMSIS_5", "cmsis_device_f4")
+        provisioning = (
+            "Use ST-LINK/SWD to provision blackpill.bin at 0x08000000. BOOT0 remains "
+            "available for ROM recovery; no hardware security settings are changed.\n"
+            "This experimental board port has not been validated on hardware.")
     else:
         loader, guide = f"{board}.uf2", "rp2"
         libraries = ("mbedtls", "pico-sdk")
@@ -87,7 +101,8 @@ def package_firmware(build, board, version, public, output):
         shutil.copy2(public, stage / "signing-public.pem")
         (stage / "DEMO.txt").write_text(
             f"SUF2 {version}: {board} signing-only workflow demo\n\n"
-            "Not production-ready, independently security-reviewed or hardware-validated.\n"
+            "Not production-ready or independently security-reviewed. See the board guide "
+            "for hardware-validation status.\n"
             f"Product: {settings['product']}; signing-key ID: {settings['signing_key_id']}; "
             "AES decryption: disabled.\n"
             "This loader trusts the included release public key, not the public development key.\n"
@@ -97,7 +112,7 @@ def package_firmware(build, board, version, public, output):
             f"https://github.com/djwinter29-oss/suf2/blob/v{version}/firmware/boards/{guide}/README.md\n"
             f"{provisioning}\n"
             "Then enter update mode and copy blink.suf2 to SUF2BOOT.\n"
-            "Hardware flashing is manual; no OTP/eFuse provisioning is performed.\n"
+            "Hardware flashing is manual; no irreversible hardware-security provisioning is performed.\n"
             "Never use demo firmware as a product trust configuration.\n", encoding="utf-8")
         for library in libraries:
             folder = ROOT / "firmware/lib" / library

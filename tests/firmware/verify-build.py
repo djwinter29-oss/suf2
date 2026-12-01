@@ -11,8 +11,8 @@ Checks that:
 - blink.suf2, if present and a native verifier is given, passes portable
   package authentication, coverage and digest checks with the build's product,
   family, image window and signing ID; this does not test installation or boot.
-- STM32H753 checks that the loader binary fits the loader region and that
-  its vector table points into it.
+- STM32H753 and Black Pill check that the loader binary fits the loader region
+  and that its vector table points into it.
 - ESP32-S3 checks native image sizes, provisioning files, fixed partitions,
   shared key tables and preservation of the complete signed application BIN.
 """
@@ -59,7 +59,7 @@ def config(build: Path, board: str) -> dict[str, object]:
     values["family"] = int(match.group(1), 16)
     if board == "esp32s3":
         values["base"] = values["SUF2_EXECUTION_BASE"]
-    elif board == "stm32h753":
+    elif board in ("stm32h753", "blackpill"):
         values["base"] = STM32_FLASH_BASE + values["SUF2_APP_OFFSET"]
     else:
         values["base"] = XIP_BASE + values["SUF2_APP_OFFSET"]
@@ -191,7 +191,7 @@ def check_app(build: Path, values: dict[str, object], verifier: Path, public_key
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir", type=Path, required=True)
-    parser.add_argument("--board", choices=sorted([*FAMILY, "esp32s3", "stm32h753"]), required=True)
+    parser.add_argument("--board", choices=sorted([*FAMILY, "esp32s3", "stm32h753", "blackpill"]), required=True)
     parser.add_argument("--verifier", type=Path, help="suf2_verify_package from the native library build")
     parser.add_argument("--public-key", type=Path, help="PEM public key blink.suf2 was signed with")
     arguments = parser.parse_args()
@@ -199,7 +199,7 @@ def main() -> int:
     values = config(arguments.build_dir, arguments.board)
     if arguments.board == "esp32s3":
         check_esp32(arguments.build_dir, values)
-    elif arguments.board == "stm32h753":
+    elif arguments.board in ("stm32h753", "blackpill"):
         check_stm32(arguments.build_dir, arguments.board, values["SUF2_LOADER_SIZE"])
     else:
         check_loader(arguments.build_dir, arguments.board, values["SUF2_LOADER_SIZE"])
