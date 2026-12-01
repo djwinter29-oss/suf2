@@ -39,21 +39,7 @@ jobs:
       - name: Derive public verification key
         env:
           SUF2_RELEASE_SIGNING_KEY_PEM: ${{ secrets.SUF2_RELEASE_SIGNING_KEY_PEM }}
-        run: |
-          set -euo pipefail
-          if [ -z "$SUF2_RELEASE_SIGNING_KEY_PEM" ]; then
-            echo "::error::SUF2_RELEASE_SIGNING_KEY_PEM is required"
-            exit 1
-          fi
-          printf '%s\n' "$SUF2_RELEASE_SIGNING_KEY_PEM" |
-            openssl pkey -passin pass: -pubout -out "$RUNNER_TEMP/suf2-release-public.pem"
-          unset SUF2_RELEASE_SIGNING_KEY_PEM
-          openssl pkey -pubin -in secret/signing-public.pem \
-            -out "$RUNNER_TEMP/suf2-development-public.pem"
-          if cmp -s "$RUNNER_TEMP/suf2-release-public.pem" "$RUNNER_TEMP/suf2-development-public.pem"; then
-            echo "::error::The public development signing key cannot be used for releases"
-            exit 1
-          fi
+        run: python3 tools/release/firmware_release.py public-key --output "$RUNNER_TEMP/suf2-release-public.pem"
 
       - name: Fetch RP2 libraries
         if: matrix.board != 'esp32s3'
@@ -89,48 +75,11 @@ jobs:
           cmake -S tests/firmware -B build/tests-firmware -G Ninja
           cmake --build build/tests-firmware --target suf2_verify_package
 
-      - name: Read generated package settings
-        id: package
-        env:
-          BOARD: ${{ matrix.board }}
-        run: |
-          python3 - <<'PY'
-          import os
-          from pathlib import Path
-          import re
-          import runpy
-
-          board = os.environ["BOARD"]
-          build = Path("build") / board
-          generated = build / ("suf2-boot" if board == "esp32s3" else "") / "generated"
-          if not re.search(r"^#define SUF2_MASTER_KEY_COUNT 0u$",
-                           (generated / "suf2_master_keys.h").read_text(), re.MULTILINE):
-              raise ValueError("Release firmware must not contain AES master keys")
-          config = runpy.run_path("tests/firmware/verify-build.py")["config"](build, board)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              for name in ("product", "family", "base", "signing_key_id"):
-                  print(f"{name}={config[name]}", file=output)
-          PY
-
       - name: Sign blink with the Python host CLI
         env:
           SUF2_RELEASE_SIGNING_KEY_PEM: ${{ secrets.SUF2_RELEASE_SIGNING_KEY_PEM }}
           BOARD: ${{ matrix.board }}
-          PRODUCT: ${{ steps.package.outputs.product }}
-          FAMILY: ${{ steps.package.outputs.family }}
-          BASE: ${{ steps.package.outputs.base }}
-          KEY_ID: ${{ steps.package.outputs.signing_key_id }}
-        run: |
-          set -euo pipefail
-          umask 077
-          keyfile=$(mktemp "$RUNNER_TEMP/suf2-signing.XXXXXX")
-          trap 'rm -f -- "$keyfile"' EXIT
-          printf '%s\n' "$SUF2_RELEASE_SIGNING_KEY_PEM" > "$keyfile"
-          unset SUF2_RELEASE_SIGNING_KEY_PEM
-          python3 -m suf2 pack \
-            --input "build/$BOARD/blink/blink.bin" --output "build/$BOARD/blink.suf2" \
-            --key "$keyfile" --product "$PRODUCT" --key-id "$KEY_ID" \
-            --family "$FAMILY" --base "$BASE"
+        run: python3 tools/release/firmware_release.py sign --board "$BOARD" --build-dir "build/$BOARD"
 
       - name: Verify loader and signed blink
         env:
@@ -146,67 +95,9 @@ jobs:
           BOARD: ${{ matrix.board }}
           VERSION: ${{ inputs.version }}
         run: |
-          set -euo pipefail
-          tools/release/resolve-release-version.sh "v$VERSION" > /dev/null
-          case "$BOARD" in
-            rp2040|rp2350)
-              loader="$BOARD.uf2"
-              guide=rp2
-              libraries=(mbedtls pico-sdk)
-              provisioning="Use ROM BOOTSEL to provision $loader on the matching board."
-              ;;
-            esp32s3)
-              loader=esp32s3.bin
-              guide=esp32s3
-              libraries=(mbedtls esp-idf tinyusb)
-              provisioning="Use ROM serial download to provision esp32s3.bin at offset 0x0.
-          Never flash a bootloader from the blink application project."
-              ;;
-            *) echo "::error::Unsupported board: $BOARD"; exit 1 ;;
-          esac
-          repo="$PWD"
-          stage=$(mktemp -d "$RUNNER_TEMP/suf2-firmware-$BOARD.XXXXXX")
-          mkdir "$stage/licenses"
-          cp "build/$BOARD/$loader" "build/$BOARD/blink.suf2" LICENSE "$stage/"
-          cp "$RUNNER_TEMP/suf2-release-public.pem" "$stage/signing-public.pem"
-          cat > "$stage/DEMO.txt" <<EOF
-          SUF2 $VERSION: $BOARD signing-only workflow demo
-
-          Not production-ready, independently security-reviewed or hardware-validated.
-          Product: SUF2RELDEMO; signing-key ID: 1; AES decryption: disabled.
-          This loader trusts the included release public key, not the public development key.
-          The dashboard's default signing key cannot produce updates for this loader.
-          To sign your own updates, rebuild with your own trusted public key.
-
-          Follow the board requirements, initial provisioning and recovery guide:
-          https://github.com/djwinter29-oss/suf2/blob/v$VERSION/firmware/boards/$guide/README.md
-          $provisioning
-          Then enter update mode and copy blink.suf2 to SUF2BOOT.
-          Hardware flashing is manual; no OTP/eFuse provisioning is performed.
-          Never use demo firmware as a product trust configuration.
-          EOF
-          (
-            cd firmware/lib
-            for library in "${libraries[@]}"; do
-              if ! compgen -G "$library/LICENSE*" > /dev/null; then
-                echo "::error::Missing dependency license: $library"
-                exit 1
-              fi
-            done
-            find "${libraries[@]}" -type f \( \
-              -iname 'LICENSE*' -o -iname 'LICENCE*' -o -iname 'COPYING*' \
-              -o -iname 'NOTICE*' -o -iname 'COPYRIGHT*' \
-              -o -ipath '*/licenses/*' -o -ipath '*/licences/*' \
-            \) -exec cp --parents -t "$stage/licenses" -- '{}' +
-          )
-          mkdir -p dist
-          archive="suf2-firmware-v$VERSION-$BOARD.zip"
-          if [ -e "dist/$archive" ]; then
-            echo "::error::Refusing to update an existing firmware archive: $archive"
-            exit 1
-          fi
-          (cd "$stage" && zip -qr "$repo/dist/$archive" .)
-          (cd dist && sha256sum "$archive" > "SHA256SUMS-firmware-$BOARD.txt")
+          python3 tools/release/firmware_release.py archive \
+            --board "$BOARD" --version "$VERSION" --build-dir "build/$BOARD" \
+            --public-key "$RUNNER_TEMP/suf2-release-public.pem" --output-dir dist
 
       - name: Upload signed firmware
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

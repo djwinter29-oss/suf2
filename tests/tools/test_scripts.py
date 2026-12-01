@@ -160,6 +160,18 @@ printf '%s:%s\\n' "$result" "$-"
                 self.assertIn("Usage:", result.stderr)
                 self.assertEqual(result.stdout, "")
 
+    def test_release_version_rules(self):
+        script = ROOT / "tools/release/resolve-release-version.sh"
+        for tag in ("v1.2.3", "v10.0.0"):
+            result = self.run_script(script, tag)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), tag[1:])
+        for tag in ("1.2.3", "v1.2", "v01.2.3", "v1.2.3-rc1", "v1.2.3.4"):
+            with self.subTest(tag=tag):
+                result = self.run_script(script, tag)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+
 
 if __name__ == "__main__":
     unittest.main()

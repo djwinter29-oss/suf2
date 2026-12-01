@@ -146,14 +146,8 @@ jobs:
         env:
           BOARD: ${{ matrix.board }}
         run: |
-          if cmake -S firmware/boards/rp2 -B build/production-guard -G Ninja \
-              -DSUF2_BOARD="$BOARD" \
-              -DSUF2_PRODUCTION=ON \
-              -DSUF2_TRUSTED_KEYS="1:$PWD/secret/signing-public.pem" \
-              -DSUF2_PRODUCT_NAME=MyProduct; then
-            echo "::error::production configure accepted a local test key"
-            exit 1
-          fi
+          python3 tests/firmware/check_production_guard.py \
+            --board "$BOARD" --build-dir build/production-guard
 
       - name: Upload development build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -218,17 +212,8 @@ jobs:
 
       - name: Production build refuses test keys
         run: |
-          if cmake -S firmware/boards/esp32s3/suf2-boot -B build/production-guard -G Ninja \
-              -DSUF2_PRODUCTION=ON \
-              -DSUF2_TRUSTED_KEYS="1:$PWD/secret/signing-public.pem" \
-              -DSUF2_PRODUCT_NAME=MyProduct \
-              > build/esp32-production-guard.log 2>&1; then
-            echo "::error::production configure accepted a local test key"
-            exit 1
-          fi
-          cat build/esp32-production-guard.log
-          tr '\n' ' ' < build/esp32-production-guard.log |
-            grep -E 'example/test[[:space:]]+key[[:space:]]+folder' > /dev/null
+          python3 tests/firmware/check_production_guard.py \
+            --board esp32s3 --build-dir build/production-guard
 
       - name: Verify flash command without hardware writes
         run: tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink --dry-run

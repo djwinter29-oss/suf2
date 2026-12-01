@@ -6,6 +6,7 @@ import os
 from contextlib import ExitStack
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 from unittest.mock import call, patch
 
@@ -111,6 +112,38 @@ class ReleaseChecks(unittest.TestCase):
             call(REPOSITORY, "pr-check.yml", SHA, wait_seconds=60),
             call(REPOSITORY, "release.yml", SHA, "v1.2.3", wait_seconds=60),
         ])
+
+    def test_published_gate_emits_version_only_after_final_release_and_checks_pass(self):
+        self.api.side_effect = [
+            subprocess.CompletedProcess([], 0, stdout="1.2.3\n"),
+            subprocess.CompletedProcess([], 0, stdout=json.dumps({"isDraft": False, "isPrerelease": False})),
+            subprocess.CompletedProcess([], 0, stdout=json.dumps({"sha": SHA})),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output"
+            environment = {"GITHUB_REPOSITORY": REPOSITORY, "GITHUB_OUTPUT": str(output)}
+            with patch.dict(os.environ, environment, clear=True), \
+                    patch.object(gate.sys, "argv", ["gate", "--tag", "v1.2.3", "--published"]), \
+                    patch.object(gate, "require_successful_run") as require:
+                self.assertEqual(gate.main(), 0)
+            self.assertEqual(output.read_text(), f"sha={SHA}\nversion=1.2.3\n")
+            self.assertEqual(require.call_count, 2)
+
+    def test_published_gate_blocks_draft_and_prerelease_before_checking_runs(self):
+        for metadata in ({"isDraft": True, "isPrerelease": False},
+                         {"isDraft": False, "isPrerelease": True}):
+            with self.subTest(metadata=metadata):
+                self.api.side_effect = [
+                    subprocess.CompletedProcess([], 0, stdout="1.2.3\n"),
+                    subprocess.CompletedProcess([], 0, stdout=json.dumps(metadata)),
+                ]
+                with patch.dict(os.environ, {"GITHUB_REPOSITORY": REPOSITORY}, clear=True), \
+                        patch.object(gate.sys, "argv", ["gate", "--tag", "v1.2.3", "--published"]), \
+                        patch.object(gate, "require_successful_run") as require, \
+                        patch("sys.stderr", new_callable=io.StringIO) as errors:
+                    self.assertEqual(gate.main(), 1)
+                    self.assertIn("must be published, final", errors.getvalue())
+                    require.assert_not_called()
 
 
 if __name__ == "__main__":

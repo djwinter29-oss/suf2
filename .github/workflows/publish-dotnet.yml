@@ -44,7 +44,9 @@ jobs:
         id: version
         env:
           TAG: ${{ inputs.tag }}
-        run: echo "version=$(tools/release/resolve-release-version.sh "$TAG")" >> "$GITHUB_OUTPUT"
+        run: |
+          VERSION=$(tools/release/resolve-release-version.sh "$TAG")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -71,32 +73,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           python -m pip install cryptography
-          python - <<'PY'
-          import hashlib
-          import os
-          from pathlib import Path
-          import shutil
-          import subprocess
-          import sys
-          import tempfile
-          version, rid = os.environ['VERSION'], os.environ['RID']
-          dist = Path('dist')
-          dist.mkdir(exist_ok=True)
-          archive_format = 'zip' if rid.startswith('win-') else 'gztar'
-          archive = shutil.make_archive(str(dist / f'suf2-dotnet-v{version}-{rid}'), archive_format,
-                                        root_dir='build/dotnet-release')
-          # Test the archive users download, not the build folder.
-          with tempfile.TemporaryDirectory() as directory:
-              shutil.unpack_archive(archive, directory)
-              executable = Path(directory) / 'suf2'
-              if executable.exists():
-                  executable.chmod(0o755)
-              subprocess.run([sys.executable, 'tests/release/check-dotnet-host.py', directory,
-                              '--version', version], check=True, timeout=120)
-          files = sorted(path for path in dist.iterdir() if path.is_file())
-          checksums = ''.join(f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n' for path in files)
-          (dist / f'SHA256SUMS-dotnet-{rid}.txt').write_text(checksums, encoding='utf-8')
-          PY
+          python tools/release/package_artifacts.py dotnet --version "$VERSION" --rid "$RID"
 
       - name: Upload .NET package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

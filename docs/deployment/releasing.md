@@ -138,6 +138,16 @@ reviewed upstream revision; an SPDX identifier or URL alone does not pass.
 The .NET archive smoke check requires notice coverage for every published
 dependency. Changes to dependencies must include a notice review.
 
+Workflow YAML keeps job wiring, setup, permissions and secret bindings. Release
+orchestration lives in [package_artifacts.py](../../tools/release/package_artifacts.py)
+for .NET/dashboard archives and
+[firmware_release.py](../../tools/release/firmware_release.py) for firmware
+public-key derivation, host-CLI signing and archives. Validation commands live
+under [tests/release/](../../tests/release/) and
+[tests/firmware/](../../tests/firmware/); both publishing workflows reuse the
+[release gate](../../tools/release/require_release_checks.py) with `--published`
+to reject drafts and prereleases before checking the required workflow runs.
+
 The checked-in texts used when NuGet packages omit them come from
 [Avalonia](https://github.com/AvaloniaUI/Avalonia/blob/cf8e564674700348947e93ab19105f27afe859a9/licence.md),
 [MicroCom](https://github.com/kekekeks/MicroCom/blob/76785efcafd91b5902fd19dd11145f6dd655b7b4/LICENSE)
@@ -181,18 +191,18 @@ invalid or published development key fails packaging; there is no fallback.
 Only public-key derivation and the separate blink signing step receive the
 secret. OpenSSL derives the public key without writing the private key to disk.
 The host CLI reads the private key from an owner-only temporary file created
-for the signing step; an exit trap deletes it on success or failure. The secret
+for the signing step; temporary-directory cleanup removes it on success or failure. The secret
 is removed from the environment before launching the CLI.
 Compilation receives only its public key, signing-key ID `1` and product name
 `SUF2RELDEMO`, with `SUF2_PRODUCTION=ON` and empty `SUF2_DECRYPTION_KEYS`.
 The production option enforces build-time key/product guards; it does not
 establish product readiness or provision hardware security.
 
-The workflow calls `python3 -m suf2 pack` from the Python host project to sign
+The firmware release helper calls `python -m suf2 pack` from the Python host project to sign
 the complete application BIN with the generated board configuration, then runs
 the existing `verify-build.py` loader-layout and native package verification
-checks. Standard ZIP and SHA-256 tools create the release archives and checksums;
-there is no separate firmware packaging implementation. A failed check blocks
+checks. Python's standard archive and SHA-256 libraries create the release archives
+and checksums; the helper does not implement a separate SUF2 encoder or signer. A failed check blocks
 packaging and release publication.
 Each board archive contains only its provisioning image, `blink.suf2`, public
 key, demo instructions and project/dependency license texts. It contains no

@@ -48,12 +48,8 @@ jobs:
           SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -eu
-          VERSION=$(tools/release/resolve-release-version.sh "$RELEASE_TAG")
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          test "$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-            --json isDraft,isPrerelease --jq '.isDraft == false and .isPrerelease == false')" = true
-          python3 tools/release/require_release_checks.py --tag "$RELEASE_TAG" --expected-sha "$SOURCE_SHA"
+          python3 tools/release/require_release_checks.py --published \
+            --tag "$RELEASE_TAG" --expected-sha "$SOURCE_SHA"
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
             --pattern 'suf2-*-py3-none-any.whl' --pattern SHA256SUMS-python.txt --dir incoming
 
@@ -66,29 +62,8 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
-          python - <<'PY'
-          from email.parser import BytesParser
-          import hashlib
-          import os
-          from pathlib import Path
-          import shutil
-          from zipfile import ZipFile
-          version = os.environ['VERSION']
-          incoming = Path('incoming')
-          wheels = list(incoming.glob('*.whl'))
-          assert len(wheels) == 1, 'expected exactly one released wheel'
-          wheel = wheels[0]
-          assert wheel.name == f'suf2-{version}-py3-none-any.whl', 'wheel name does not match the release'
-          checksums = dict(line.split(maxsplit=1)[::-1]
-                           for line in (incoming / 'SHA256SUMS-python.txt').read_text().splitlines())
-          assert hashlib.sha256(wheel.read_bytes()).hexdigest() == checksums.get(wheel.name), 'wheel checksum mismatch'
-          with ZipFile(wheel) as archive:
-              metadata = BytesParser().parsebytes(archive.read(f'suf2-{version}.dist-info/METADATA'))
-          assert metadata['Name'] == 'suf2', 'unexpected package name'
-          assert metadata['Version'] == version, 'package version does not match the release'
-          Path('dist').mkdir()
-          shutil.copyfile(wheel, Path('dist') / wheel.name)
-          PY
+          python tests/release/check_python_wheel.py incoming/*.whl \
+            --released-version "$VERSION" --stage dist
 
       - name: Upload verified wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -147,10 +122,7 @@ jobs:
           python tests/release/check_python_wheel.py dist/*.whl
           python -m venv build/development-check
           build/development-check/bin/pip install dist/*.whl
-          cd build
-          development-check/bin/suf2 --help > /dev/null
-          development-check/bin/python -c \
-            "import os; from importlib.metadata import version; assert version('suf2') == os.environ['VERSION']"
+          build/development-check/bin/python tests/release/check_installed_wheel.py --version "$VERSION"
 
       - name: Upload development wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
