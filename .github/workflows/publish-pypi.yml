@@ -144,7 +144,7 @@ jobs:
         run: |
           set -eu
           SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION" python -m pip wheel --no-deps host/python --wheel-dir dist
-          python tools/release/check_python_wheel.py dist/*.whl
+          python tests/release/check_python_wheel.py dist/*.whl
           python -m venv build/development-check
           build/development-check/bin/pip install dist/*.whl
           cd build

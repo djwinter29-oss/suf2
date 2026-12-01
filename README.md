@@ -19,55 +19,31 @@ take a little more.
 
 ## Same file-copy workflow, different trust decision
 
+SUF2 is a UF2-derived firmware package format with mandatory signatures and
+optional transit encryption.
+
 ```mermaid
 flowchart TB
-    subgraph vendor["Vendor: establish the device's trust"]
-        protect["Protect the SUF2-aware loader,<br/>recovery path and trust anchors"]
-        provision["Provision verification keys and policy;<br/>decryption master keys if needed"]
-        guide["Provide a secure initial setup<br/>and recovery procedure"]
-        protect --> provision --> guide
-    end
-    subgraph developer["Developer: release firmware"]
-        build["Build firmware"] --> sign["Package and sign<br/>in a protected environment"]
-        sign --> encrypt["Optionally encrypt selected blocks<br/>with a fresh package salt"]
-        encrypt --> distribute["Distribute app.suf2"]
-    end
-    subgraph user["User: update by file copy"]
-        setup["Complete the vendor's initial setup"]
-        update["Enter update mode"] --> copy["Copy app.suf2 to SUF2BOOT"]
-        setup --> update
-    end
-    subgraph device["Device: enforce trust"]
-        receive["If encrypted, authenticate and decrypt;<br/>reject modes the device does not allow"]
-        verify["Verify authorization,<br/>coverage and image digests"]
-        install["Finish installation, verify installed bytes,<br/>then commit and restart"]
-        boot["Verify retained manifest and image<br/>before every application boot"]
-        receive -->|Pass| verify
-        verify -->|Pass| install --> boot
-        verify -->|Fail| reject["Reject candidate;<br/>keep trusted recovery available"]
-        receive -->|Fail| reject
-    end
-    guide --> setup
-    distribute --> copy
-    copy --> receive
+    vendor["Vendor<br/>Protect loader and recovery;<br/>provision keys and provide secure setup"]
+    developer["Developer<br/>Build, sign and optionally encrypt"]
+    user["User<br/>Enter update mode and copy app.suf2"]
+    device["Device<br/>Decrypt if needed; authenticate the update<br/>and verify installed bytes before boot"]
+    vendor -.->|Establish device trust| device
+    developer -->|Distribute app.suf2| user
+    user -->|Copy to SUF2BOOT| device
 ```
 
-- **Vendor:** protect the loader and recovery path, and provision trusted keys
-  and device policy at the factory or through a secure setup procedure.
-  SUF2 does not provision hardware secure boot; see the
+- **Trust is platform-owned:** the vendor must protect the loader and recovery
+  path; SUF2 does not provision hardware secure boot. See the
   [platform integration guide](docs/implementers/platform-integration.md).
-- **Developer:** automate mandatory signing and optional transit encryption
-  with the host tools in GitHub Actions, GitLab CI/CD or another protected build
-  pipeline. Keep signing private keys out of devices and source control;
-  encryption requires a matching master key provisioned on the receiver.
-- **User and device:** users copy the package without signing tools. The device
-  verifies it before boot eligibility and again on every boot. Earlier writes
-  remain provisional; transit encryption does not provide encryption at rest.
+- **Keep signing keys in protected CI:** provision the receiver with trusted
+  public keys; optional encryption also requires its matching master key.
+- **Writes are provisional:** the device verifies the installed image on every
+  boot. Transit encryption does not protect firmware at rest.
 
-**The workflow stays UF2-like; the file format and receiver are different.**
-SUF2 is not a standard UF2 file and cannot be installed by an ordinary UF2
-bootloader. You first provision a SUF2-aware loader using your board's normal
-method; subsequent application updates use its **SUF2BOOT** drive.
+SUF2 keeps UF2's file-copy workflow, not its file format: ordinary UF2 loaders
+cannot install it. Provision a SUF2-aware loader first, then copy updates to its
+**SUF2BOOT** drive.
 
 ### Why build around USB file copying?
 
@@ -79,7 +55,7 @@ storage and encryption trade-offs.
 
 ## What you can reuse
 
-The project has three layers, in priority order:
+The project has three parts:
 
 1. **Design and specification:** shared package and receiver rules, with
    explicit security assumptions rather than board-specific guarantees.
@@ -89,7 +65,7 @@ The project has three layers, in priority order:
    SUF2-aware bootloader as part of your own secure-boot integration.
 
 The [portable C library](firmware/README.md#the-library) provides block
-processing, manifest authentication, incremental region hashing and optional
+processing, manifest authentication, image hashing in chunks and optional
 virtual FAT16 drive reads. It stays independent of board code and cryptographic
 libraries; integrations supply the crypto, key and disk-write ports.
 
@@ -101,8 +77,8 @@ a complete bootloader or a hardware root of trust. Start with the
 
 ## Try it
 
-Python, .NET and the dashboard implement the current region-table profile,
-including sparse regions and optional transit encryption. All accept BIN, HEX
+Python, .NET and the dashboard package images with separate address regions
+and optional transit encryption. All accept BIN, HEX
 and ELF and produce signed `.suf2` packages; the browser and desktop dashboards
 also accept ordinary UF2. Match the product, key, family and address settings to
 your receiver; defaults are not interchangeable across boards. See
@@ -115,32 +91,29 @@ page code can read them: trust the tool and its environment. See the
 
 | Option | Use |
 | --- | --- |
-| Browser dashboard | Open the hosted page; no installation |
-| Desktop app | Download the .NET app and open its dashboard |
-| Command line | Install the Python CLI with pip, or use the downloaded .NET CLI |
+| [Browser dashboard](#browser-dashboard) | Open the hosted page; no installation |
+| [Desktop app](#desktop-app) | Download the .NET app and open its dashboard |
+| [Command line](#command-line) | Use the downloaded .NET CLI; Python installation instructions below |
 
-### 1. Browser dashboard
+### Browser dashboard
 
 Open the [Direct Dashboard on GitHub Pages](https://djwinter29-oss.github.io/suf2/)
 to package firmware in your browser, without installing the host tools.
 
-### 2. Desktop app
+### Desktop app
 
 Download the .NET app for your platform from
 [Releases](https://github.com/djwinter29-oss/suf2/releases) and launch it without
 arguments to open the same dashboard in a desktop window. See the
 [.NET guide](host/dotnet/README.md) for desktop system requirements.
 
-### 3. Command line
+### Command line
 
-The [Python CLI](host/python/README.md) and [.NET CLI](host/dotnet/README.md)
-are intended for post-build commands, local scripts and CI pipelines. The
-integration model is straightforward: build the firmware, sign/package it in
-a protected environment, then publish the resulting `.suf2` as the update
-artifact. Once the packer and device use a matching supported profile, users
-receive the same file-copy experience regardless of how the package was built.
+The downloaded .NET executable provides the CLI now: run
+`./suf2 --cli --help` on Linux/macOS or `.\suf2.exe --cli --help` on Windows.
 
-Install the Python CLI from [PyPI](https://pypi.org/project/suf2/) in an
+The Python distribution is named `suf2`, but its PyPI publication is pending.
+Once published, install it from [PyPI](https://pypi.org/project/suf2/) in an
 activated virtual environment:
 
 ```sh
@@ -148,15 +121,8 @@ python -m pip install suf2
 python -m suf2 --help
 ```
 
-The package and command are both named `suf2`. See the
-[Python setup guide](host/python/README.md) for virtual-environment setup.
-Alternatively, the downloaded .NET executable provides the same CLI:
-run `./suf2 --cli --help` on Linux/macOS or `.\suf2.exe --cli --help` on Windows.
-See [project status](docs/status.md#distribution-and-automation) for publication
-availability and the [host guide](host/README.md#running-from-the-source-tree)
-if you want to run from source instead.
-
-For your own post-build packaging:
+With the Python CLI installed, package firmware locally or as a post-build
+step in CI:
 
 ```sh
 python -m suf2 pack --input firmware.bin --output firmware.suf2 \
@@ -167,7 +133,14 @@ python -m suf2 pack --input firmware.bin --output firmware.suf2 \
 Use your receiver's provisioned product, key ID, family and image address, not
 the illustrative values above.
 
-### Try the bootloader demos
+See the [Python setup guide](host/python/README.md) for virtual-environment
+setup and the [CLI guide](host/cli.md) for signing and encryption options.
+Publication availability is tracked in
+[project status](docs/status.md#distribution-and-automation);
+[source-tree instructions](host/README.md#running-from-the-source-tree) are
+available for contributors.
+
+## Try the bootloader demos
 
 The demos exist to shorten initial porting and let you test the update flow,
 not to supply a ready-to-ship secure bootloader. Follow your board guide for
@@ -182,6 +155,10 @@ toolchain setup, wiring, flash segments, initial provisioning and recovery:
 Each build produces a loader/provisioning image and a signed `blink.suf2`.
 The build scripts package blink automatically using the public demo keys;
 no manual signing step is needed.
+**Workflow demo only:** the default signing private key and optional encryption
+master key are publicly known. Signature checks still run, but anyone can sign
+an accepted update; encryption with the demo key provides no confidentiality.
+Do not use these keys for a product or sensitive firmware.
 Install the loader as described in the board guide, then copy `blink.suf2`
 to **SUF2BOOT**. Blink includes a command to return to update mode.
 ESP32-S3 uses an experimental native-container profile; follow its guide rather

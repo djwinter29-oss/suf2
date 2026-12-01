@@ -33,9 +33,8 @@ need to match before integrating packaging into a build or CI pipeline.
 | --- | --- |
 | [Browser dashboard](../host/direct/README.md) | Produces current-draft packages with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
 | [.NET desktop UI](../host/dotnet/README.md) | Embeds the dashboard and uses its package implementation, not the .NET CLI packer |
-| [Python CLI](../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption |
+| [Python CLI](../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption; also used by firmware builds and native package tests |
 | [.NET CLI](../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption; desktop UI remains dashboard-based |
-| [Reference Python producer](../tools/firmware/suf2_region_pack.py) | Produces current-profile packages with signing and optional encryption; used by firmware builds and tests |
 | [Portable C library](../firmware/README.md#the-library) | Processes blocks, authenticates assembled manifests with borrowed views, hashes exact-length plaintext regions and supports per-package decryption through integration-supplied crypto/key ports |
 | [Virtual FAT16 drive](../firmware/suf2/include/suf2/suf2_disk.h) | Generates reads for the index, information and status files; `SUF2_DISK_INFO_TEXT` optionally replaces the information callback with compile-time text; host writes remain an integration port |
 | [RP2040/RP2350 demo](../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
@@ -157,7 +156,11 @@ PR9 and B43-B45 still lack executed integration evidence.
 ## Security boundaries
 
 - Published development signing and AES keys are public fixtures, not product
-  credentials.
+  credentials. Default-key demos exercise the update workflow, not secure
+  authorization or confidentiality: anyone can sign an update accepted by a
+  loader trusting the demo signing key, or decrypt content encrypted with the
+  demo master key. Signature and encryption-tag checks still run; their
+  success does not establish a trusted publisher when the keys are public.
 - RP2040 has no hardware secure boot. The RP2350 and ESP32-S3 demos do not
   provision hardware secure boot or irreversible OTP/eFuse settings.
 - Protecting the loader, recovery paths, trust anchors and local policy remains
@@ -168,14 +171,32 @@ PR9 and B43-B45 still lack executed integration evidence.
 
 ## Distribution and automation
 
-Release, PyPI and dashboard deployment workflows exist. As of the check date
-above, no GitHub release is published, and the configured public dashboard and
-`suf2` PyPI endpoints are not serving a published tool. Use the
-[source-tree launchers](../host/README.md#running-from-the-source-tree) and
-board build scripts.
+Distribution availability checked on 2026-12-01:
 
-The release automation targets host tools and the dashboard, not generic
-product bootloader binaries. Production signing/provisioning and release
+- [GitHub Releases](https://github.com/djwinter29-oss/suf2/releases) contains
+  published releases with .NET app/CLI archives, an offline dashboard, Python
+  wheels and checksums.
+- The [hosted dashboard](https://djwinter29-oss.github.io/suf2/) serves the SUF2
+  Package Builder.
+- The [`suf2` PyPI endpoint](https://pypi.org/project/suf2/) returns HTTP 404;
+  `pip install suf2` is not yet available. The latest release's Python wheel
+  predates the distribution rename and is not an artifact of the renamed
+  package.
+
+Use the hosted dashboard or downloaded .NET app/CLI without cloning the
+repository. For the renamed Python package before PyPI publication, follow the
+[source installation guide](../host/python/README.md). The published release
+checked above predates protected-key firmware packaging.
+
+The release automation now also builds board-specific signing-only demo
+archives using the `firmware-release` environment's protected signing key.
+These contain matched loader/provisioning and signed blink images, a public
+verification key, licenses and instructions, with separate archive checksums.
+AES master keys are excluded. PR builds continue to use public development
+fixtures without access to the release secret. Firmware archives become
+available only after this workflow is merged, configured and run successfully;
+they have not been added retroactively to the release checked above.
+These are not generic product bootloader binaries. Production signing/provisioning and release
 qualification remain separate gates under the
 [release guidance](deployment/releasing.md). This page is not a live CI result;
 consult the [workflow runs](https://github.com/djwinter29-oss/suf2/actions)
@@ -194,7 +215,7 @@ Exact acceptance rules belong to the
 | Task | Notes |
 | --- | --- |
 | Provision product key IDs | Development ID maps exist; define protected production maps for signing and dedicated master keys. Reject zero IDs, unknown IDs and ambiguous mappings |
-| Encrypted producer validation | Python, .NET, the dashboard and the reference producer implement encryption. Expand independent coverage of fresh salts, one encryption per block number and changed-run rebuilds; assess salt-collision risk for each deployment |
+| Encrypted producer validation | Python, .NET and the dashboard implement encryption. Expand independent coverage of fresh salts, one encryption per block number and changed-run rebuilds; assess salt-collision risk for each deployment |
 | Conformance coverage | Implement the catalogue cases and report results for each supported processing strategy |
 | Test vectors | Frozen dashboard/WebCrypto vectors include selective encryption, manifest-only encryption, arbitrary field fragmentation and key-ID boundaries. Extend changed-region attacks and additional count/reordering variants; do not infer complete vector coverage |
 | Resource measurements | Compiler/layout and sample native-allocation reports exist. Measure task/interrupt high-water marks, provider allocation peaks, reception limits, flash alignment and short-region overhead on real boards |

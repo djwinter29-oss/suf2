@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 # Shared ESP-IDF setup for the build and flash runners.
 
 suf2_esp32_environment() {

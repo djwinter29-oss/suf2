@@ -61,7 +61,7 @@ git submodule update --init firmware/lib/pico-sdk firmware/lib/mbedtls
 git -C firmware/lib/pico-sdk submodule update --init lib/tinyusb
 ```
 
-You also need CMake 3.13 or newer, Ninja or Make, Python 3 with
+You also need CMake 3.13 or newer, Ninja or Make, Python 3.10 or newer with
 `cryptography`, a host C compiler for the tests and `arm-none-eabi-gcc` for
 the RP2 boards. ESP32-S3 setup is described below. Ceedling unit tests also need Ruby.
 
@@ -443,8 +443,8 @@ every region digest and its local product, family, address, size and region
 policy before accepting the candidate, even when the manifest arrives last.
 Every boot re-checks the signature and installed region digests without an AES
 key. This is transport encryption, not encryption at rest, and no encrypted
-conformance is claimed. The Python and .NET CLIs, dashboard and
-`tools/firmware/suf2_region_pack.py` produce current-profile packages. Older
+conformance is claimed. The Python and .NET CLIs and dashboard
+produce current-profile packages. Older
 experimental package profiles remain incompatible with these demos.
 
 ### Unit tests with Ceedling
@@ -694,9 +694,9 @@ With `SUF2_PRODUCTION=ON` the build stops if a key comes from `secret`, `tools/k
 if a certificate says "TEST ONLY", if the product name is the default, or if
 `SUF2_SIGNING_KEY` is set. Sign releases offline with the host tools.
 
-`tools/firmware/suf2_keys_header.py` turns the keys into the C table the
-loader is built with.
-`tools/firmware/suf2_master_keys_header.py` builds a separate owner-only master-key header.
+CMake invokes the internal helpers in [boards/cmake/](boards/cmake/):
+`suf2_keys_header.py` turns public keys into the loader's C table, and
+`suf2_master_keys_header.py` builds a separate owner-only master-key header.
 Signing private keys are never compiled into the loader. The RP2 loader reserves
 4 KiB of stack for the verification/decryption paths and retains its 64 KiB flash region.
 RP2 rejects multi-key configurations during configure. Example app packaging
@@ -709,7 +709,8 @@ tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-mas
 tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
 ```
 
-Use [tools/keys/](../tools/keys/README.md) only to generate local test keys. Production defaults
+Use [generate-keys.py](../tools/keys/generate-keys.py) only to generate local test keys;
+run it with `--help` for usage. Production defaults
 never pick up test AES keys. Generated headers and loader/recovery binaries with
 AES keys contain secrets: do not commit or publish them. CI published artifacts
 explicitly use `-DSUF2_DECRYPTION_KEYS=`. Embedded AES keys require platform readout
@@ -793,14 +794,17 @@ Reboot-to-update behavior is application-specific: the
 and reboots directly when the user types `u`. No application helper code is
 injected by the build function.
 `suf2_rp2_add_app` also packs the app at build time when `SUF2_SIGNING_KEY` is set,
-writing `<target>.suf2` at the build root.
+writing `<target>.suf2` at the build root. Both board integrations use the
+[Python host packer](../host/python/README.md) directly from the source tree;
+no separate packer installation is needed. Signing keys must be unencrypted
+PKCS#8 P-256 PEM files, as required by that CLI.
 To pack by hand, use the same product name, family ID and signing-key ID with the
-dashboard or `tools/firmware/suf2_region_pack.py`:
+dashboard or the Python CLI:
 
 ```sh
-python3 tools/firmware/suf2_region_pack.py --region 0x10011000:my_app.bin \
+tools/host/run_python.sh pack --input my_app.bin --base 0x10011000 \
     --output my_app.suf2 --key release-private.pem --key-id 1 \
-    --product SUF2RP2040 --family 0xe48bff56
+    --product SUF2RP2040 --family 0xe48bff56 --creator suf2-firmware
 ```
 
 On RP2040 the slot starts with the app's 256-byte boot2 copy, and the

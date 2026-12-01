@@ -73,9 +73,11 @@ copies or another format-summary file.
   sources or change their revisions as a side effect of another task.
 - `tools/host/`: `run_python.sh`, `run_dotnet.sh`, `run_dashboard.sh`, and
   `run_tests.sh`.
-- `tools/firmware/`: `build.sh`, `flash.sh`, and key-header generation.
-- `tools/release/`: release helpers.
-- `tests/`: Bash entry points under `runner/` and firmware system checks. Firmware
+- `firmware/boards/cmake/`: shared board CMake support and internal key-header generators.
+- `tools/firmware/`: build/flash scripts.
+- `tools/release/`: release version resolution, notice generation and publication gates.
+- `tests/`: Bash entry points under `runner/`, release artifact checks under `release/`
+  and firmware system checks under `firmware/`. Firmware
   resource probes, reports and reporter tests belong in `tests/firmware/resources/`.
 
 Keep operational shell scripts under `tools/`, not directly in `host/` or

@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/release"))
 from dotnet_notices import verify_notices
 
 UF2_MAGIC = (0x32465553, 0x9E5D5157)

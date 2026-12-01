@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 # Flash the SUF2 loader, or copy a signed app to the loader's drive.
 set -euo pipefail
 

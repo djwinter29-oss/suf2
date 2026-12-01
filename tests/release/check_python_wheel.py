@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-"""Check that each SUF2 wheel carries its declared, complete project license."""
+"""Validate that each SUF2 wheel carries its declared, complete project license."""
 
 import argparse
 from email.parser import BytesParser

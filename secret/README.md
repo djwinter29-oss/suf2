@@ -28,6 +28,10 @@ existing IDs to make them fit another contract.
 
 These values are public because they are committed here. Anyone can inspect the
 private signing key and AES key, so they provide no trust or confidentiality.
+The default-key examples are workflow demonstrations only: signature and
+encryption-tag verification still run, but anyone can sign an accepted update
+or decrypt content encrypted with the demo master key. Successful checks do
+not establish an authorized publisher or secret content when the keys are public.
 Use them only to build and exercise this repository's examples. Never use them
 for a product or real firmware.
 

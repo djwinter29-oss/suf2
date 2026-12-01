@@ -184,7 +184,7 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
   -out /private/path/signing-private.pem
 ```
 
-For local test material, see [key tooling](../tools/keys/README.md). Never commit
+For local test material, run [generate-keys.py](../tools/keys/generate-keys.py) with `--help`. Never commit
 private keys. The committed keys in [secret/](../secret/README.md) are public
 development fixtures: they provide no production trust or confidentiality.
 The tools process keys and firmware locally, without server uploads or

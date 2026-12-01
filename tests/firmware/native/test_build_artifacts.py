@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("verify_build", ROOT / "tools/release/verify-build.py")
+spec = importlib.util.spec_from_file_location("verify_build", ROOT / "tests/firmware/verify-build.py")
 verify_build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify_build)
 

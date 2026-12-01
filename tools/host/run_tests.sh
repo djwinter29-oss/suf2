@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 # Run all host tool tests: Python, .NET, dashboard and cross-producer checks.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../host" && pwd)

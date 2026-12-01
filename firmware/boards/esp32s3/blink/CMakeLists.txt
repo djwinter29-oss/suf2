@@ -9,10 +9,11 @@ set(package "${CMAKE_BINARY_DIR}/../blink.suf2")
 if (SUF2_SIGNING_KEY)
     add_custom_target(blink_suf2
         COMMAND ${CMAKE_COMMAND} -E rm -f "${package}"
-        COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/tools/firmware/suf2_region_pack.py"
-            --region "${SUF2_EXECUTION_BASE}:${CMAKE_BINARY_DIR}/blink.bin"
+        COMMAND ${CMAKE_COMMAND} -E env "PYTHONPATH=${SUF2_REPO_DIR}/host/python/src"
+            ${Python3_EXECUTABLE} -m suf2 pack
+            --input "${CMAKE_BINARY_DIR}/blink.bin" --base "${SUF2_EXECUTION_BASE}"
             --output "${package}" --key "${SUF2_SIGNING_KEY}" --key-id "${SUF2_SIGNING_KEY_ID}"
-            --product "${SUF2_PRODUCT_NAME}" --family "${SUF2_FAMILY_ID}"
+            --product "${SUF2_PRODUCT_NAME}" --family "${SUF2_FAMILY_ID}" --creator suf2-firmware
         DEPENDS gen_project_binary
         BYPRODUCTS "${package}"
         COMMENT "Packing blink.suf2"

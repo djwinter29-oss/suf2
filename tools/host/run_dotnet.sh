@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 # Run the Avalonia dashboard without arguments, or the .NET CLI when arguments are supplied.
 # Usage: tools/host/run_dotnet.sh pack --input app.elf --output app.suf2 --key key.pem \
 #            --product EXAMPLE --key-id 1 --family 0xe48bff56 --base 0x10011000

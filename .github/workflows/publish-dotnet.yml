@@ -91,7 +91,7 @@ jobs:
               executable = Path(directory) / 'suf2'
               if executable.exists():
                   executable.chmod(0o755)
-              subprocess.run([sys.executable, 'tools/release/check-dotnet-host.py', directory,
+              subprocess.run([sys.executable, 'tests/release/check-dotnet-host.py', directory,
                               '--version', version], check=True, timeout=120)
           files = sorted(path for path in dist.iterdir() if path.is_file())
           checksums = ''.join(f'{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n' for path in files)

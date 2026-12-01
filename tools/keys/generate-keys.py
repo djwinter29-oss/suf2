@@ -1,4 +1,19 @@
-"""Create local test material; never publish or provision the private key."""
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
+"""Generate optional local test keys, not production credentials.
+
+By default, creates signing-private.pem and signing-public.pem (P-256),
+master-key.pem (the current SUF2 AES-256 master-key bundle), and
+encryption-key.pem (a legacy direct-AES bundle, not accepted by current tools).
+The master-key ID is selected separately when packing and provisioning;
+the packer's --master-key-id must match the device's SUF2_DECRYPTION_KEYS ID.
+
+Existing files are never overwritten. Output directories are owner-only
+(0700), and key files are owner-only (0600). Never commit private keys,
+compile signing private keys into firmware, or publish AES-key-bearing
+headers or firmware. These generated keys are for local testing only.
+Builds and releases do not call this utility.
+"""
 
 import argparse
 import base64
@@ -39,8 +54,20 @@ def master_material():
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Generate local P-256, AES and SUF2 master-key fixtures.")
-    parser.add_argument("--output", type=Path, default=Path(__file__).parent / "local")
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""Examples:
+  python3 tools/keys/generate-keys.py
+  python3 tools/keys/generate-keys.py --master-only
+  python3 tools/keys/generate-keys.py --aes-only
+  python3 tools/keys/generate-keys.py --output /path/to/local-test-keys
+
+The default output directory is Git-ignored. Custom output paths may not be.
+Published default demo keys already exist in secret/; never use them in products.
+""")
+    parser.add_argument("--output", type=Path, default=Path(__file__).parent / "local",
+                        help="Output directory (default: %(default)s)")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--aes-only", action="store_true", help="Add a legacy direct AES key only")
     group.add_argument("--master-only", action="store_true", help="Add a dedicated SUF2 K_master only")

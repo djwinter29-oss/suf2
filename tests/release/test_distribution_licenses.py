@@ -9,15 +9,15 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def load_tool(name):
-    spec = importlib.util.spec_from_file_location(name, ROOT / f"tools/release/{name}.py")
+def load_tool(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-dotnet = load_tool("dotnet_notices")
-wheel = load_tool("check_python_wheel")
+dotnet = load_tool("dotnet_notices", ROOT / "tools/release/dotnet_notices.py")
+wheel = load_tool("check_python_wheel", Path(__file__).with_name("check_python_wheel.py"))
 
 
 class DistributionLicenseTests(unittest.TestCase):

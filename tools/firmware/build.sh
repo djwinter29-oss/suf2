@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 # Build the SUF2 loader and example app, and optionally run the host tests.
 set -euo pipefail
 

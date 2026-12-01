@@ -30,7 +30,7 @@ reusable workflows.
   partition bounds, merged-loader contents, shared keys, native image metadata
   and exact signed BIN
   preservation, including its length and trailing zero bytes.
-- Runs `tools/release/verify-build.py` on each loader. It checks:
+- Runs `tests/firmware/verify-build.py` on each loader. It checks:
   - the loader fits in its flash region;
   - every RP2 loader UF2 block has the right family ID;
   - the signed blink example passes library-only package authentication,
@@ -118,6 +118,9 @@ release tag:
 | `suf2-dotnet-v<version>-osx-arm64.tar.gz` | The same for Apple silicon Macs |
 | `suf2-dotnet-v<version>-win-x64.zip` | The same for Windows |
 | `suf2-dashboard-v<version>.zip` | Offline copy of the dashboard; serve it from any static web server |
+| `suf2-firmware-v<version>-rp2040.zip` | RP2040 demo loader UF2 and matching signed blink update |
+| `suf2-firmware-v<version>-rp2350.zip` | RP2350 demo loader UF2 and matching signed blink update |
+| `suf2-firmware-v<version>-esp32s3.zip` | ESP32-S3 merged provisioning BIN and matching signed native-container blink update |
 | `SHA256SUMS-*.txt` | SHA-256 checksums for each of the above |
 
 The wheel, dashboard and .NET archives carry SUF2's full license text.
@@ -166,14 +169,51 @@ To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a
 development prerelease, and published versions can never be reused or deleted.
 
-## Why the release has no loader binaries
+## Signed demo firmware
 
-A SUF2 loader is built for one product. Its trusted public keys and its
-product ID are compiled in. A loader built by CI would trust either a
-throwaway test key or the repository's example key. Neither is safe to put
-on a device.
+The [firmware packaging workflow](../../.github/workflows/release-firmware.yml)
+builds RP2040, RP2350 and ESP32-S3 demos after host and firmware validation.
+Its jobs use the `firmware-release` environment. The
+`SUF2_RELEASE_SIGNING_KEY_PEM` environment secret must contain an unencrypted
+P-256 private PEM key distinct from the published development key. A missing,
+invalid or published development key fails packaging; there is no fallback.
 
-So each product builds its own loader from the release tag:
+Only public-key derivation and the separate blink signing step receive the
+secret. OpenSSL derives the public key without writing the private key to disk.
+The host CLI reads the private key from an owner-only temporary file created
+for the signing step; an exit trap deletes it on success or failure. The secret
+is removed from the environment before launching the CLI.
+Compilation receives only its public key, signing-key ID `1` and product name
+`SUF2RELDEMO`, with `SUF2_PRODUCTION=ON` and empty `SUF2_DECRYPTION_KEYS`.
+The production option enforces build-time key/product guards; it does not
+establish product readiness or provision hardware security.
+
+The workflow calls `python3 -m suf2 pack` from the Python host project to sign
+the complete application BIN with the generated board configuration, then runs
+the existing `verify-build.py` loader-layout and native package verification
+checks. Standard ZIP and SHA-256 tools create the release archives and checksums;
+there is no separate firmware packaging implementation. A failed check blocks
+packaging and release publication.
+Each board archive contains only its provisioning image, `blink.suf2`, public
+key, demo instructions and project/dependency license texts. It contains no
+AES master keys, private signing keys, application-project bootloader or ELF
+files. ESP32-S3 signs at execution base `0x42000000`; its merged provisioning
+BIN is separate from the signed application package.
+
+Release demos are signing-only and are not hardware-validated or
+production-ready. They do not trust the dashboard's public development signing
+key. Users can copy the supplied blink update, but must rebuild with their own
+public key to package and install their own firmware. Rotating the release
+signing secret changes trust for newly built loaders; earlier loaders need
+reprovisioning to accept that key.
+
+PR validation continues to build with public development fixtures and retains
+its `suf2-dev-*` artifacts for 14 days. It does not access the release environment
+or signing secret. Release rehearsals build the protected-key archives as
+workflow artifacts without publishing; pushed release tags attach them to the
+GitHub Release permanently.
+
+Each product must still build its own loader from the release tag:
 
 ```sh
 tools/firmware/build.sh --no-sign rp2350 -- \
@@ -183,8 +223,6 @@ tools/firmware/build.sh --no-sign rp2350 -- \
 ```
 
 See [firmware/README.md](../../firmware/README.md) for all the build options.
-The loaders CI builds for each pull request are kept for 14 days as
-`suf2-dev-*` artifacts. They are for testing only.
 
 ## One-time repository setup
 
@@ -215,6 +253,14 @@ pending publisher if the project does not exist yet:
 **Environments.** Create a `pypi` environment under *Settings → Environments*.
 Adding required reviewers there gives you a manual approval step before every
 upload. GitHub creates the `github-pages` environment itself.
+
+Create a separate `firmware-release` environment with the
+`SUF2_RELEASE_SIGNING_KEY_PEM` environment secret described above. Permit
+protected `main` for manual rehearsals and release tags matching `v*`.
+Restrict changes to those refs to trusted maintainers; environment approval
+can add a further review gate. Never expose the secret to PR jobs, commit it,
+or copy it into a Pages build. These workflows do not create or alter the
+environment or its protection rules.
 
 **Branch protection.** Make the PR Check jobs required on `main`. The release
 gate checks that PR Check passed, so it is only as strong as that rule.

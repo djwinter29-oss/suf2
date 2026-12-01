@@ -136,7 +136,7 @@ jobs:
         env:
           BOARD: ${{ matrix.board }}
         run: |
-          python3 tools/release/verify-build.py \
+          python3 tests/firmware/verify-build.py \
             --build-dir "build/$BOARD" \
             --board "$BOARD" \
             --verifier build/tests-firmware/native/suf2_verify_package \
@@ -207,7 +207,7 @@ jobs:
 
       - name: Verify build contract
         run: |
-          python3 tools/release/verify-build.py --board esp32s3 \
+          python3 tests/firmware/verify-build.py --board esp32s3 \
             --build-dir build/esp32s3 \
             --verifier build/tests-firmware/native/suf2_verify_package \
             --public-key secret/signing-public.pem
