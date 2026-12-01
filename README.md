@@ -136,14 +136,16 @@ board. Archive filenames include the release version, which changes over time.
 | RP2040 | `-rp2040.zip` | `rp2040.uf2`, signed `blink.suf2` |
 | RP2350 | `-rp2350.zip` | `rp2350.uf2`, signed `blink.suf2` |
 | STM32H753 | `-stm32h753.zip` | `stm32h753.bin`, signed `blink.suf2` |
+| Black Pill (STM32F411CEU6) | `-blackpill.zip` | `blackpill.bin`, signed `blink.suf2` |
 | ESP32-S3 | `-esp32s3.zip` | `esp32s3.bin`, signed `blink.suf2` |
 
-The latest published release, v0.0.6, predates STM32H753 release packaging and
-does not contain that archive. It will be available only in a later release;
-until then, use the [STM32H7 guide](firmware/boards/stm32h7/README.md) to build
-the demo from source. The STM32 package uses ST-LINK/SWD for initial
-provisioning; copying updates through SUF2BOOT has not yet been tested on
-hardware.
+The latest published release, v0.0.6, predates STM32H753 and Black Pill
+firmware packaging and contains neither archive. Both are configured for
+future releases; until a new release is published, build them from source
+using the [STM32H7 guide](firmware/boards/stm32h7/README.md) or
+[Black Pill guide](firmware/boards/blackpill/README.md). Their packages use
+ST-LINK/SWD for initial provisioning. Black Pill hardware behavior is
+untested; copying updates through SUF2BOOT on STM32H753 is also untested.
 
 Each archive also includes the matching verification public key, instructions
 and licenses. The release packages use a protected release key, not the
@@ -165,6 +167,7 @@ appropriate platform protection.
 | RP2040 / Pico | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2040` |
 | RP2350 / Pico 2 | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2350` |
 | STM32H753 / NUCLEO-H753ZI | [STM32H7 guide](firmware/boards/stm32h7/README.md) | `tools/firmware/build.sh stm32h753` |
+| WeAct Black Pill / STM32F411CEU6 | [Black Pill guide](firmware/boards/blackpill/README.md) | `tools/firmware/build.sh blackpill` |
 | ESP32-S3 | [ESP32-S3 guide](firmware/boards/esp32s3/README.md) | `tools/firmware/build.sh esp32s3` |
 
 Default development builds package a signed `blink.suf2` using intentionally
@@ -182,7 +185,9 @@ Current evidence includes host tests and cross-builds, plus limited runtime
 testing of the STM32H753 demo on one board: boot verification, pending-commit
 recovery, application handoff and return to update mode using the `u` command.
 Copying a package through SUF2BOOT and the blue-button entry remain untested.
-No demo has had an independent security review.
+The Black Pill port has only cross-build and package-verification evidence;
+its hardware behavior is untested. No demo has had an independent security
+review.
 
 ## What you can reuse
 
@@ -215,7 +220,7 @@ a complete bootloader or a hardware root of trust. Start with the
   firmware and source control; use a protected signing environment and
   provision the corresponding public verification keys.
 - **Establish the platform trust chain.** RP2040 has no hardware secure boot.
-  The RP2350, STM32H753 and ESP32-S3 demos do not provision hardware secure
+  The RP2350, STM32H753, Black Pill and ESP32-S3 demos do not provision hardware secure
   boot, lock recovery/debug paths, or program OTP/eFuses/option bytes.
 - **Do not confuse authentication with confidentiality or freshness.**
   Transit encryption is optional; demo firmware is installed in plaintext.

@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-BOARDS = ("rp2040", "rp2350", "stm32h753", "esp32s3")
+BOARDS = ("rp2040", "rp2350", "stm32h753", "blackpill", "esp32s3")
 SECRET = "SUF2_RELEASE_SIGNING_KEY_PEM"
 
 

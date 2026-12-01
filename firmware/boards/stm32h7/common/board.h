@@ -15,6 +15,7 @@ typedef enum { BOARD_LED_GREEN, BOARD_LED_YELLOW, BOARD_LED_RED, BOARD_LED_COUNT
 
 /* LEDs, user button and a 1 ms SysTick. */
 void board_init(void);
+void board_usb_init(void);
 
 /* Undo board_init before handing the CPU to an application. */
 void board_deinit(void);

@@ -9,16 +9,17 @@ cryptographic construction and receiver requirements. See
 [prototype support](../docs/status.md) for what the current implementation
 does and what remains unverified.
 
-Two receive strategies share one core. RP2 and STM32H753 **program image blocks
-into flash as they arrive**; ESP32-S3 **buffers the plaintext candidate image in PSRAM,
-verifies it, then writes flash**. Automated checks exercise the portable
-library, not either demo's installation or boot flow. Bootloader runtime
-validation is manual on real hardware; cross-builds give no evidence of full
-conformance, encrypted conformance or hardware security.
+Two receive strategies share one core. RP2, STM32H753 and Black Pill
+**program image blocks into flash as they arrive**; H753 uses a one-sector RAM
+cache, while Black Pill programs bounded words directly to avoid a sector-sized
+buffer. ESP32-S3 **buffers the plaintext candidate image in PSRAM, verifies it,
+then writes flash**. Automated checks exercise the portable library, not demo
+installation or boot flow. Bootloader runtime validation is manual on real
+hardware; cross-builds do not establish conformance or hardware security.
 
 This folder holds the device side of SUF2: a portable verifier library and
-USB loaders for Raspberry Pi RP2040/RP2350, STM32H753 (NUCLEO-H753ZI) and an
-experimental ESP32-S3 integration.
+USB loaders for Raspberry Pi RP2040/RP2350, STM32H753 (NUCLEO-H753ZI), the
+experimental WeAct STM32F411CEU6 Black Pill port and ESP32-S3.
 
 ```
 firmware/
@@ -41,11 +42,14 @@ firmware/
 │   ├── stm32h7/          register-level STM32H753 port reusing RP2 update/USB glue
 │   │   ├── suf2-boot/    bootloader, flash store and handoff
 │   │   └── blink/        example application
+│   ├── blackpill/        STM32F411 port with direct word programming and shared boot flow
+│   │   ├── suf2-boot/    bootloader, flash store and handoff
+│   │   └── blink/        example application
 │   └── esp32s3/          shared ESP-IDF configuration and partition layout
 │       ├── suf2-boot/    custom second-stage bootloader, USB recovery app and ports
 │       └── blink/        native ESP-IDF example application
 └── lib/                  git submodules: pico-sdk, mbedtls, esp-idf, tinyusb,
-                          CMSIS_5, cmsis_device_h7
+                          CMSIS_5, cmsis_device_h7 and cmsis_device_f4
 ```
 
 Each demo bootloader keeps implementation files, private headers and ports
@@ -68,9 +72,10 @@ git -C firmware/lib/pico-sdk submodule update --init lib/tinyusb
 
 You also need CMake 3.13 or newer, Ninja or Make, Python 3.10 or newer with
 `cryptography`, a host C compiler for the tests and `arm-none-eabi-gcc` for
-the RP2 and STM32H753 boards. The [STM32H7 guide](boards/stm32h7/README.md)
-covers its CMSIS submodules and ST-LINK programming. ESP32-S3 setup is
-described below. Ceedling unit tests also need Ruby.
+the RP2 and STM32 boards. The [STM32H7 guide](boards/stm32h7/README.md) and
+[Black Pill guide](boards/blackpill/README.md) cover their CMSIS submodules and
+ST-LINK programming. ESP32-S3 setup is described below. Ceedling unit tests
+also need Ruby.
 
 ## The library
 
@@ -122,9 +127,10 @@ storage reads, digest comparison, installation, journaling, and per-boot checks
 are bootloader responsibilities, not SUF2 library APIs. The [RP2 demo](boards/rp2/suf2-boot/)
 streams candidate bytes into its application slot; the
 [ESP32-S3 demo](boards/esp32s3/suf2-boot/) collects its candidate in PSRAM before
-installation. Each owns its private receiver, installed-image checks and flash
-journal. There is no separate bootloader library or board-common orchestration
-layer. Their local types and callbacks are not alternate SUF2 contracts.
+installation. The STM32H7 and Black Pill demos reuse RP2 receiver and USB
+glue, with a shared STM32-specific main flow and board-specific flash stores.
+This remains demo orchestration, not a general bootloader library or public
+SUF2 API. Their local types and callbacks are not alternate SUF2 contracts.
 
 RP2 bundles one verification public key and at most one master key. Its
 [key port](boards/rp2/suf2-boot/src/port/suf2_key_port.c) directly checks the requested
@@ -166,13 +172,12 @@ and pass it directly to `suf2_session_process`. Compact block descriptors retain
 the API's content kind without introducing a second block-type enumeration.
 
 Each demo finalizes a complete collection in one operation. It authenticates
-the manifest once, checks exact coverage and staged region digests, and copies
-the PSRAM candidate only after checking its destination map. Before journaling,
-it hashes the installed regions against the same authenticated views instead of
-repeating signature verification on unchanged manifest bytes. The RP2 main loop
-and ESP32-S3 mutex keep the session, policy and staged bytes unchanged during
-finalization. Pending-journal recovery and every boot still perform fresh
-manifest authentication and installed-image hashing.
+the manifest once, checks exact coverage and staged region digests, then hashes
+the installed regions against the same authenticated views before journaling.
+ESP32-S3 copies its PSRAM candidate only after checking its destination map.
+The RP2 and STM32 main loops, and the ESP32-S3 mutex, keep session state stable
+during finalization. Pending-journal recovery and every boot still perform
+fresh manifest authentication and installed-image hashing.
 The region limit is a shared compile-time implementation bound, not a
 wire-format maximum. The CMake targets are
 `suf2_core` and `suf2_disk`; the `suf2` interface target links both. The
@@ -631,24 +636,27 @@ cmake --build build/rp2040
 
 For RP2350, use the same source folder with `-DSUF2_BOARD=rp2350` and
 `-B build/rp2350`. Keep separate build directories for the two chips.
-The script accepts `rp2040`, `rp2350`, `stm32h753`, `esp32s3`, or `all`; `all` includes
-ESP32-S3 and requires its installed SDK tools. After upgrading from the old RP2
+The script accepts `rp2040`, `rp2350`, `stm32h753`, `blackpill`, `esp32s3`, or
+`all`; `all` includes ESP32-S3 and requires its installed SDK tools. After upgrading from the old RP2
 source folders, use `--clean` on each selected board to recreate its build cache.
 The two deployable images are written directly to `build/<board>/`:
 
 | File | What it is |
 | --- | --- |
 | `rp2040.uf2` or `rp2350.uf2` | the SUF2 loader, for that chip's ROM BOOTSEL drive |
+| `stm32h753.bin` | the H753 loader, for ST-LINK/SWD programming at `0x08000000` |
+| `blackpill.bin` | the Black Pill loader, for ST-LINK/SWD programming at `0x08000000` |
 | `blink.suf2` | the signed example app, for SUF2BOOT |
 
-ELF, BIN and map intermediates stay in `suf2-boot/` and `blink/`.
+Linker maps and application ELF/BIN intermediates stay in `suf2-boot/` and
+`blink/`; the STM32 loader ELF and BIN are also copied to the build root.
 The demo does not generate HEX or disassembly copies. Use `--clean` when
 upgrading from the old artifact layout so stale files do not cause confusion.
 Direct CMake development builds also select the published signing test key
 by default. Set `SUF2_SIGNING_KEY` empty or use `--no-sign` to skip packaging;
 this never enables unsigned installation.
 
-The first configure downloads and builds `picotool`, which the SDK needs to
+The first RP2 configure downloads and builds `picotool`, which the SDK needs to
 make `.uf2` files, unless a suitable picotool 2.3 is already installed.
 
 ### Trying it

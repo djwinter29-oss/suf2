@@ -6,10 +6,10 @@ set -euo pipefail
 
 usage() {
     cat <<'EOF'
-Usage: tools/firmware/build.sh [options] [rp2040|rp2350|stm32h753|esp32s3|all] [-- extra cmake args]
+Usage: tools/firmware/build.sh [options] [rp2040|rp2350|stm32h753|blackpill|esp32s3|all] [-- extra cmake args]
 
 Builds the SUF2 loader and the blink example into build/<board>.
-all includes RP2040, RP2350, STM32H753 and ESP32-S3. ESP32-S3 requires installed ESP-IDF tools.
+all includes RP2040, RP2350, STM32H753, Black Pill and ESP32-S3. ESP32-S3 requires installed ESP-IDF tools.
 
 Options:
   --key FILE      private key used to sign blink.suf2
@@ -27,6 +27,7 @@ Examples:
   tools/firmware/build.sh esp32s3
   tools/firmware/build.sh all --test
   tools/firmware/build.sh rp2350 -- -DPICO_BOARD=pimoroni_pico_plus2_rp2350
+  tools/firmware/build.sh blackpill
 EOF
 }
 
@@ -42,7 +43,7 @@ extra=()
 
 while [[ $# -gt 0 ]]; do
     case $1 in
-        rp2040|rp2350|stm32h753|esp32s3|all) board=$1 ;;
+        rp2040|rp2350|stm32h753|blackpill|esp32s3|all) board=$1 ;;
         --key)
             if [[ $# -lt 2 || -z $2 || $2 == -* ]]; then
                 echo "error: --key requires a file path" >&2
@@ -130,9 +131,14 @@ build_board() {
 
 build_stm32() {
     local b=$1 dir=$repo/build/$1 args=()
+    local source_dir=$repo/firmware/boards/stm32h7 device_module=cmsis_device_h7
+    if [[ $b == blackpill ]]; then
+        source_dir=$repo/firmware/boards/blackpill
+        device_module=cmsis_device_f4
+    fi
     need_submodules core
     local module
-    for module in tinyusb CMSIS_5 cmsis_device_h7; do
+    for module in tinyusb CMSIS_5 "$device_module"; do
         if [[ ! -e $repo/firmware/lib/$module/.git ]]; then
             echo "==> fetching $module"
             git -C "$repo" submodule update --init --depth 1 "firmware/lib/$module"
@@ -147,12 +153,12 @@ build_stm32() {
     fi
     [[ -n $build_type ]] && args+=("-DCMAKE_BUILD_TYPE=$build_type")
     echo "==> building $b"
-    cmake -S "$repo/firmware/boards/stm32h7" -B "$dir" "${generator[@]}" \
+    cmake -S "$source_dir" -B "$dir" "${generator[@]}" \
         "-DSUF2_BOARD=$b" "${args[@]}" "${extra[@]}"
     cmake --build "$dir"
     echo
     echo "$b outputs:"
-    echo "  ${dir#"$repo"/}/$b.bin (loader, program at 0x08000000 with ST-LINK)"
+    echo "  ${dir#"$repo"/}/$b.bin (loader, program at 0x08000000 with ST-LINK/SWD)"
     if [[ -f $dir/blink.suf2 ]]; then echo "  ${dir#"$repo"/}/blink.suf2"; fi
 }
 
@@ -192,8 +198,9 @@ if [[ $build_boards == 1 ]]; then
         build_board rp2040
         build_board rp2350
         build_stm32 stm32h753
+        build_stm32 blackpill
         build_esp32
-    elif [[ $board == stm32h753 ]]; then
+    elif [[ $board == stm32h753 || $board == blackpill ]]; then
         build_stm32 "$board"
     elif [[ $board == esp32s3 ]]; then
         build_esp32

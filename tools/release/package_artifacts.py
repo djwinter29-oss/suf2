@@ -79,6 +79,13 @@ def package_firmware(build, board, version, public, output):
             "Use ST-LINK/SWD to provision stm32h753.bin at 0x08000000. The debug port "
             "remains open and option-byte protections are not configured.\n"
             "Copying an update through SUF2BOOT has not yet been tested on hardware.")
+    elif board == "blackpill":
+        loader, guide = "blackpill.bin", "blackpill"
+        libraries = ("mbedtls", "tinyusb", "CMSIS_5", "cmsis_device_f4")
+        provisioning = (
+            "Use ST-LINK/SWD to provision blackpill.bin at 0x08000000. BOOT0 remains "
+            "available for ROM recovery; no hardware security settings are changed.\n"
+            "This experimental board port has not been validated on hardware.")
     else:
         loader, guide = f"{board}.uf2", "rp2"
         libraries = ("mbedtls", "pico-sdk")

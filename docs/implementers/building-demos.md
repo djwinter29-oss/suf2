@@ -1,9 +1,9 @@
 # Build the firmware demos locally
 
-This walkthrough builds an RP2040, RP2350, STM32H753 or ESP32-S3 demo with your own local
-test keys. Start with signing-only firmware, then optionally enable encrypted
-updates. It does not provision hardware security or establish hardware
-validation, conformance or product readiness.
+This walkthrough builds an RP2040, RP2350, STM32H753, Black Pill or ESP32-S3
+demo with your own local test keys. Start with signing-only firmware, then
+optionally enable encrypted updates. It does not provision hardware security
+or establish hardware validation, conformance or product readiness.
 
 Published firmware demos are signing-only: their loaders have no provisioned
 AES master keys. A local loader with an embedded master key contains a secret;
@@ -15,7 +15,7 @@ protection remain separate responsibilities.
 
 These commands use a POSIX shell, such as Bash on Linux. Install Git, CMake,
 Ninja, a host C/C++ toolchain and Python 3.10+ with pip and venv support.
-RP2040, RP2350 and STM32H753 also need an Arm embedded toolchain with `arm-none-eabi-gcc` on
+RP2040, RP2350 and the STM32 boards also need an Arm embedded toolchain with `arm-none-eabi-gcc` on
 `PATH`; ESP32-S3 tools are installed in the next step. See the
 [firmware prerequisites](../../firmware/README.md#getting-the-libraries).
 
@@ -63,6 +63,17 @@ git submodule update --init firmware/lib/tinyusb firmware/lib/CMSIS_5 \
 The [STM32H7 guide](../../firmware/boards/stm32h7/README.md) targets the
 NUCLEO-H753ZI. Programming the loader needs OpenOCD or another ST-LINK tool.
 
+### WeAct Black Pill (STM32F411CEU6)
+
+```sh
+git submodule update --init firmware/lib/tinyusb firmware/lib/CMSIS_5 \
+  firmware/lib/cmsis_device_f4
+```
+
+The [Black Pill guide](../../firmware/boards/blackpill/README.md) documents
+the V2 pin mapping, flash layout and ST-LINK programming. Its hardware
+behavior is not yet validated.
+
 ### ESP32-S3
 
 ```sh
@@ -87,6 +98,7 @@ default demo flash layouts.
 | `rp2040` | `0xe48bff56` | `0x10011000` |
 | `rp2350` | `0xe48bff59` | `0x10011000` |
 | `stm32h753` | `0x6db66082` | `0x08040000` |
+| `blackpill` | `0x6db66083` | `0x08040000` |
 | `esp32s3` | `0xc47e5767` | `0x42000000` |
 
 For example, select RP2040:
@@ -133,6 +145,7 @@ needed. Initial provisioning images are:
 | RP2040 | `build/rp2040/rp2040.uf2` |
 | RP2350 | `build/rp2350/rp2350.uf2` |
 | STM32H753 | `build/stm32h753/stm32h753.elf` |
+| Black Pill | `build/blackpill/blackpill.bin` |
 | ESP32-S3 | `build/esp32s3/esp32s3.bin` |
 
 Each target has its own cache. Do not mix RP2040 and RP2350 build directories.
@@ -155,7 +168,7 @@ tools/firmware/build.sh "$board" --key "$keys/signing-private.pem" -- \
 ```
 
 The master bundle is marked test-only. This rebuild embeds it in the RP2 or
-STM32H753 loader or ESP32-S3 recovery app. **Keep the resulting provisioning image and generated
+STM32 loader or ESP32-S3 recovery app. **Keep the resulting provisioning image and generated
 secret headers private.** The signing-only release loader cannot be used for
 this encrypted-update experiment.
 
@@ -186,7 +199,8 @@ native-container profile, not a flat-image conformance claim.
 
 Building does not flash hardware. When you are ready, follow the
 [RP2 installation steps](../../firmware/boards/rp2/README.md#2-install-the-bootloader),
-[STM32H753 installation steps](../../firmware/boards/stm32h7/README.md#2-install-the-bootloader)
+[STM32H753 installation steps](../../firmware/boards/stm32h7/README.md#2-install-the-bootloader),
+[Black Pill provisioning steps](../../firmware/boards/blackpill/README.md#provisioning-and-recovery)
 or [ESP32-S3 installation steps](../../firmware/boards/esp32s3/README.md#2-install-the-bootloader-and-recovery-app)
 to install your locally built loader/provisioning image, then copy your
 `blink.suf2` or `blink-encrypted.suf2` to **SUF2BOOT**.

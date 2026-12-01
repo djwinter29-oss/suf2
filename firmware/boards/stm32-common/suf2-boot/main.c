@@ -1,5 +1,5 @@
 /*
- * SUF2 loader for STM32H7 (NUCLEO-H753ZI).
+ * Shared SUF2 loader entry point for the STM32H7 and STM32F4 demo ports.
  *
  * Blocks are authenticated and programmed into the application slot as they
  * arrive. When the package is complete the loader verifies the whole image,
@@ -105,10 +105,22 @@ static void __attribute__((noreturn)) halt(void)
     for (;;) __WFI();
 }
 
+static bool manifest_covers(const boot_manifest_t *image, uint32_t address, uint32_t length)
+{
+    uint64_t end = (uint64_t)address + length;
+    for (uint32_t i = 0; i < image->region_count; i++) {
+        uint32_t start = boot_region_start(image, i);
+        uint64_t region_end = (uint64_t)start + boot_region_length(image, i);
+        if (address >= start && end <= region_end) return true;
+    }
+    return false;
+}
+
 static bool try_boot_app(const uint8_t *manifest, uint32_t length)
 {
     boot_reader_t app = flash_store_app_reader();
-    suf2_status_t st = boot_verify_image(manifest, length, &policy, &target, &app, NULL);
+    boot_manifest_t image;
+    suf2_status_t st = boot_verify_image(manifest, length, &policy, &target, &app, &image);
     if (st != SUF2_OK) {
         note_error("boot check", st);
         return false;
@@ -116,6 +128,12 @@ static bool try_boot_app(const uint8_t *manifest, uint32_t length)
     uint32_t vtor = APP_BASE; /* the application BIN starts with its vector table */
     if (!boot_vector_table_ok(vtor, APP_BASE, APP_BASE + SUF2_SLOT_SIZE)) {
         note_error("boot check", SUF2_E_ARGUMENT);
+        return false;
+    }
+    uint32_t reset_handler = *(const volatile uint32_t *)(vtor + sizeof(uint32_t)) & ~1u;
+    if (!manifest_covers(&image, vtor, 2u * sizeof(uint32_t)) ||
+        !manifest_covers(&image, reset_handler, 4u)) {
+        note_error("boot check", SUF2_E_POLICY_ADDRESS);
         return false;
     }
     boot_jump(vtor);
@@ -217,34 +235,6 @@ static void led_update(uint32_t t)
     board_led(BOARD_LED_RED, failed && (t / 128u) % 8u < 2u);
 }
 
-/* USB2 OTG_FS on PA11/PA12 (CN13), clocked from HSI48 trimmed to USB SOF by CRS. */
-static void usb_init(void)
-{
-    RCC->CR |= RCC_CR_HSI48ON;
-    while (!(RCC->CR & RCC_CR_HSI48RDY)) {}
-    RCC->D2CCIP2R |= RCC_D2CCIP2R_USBSEL;
-    RCC->APB1HENR |= RCC_APB1HENR_CRSEN;
-    (void)RCC->APB1HENR;
-    CRS->CFGR = (CRS->CFGR & ~CRS_CFGR_SYNCSRC) | CRS_CFGR_SYNCSRC_1;
-    CRS->CR |= CRS_CR_AUTOTRIMEN | CRS_CR_CEN;
-
-    PWR->CR3 |= PWR_CR3_USB33DEN;
-    while (!(PWR->CR3 & PWR_CR3_USB33RDY)) {}
-
-    RCC->AHB4ENR |= RCC_AHB4ENR_GPIOAEN;
-    (void)RCC->AHB4ENR;
-    for (unsigned pin = 11; pin <= 12; pin++) {
-        GPIOA->OSPEEDR |= 3u << (2 * pin);
-        GPIOA->AFR[1] = (GPIOA->AFR[1] & ~(15u << (4 * (pin - 8)))) | (10u << (4 * (pin - 8)));
-        GPIOA->MODER = (GPIOA->MODER & ~(3u << (2 * pin))) | (2u << (2 * pin));
-    }
-    GPIOA->MODER &= ~(3u << (2 * 9)); /* PA9: VBUS sense input */
-
-    RCC->AHB1ENR |= RCC_AHB1ENR_USB2OTGFSEN;
-    (void)RCC->AHB1ENR;
-    USB_OTG_FS->GCCFG |= USB_OTG_GCCFG_VBDEN;
-}
-
 /* After a failure, wait for the host to go quiet, then present a fresh drive. */
 static void reenumerate(void)
 {
@@ -272,7 +262,7 @@ static void update_mode(void)
         note_error("startup", st);
         halt(); /* configuration bug: nothing safe to do */
     }
-    usb_init();
+    board_usb_init();
     tusb_init();
 
     for (;;) {
