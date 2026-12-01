@@ -199,10 +199,9 @@ archives using the `firmware-release` environment's protected signing key.
 These contain matched loader/provisioning and signed blink images, a public
 verification key, licenses and instructions, with separate archive checksums.
 AES master keys are excluded. PR builds continue to use public development
-fixtures without access to the release secret. The latest published v0.0.6
-release includes archives for RP2040, RP2350 and ESP32-S3, but not STM32H753 or
-Black Pill. The release workflow packages both STM32 demos for future releases;
-a new release must be published before their archives appear. Expand
+fixtures without access to the release secret. The latest published release
+includes archives for all five targets: RP2040, RP2350, STM32H753, Black Pill
+and ESP32-S3. Expand
 **Show all assets** on the release page if GitHub initially truncates the asset list.
 These are not generic product bootloader binaries. Production
 signing/provisioning and release qualification remain separate gates under the

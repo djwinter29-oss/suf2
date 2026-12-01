@@ -20,7 +20,9 @@ take a little more.
 ## Same file-copy workflow, different trust decision
 
 SUF2 is a UF2-derived firmware package format with mandatory signatures and
-optional transit encryption.
+optional transit encryption. Use the host tools to create signed updates, or
+the library and guides to build the device-side receiver that checks them
+before they can run.
 
 ```mermaid
 flowchart TB
@@ -36,10 +38,12 @@ flowchart TB
 - **Trust is platform-owned:** the vendor must protect the loader and recovery
   path; SUF2 does not provision hardware secure boot. See the
   [platform integration guide](docs/implementers/platform-integration.md).
-- **Keep signing keys in protected CI:** provision the receiver with trusted
-  public keys; optional encryption also requires its matching master key.
-- **Writes are provisional:** the device verifies the installed image on every
-  boot. Transit encryption does not protect firmware at rest.
+- **Protect signing keys:** keep private keys in a protected signing
+  environment; use protected CI for releases. Provision receivers with the
+  matching public keys; optional encryption also needs its master key.
+- **An update stays untrusted until verified.** The device verifies the
+  installed image before every boot. Transit encryption does not protect it
+  at rest.
 
 SUF2 keeps UF2's file-copy workflow, not its file format: ordinary UF2 loaders
 cannot install it. Provision a SUF2-aware loader first, then copy updates to its
@@ -66,12 +70,17 @@ storage and encryption trade-offs.
 
 ## Try it
 
-Python, .NET and the dashboard package images with separate address regions
-and optional transit encryption. All accept BIN, HEX
-and ELF and produce signed `.suf2` packages; the browser and desktop dashboards
-also accept ordinary UF2. Match the product, key, family and address settings to
-your receiver; defaults are not interchangeable across boards. See
-[project status](docs/status.md) for compatibility and evidence.
+Use Python, .NET, or the dashboard to turn BIN, HEX, or ELF firmware into
+signed `.suf2` files. The browser and desktop dashboards can import ordinary
+UF2 too.
+
+For your first package, follow the
+[Pack your first image walkthrough](docs/cli.md#pack-your-first-image).
+
+For custom layouts, all three tools support separate address regions and
+optional transit encryption. Match the product, key, family, and address
+settings to your receiver; defaults differ across boards. See
+[project status](docs/status.md) for compatibility details.
 
 All three options process firmware and keys locally without uploading them.
 The browser and desktop dashboards do not persist selected keys, but their
@@ -111,83 +120,55 @@ python -m suf2 --help
 
 See the [Python guide](host/python/README.md) for installation and the
 [CLI guide](docs/cli.md) for packaging commands, signing and encryption
-options. Contributors can use the
+options.
+Contributors can use the
 [source-tree instructions](host/README.md#running-from-the-source-tree).
 Publication status is tracked in
 [project status](docs/status.md#distribution-and-automation).
 
 ## Try the bootloader demos
 
-The demos exist to shorten initial porting and let you test the update flow,
-not to supply a ready-to-ship secure bootloader. Follow your board guide for
-toolchain setup, wiring, flash segments, initial provisioning and recovery.
-
-**Published firmware demos are signing-only.** Their `blink.suf2` updates are
-signed but unencrypted, and their loaders are built without provisioned AES
-master keys. This restriction applies to firmware release artifacts, not the
-host tools' optional encryption support.
+These demos help with porting and exploring the update flow; they are not
+ready-to-ship secure bootloaders. Follow the board guide for setup,
+provisioning and recovery.
 
 Open the [latest GitHub release](https://github.com/djwinter29-oss/suf2/releases/latest)
-and select the firmware archive whose filename ends with the suffix for your
-board. Archive filenames include the release version, which changes over time.
+and choose the archive with your board's suffix. The release includes all
+listed archives. Expand **Show all assets** if GitHub truncates the list.
 
-| Board | Archive filename suffix | Contents |
+| Board / build target | Archive suffix | Guide |
 | --- | --- | --- |
-| RP2040 | `-rp2040.zip` | `rp2040.uf2`, signed `blink.suf2` |
-| RP2350 | `-rp2350.zip` | `rp2350.uf2`, signed `blink.suf2` |
-| STM32H753 | `-stm32h753.zip` | `stm32h753.bin`, signed `blink.suf2` |
-| Black Pill (STM32F411CEU6) | `-blackpill.zip` | `blackpill.bin`, signed `blink.suf2` |
-| ESP32-S3 | `-esp32s3.zip` | `esp32s3.bin`, signed `blink.suf2` |
+| RP2040 / Pico (`rp2040`) | `-rp2040.zip` | [RP2 guide](firmware/boards/rp2/README.md) |
+| RP2350 / Pico 2 (`rp2350`) | `-rp2350.zip` | [RP2 guide](firmware/boards/rp2/README.md) |
+| STM32H753 / NUCLEO-H753ZI (`stm32h753`) | `-stm32h753.zip` | [STM32H7 guide](firmware/boards/stm32h7/README.md) |
+| WeAct Black Pill / STM32F411CEU6 (`blackpill`) | `-blackpill.zip` | [Black Pill guide](firmware/boards/blackpill/README.md) |
+| ESP32-S3 (`esp32s3`) | `-esp32s3.zip` | [ESP32-S3 guide](firmware/boards/esp32s3/README.md) |
 
-The latest published release, v0.0.6, predates STM32H753 and Black Pill
-firmware packaging and contains neither archive. Both are configured for
-future releases; until a new release is published, build them from source
-using the [STM32H7 guide](firmware/boards/stm32h7/README.md) or
-[Black Pill guide](firmware/boards/blackpill/README.md). Their packages use
-ST-LINK/SWD for initial provisioning. Black Pill hardware behavior is
-untested; copying updates through SUF2BOOT on STM32H753 is also untested.
+Each archive contains the board's provisioning image, signed unencrypted
+`blink.suf2`, matching public verification key, instructions and licenses.
+To build from source, run `tools/firmware/build.sh <target>` from the
+repository root; for example, `tools/firmware/build.sh rp2040`. Use the target
+shown with each board in the table.
 
-Each archive also includes the matching verification public key, instructions
-and licenses. The release packages use a protected release key, not the
-publicly known development key used by default source builds. Use the key
-from the same archive to verify its package. If GitHub truncates the asset
-list, expand **Show all assets**.
+Release loaders have no AES master keys. Never publish firmware or generated
+headers containing AES keys: plaintext images expose them.
 
-Embedding an AES master key in a publicly downloadable plaintext firmware image
-would expose that key and defeat confidentiality for updates protected by it.
-Do not publish key-bearing firmware or generated secret headers.
+Release `blink.suf2` images use the release signing key. Its private key is
+stored as a GitHub Actions secret in the `firmware-release` environment.
+Published loaders trust that key, not the public development key. To sign
+updates accepted by your own loader, rebuild it with your public key and sign
+packages with the matching private key.
 
-For local builds and encrypted-update experiments, follow the
-[developer build guide](docs/implementers/building-demos.md). Building locally
-does not protect embedded keys from device readout; product integrations need
-appropriate platform protection.
+Default local builds use intentionally public development signing and AES
+keys. Anyone can sign for loaders trusting the development key, and the public
+AES key provides no confidentiality. Never use these keys for a product.
 
-| Board | Setup and user guide | Build from the repository root |
-| --- | --- | --- |
-| RP2040 / Pico | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2040` |
-| RP2350 / Pico 2 | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2350` |
-| STM32H753 / NUCLEO-H753ZI | [STM32H7 guide](firmware/boards/stm32h7/README.md) | `tools/firmware/build.sh stm32h753` |
-| WeAct Black Pill / STM32F411CEU6 | [Black Pill guide](firmware/boards/blackpill/README.md) | `tools/firmware/build.sh blackpill` |
-| ESP32-S3 | [ESP32-S3 guide](firmware/boards/esp32s3/README.md) | `tools/firmware/build.sh esp32s3` |
-
-Default development builds package a signed `blink.suf2` using intentionally
-public development keys; builds can disable packaging. Anyone can sign an
-update accepted by a loader trusting that public development key, and the
-optional public AES key provides no confidentiality. Never use these keys for
-a product. Follow the board guide to provision a loader and install blink.
-ESP32-S3 uses an experimental native-container profile, not a flat-image
-profile; see its guide for details.
-
-The demos illustrate different storage strategies, not a mandatory product
-architecture. Adapt them to your flash layout, trusted keys and recovery
-policy, then perform your own [hardware validation](firmware/README.md#manual-bootloader-validation).
-Current evidence includes host tests and cross-builds, plus limited runtime
-testing of the STM32H753 demo on one board: boot verification, pending-commit
-recovery, application handoff and return to update mode using the `u` command.
-Copying a package through SUF2BOOT and the blue-button entry remain untested.
-The Black Pill port has only cross-build and package-verification evidence;
-its hardware behavior is untested. No demo has had an independent security
-review.
+For local builds or encrypted-update experiments, see the
+[developer build guide](docs/implementers/building-demos.md). Local builds do
+not protect embedded keys from device readout. The ESP32-S3 demo uses an
+experimental native-container profile; see its guide. Adapt demos to your
+flash layout, trusted keys and recovery policy, and perform your own
+[hardware validation](firmware/README.md#manual-bootloader-validation).
 
 ## What you can reuse
 
@@ -211,22 +192,17 @@ a complete bootloader or a hardware root of trust. Start with the
 [design guidelines](docs/implementers/design-guidelines.md) and
 [platform integration guide](docs/implementers/platform-integration.md).
 
-## Before using this in a product
+## Building on this for a product?
 
-- **Replace all demo keys.** The signing and AES keys in
-  [secret/](secret/README.md) are intentionally public. They provide no product
-  authorization or confidentiality.
-- **Protect signing and provisioning.** Keep private signing keys out of
-  firmware and source control; use a protected signing environment and
-  provision the corresponding public verification keys.
-- **Establish the platform trust chain.** RP2040 has no hardware secure boot.
-  The RP2350, STM32H753, Black Pill and ESP32-S3 demos do not provision hardware secure
-  boot, lock recovery/debug paths, or program OTP/eFuses/option bytes.
-- **Do not confuse authentication with confidentiality or freshness.**
-  Transit encryption is optional; demo firmware is installed in plaintext.
-  Anti-rollback and encryption at rest are outside the profile's design scope.
-- **Validate your integration.** Format conformance, safe recovery, platform
-  enforcement and independent security review are separate requirements.
+- **Provision product-specific keys.** Do not use the public demo keys listed
+  in [secret/](secret/README.md).
+- **Protect the platform trust chain.** RP2040 has no hardware secure boot, and
+  the demos do not configure hardware security settings or lock recovery/debug
+  paths. See the [platform integration guide](docs/implementers/platform-integration.md).
+- **Plan for the limits.** Transit encryption is optional, demo firmware is
+  plaintext, and anti-rollback and encryption at rest are outside the design.
+  Validate conformance, recovery, and platform enforcement separately, and
+  arrange an independent security review.
 
 For alternatives and trade-offs, see
 [how SUF2 relates to other projects](docs/why-suf2.md#how-suf2-relates-to-other-projects).
