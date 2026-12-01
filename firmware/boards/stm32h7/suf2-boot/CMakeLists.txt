@@ -1,0 +1,1 @@
+suf2_stm32h7_add_loader(suf2_loader)

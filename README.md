@@ -4,7 +4,7 @@
 [![Release workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/badge.svg)](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-**Quick links:** [Releases](https://github.com/djwinter29-oss/suf2/releases) · [Specification](docs/spec/suf2-specification.md) · [Project status](docs/status.md) · [Hardware setup](#try-the-bootloader-demos) · [Direct Dashboard](https://djwinter29-oss.github.io/suf2/) · [PyPI package](https://pypi.org/project/suf2/)
+**Quick links:** [Package firmware](#try-it) · [Download demo firmware](#try-the-bootloader-demos) · [Integrate a receiver](#what-you-can-reuse) · [Specification](docs/spec/suf2-specification.md) · [Project status](docs/status.md)
 
 **Keep the UF2 update experience. Add mandatory firmware authentication.**
 
@@ -45,6 +45,17 @@ SUF2 keeps UF2's file-copy workflow, not its file format: ordinary UF2 loaders
 cannot install it. Provision a SUF2-aware loader first, then copy updates to its
 **SUF2BOOT** drive.
 
+## Choose your path
+
+| If you want to… | Start here |
+| --- | --- |
+| Package firmware in a browser | [Browser dashboard](#browser-dashboard) |
+| Use the desktop app or command line | [Desktop app](#desktop-app) · [Command line](#command-line) |
+| Install Python tools | [Python setup guide](host/python/README.md) |
+| Try a board demo | [Download and build demos](#try-the-bootloader-demos) |
+| Integrate SUF2 into a receiver | [Portable library and design guidance](#what-you-can-reuse) |
+| Contribute from a checkout | [Source-tree instructions](host/README.md#running-from-the-source-tree) |
+
 ### Why build around USB file copying?
 
 Someone with a USB cable can usually retry an update, making simpler recovery
@@ -52,28 +63,6 @@ designs practical for some products. But file blocks can arrive out of order,
 so SUF2 supports independent block decryption without relaxing image
 authentication. See [Why SUF2?](docs/why-suf2.md#why-use-uf2) for the USB,
 storage and encryption trade-offs.
-
-## What you can reuse
-
-The project has three parts:
-
-1. **Design and specification:** shared package and receiver rules, with
-   explicit security assumptions rather than board-specific guarantees.
-2. **SUF2 library and host tools:** reusable verification building blocks and
-   tools for producing signed firmware packages.
-3. **Board demos:** small starting points for quickly porting and testing a
-   SUF2-aware bootloader as part of your own secure-boot integration.
-
-The [portable C library](firmware/README.md#the-library) provides block
-processing, manifest authentication, image hashing in chunks and optional
-virtual FAT16 drive reads. It stays independent of board code and cryptographic
-libraries; integrations supply the crypto, key and disk-write ports.
-
-Your bootloader still owns collection, allowed flash ranges, storage,
-installation, commit/recovery and the final boot decision. The library is not
-a complete bootloader or a hardware root of trust. Start with the
-[design guidelines](docs/implementers/design-guidelines.md) and
-[platform integration guide](docs/implementers/platform-integration.md).
 
 ## Try it
 
@@ -112,33 +101,20 @@ arguments to open the same dashboard in a desktop window. See the
 The downloaded .NET executable provides the CLI now: run
 `./suf2 --cli --help` on Linux/macOS or `.\suf2.exe --cli --help` on Windows.
 
-The Python distribution is named `suf2`, but its PyPI publication is pending.
-Once published, install it from [PyPI](https://pypi.org/project/suf2/) in an
-activated virtual environment:
+The Python distribution is published on [PyPI](https://pypi.org/project/suf2/).
+Install it in an activated virtual environment:
 
 ```sh
 python -m pip install suf2
 python -m suf2 --help
 ```
 
-With the Python CLI installed, package firmware locally or as a post-build
-step in CI:
-
-```sh
-python -m suf2 pack --input firmware.bin --output firmware.suf2 \
-  --key /path/to/signing-private.pem --product EXAMPLE \
-  --key-id 1 --family 0x12345678 --base 0x08000000
-```
-
-Use your receiver's provisioned product, key ID, family and image address, not
-the illustrative values above.
-
-See the [Python setup guide](host/python/README.md) for virtual-environment
-setup and the [CLI guide](docs/cli.md) for signing and encryption options.
-Publication availability is tracked in
-[project status](docs/status.md#distribution-and-automation);
-[source-tree instructions](host/README.md#running-from-the-source-tree) are
-available for contributors.
+See the [Python guide](host/python/README.md) for installation and the
+[CLI guide](docs/cli.md) for packaging commands, signing and encryption
+options. Contributors can use the
+[source-tree instructions](host/README.md#running-from-the-source-tree).
+Publication status is tracked in
+[project status](docs/status.md#distribution-and-automation).
 
 ## Try the bootloader demos
 
@@ -151,38 +127,80 @@ signed but unencrypted, and their loaders are built without provisioned AES
 master keys. This restriction applies to firmware release artifacts, not the
 host tools' optional encryption support.
 
+Open the [latest GitHub release](https://github.com/djwinter29-oss/suf2/releases/latest)
+and select the firmware archive whose filename ends with the suffix for your
+board. Archive filenames include the release version, which changes over time.
+
+| Board | Archive filename suffix | Contents |
+| --- | --- | --- |
+| RP2040 | `-rp2040.zip` | `rp2040.uf2`, signed `blink.suf2` |
+| RP2350 | `-rp2350.zip` | `rp2350.uf2`, signed `blink.suf2` |
+| ESP32-S3 | `-esp32s3.zip` | `esp32s3.bin`, signed `blink.suf2` |
+
+The current release assets do not include an STM32H753 firmware archive; use
+the [STM32H7 guide](firmware/boards/stm32h7/README.md) to build that demo from
+source.
+
+Each archive also includes the matching verification public key, instructions
+and licenses. The release packages use a protected release key, not the
+publicly known development key used by default source builds. Use the key
+from the same archive to verify its package. If GitHub truncates the asset
+list, expand **Show all assets**.
+
 Embedding an AES master key in a publicly downloadable plaintext firmware image
 would expose that key and defeat confidentiality for updates protected by it.
 Do not publish key-bearing firmware or generated secret headers.
 
-For encrypted-update experiments, build the demos locally with your own keys
-using the [step-by-step developer build guide](docs/implementers/building-demos.md).
-Building locally does not itself protect embedded keys from device readout;
-product integrations still need appropriate platform protection.
+For local builds and encrypted-update experiments, follow the
+[developer build guide](docs/implementers/building-demos.md). Building locally
+does not protect embedded keys from device readout; product integrations need
+appropriate platform protection.
 
 | Board | Setup and user guide | Build from the repository root |
 | --- | --- | --- |
 | RP2040 / Pico | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2040` |
 | RP2350 / Pico 2 | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2350` |
+| STM32H753 / NUCLEO-H753ZI | [STM32H7 guide](firmware/boards/stm32h7/README.md) | `tools/firmware/build.sh stm32h753` |
 | ESP32-S3 | [ESP32-S3 guide](firmware/boards/esp32s3/README.md) | `tools/firmware/build.sh esp32s3` |
 
-Each build produces a loader/provisioning image and a signed `blink.suf2`.
-The build scripts package blink automatically using the public demo keys;
-no manual signing step is needed.
-**Workflow demo only:** the default signing private key and optional encryption
-master key are publicly known. Signature checks still run, but anyone can sign
-an accepted update; encryption with the demo key provides no confidentiality.
-Do not use these keys for a product or sensitive firmware.
-Install the loader as described in the board guide, then copy `blink.suf2`
-to **SUF2BOOT**. Blink includes a command to return to update mode.
-ESP32-S3 uses an experimental native-container profile; follow its guide rather
-than treating its firmware BIN as a flat RP2 image.
+Default development builds package a signed `blink.suf2` using intentionally
+public development keys; builds can disable packaging. Anyone can sign an
+update accepted by a loader trusting that public development key, and the
+optional public AES key provides no confidentiality. Never use these keys for
+a product. Follow the board guide to provision a loader and install blink.
+ESP32-S3 uses an experimental native-container profile, not a flat-image
+profile; see its guide for details.
 
 The demos illustrate different storage strategies, not a mandatory product
 architecture. Adapt them to your flash layout, trusted keys and recovery
 policy, then perform your own [hardware validation](firmware/README.md#manual-bootloader-validation).
-Current evidence consists of host tests and cross-builds, not board runtime
-or independent security validation.
+Current evidence includes host tests and cross-builds, plus limited runtime
+testing of the STM32H753 demo on one board: boot verification, pending-commit
+recovery, application handoff and return to update mode using the `u` command.
+Copying a package through SUF2BOOT and the blue-button entry remain untested.
+No demo has had an independent security review.
+
+## What you can reuse
+
+The project has three parts:
+
+1. **Design and specification:** shared package and receiver rules, with
+   explicit security assumptions rather than board-specific guarantees.
+2. **SUF2 library and host tools:** reusable verification building blocks and
+   tools for producing signed firmware packages.
+3. **Board demos:** small starting points for quickly porting and testing a
+   SUF2-aware bootloader as part of your own secure-boot integration.
+
+The [portable C library](firmware/README.md#the-library) provides block
+processing, manifest authentication, image hashing in chunks and optional
+virtual FAT16 drive reads. It stays independent of board code and cryptographic
+libraries; integrations supply the crypto, key and disk-write ports.
+
+Your bootloader still owns collection, allowed flash ranges, storage,
+installation, commit/recovery and the final boot decision. The library is not
+a complete bootloader or a hardware root of trust. Start with the
+[design guidelines](docs/implementers/design-guidelines.md) and
+[platform integration guide](docs/implementers/platform-integration.md).
 
 ## Before using this in a product
 
@@ -193,8 +211,8 @@ or independent security validation.
   firmware and source control; use a protected signing environment and
   provision the corresponding public verification keys.
 - **Establish the platform trust chain.** RP2040 has no hardware secure boot.
-  The RP2350 and ESP32-S3 demos do not provision hardware secure boot, lock
-  recovery/debug paths, or program OTP/eFuses.
+  The RP2350, STM32H753 and ESP32-S3 demos do not provision hardware secure
+  boot, lock recovery/debug paths, or program OTP/eFuses/option bytes.
 - **Do not confuse authentication with confidentiality or freshness.**
   Transit encryption is optional; demo firmware is installed in plaintext.
   Anti-rollback and encryption at rest are outside the profile's design scope.

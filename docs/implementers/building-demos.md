@@ -1,6 +1,6 @@
 # Build the firmware demos locally
 
-This walkthrough builds an RP2040, RP2350 or ESP32-S3 demo with your own local
+This walkthrough builds an RP2040, RP2350, STM32H753 or ESP32-S3 demo with your own local
 test keys. Start with signing-only firmware, then optionally enable encrypted
 updates. It does not provision hardware security or establish hardware
 validation, conformance or product readiness.
@@ -15,7 +15,7 @@ protection remain separate responsibilities.
 
 These commands use a POSIX shell, such as Bash on Linux. Install Git, CMake,
 Ninja, a host C/C++ toolchain and Python 3.10+ with pip and venv support.
-RP2040/RP2350 also need an Arm embedded toolchain with `arm-none-eabi-gcc` on
+RP2040, RP2350 and STM32H753 also need an Arm embedded toolchain with `arm-none-eabi-gcc` on
 `PATH`; ESP32-S3 tools are installed in the next step. See the
 [firmware prerequisites](../../firmware/README.md#getting-the-libraries).
 
@@ -53,6 +53,16 @@ git -C firmware/lib/pico-sdk submodule update --init lib/tinyusb
 The [RP2 guide](../../firmware/boards/rp2/README.md) lists the supported default
 boards. RP2350 uses Arm, not RISC-V.
 
+### STM32H753
+
+```sh
+git submodule update --init firmware/lib/tinyusb firmware/lib/CMSIS_5 \
+  firmware/lib/cmsis_device_h7
+```
+
+The [STM32H7 guide](../../firmware/boards/stm32h7/README.md) targets the
+NUCLEO-H753ZI. Programming the loader needs OpenOCD or another ST-LINK tool.
+
 ### ESP32-S3
 
 ```sh
@@ -76,6 +86,7 @@ default demo flash layouts.
 | --- | --- | --- |
 | `rp2040` | `0xe48bff56` | `0x10011000` |
 | `rp2350` | `0xe48bff59` | `0x10011000` |
+| `stm32h753` | `0x6db66082` | `0x08040000` |
 | `esp32s3` | `0xc47e5767` | `0x42000000` |
 
 For example, select RP2040:
@@ -121,6 +132,7 @@ needed. Initial provisioning images are:
 | --- | --- |
 | RP2040 | `build/rp2040/rp2040.uf2` |
 | RP2350 | `build/rp2350/rp2350.uf2` |
+| STM32H753 | `build/stm32h753/stm32h753.elf` |
 | ESP32-S3 | `build/esp32s3/esp32s3.bin` |
 
 Each target has its own cache. Do not mix RP2040 and RP2350 build directories.
@@ -142,8 +154,8 @@ tools/firmware/build.sh "$board" --key "$keys/signing-private.pem" -- \
   -DSUF2_PRODUCTION=OFF
 ```
 
-The master bundle is marked test-only. This rebuild embeds it in the RP2 loader
-or ESP32-S3 recovery app. **Keep the resulting provisioning image and generated
+The master bundle is marked test-only. This rebuild embeds it in the RP2 or
+STM32H753 loader or ESP32-S3 recovery app. **Keep the resulting provisioning image and generated
 secret headers private.** The signing-only release loader cannot be used for
 this encrypted-update experiment.
 
@@ -173,7 +185,8 @@ native-container profile, not a flat-image conformance claim.
 ## 6. Install deliberately and check the demo
 
 Building does not flash hardware. When you are ready, follow the
-[RP2 installation steps](../../firmware/boards/rp2/README.md#2-install-the-bootloader)
+[RP2 installation steps](../../firmware/boards/rp2/README.md#2-install-the-bootloader),
+[STM32H753 installation steps](../../firmware/boards/stm32h7/README.md#2-install-the-bootloader)
 or [ESP32-S3 installation steps](../../firmware/boards/esp32s3/README.md#2-install-the-bootloader-and-recovery-app)
 to install your locally built loader/provisioning image, then copy your
 `blink.suf2` or `blink-encrypted.suf2` to **SUF2BOOT**.

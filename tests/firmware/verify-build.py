@@ -11,6 +11,8 @@ Checks that:
 - blink.suf2, if present and a native verifier is given, passes portable
   package authentication, coverage and digest checks with the build's product,
   family, image window and signing ID; this does not test installation or boot.
+- STM32H753 checks that the loader binary fits the loader region and that
+  its vector table points into it.
 - ESP32-S3 checks native image sizes, provisioning files, fixed partitions,
   shared key tables and preservation of the complete signed application BIN.
 """
@@ -29,6 +31,9 @@ XIP_BASE = 0x10000000
 UF2_MAGIC = (0x0A324655, 0x9E5D5157, 0x0AB16F30)
 FLAG_FAMILY = 0x00002000
 FAMILY = {"rp2040": 0xE48BFF56, "rp2350": 0xE48BFF59}
+STM32_FLASH_BASE = 0x08000000
+STM32_RAM = ((0x20000000, 0x20020000), (0x24000000, 0x24080000), (0x30000000, 0x30048000),
+             (0x38000000, 0x38010000))
 ABSOLUTE_FAMILY = 0xE48BFF57
 
 
@@ -52,7 +57,12 @@ def config(build: Path, board: str) -> dict[str, object]:
     if not match:
         raise SystemExit(f"SUF2_FAMILY_ID missing from {header}")
     values["family"] = int(match.group(1), 16)
-    values["base"] = values["SUF2_EXECUTION_BASE"] if board == "esp32s3" else XIP_BASE + values["SUF2_APP_OFFSET"]
+    if board == "esp32s3":
+        values["base"] = values["SUF2_EXECUTION_BASE"]
+    elif board == "stm32h753":
+        values["base"] = STM32_FLASH_BASE + values["SUF2_APP_OFFSET"]
+    else:
+        values["base"] = XIP_BASE + values["SUF2_APP_OFFSET"]
     match = re.search(r"#define SUF2_SIGNING_KEY_ID ([0-9]+)u", text)
     if not match:
         raise SystemExit(f"SUF2_SIGNING_KEY_ID missing from {header}")
@@ -84,6 +94,20 @@ def check_loader(build: Path, board: str, loader_size: int) -> None:
     if absolute > 1:
         raise SystemExit(f"{uf2.name}: more than one absolute-family block")
     print(f"loader: {binary.stat().st_size} of {loader_size} bytes, {len(data) // 512} UF2 blocks")
+
+
+def check_stm32(build: Path, board: str, loader_size: int) -> None:
+    binary = build / f"suf2-boot/{board}.bin"
+    data = binary.read_bytes()
+    if len(data) < 8 or len(data) > loader_size:
+        raise SystemExit(f"{binary}: {len(data)} bytes does not fit the {loader_size:#x} loader region")
+    if (build / f"{board}.bin").read_bytes() != data:
+        raise SystemExit(f"{board}.bin differs from suf2-boot/{board}.bin")
+    sp, pc = struct.unpack_from("<II", data)
+    if not any(start < sp <= end for start, end in STM32_RAM) or not pc & 1 or \
+            not STM32_FLASH_BASE <= pc & ~1 < STM32_FLASH_BASE + len(data):
+        raise SystemExit(f"{binary.name}: vector table is not linked for {STM32_FLASH_BASE:#x}")
+    print(f"loader: {len(data)} of {loader_size} bytes at {STM32_FLASH_BASE:#x}")
 
 
 def check_esp32(build: Path, values: dict[str, object]) -> None:
@@ -167,7 +191,7 @@ def check_app(build: Path, values: dict[str, object], verifier: Path, public_key
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build-dir", type=Path, required=True)
-    parser.add_argument("--board", choices=sorted([*FAMILY, "esp32s3"]), required=True)
+    parser.add_argument("--board", choices=sorted([*FAMILY, "esp32s3", "stm32h753"]), required=True)
     parser.add_argument("--verifier", type=Path, help="suf2_verify_package from the native library build")
     parser.add_argument("--public-key", type=Path, help="PEM public key blink.suf2 was signed with")
     arguments = parser.parse_args()
@@ -175,6 +199,8 @@ def main() -> int:
     values = config(arguments.build_dir, arguments.board)
     if arguments.board == "esp32s3":
         check_esp32(arguments.build_dir, values)
+    elif arguments.board == "stm32h753":
+        check_stm32(arguments.build_dir, arguments.board, values["SUF2_LOADER_SIZE"])
     else:
         check_loader(arguments.build_dir, arguments.board, values["SUF2_LOADER_SIZE"])
     package = arguments.build_dir / "blink.suf2"
