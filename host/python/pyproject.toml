@@ -5,21 +5,48 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "suf2"
 dynamic = ["version"]
-description = "Draft SUF2 signed firmware packer"
-readme = "README.md"
+description = "Signed firmware packaging for the draft SUF2 authenticated UF2 profile"
+readme = {file = "README.md", content-type = "text/markdown"}
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
+authors = [{name = "Ji Dong"}]
+keywords = ["uf2", "firmware", "embedded", "ecdsa", "signed-updates"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Security :: Cryptography",
+    "Topic :: Software Development :: Build Tools",
+]
 requires-python = ">=3.10"
 dependencies = ["cryptography>=43"]
+
+[project.urls]
+Homepage = "https://github.com/djwinter29-oss/suf2"
+Documentation = "https://github.com/djwinter29-oss/suf2/blob/main/docs/cli.md"
+Source = "https://github.com/djwinter29-oss/suf2"
+Issues = "https://github.com/djwinter29-oss/suf2/issues"
+Releases = "https://github.com/djwinter29-oss/suf2/releases"
 
 [project.scripts]
 suf2 = "suf2.cli:main"
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
+include = ["suf2", "suf2.*"]
+namespaces = false
 
-# The version comes from the vX.Y.Z git tag. Release builds set
-# SETUPTOOLS_SCM_PRETEND_VERSION; builds outside git fall back to 0.0.0.
+# Releases inject the tag-derived version with SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SUF2.
+# Other Git builds use development versions; archives without version metadata
+# fall back to an explicitly unreleased version.
 [tool.setuptools_scm]
 root = "../.."
-fallback_version = "0.0.0"
+tag_regex = '^v(?P<version>(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$'
+version_scheme = "guess-next-dev"
+fallback_version = "0.0.0.dev0"

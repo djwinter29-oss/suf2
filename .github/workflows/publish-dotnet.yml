@@ -64,7 +64,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           dotnet publish host/dotnet/suf2/suf2.csproj -c Release -r "$RID" --self-contained true \
-            -p:Version="$VERSION" -o build/dotnet-release
+            -p:MinVerVersionOverride="$VERSION" -o build/dotnet-release
           python tools/release/dotnet_notices.py build/dotnet-release
 
       - name: Archive, smoke-test and checksum

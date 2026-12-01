@@ -49,8 +49,9 @@ reusable workflows.
   current profile; self-checks compare conversion and signed fields, decrypt
   encrypted packages and verify signatures with OpenSSL.
 - Python tests on 3.10, the oldest supported version.
-- A wheel built, installed into a clean virtual environment and used to pack
-  an image.
+- A wheel built, installed into a clean virtual environment and used to
+  generate a signing pair and pack an image; its `pip show` version must
+  match `suf2.__version__`.
 - `bash -n` and ShellCheck on every script, and the tag-format rules.
 - Release publication gate regressions for pending checks, latest-run selection,
   unsuccessful or missing checks, and bounded timeouts.
@@ -127,6 +128,27 @@ The wheel, dashboard and .NET archives carry SUF2's full license text.
 The Python package's [license copy](../../host/python/LICENSE) must stay identical
 to the repository [LICENSE](../../LICENSE); wheel checks enforce this.
 Python dependencies are installed separately and retain their own notices.
+
+The Python package version is derived with `setuptools-scm`, not a manually
+edited constant. Release builds set `SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SUF2`
+from the validated tag: `v1.2.3` becomes distribution version `1.2.3`.
+The development-publish workflow uses the same override with its explicit
+`0.0.0.dev<run-id>` version. Other Git builds use development versions when
+not on a clean release tag; source archives without version metadata fall back
+to `0.0.0.dev0`, never a final release version.
+
+The .NET app version is derived the same way with
+[MinVer](https://github.com/adamralph/minver), a build-only dependency that is
+not shipped. Release builds pass `-p:MinVerVersionOverride=<version>` from the
+validated tag. Other Git builds use the next patch as a development version,
+for example `0.0.3-dev.5` five commits after `v0.0.2`; builds without Git
+history use `0.0.0-dev`. The desktop window title shows the version; development
+builds also show a short commit. The release smoke test requires the published
+`suf2.deps.json` to record the expected version.
+
+The installed-wheel check runs outside the source tree with `PYTHONPATH`
+removed. It requires `python -m pip show suf2`, `suf2.__version__` and the
+expected release version to agree before exercising the console CLI.
 
 Use a fresh .NET publish directory. After publishing locally, run
 `python tools/release/dotnet_notices.py <publish-directory>` before archiving.

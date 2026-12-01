@@ -21,6 +21,7 @@ internal static class Program
             [--end <exclusive address>] [--fill <byte>]
             [--security-version <u32>] [--timestamp <u64>] [--creator <name>]
             [--encrypt none|firmware|all --master-key <PEM> --master-key-id <nonzero u32>]
+          suf2 [--cli] keygen --output <directory> [--signing-only|--master-only]
           suf2 [--cli] --help
 
         All addresses are decimal or 0x-prefixed hexadecimal. The base is required.
@@ -32,6 +33,11 @@ internal static class Program
         are accepted. Output is created exclusively; existing files are never replaced.
         Encryption needs a SUF2 AES-256 MASTER KEY PEM bundle, not a legacy AES key.
         Salts are generated afresh; user-supplied salts and nonces are not supported.
+        Keygen creates local test keys: signing-private.pem, signing-public.pem and
+        master-key.pem. The master bundle is marked test-only. Never use these in products.
+        The output directory is required. Existing keys are never replaced.
+        On Unix, new directories use 0700 and files 0600; existing directories must
+        not allow group or other access. On Windows, protect the directory with ACLs.
         Use --help to show this text.
         """;
 
@@ -55,9 +61,15 @@ internal static class Program
         {
             if (args.Length == 0 ||
                 args.Length == 1 && args[0] is "--help" or "-h" ||
-                args.Length == 2 && args[0] == "pack" && args[1] is "--help" or "-h")
+                args.Length == 2 && args[0] is "pack" or "keygen" && args[1] is "--help" or "-h")
             {
                 Console.WriteLine(Help);
+                return 0;
+            }
+            if (args[0] == "keygen")
+            {
+                KeyGenerator.Run(args[1..]);
+                Console.WriteLine("Created local key material. Never use it in production.");
                 return 0;
             }
             var options = Options.Parse(args);
@@ -142,7 +154,7 @@ internal sealed record Options(string Input, string Output, string Key, string P
     internal static Options Parse(string[] args)
     {
         if (args.Length == 0 || args[0] != "pack")
-            throw new ArgumentException("Expected 'pack'; use --help for usage.");
+            throw new ArgumentException("Expected 'pack' or 'keygen'; use --help for usage.");
         var values = new Dictionary<string, string>(StringComparer.Ordinal);
         var allowed = new HashSet<string>
             { "--input", "--output", "--key", "--product", "--key-id", "--family",

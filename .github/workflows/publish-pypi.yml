@@ -118,7 +118,7 @@ jobs:
       - name: Build and check development wheel
         run: |
           set -eu
-          SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION" python -m pip wheel --no-deps host/python --wheel-dir dist
+          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SUF2="$VERSION" python -m pip wheel --no-deps host/python --wheel-dir dist
           python tests/release/check_python_wheel.py dist/*.whl
           python -m venv build/development-check
           build/development-check/bin/pip install dist/*.whl

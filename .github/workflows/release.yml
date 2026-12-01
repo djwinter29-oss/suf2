@@ -80,7 +80,7 @@ jobs:
 
       - name: Build wheel
         env:
-          SETUPTOOLS_SCM_PRETEND_VERSION: ${{ needs.version.outputs.version }}
+          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SUF2: ${{ needs.version.outputs.version }}
         run: python -m pip wheel --no-deps host/python --wheel-dir dist
 
       - name: Verify installed wheel

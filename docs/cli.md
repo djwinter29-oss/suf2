@@ -42,10 +42,45 @@ python -m suf2 --cli --help
 ./suf2 --cli --help
 ```
 
-`--help`, `-h`, `pack --help` and `pack -h` show the same help; each also accepts
+`--help`, `-h`, `pack --help` and `keygen --help` show the same help; command
+help also accepts `-h`, and each form accepts
 the leading `--cli`. `--cli` alone shows help. The intentional launch difference
 is **no arguments**: Python prints help, while .NET opens its desktop dashboard.
 The desktop UI uses the browser dashboard's packer, not the .NET CLI packer.
+
+## Generate local test keys
+
+Both CLIs provide the same key-generation command:
+
+```sh
+python -m suf2 keygen --output /private/path/local-test-keys
+./suf2 keygen --output /private/path/other-local-test-keys
+```
+
+Each invocation creates fresh `signing-private.pem` (unencrypted PKCS#8 P-256),
+the matching `signing-public.pem` (SubjectPublicKeyInfo), and `master-key.pem`
+(the current `SUF2 AES-256 MASTER KEY` bundle). The master bundle is marked
+test-only; these keys are for local testing, not products.
+
+Use `--signing-only` for just the signing pair, or `--master-only` for just the
+master bundle. The flags are mutually exclusive. `--output` is required, and
+any selected filename that already exists causes an error without replacing
+keys. You can add a master bundle to an existing signing-only directory using
+`--master-only`. Failed writes remove files created by that invocation; cleanup
+failures report the incomplete paths.
+
+On Unix, new output directories use mode `0700` and key files use `0600`.
+An existing output directory must not allow group or other access; the command
+does not change its permissions. On Windows, restrict the directory's ACLs
+before generating keys. Choose a protected parent directory on either platform.
+Keys are written locally, never printed or uploaded. Custom output directories
+may not be Git-ignored; never commit private or master keys.
+
+This replaces the standalone `tools/keys/generate-keys.py` utility. It does
+not generate its obsolete `encryption-key.pem` direct-AES bundle or accept
+`--aes-only`; current packers and firmware key tools reject that legacy format.
+Key generation does not provision devices or assign key IDs. Configure matching
+nonzero signing/master-key IDs separately when packing and provisioning.
 
 ## Pack your first image
 
@@ -184,7 +219,7 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
   -out /private/path/signing-private.pem
 ```
 
-For local test material, run [generate-keys.py](../tools/keys/generate-keys.py) with `--help`. Never commit
+For local test material, use [keygen](#generate-local-test-keys). Never commit
 private keys. The committed keys in [secret/](../secret/README.md) are public
 development fixtures: they provide no production trust or confidentiality.
 The tools process keys and firmware locally, without server uploads or

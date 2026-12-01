@@ -18,6 +18,35 @@ from suf2.keys import load_master_key
 
 
 class CliTests(unittest.TestCase):
+    def test_keygen_cleans_partial_output_and_reports_cleanup_failures(self):
+        for cleanup_fails in (False, True):
+            with self.subTest(cleanup_fails=cleanup_fails), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder) / "keys"
+                real_open = os.open
+
+                def failing_open(path, flags, mode=0o777, **kwargs):
+                    if Path(path).name == "signing-public.pem":
+                        raise OSError("simulated key creation failure")
+                    return real_open(path, flags, mode, **kwargs)
+
+                cleanup = (patch.object(Path, "unlink", side_effect=OSError("cleanup denied"))
+                           if cleanup_fails else nullcontext())
+                error = io.StringIO()
+                with patch("suf2.keys.os.open", side_effect=failing_open), cleanup, \
+                        redirect_stderr(error), redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(main(["keygen", "--output", str(root)]), 1)
+                self.assertEqual(output.getvalue(), "")
+                self.assertIn("Error:", error.getvalue())
+                self.assertNotIn("BEGIN PRIVATE KEY", error.getvalue())
+                self.assertEqual({path.name for path in root.iterdir()},
+                                 {"signing-private.pem"} if cleanup_fails else set())
+                if cleanup_fails:
+                    self.assertIn("Cannot remove incomplete key", error.getvalue())
+                    self.assertIn("cleanup denied", error.getvalue())
+                else:
+                    with redirect_stdout(io.StringIO()):
+                        self.assertEqual(main(["keygen", "--output", str(root)]), 0)
+
     def test_output_failures_remove_only_new_output_and_report_cleanup_errors(self):
         for fault, cleanup_fails in (("write", False), ("close", False), ("write", True)):
             with self.subTest(fault=fault, cleanup_fails=cleanup_fails), tempfile.TemporaryDirectory() as folder:
@@ -104,7 +133,8 @@ class CliTests(unittest.TestCase):
         self.assertFalse(helped.stdout.endswith("\n\n"))
         for args in ([], ["-h"], ["pack", "--help"], ["pack", "-h"], ["--cli"],
                      ["--cli", "--help"], ["--cli", "-h"], ["--cli", "pack", "--help"],
-                     ["--cli", "pack", "-h"]):
+                     ["--cli", "pack", "-h"], ["keygen", "--help"], ["keygen", "-h"],
+                     ["--cli", "keygen", "--help"], ["--cli", "keygen", "-h"]):
             with self.subTest(args=args):
                 result = run(*args)
                 self.assertEqual(result.returncode, 0)

@@ -21,7 +21,6 @@ not the complete receiver/platform catalogue.
 | [dotnet/](dotnet/) | Avalonia desktop app using the Direct Dashboard, plus its existing .NET CLI |
 | [direct/](direct/) | Static browser dashboard, deployable to GitHub Pages |
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
-| [generate-keys.py](../tools/keys/generate-keys.py) | Optional local test-key generation; run with `--help` for usage |
 
 Python and the .NET CLI accept BIN, Intel HEX and little-endian ELF32/ELF64;
 all produce the current profile. The dashboard also accepts ordinary UF2 input.
@@ -46,8 +45,10 @@ Each script works from any directory and needs no install step:
 ## Shared CLI syntax
 
 The [common CLI user guide](../docs/cli.md) owns Python/.NET commands, options, defaults,
-packaging examples, encryption and build/CI behavior. Runtime installation and
-checks remain in the [Python](python/README.md) and [.NET](dotnet/README.md)
+packaging examples, encryption and build/CI behavior.
+Both CLIs also provide [local test-key generation](../docs/cli.md#generate-local-test-keys)
+with `suf2 keygen --output DIRECTORY`.
+Runtime installation and checks remain in the [Python](python/README.md) and [.NET](dotnet/README.md)
 READMEs.
 
 ## Image conversion

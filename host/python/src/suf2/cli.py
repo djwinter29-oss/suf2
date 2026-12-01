@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 from .image import load
-from .keys import load_master_key
+from .keys import generate_keys, load_master_key
 from .packer import pack, text_field
 
 ADDRESS_LIMIT = 1 << 32
@@ -17,6 +17,7 @@ Usage:
     [--end <exclusive address>] [--fill <byte>]
     [--security-version <u32>] [--timestamp <u64>] [--creator <name>]
     [--encrypt none|firmware|all --master-key <PEM> --master-key-id <nonzero u32>]
+  suf2 [--cli] keygen --output <directory> [--signing-only|--master-only]
   suf2 [--cli] --help
 
 All addresses are decimal or 0x-prefixed hexadecimal. The base is required.
@@ -28,6 +29,11 @@ Images are limited to 16 MiB. Only unencrypted PKCS#8 P-256 private PEM keys
 are accepted. Output is created exclusively; existing files are never replaced.
 Encryption needs a SUF2 AES-256 MASTER KEY PEM bundle, not a legacy AES key.
 Salts are generated afresh; user-supplied salts and nonces are not supported.
+Keygen creates local test keys: signing-private.pem, signing-public.pem and
+master-key.pem. The master bundle is marked test-only. Never use these in products.
+The output directory is required. Existing keys are never replaced.
+On Unix, new directories use 0700 and files 0600; existing directories must
+not allow group or other access. On Windows, protect the directory with ACLs.
 Use --help to show this text.
 """
 
@@ -53,7 +59,7 @@ def number(text: str, maximum: int, name: str) -> int:
 
 def parse(args: list[str]) -> dict:
     if not args or args[0] != "pack":
-        raise ValueError("Expected 'pack'; use --help for usage.")
+        raise ValueError("Expected 'pack' or 'keygen'; use --help for usage.")
     values: dict[str, str] = {}
     for i in range(1, len(args), 2):
         if (args[i] not in ALLOWED or i + 1 == len(args)
@@ -104,15 +110,44 @@ def parse(args: list[str]) -> dict:
     return options
 
 
+def keygen(args: list[str]) -> None:
+    output = None
+    flags = set()
+    i = 0
+    while i < len(args):
+        option = args[i]
+        if option == "--output" and output is None:
+            if i + 1 == len(args) or args[i + 1].startswith("--"):
+                raise ValueError("Unknown, duplicate or incomplete option; use --help.")
+            output = args[i + 1]
+            i += 2
+        elif option in ("--signing-only", "--master-only") and option not in flags:
+            flags.add(option)
+            i += 1
+        else:
+            raise ValueError("Unknown, duplicate or incomplete option; use --help.")
+    if not output:
+        raise ValueError("Missing --output.")
+    if len(flags) > 1:
+        raise ValueError("Use only one of --signing-only and --master-only.")
+    kind = "signing" if "--signing-only" in flags else "master" if flags else "all"
+    generate_keys(Path(output), kind)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args[:1] == ["--cli"]:
         args = args[1:]
-    if not args or args in (["--help"], ["-h"], ["pack", "--help"], ["pack", "-h"]):
+    if not args or args in (["--help"], ["-h"], ["pack", "--help"], ["pack", "-h"],
+                           ["keygen", "--help"], ["keygen", "-h"]):
         print(HELP, end="")
         return 0
     created_output = None
     try:
+        if args[0] == "keygen":
+            keygen(args[1:])
+            print("Created local key material. Never use it in production.")
+            return 0
         options = parse(args)
         with Path(options["key"]).open("rb") as source:
             pem = source.read(16 * 1024 + 1)

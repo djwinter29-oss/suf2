@@ -144,7 +144,21 @@ available for contributors.
 
 The demos exist to shorten initial porting and let you test the update flow,
 not to supply a ready-to-ship secure bootloader. Follow your board guide for
-toolchain setup, wiring, flash segments, initial provisioning and recovery:
+toolchain setup, wiring, flash segments, initial provisioning and recovery.
+
+**Published firmware demos are signing-only.** Their `blink.suf2` updates are
+signed but unencrypted, and their loaders are built without provisioned AES
+master keys. This restriction applies to firmware release artifacts, not the
+host tools' optional encryption support.
+
+Embedding an AES master key in a publicly downloadable plaintext firmware image
+would expose that key and defeat confidentiality for updates protected by it.
+Do not publish key-bearing firmware or generated secret headers.
+
+For encrypted-update experiments, build the demos locally with your own keys
+using the [step-by-step developer build guide](docs/implementers/building-demos.md).
+Building locally does not itself protect embedded keys from device readout;
+product integrations still need appropriate platform protection.
 
 | Board | Setup and user guide | Build from the repository root |
 | --- | --- | --- |
@@ -203,6 +217,7 @@ link to them instead of restating their detailed requirements.
 | Test fixtures, cases and expected results | [Conformance catalogue](docs/spec/conformance.md) |
 | SUF2-specific security rationale and limits | [Security design](docs/security/security-design.md) |
 | Receiver design and board integration | [Design guidelines](docs/implementers/design-guidelines.md) and [platform integration](docs/implementers/platform-integration.md) |
+| Local demo builds with your own keys and optional encryption | [Developer build guide](docs/implementers/building-demos.md) |
 | Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](docs/cli.md) |
 | Runtime setup and implementation-specific usage | [Host](host/README.md) and [firmware](firmware/README.md) guides |
 | Implementation compatibility, evidence and release availability | [Project status](docs/status.md) |

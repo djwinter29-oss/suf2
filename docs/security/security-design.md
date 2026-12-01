@@ -39,8 +39,8 @@ offline pipeline or hardware signer.
 
 The repository includes intentionally published test signing and AES keys in
 [`secret/`](../../secret/README.md) for development builds. The dashboard's
-public dedicated K_master fixture is separate from the legacy direct-AES key
-used by current firmware tooling. These values are public credentials and
+public dedicated K_master fixture is separate from the legacy direct-AES key,
+which current tooling rejects. These values are public credentials and
 provide no security; products must provision their own keys.
 Other generated private test keys remain local. Certificates are containers,
 not a new trust model: [key identifiers](../spec/suf2-specification.md#61-identifiers)

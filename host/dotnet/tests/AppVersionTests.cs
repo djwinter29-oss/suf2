@@ -1,0 +1,18 @@
+using Suf2;
+using Xunit;
+
+namespace Suf2.Tests;
+
+public sealed class AppVersionTests
+{
+    [Theory]
+    [InlineData("1.2.3", "1.2.3")]
+    [InlineData("1.2.3+0e2ff40c1d9a7b6e5f4a3b2c1d0e9f8a7b6c5d4e", "1.2.3")]
+    [InlineData("0.0.3-dev.5+0e2ff40c1d9a7b6e5f4a3b2c1d0e9f8a7b6c5d4e", "0.0.3-dev.5+0e2ff40")]
+    [InlineData("0.0.3-dev.5", "0.0.3-dev.5")]
+    [InlineData(null, "unknown version")]
+    public void Formats_release_and_development_versions(string? informational, string expected)
+    {
+        Assert.Equal(expected, AppVersion.Format(informational));
+    }
+}

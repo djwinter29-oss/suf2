@@ -20,8 +20,8 @@ separately.
 The [specification](../docs/spec/suf2-specification.md#61-identifiers) owns the
 draft's key-selection and provisioning requirements. The dashboard and firmware
 use numeric signing and master-key IDs (the development ID is 1) with the dedicated
-master fixture and reject the legacy direct AES bundle. Python and .NET still use
-earlier 16-byte identifiers. Follow
+master fixture and reject the legacy direct AES bundle. Python and .NET use
+the same numeric IDs and master-key bundle. Follow
 [prototype support](../docs/status.md) when
 planning matching producer and device provisioning changes. Do not truncate
 existing IDs to make them fit another contract.
@@ -41,15 +41,18 @@ key" reads a user-selected key locally without uploading or persisting it, but
 the page code can access it. Do not put product keys in this repository or
 provide them to an untrusted web page.
 
-For your own project, generate and manage your own signing and dedicated master
-keys separately; the legacy direct-AES fixture is not used by current tools. Pass
+For local tests, the Python and .NET CLIs provide
+[`keygen`](../docs/cli.md#generate-local-test-keys); its master bundles are also
+marked test-only. For your own product, generate and manage signing and dedicated
+master keys through a protected process, not this test-key command.
+The legacy direct-AES fixture is not used by current tools. Pass
 the matching signing private key to the packer and provision its public key
 with `SUF2_TRUSTED_KEYS=ID:PATH`, and master keys with `SUF2_DECRYPTION_KEYS=ID:PATH`. Keep product keys outside this repository
 and do not commit them. `SUF2_PRODUCTION=ON` rejects key material from this
 directory.
 
-CLI packers emit signed-only packages. The dashboard uses the dedicated
-master-key fixture for optional HKDF-derived package encryption. The current
+All three packers support optional HKDF-derived package encryption with the
+dedicated master-key format. The current
 firmware key tools provision the same dedicated master-key format through
 `SUF2_DECRYPTION_KEYS=ID:PATH`, rejecting legacy direct-AES bundles.
 Neither successful package tests nor

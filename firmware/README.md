@@ -709,8 +709,8 @@ tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-mas
 tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
 ```
 
-Use [generate-keys.py](../tools/keys/generate-keys.py) only to generate local test keys;
-run it with `--help` for usage. Production defaults
+Use the Python or .NET CLI's [keygen command](../docs/cli.md#generate-local-test-keys)
+to generate local test keys. Its master bundles are marked test-only. Production defaults
 never pick up test AES keys. Generated headers and loader/recovery binaries with
 AES keys contain secrets: do not commit or publish them. CI published artifacts
 explicitly use `-DSUF2_DECRYPTION_KEYS=`. Embedded AES keys require platform readout
