@@ -1,25 +1,27 @@
-# .NET SUF2 desktop app and CLI
+# .NET desktop app and CLI
 
-The `suf2/` project is one executable with two launch modes. With no arguments,
-it opens an Avalonia desktop window containing the existing Direct Dashboard.
-The dashboard assets are bundled with the app and served from a loopback-only
-local server; it does not load scripts or assets from the network. Any
-arguments select the .NET CLI, and `--cli` can be used as an explicit
-prefix. See the common [CLI user guide](../command-line-guide.md) for commands, options, image
-conversion, signing, encryption and build/CI usage.
+Choose how to package firmware:
 
-The Avalonia UI uses the Direct Dashboard package builder. The independent
-.NET CLI now targets the same current draft profile as Python, the dashboard
-and firmware, including sparse regions and optional transit encryption.
-Neither mode implements device policy or product key provisioning.
+- **Desktop app:** run `suf2` without arguments to open the package builder.
+- **Command line:** pass CLI arguments, or use `--cli` as an explicit prefix.
+
+The desktop app uses the Direct Dashboard package builder. The separate .NET
+CLI and desktop app both create signed packages for the current SUF2 draft
+profile, with support for sparse regions and optional transit encryption.
+Neither sets device policy or provisions product keys.
+
+The desktop app bundles its dashboard assets and serves them locally; it does
+not fetch scripts or assets from the network. For CLI commands, supported
+inputs, signing and encryption, see the shared
+[CLI user guide](../command-line-guide.md).
 
 ## Build and run
 
-Build from the repository root with .NET SDK 10. On Linux, the desktop
-Avalonia WebView needs WPE WebKit or WebKitGTK.
-For Debian 13, install `libwpewebkit-2.0-1`; alternatively WebKitGTK can be
-installed with `libgtk-3-0 libwebkit2gtk-4.1-0 libsoup-3.0-0`. Windows uses
-WebView2, and macOS uses the system WKWebView.
+To build from source, run these commands from the repository root with .NET
+SDK 10. On Linux, the desktop app needs WPE WebKit or WebKitGTK. On Debian 13,
+install `libwpewebkit-2.0-1`, or install WebKitGTK with
+`libgtk-3-0 libwebkit2gtk-4.1-0 libsoup-3.0-0`. Windows uses WebView2; macOS
+uses the system WKWebView.
 
 ```sh
 dotnet build host/dotnet/suf2.slnx -c Release
@@ -27,60 +29,50 @@ dotnet run --project host/dotnet/suf2/suf2.csproj -c Release
 dotnet run --project host/dotnet/suf2/suf2.csproj -c Release -- --cli --help
 ```
 
-The `--` separates `dotnet run` options from app arguments. For a standalone
-build, invoke the executable directly:
+The `--` separates `dotnet run` options from app arguments.
+
+Standalone releases are available for Linux x64, Windows x64 and macOS on
+Apple Silicon. Download the archive for your computer from
+[GitHub Releases](https://github.com/djwinter29-oss/suf2/releases), extract it,
+and run the executable from the extracted folder:
 
 ```sh
+./suf2
 ./suf2 --cli --help
 ```
 
-On Windows PowerShell, use `.\suf2.exe --cli --help` instead. Standalone
-self-contained builds do not require the .NET SDK; desktop system-library
-requirements still apply.
-
-The version comes from Git tags through MinVer, not a hand-edited constant:
-`v1.2.3` builds as `1.2.3`, later commits as development versions such as
-`0.0.3-dev.5`, and builds without Git history as `0.0.0-dev`. The desktop window
-title shows it, for example `SUF2 1.2.3`; development builds add a short commit.
-See the [release version policy](../../docs/deployment/releasing.md#publication-procedure).
-
-Release archives include SUF2's license and full dependency license texts and
-notices. For local distribution, follow the
-[notice-generation step](../../docs/deployment/releasing.md#publication-procedure)
-after publishing and before archiving.
+In Windows PowerShell, run `.\suf2.exe` to open the desktop app or
+`.\suf2.exe --cli --help` to use the CLI. Self-contained release builds do not
+need the .NET SDK; the desktop app still needs its platform's WebView
+dependencies.
 
 ## Checks
 
-The solution contains the app under `suf2/` and focused tests under `suf2.Tests/`.
-Run both with:
+Run the .NET test suite from the repository root:
 
 ```sh
 dotnet test host/dotnet/suf2.slnx -c Release
 ```
 
-Independent wire-format and Python CLI interoperability checks (Python 3,
-`cryptography` and OpenSSL required):
+To compare the .NET and Python CLIs, install Python 3, `cryptography` and
+OpenSSL, then run:
 
 ```sh
 python3 tests/host/check_cli_interop.py
 ```
 
-The root-level interoperability check runs both CLIs against the same BIN/HEX/ELF cases and checks exact
-signed metadata, plaintext addresses, fragmentation, canonical transport,
-low-S signatures and all three encryption modes. It also checks identical help,
-explicit CLI prefixes, argument errors and success summaries between runtimes.
-Key-generation checks exercise both CLIs' output selections, overwrite refusal,
-Unix permissions, and signed/encrypted packing with keys generated by either CLI.
-Signatures are independently verified with OpenSSL; Python's crypto library
-decrypts .NET output.
-It can additionally check both producers with the portable C receiver:
+The [interoperability check](../../tests/host/check_cli_interop.py) compares
+both CLIs on shared BIN, HEX and ELF cases, checks command behavior and key
+generation, and independently verifies signatures and encrypted output. For
+an additional check with the portable C receiver, provide a verifier built
+for at least eight regions:
 
 ```sh
 python3 tests/host/check_cli_interop.py \
   --verifier build/validation/firmware-fuzz/native/suf2_verify_package
 ```
 
-That optional verifier must be built for at least eight regions. Checks do not
-install firmware or execute board boot code. Temporary test keys and packages
-are removed from ignored `build/cli-interop/` after each run.
+These checks do not install firmware or execute board boot code. Temporary
+test keys and packages are kept under ignored `build/cli-interop/` and removed
+after each run.
 

@@ -6,6 +6,8 @@
 
 **Quick links:** [Package firmware](#try-it) · [Download demo firmware](#try-the-bootloader-demos) · [Integrate a receiver](#what-you-can-reuse) · [Specification](docs/spec/suf2-specification.md) · [Implementation status](docs/project/implementation-status.md)
 
+**Project policies:** [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+
 **Keep the UF2 update experience. Add mandatory firmware authentication.**
 
 I love the Pico's firmware update workflow: drag a file onto a drive, and
