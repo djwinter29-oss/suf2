@@ -1,6 +1,6 @@
 # Why SUF2?
 
-UF2 makes firmware easy to copy onto many microcontrollers, often by dragging a file onto a device that appears as a USB drive. A project may want to keep that update process while ensuring that only firmware approved by its maker can run. SUF2 is a draft UF2-derived format for adding that check.
+UF2 makes firmware easy to copy onto many microcontrollers, often by dragging a file onto a device that appears as a USB drive. SUF2 lets a project keep that familiar update flow while checking that updates are signed by a trusted key and meet each device's local policy. SUF2 is a draft UF2-derived format for projects that want this approach.
 
 ## When SUF2 may fit
 
@@ -10,23 +10,25 @@ If a project already uses a secure-update system that meets its needs, changing 
 
 ## What SUF2 adds
 
-At a high level, a signed manifest authorizes the image identity, target and address regions. A receiver verifies the package and installed image before every boot. Signing is mandatory; optional encryption protects selected blocks in transit. Exact format and receiver requirements belong to the [specification](../spec/suf2-specification.md); current prototype support is tracked in [implementation status](../project/implementation-status.md).
+At a high level, a signed manifest describes the firmware, its target and the image regions. The receiver checks the package against local policy and verifies the image before making the update eligible. The bootloader checks the installed image and saved manifest before each boot. Signing is mandatory; optional encryption protects selected package content in transit.
+
+See the [specification](../spec/suf2-specification.md) for exact format and receiver requirements, and [implementation status](../project/implementation-status.md) for current prototype support.
 
 ## What your bootloader chooses
 
-SUF2 makes several designs possible without requiring any one of them. Your bootloader decides:
+SUF2 leaves these implementation choices to your bootloader:
 
-- **When to process blocks.** Buffer the whole package and validate it before touching application flash, stage encrypted blocks for later, or process chunks as they arrive while keeping the candidate non-bootable until the final checks pass.
-- **Where to store the image.** Use plaintext staging, an inactive application slot or destructive recovery. Destructive recovery saves storage but can lose the old application after a failed transfer, so recovery must not depend on that application.
-- **Which encryption choices are accepted.** Accept any mixture, require encrypted firmware with either manifest mode, require every block encrypted, or accept only signed-only packages on a device with no AES key. This is a protected device policy setting; a producer's choice cannot change it.
+- **How to receive blocks.** Buffer and validate the package before writing, stage encrypted blocks before processing them, or write provisional chunks as they arrive. In every case, do not allow the new image to boot until all checks pass.
+- **Where to store the image.** Use unencrypted temporary storage, a second application slot or overwrite the active slot. Overwriting saves storage but can destroy the old application after an interruption, so recovery must be available independently.
+- **Which encryption to require.** Your device can accept any mix of encrypted and unencrypted blocks, require the firmware image to be encrypted, require every block to be encrypted, or accept signed packages with no encryption. It can choose separately whether to require encryption for the manifest. These are local settings; a package cannot loosen them.
 
 See the [design guidelines](../implementers/design-guidelines.md#2-receive-verify-then-commit) for the trade-offs.
 
 ## Why use UF2?
 
-UF2 is familiar in microcontroller workflows, especially file-copy updates. SUF2 keeps a UF2-derived block layout but uses distinct framing, so ordinary UF2 tools cannot parse or securely install it; a SUF2-aware receiver is required.
+UF2 is familiar in microcontroller workflows, especially file-copy updates. SUF2 keeps its block layout and file-copy workflow but uses its own framing. Standard UF2 tools are not SUF2-aware and cannot perform the required authorization and image checks; use a SUF2-aware receiver.
 
-The format favors a simple, transport-neutral workflow over maximum payload efficiency. Its block-oriented design accommodates arbitrary arrival order and constrained receivers, at the cost of metadata and storage bookkeeping. USB file-copy updates may make retrying easier when a person is present, but that does not authorize firmware or remove the need for an independent recovery path. The [specification](../spec/suf2-specification.md) defines the format trade-offs and receiver rules.
+SUF2 supports different ways to deliver updates rather than optimizing for the smallest package. Blocks can arrive in any order, but the receiver must keep extra metadata and track what it has received. The file-copy workflow can make retries easier for someone carrying out the update, but it does not authorize firmware or replace an independent recovery path. The [specification](../spec/suf2-specification.md) describes the format trade-offs and receiver rules.
 
 ## How SUF2 relates to other projects
 
@@ -34,25 +36,21 @@ These projects solve related but different parts of firmware delivery and boot s
 
 | Project | What it provides | How it relates to SUF2 |
 | --- | --- | --- |
-| [UF2](https://github.com/microsoft/uf2) | The block format and file-based update workflow. | SUF2 derives its block layout and file-copy workflow from UF2, with a custom first magic, signed package format and receiver rules. |
-| [TinyUF2](https://github.com/adafruit/tinyuf2) | UF2 bootloader workflows for supported microcontrollers. | TinyUF2 addresses the device-side UF2 workflow. A device would need SUF2-aware verification to accept SUF2 packages securely. |
-| [MCUboot](https://github.com/mcu-tools/mcuboot) | A secure-boot and update framework with its own image format and host tools. | MCUboot defines an image format within its boot/update framework; SUF2 defines how authenticated firmware is packaged and received in UF2-derived blocks. |
-| [wolfBoot](https://github.com/wolfSSL/wolfBoot) | A secure-boot and firmware-update solution for supported platforms. | wolfBoot supplies a bootloader and update framework; SUF2 defines the UF2-derived package and required checks, leaving bootloader implementation and recovery to the platform. |
-| [Raspberry Pi Pico encrypted-bootloader example](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/encrypted) | A signed and encrypted UF2 example for RP2350 using the chip's ROM secure-boot facilities. | It demonstrates a platform-specific approach. SUF2 aims to describe a package profile that can be used across platforms, with boot enforcement still supplied by each platform. |
-
-<a id="why-a-bounded-single-block-manifest"></a>
+| [UF2](https://github.com/microsoft/uf2) | A block format and file-based update workflow. | SUF2 keeps the familiar workflow and adds package authentication and receiver checks. |
+| [TinyUF2](https://github.com/adafruit/tinyuf2) | UF2 bootloader workflows for supported microcontrollers. | A device using TinyUF2 needs SUF2-aware verification to accept SUF2 packages securely. |
+| [MCUboot](https://github.com/mcu-tools/mcuboot) | A secure-boot and update framework with its own image format and host tools. | MCUboot integrates its format with a boot and update framework. SUF2 defines the package and checks, but leaves bootloader integration and recovery to the platform. |
+| [wolfBoot](https://github.com/wolfSSL/wolfBoot) | A secure-boot and firmware-update solution for supported platforms. | wolfBoot supplies a bootloader and update framework. SUF2 specifies a UF2-derived package and receiver checks, not a bootloader or recovery implementation. |
+| [Raspberry Pi Pico encrypted-bootloader example](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/encrypted) | A signed and encrypted UF2 example for RP2350 using the chip's ROM secure-boot facilities. | This is a platform-specific approach. SUF2 is designed for use across platforms, but each platform still has to provide trusted boot enforcement. |
 
 ## Why a separate manifest?
 
-SUF2 defines its own signed region manifest rather than wrapping an existing image format. This keeps package authorization independent of a particular bootloader ecosystem, but requires SUF2-specific tooling and integration.
-
-The manifest binds identity and authorized image regions; transport details and receiver bookkeeping support its delivery without replacing that authorization. Bounded storage, exact coverage, duplicate handling and encryption policy are receiver responsibilities defined in the [specification](../spec/suf2-specification.md). The signed `security_version` does not itself enforce rollback protection; see the [security design](../security/security-design.md).
+SUF2 uses its own signed manifest instead of wrapping a bootloader-specific image format. That keeps package authorization independent of any one bootloader ecosystem, but means projects need SUF2-specific tools and receiver integration. The [specification](../spec/suf2-specification.md) describes the required checks; the [security design](../security/security-design.md) explains their security limits.
 
 ## Limits
 
 - A valid signature does not prevent replay of an older signed image. SUF2 defines no anti-rollback enforcement or protected counter management.
 - Package authentication is not secure boot: the platform must protect the loader and trusted key, enforce policy, and ensure the checked bytes are the bytes that run.
-- Transport metadata remains visible, and interrupted reception generally requires retransmitting the package. Sparse regions do not authorize writes or execution outside explicitly permitted ranges.
+- Transport metadata remains visible, and interrupted reception generally requires retransmitting the package. A package authorizes only the image regions named in its signed manifest; gaps are not authorized.
 - Encryption, storage confidentiality and platform responsibilities have further limits described in the [security design](../security/security-design.md).
 
 For current implementation compatibility, evidence and release availability,

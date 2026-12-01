@@ -3,7 +3,12 @@
 Use this catalogue to test an implementation against the
 [SUF2 specification](suf2-specification.md). It describes fixtures and
 expected outcomes; it does not report test results. Case IDs are labels for
-this document, not part of the format.
+this catalogue, not part of the format. Treat published IDs as stable reporting
+identifiers: do not reuse or silently renumber them. If a case is replaced or
+split, retain an explicit retirement note that names its successor IDs so
+historical reports remain traceable. Write retirement notes as
+`<ID> is retired; replaced by <successor IDs>`; the evidence reporter recognizes
+that wording and keeps the retired ID in reports.
 
 The specification defines the wire format and receiver requirements. This
 catalogue supplies the test fixtures and cases. For current implementation
@@ -181,6 +186,20 @@ for each run.
 Each V39a–V39f case starts with a fresh session. Keep all package bytes valid
 except for the deliberate ID mismatch in V39d or salt mismatch in V39e.
 
+For V40c, use the same 512-byte image and product in two valid one-region
+packages, with independently signed F1 and F2 manifests. Split the image into
+chunks at global indices 1 and 2 and put the one-block, 160-byte manifest at
+index 0. Keep each signed manifest and image fixed while testing
+`signed-only`, `firmware-only`, `all-blocks`, and
+`selective-manifest+image-1` under optional-encryption policy. In the selective
+mode, encrypt the manifest and image block 1; leave image block 2 plaintext.
+For each package family and mode, test the matching target with all six arrival
+orders: `0-1-2`, `0-2-1`, `1-0-2`, `1-2-0`, `2-0-1` and `2-1-0`. Test the
+mismatched target with `0-1-2` and `2-1-0`, covering manifest-first and
+image-first delivery. Generate a fresh salt for each encrypted run. Report
+each combination separately, for example
+`V40c[family=F1,target=F2,mode=selective-manifest+image-1,order=2-1-0]`.
+
 | ID | Case | Expected |
 | --- | --- | --- |
 | V39a | Process a mixed plaintext/encrypted package with the manifest last; run separately under each supported buffered/deferred strategy | Derive K_pkg once for the encrypted session |
@@ -191,7 +210,7 @@ except for the deliberate ID mismatch in V39d or salt mismatch in V39e.
 | V39f | Reset after an encrypted session, then process a new encrypted package | Derive a new session key; do not reuse the previous session's selection |
 | V40a | Independently sign an F1 manifest and use matching F1 outer headers; test against protected targets F1 and F2 | Accept on F1; Ignore on F2 |
 | V40b | Independently sign an F2 manifest and use matching F2 outer headers; test against protected targets F1 and F2 | Accept on F2; Ignore on F1 |
-| V40c | Repeat the matching-target package from V40a and V40b across supported encryption modes and shuffled delivery | Accept on the matching target and Ignore on the other; signing authorization and retained familyID stay unchanged across encryption choices and boot checks |
+| V40c | Run the defined family, encryption-mode and arrival-order matrix | Accept when target and signed family match; Ignore a mismatch before session start. An accepted install must retain and boot-check the signed familyID |
 | V41a | During collection, use authenticated readback for a processed plaintext image block with its canonical declaration and alignment padding | Accept an exact match without fingerprints; reject mismatches; do not rewrite or advance completeness |
 | V41b | During collection, use authenticated readback for a processed encrypted image block with its canonical declaration and alignment padding | Accept an exact match without fingerprints only after GCM reauthentication; reject tag or content mismatches; do not rewrite or advance completeness |
 | V41c | During collection, use authenticated readback for a processed plaintext manifest fragment with its canonical declaration and alignment padding | Accept an exact match without fingerprints; reject mismatches; do not rewrite or advance completeness |
@@ -427,14 +446,22 @@ recovery following the declared destination policy.
 | T44 | Nonzero alignment/tail padding in manifest fragments | Reject Format before content processing, including nonzero bytes outside the declaration |
 | T45 | Nonzero alignment/tail padding in image blocks with U < 432 and canonical declarations | Reject Format before content processing, including nonzero bytes outside the declaration |
 | T46 | Buffer all blocks while withholding chunk processing | Collected, not Committed; receipt alone cannot authorize the image |
-| T47a | While retained processing remains pending after collection closes, send a malformed block without injecting a local failure | Ignore the incoming block without checks/readback; local processing continues to its normal outcome |
-| T47b | While retained processing remains pending after collection closes, send a malformed block and inject a retained-input failure | Ignore the incoming block without checks/readback; report the local failure and enter Failed before commit |
-| T47c | While retained processing remains pending after collection closes, send a malformed block and inject a crypto failure | Ignore the incoming block without checks/readback; report the local failure and enter Failed before commit |
-| T47d | While retained processing remains pending after collection closes, send a malformed block and inject a storage failure | Ignore the incoming block without checks/readback; report the local failure and enter Failed before commit |
+| T47a | Pause in Verifying before the next retained-input read; send the malformed current-family block and inject no local failure | Ignore the block without checks/readback; resume processing and reach Committed |
+| T47b | Pause before the next retained-input read; send the malformed block, then fail that read | Ignore the block without checks/readback; report the read failure and enter Failed before commit |
+| T47c | Pause before the next GCM provider operation; send the malformed block, then fail that operation | Ignore the block without checks/readback; report the crypto failure and enter Failed before commit |
+| T47d | Pause before the next candidate-storage write; send the malformed block, then fail that write | Ignore the block without checks/readback; report the storage failure and enter Failed before commit |
 | T48 | Corrupt a cached block after receipt and before processing | Recheck cached input; reject any failed structure, association, GCM or final-hash check; no commit |
 
-Run T47a–T47d from the same closed-session fixture. Change only whether a
-local failure is injected and, for T47b–T47d, its failure class.
+Run T47a–T47d with the same fully buffered, valid firmware-encrypted package
+and optional-encryption policy. After the last block is retained, start
+processing and pause in Verifying immediately before the operation named by
+the case. While paused, submit a copy of a retained block with the correct
+SUF2 magic, outer flags and family ID, but change `payloadSize` from 300 to
+301 while U remains 256. Confirm it is ignored without parsing, authentication,
+duplicate comparison or readback. Resume processing; for T47b–T47d, fail only
+the named operation after the malformed block has been ignored. Report the
+pause point and failure injection separately, for example
+`T47c[boundary=before-gcm-provider-call,failure=provider-error]`.
 
 ### Compatibility, policy and coverage
 
