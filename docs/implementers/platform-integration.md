@@ -1,46 +1,68 @@
 # SUF2 platform integration notes
 
-These are preliminary notes for applying the generic [secure boot trust-chain requirements](../reference/trust-chain.md) to candidate SUF2 demo platforms. They are not evidence of a verified-boot claim. Each claim must be checked against the selected chip documentation, actual device configuration and integration tests.
+These are preliminary notes for applying the generic [secure boot trust-chain requirements](../reference/trust-chain.md) to candidate SUF2 demo platforms. Check each claim against the selected chip documentation, actual device configuration and integration tests.
 
 Use the [responsibility allocation](../security/security-design.md#responsibility-allocation)
 to distinguish SUF2 library checks from bootloader integration and hardware
 obligations.
 
-Reference integrations are in [firmware/](../../firmware/README.md). They show the update and boot checks; they do not provision chip security features.
+Reference integrations are in [firmware/](../../firmware/README.md). They
+exercise selected update and boot flows, but do not provision chip security
+features. The board demos use the current transport through shared receiver
+code, but exercise only selected processing and storage options. Current
+transport support alone does not establish full conformance or verified boot;
+see the [specification](../spec/suf2-specification.md) for the full contract.
 
-These integrations use the previous contiguous transport draft (flags 0/1, a
-plaintext manifest and image-only GCM), not the contract in the
-[specification](../spec/suf2-specification.md); see the [implementation status](../project/implementation-status.md). They use
-incremental chunk processing into separate plaintext staging. They verify
-the candidate, copy it, verify the installed image and commit last. They do not
-demonstrate every processing or storage option permitted by the specification.
-
-The [prototype support status](../project/implementation-status.md)
-owns the draft-to-implementation comparison; this guide does not repeat a
+The [implementation status](../project/implementation-status.md) owns
+compatibility, limitations and evidence. Use the individual board guides for
+their storage layouts and update flows; this page does not repeat a
 field-by-field migration checklist.
-Sparse support needs per-range write/read policy, exact region coverage,
-gap-preserving erase/program operations and durable region/image/manifest
-commit and verification of every included region on each boot. A package
-containing device configuration words is not permission to program them:
-special-region sequencing, stable readback and protection of boot/security
-configuration must be established for the exact device. Unchecked gaps cannot
-be treated as authorized executable firmware.
 
-For the revised profile, select protected region limits and fixed manifest
-capacity from the [manifest requirements](../spec/suf2-specification.md#6-manifest)
-before reception. Apply transport and manifest bounds without resizing from
-input. Where the board knows section starts or allowed/exact lengths,
-enforce those additional constraints with a documented mapping for accepted
-counts. Require signed familyID to match every collected block and the protected
-target family before authorization, then recheck it against protected target
-configuration on every boot. Outer-family filtering alone does not prevent
-signed-only cross-family relabeling. All range, signature, coverage and digest
-checks remain mandatory.
+## Current-profile integration requirements
 
-The signed security_version is available for a separately specified platform
-rollback policy after signature verification. These demos implement neither
-that field nor protected counter state, advancement or rollback enforcement.
-The draft does not supply those mechanisms merely by signing a counter.
+- Define protected write and read policy for every signed region. Preserve
+  excluded gaps during erase/program, following the
+  [storage and recovery requirements](../spec/suf2-specification.md#83-storage-and-recovery-choices).
+- Check exact region coverage during
+  [candidate verification](../spec/suf2-specification.md#91-candidate-verification-and-commit).
+- Durably associate the signed manifest with its destinations before making
+  the image eligible.
+- Verify every included region on each boot using the
+  [boot verification sequence](../spec/suf2-specification.md#92-boot-verification).
+- A package containing device configuration words does not authorize
+  programming them. Establish device-specific sequencing, stable readback and
+  protection for special regions and boot/security configuration. Do not
+  treat unchecked gaps as authorized executable firmware.
+- Set protected region limits and fixed manifest capacity from the
+  [manifest requirements](../spec/suf2-specification.md#6-manifest) before
+  reception. Apply transport and manifest bounds without resizing from input.
+- Where the board knows section starts or allowed/exact lengths, enforce those
+  constraints with a documented mapping for accepted region counts.
+- Before authorization, require the signed familyID to match every collected
+  block and the protected target family. Recheck it against protected target
+  configuration on every boot. Outer-family filtering alone does not prevent
+  signed-only cross-family relabeling. Range, signature, coverage and digest
+  checks remain mandatory.
+
+The signed `security_version` field can support a separate platform rollback
+policy after signature verification. These demos do not apply a version floor,
+maintain or advance protected counter state, or enforce rollback. The
+specification defines the signed field, not those platform mechanisms.
+
+## Evidence checklist
+
+For each board and product, record:
+
+- The exact chip and board revision, plus the active boot and security
+  configuration. Identify protections that are enabled, disabled or
+  unprovisioned.
+- How the trust anchor and keys are stored and protected. List the update,
+  recovery, debug and alternate boot paths available to the stated attacker.
+- The tests, methods and results for installation, interruption or power
+  loss, recovery and per-boot verification. Distinguish host checks from tests
+  performed on hardware.
+- The firmware revision and test setup. Mark behavior that is untested or
+  unverified instead of inferring it from a build or code inspection.
 
 ## RP2040
 
@@ -51,7 +73,12 @@ The draft does not supply those mechanisms merely by signing a counter.
 ## RP2350
 
 - ROM secure boot can authenticate a boot image using keys anchored in OTP. That is a platform-level mechanism with a signature scheme separate from SUF2's package signature.
-- A verified-boot claim for a SUF2 application also depends on a trusted verifier checking the installed image on every boot, protecting the trust anchor and boot policy against the stated attacker, and ensuring every boot path that attacker can reach provides equivalent authorization and integrity guarantees or is disabled. The checked bytes must remain unchanged until execution. ROM verification alone does not establish these properties.
+- A SUF2 application still needs a trusted verifier to check the installed
+  image on every boot. Protect the trust anchor and boot policy against the
+  stated attacker, and keep the checked bytes unchanged until execution.
+- Every boot path available to that attacker must provide equivalent
+  authorization and integrity guarantees, or be disabled. ROM verification
+  alone does not establish these properties.
 - OTP programming is irreversible. The demo MUST NOT automate it. Provisioning must be a documented, deliberate process.
 
 ## ESP32-S3

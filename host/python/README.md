@@ -50,6 +50,8 @@ interpreter with `-m pip install ./host/python` to install without activation.
 
 Outside a venv, where the interpreter permits user installations:
 
+From the repository root:
+
 ```sh
 python -m pip install --user ./host/python
 python -m suf2 --help
@@ -64,31 +66,13 @@ isolated venv.
 If pip reports an externally managed environment, use a venv rather than
 overriding the system Python's protections.
 
-## Published packages and installed version
+## Install the published package
 
-Install the published package from PyPI with the selected interpreter:
+Install the package from PyPI with the selected interpreter:
 
 ```sh
 python -m pip install suf2
 ```
-
-Inspect the version installed in that same interpreter:
-
-```sh
-python -m pip show suf2
-python -c "import suf2; print(suf2.__version__)"
-```
-
-Both report the installed distribution version. A release tag such as
-`v1.2.3` produces package version `1.2.3`; there is no manually maintained
-version constant to update for each release. Installed Git checkouts can
-have development versions. A source-only checkout without distribution
-metadata reports `0.0.0.dev0`, which is not a released version.
-
-This is the host package version, not the SUF2 wire profile or the firmware's
-`--security-version` counter. See the
-[release guide](https://github.com/djwinter29-oss/suf2/blob/main/docs/deployment/releasing.md)
-for artifact versioning and publication gates.
 
 ## Run from the source tree
 
@@ -101,7 +85,8 @@ PYTHONPATH=host/python/src python -m suf2 --help
 
 ## Checks
 
-From the repository root, without installing the package:
+Requires Python 3.10+ and an installed `cryptography` dependency. Run from the
+repository root; the SUF2 package itself does not need to be installed.
 
 ```sh
 PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v

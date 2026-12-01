@@ -13,11 +13,16 @@ protection remain separate responsibilities.
 
 ## 1. Prepare the checkout and Python
 
-These commands use a POSIX shell, such as Bash on Linux. Install Git, CMake,
-Ninja, a host C/C++ toolchain and Python 3.10+ with pip and venv support.
-RP2040, RP2350 and the STM32 boards also need an Arm embedded toolchain with `arm-none-eabi-gcc` on
-`PATH`; ESP32-S3 tools are installed in the next step. See the
-[firmware prerequisites](../../firmware/README.md#getting-the-libraries).
+These commands use a POSIX shell, such as Bash on Linux. Install:
+
+- Git and CMake.
+- Ninja (recommended) or Make.
+- A host C/C++ toolchain.
+- Python 3.10+ with pip and venv support.
+
+RP2040, RP2350 and the STM32 boards also need an Arm embedded toolchain with
+`arm-none-eabi-gcc` on `PATH`. ESP32-S3 tools are installed in the next step.
+See the [firmware prerequisites](../../firmware/README.md#getting-the-libraries).
 
 For a fresh checkout:
 
@@ -129,9 +134,13 @@ tools/firmware/build.sh "$board" --key "$keys/signing-private.pem" -- \
   -DSUF2_PRODUCTION=OFF
 ```
 
-This explicitly provisions no AES master key, instead of inheriting the
-development build's public test master key. The loader trusts your public
-signing key under ID `1`; the private key stays on the host and signs blink.
+The `--` ends the options for `build.sh`. Arguments after it go to the
+target's build configuration: CMake for RP2 and STM32, or `idf.py` for
+ESP32-S3. Keep the `-D` settings after this separator.
+
+The empty `SUF2_DECRYPTION_KEYS` setting disables the development build's
+public test master key. The loader trusts your public signing key under ID `1`;
+the private key stays on the host and signs blink.
 The product and family are shared by the loader and package.
 `SUF2_PRODUCTION=OFF` is intentional for this test-key workflow; enabling a
 build guard would not establish a secure product.
@@ -211,8 +220,9 @@ ESP32-S3 blink project's generated bootloader; subsequent application updates
 go through SUF2BOOT.
 
 Use the board guide to check status files, LED behavior and blink's `u` command
-for returning to update mode. Those are manual validation steps, not verified
-hardware results. For a wider check, use the
+for returning to update mode. This guide does not claim those checks have
+passed; run them on the target hardware and record the results. For a wider
+check, use the
 [manual bootloader checklist](../../firmware/README.md#manual-bootloader-validation).
 The demos do not provision OTP/eFuses, hardware secure boot or flash encryption;
 optional transit encryption does not protect installed plaintext at rest.

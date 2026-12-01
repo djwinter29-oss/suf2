@@ -8,6 +8,11 @@ receiver requirements; this page does not redefine them. A feature being
 implemented does not establish conformance, hardware behavior or product
 readiness.
 
+For a quick overview, start with [Review and assurance](#review-and-assurance)
+and [Implementation status](#implementation-status). The validation sections
+are detailed maintainer evidence; the [case map](#catalogue-related-existing-coverage)
+records partial coverage, not full conformance results.
+
 ## Review and assurance
 
 | Area | Current status |
@@ -48,11 +53,9 @@ Authentication is mandatory. Python output is checked by the portable receiver;
 encryption modes, with optional native C verification. Wider qualification
 and full conformance remain open work.
 
-Python and .NET now share [CLI syntax](../../host/command-line-guide.md),
-including an optional leading `--cli`, matching help, argument diagnostics,
-defaults and success summaries. File-format and crypto failure details may
-differ between implementations. With no arguments, Python shows help while
-.NET opens its dashboard; `--cli` alone shows help in either app.
+Python and .NET follow the shared [CLI guide](../../host/command-line-guide.md).
+Their no-argument behavior differs: Python shows help, while .NET opens its
+dashboard. File-format and cryptographic error details may also differ.
 
 The portable library does not own collection, destination authorization,
 storage reads, complete-image verification, installation, journals or boot
@@ -100,8 +103,12 @@ Latest local host checks on 2026-11-30:
 | [Cross-CLI interoperability check](../../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity checks and 62 package cases passed, including ignored ELF headers, accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
 
 These are local working-tree results, not a published release or a claim that
-the same revision has passed CI. The self-check compares signed metadata and
-image content rather than requiring randomized packages to be byte-identical.
+CI passed on the same revision. The commit, exact commands and tool versions
+for that run were not recorded, so the results are not pinned to a reproducible
+source snapshot. The self-check compares signed metadata and image content
+rather than requiring randomized packages to be byte-identical.
+
+### Host and packaging checks
 
 Review follow-up checks also cover non-destructive dashboard staging, rejection
 of invalid reference-producer signing IDs, and distribution license texts.
@@ -109,52 +116,66 @@ The wheel, staged dashboard and self-contained .NET archive have been checked
 locally for their included licenses; .NET notices include its published
 dependencies and runtime. These packaging checks do not qualify a receiver.
 
-Ceedling tests cover the portable contracts. Native real-crypto tests reuse the
-RP2 Mbed TLS port without running demo receiver, storage, USB or boot-flow code.
-The package utility checks block processing, manifest authentication, coverage
-and exact region digests; it does not install images or establish boot eligibility.
-It also exercises Python CLI packages with sparse regions and optional
-encryption, fragmented manifests in enlarged builds, and modified-tag rejection.
-The .NET self-check independently decrypts and verifies both CLI outputs with
-Python crypto and OpenSSL. Its optional native-verifier run has also checked
-both producers, including fragmented manifests, with the enlarged receiver.
-This does not add .NET as a dependency of the firmware-native test suite.
-Frozen WebCrypto vectors cover signed-only, firmware-only, fully encrypted,
-selective and manifest-only transport, sparse regions, full-capacity image
-blocks, alternate/maximum key IDs and an enlarged eight-region manifest.
-Test-only WebCrypto reblocking of dashboard-signed manifests exercises fragments
-through header and region fields without changing the dashboard UI's modes.
-The interleaved image-zero fixture now has signed-only and fully encrypted
-forms; the native test checks all 24 arrival orders for each and rejects
-bad-tag, wrong-nonce and earlier-AAD-domain variants.
-Frozen message-hashing signatures are checked by the prehashed provider;
-portable mocks also check the exact signature-domain/prefix inputs. Native
-provider checks reject malformed/off-curve public points and repeat chunked
-GCM with correct/incorrect tags, checking wrapped allocation cleanup where
-instrumented. These qualify the example Mbed TLS adapter, not the ESP ROM port.
-Seed checks require successful signature verification and GCM authentication,
-not just parser reachability. Fuzz assertions also check unchanged failure
-outputs, invalid-argument/ignored-input state preservation and failure-latch reset.
-Bootloader installation, excluded-sector preservation, interruption, recovery
-and boot enforcement require manual checks on real hardware. Former board-demo
-simulations and board unit fixtures were removed and are not current coverage.
-Library checks do not execute the ESP32-S3 ROM crypto port or establish hardware behavior.
+### Portable and native package checks
 
-The portable library now exports sanitizer runtime link requirements to
-consumers. Independent C/C++ checks cover default, compact and sanitized
-configurations, empty/full-cluster disk messages, and reuse of provider
-qualification from an independent project. The provider-check helper links
-the selected crypto target directly; it does not inherit a second backend
-through the core library. Native CI also rejects core-frame or disk-layout
-growth beyond its explicit regression ceilings. These are not board RAM
-budgets or evidence that another provider has been qualified.
-Local fuzz campaigns explicitly select UBSan: both GCC and
-Clang ASan runtimes fail during allocator address-space initialization on the
-current AArch64 development host. Default CI campaigns retain ASan+UBSan;
-their results must be reported separately from local UBSan evidence.
-Compiler/object measurements distinguish core storage and partial stack
-estimates from provider heap use and actual MCU resource budgets; see the
-[firmware resource guidance](../../firmware/README.md#resource-evidence-and-remaining-platform-gates).
+- **Portable contracts and package verification.** Ceedling tests cover the
+  portable contracts. Native real-crypto tests reuse the RP2 Mbed TLS port
+  without compiling demo receiver, storage, USB or boot-flow code. The package
+  utility checks block processing, manifest authentication, coverage and exact
+  region digests. It does not install images or establish boot eligibility.
+- **Producer cross-checks.** The package utility exercises Python CLI packages
+  with sparse regions and optional encryption, fragmented manifests in
+  enlarged builds, and modified-tag rejection. The .NET self-check independently
+  decrypts and verifies both CLI outputs with Python crypto and OpenSSL. Its
+  optional native-verifier run checks both producers, including fragmented
+  manifests, with the enlarged receiver. This does not add .NET as a dependency
+  of the firmware-native test suite.
+- **Frozen vectors.** WebCrypto vectors cover signed-only, firmware-only,
+  fully encrypted, selective and manifest-only transport; sparse regions;
+  full-capacity image blocks; alternate and maximum key IDs; and an enlarged
+  eight-region manifest. Test-only WebCrypto reblocking exercises manifest
+  fragments through header and region fields without changing dashboard modes.
+- **Interleaved fixture.** The image-zero fixture has signed-only and fully
+  encrypted forms. The native test checks all 24 arrival orders for each and
+  rejects bad-tag, wrong-nonce and earlier-AAD-domain variants.
+
+### Provider, fuzz and hardware limits
+
+- **Crypto providers.** Frozen message-hashing signatures are checked by the
+  prehashed provider; portable mocks check exact signature-domain and prefix
+  inputs. Native provider checks reject malformed/off-curve public points and
+  repeat chunked GCM with correct and incorrect tags. Allocation-instrumented
+  builds check cleanup after each operation where instrumented. Seed checks
+  require successful signature verification and GCM authentication, not just
+  parser reachability. These checks qualify the example Mbed TLS adapter, not
+  the ESP ROM port.
+- **Fuzzing and hardware.** Fuzz assertions cover raw manifests, block
+  sequences, region hashing, unchanged failure outputs, state preservation for
+  invalid arguments or ignored input, and failure-latch reset. Bounded campaigns
+  are robustness evidence, not conformance passes. Bootloader installation,
+  excluded-sector preservation, interruption, recovery and boot enforcement
+  require manual checks on real hardware. Former board-demo simulations and
+  board unit fixtures were removed; library tests do not establish hardware
+  behavior or exercise the ESP32-S3 ROM crypto port.
+
+### Resource and sanitizer checks
+
+- The portable library exports sanitizer runtime link requirements to
+  consumers. Independent C/C++ checks cover default, compact and sanitized
+  configurations, empty/full-cluster disk messages, and reuse of provider
+  qualification from an independent project.
+- The provider-check helper links the selected crypto target directly rather
+  than inheriting another backend through the core library. Native CI rejects
+  core-frame or disk-layout growth beyond explicit regression ceilings. These
+  ceilings are not board RAM budgets or evidence that another provider has
+  been qualified.
+- Local fuzz campaigns explicitly select UBSan because both GCC and Clang ASan
+  runtimes fail during allocator address-space initialization on the current
+  AArch64 development host. Default CI campaigns retain ASan+UBSan; report
+  their results separately from local UBSan evidence.
+- Compiler/object measurements distinguish core storage and partial stack
+  estimates from provider heap use and actual MCU resource budgets. See the
+  [firmware resource guidance](../../firmware/README.md#resource-evidence-and-remaining-platform-gates).
 
 The [conformance catalogue](../spec/conformance.md) maps related assertions to
 intended cases. Default and enlarged native builds produce machine-readable
@@ -210,15 +231,9 @@ Sources: [portable manifest cases](../../firmware/suf2/tests/test_suf2_manifest.
 [native package cases](../../tests/firmware/native/test_package_verification.py),
 [prehashed provider checks](../../tests/firmware/native/test_crypto_vectors.py)
 and [frozen dashboard vectors](../../tests/firmware/vectors/dashboard.json).
-The provider checks also exercise malformed/off-curve public points and
-repeated valid/invalid GCM tags at several update splits; allocation-instrumented
-builds check cleanup after every operation. They do not execute platform ROM.
-The [fuzz entry](../../tests/firmware/fuzz/fuzz_suf2.c) also checks raw
-manifests, block sequences and region hashing. Its fixed-key smoke test
-requires successful signature verification and GCM authentication. Assertions
-check unchanged outputs on failure, unchanged session state for invalid
-arguments/ignored traffic, and rejection latching until explicit clear. Bounded
-campaigns are robustness evidence, not conformance-case passes.
+The [fuzz entry](../../tests/firmware/fuzz/fuzz_suf2.c) supplies separate,
+bounded robustness evidence; it does not turn related catalogue cases into
+conformance passes.
 
 ## Security boundaries
 
@@ -287,4 +302,5 @@ Exact acceptance rules belong to the
 | Resource measurements | Compiler/layout and sample native-allocation reports exist. Measure task/interrupt high-water marks, provider allocation peaks, reception limits, flash alignment and short-region overhead on real boards |
 | Product storage integrations | Adapt the demo storage to product layouts and validate sparse mappings, excluded-byte preservation and interruption-safe commit on hardware. Authorize any special configuration regions separately |
 | Independent review | Commission a security review of the format and of the first implementation before making assurance claims |
-| First release | Freeze the release contract and matching implementations, record qualification evidence and follow the [release gates](../deployment/releasing.md#cutting-a-release) |
+| Release qualification | Published demo releases exist; this work is to freeze the release contract and matching implementations, record qualification evidence and follow the [release gates](../deployment/releasing.md#cutting-a-release) |
+| Evidence provenance | For future local results, record the tested commit, working-tree state, commands and relevant tool versions |
