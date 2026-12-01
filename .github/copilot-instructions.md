@@ -71,10 +71,9 @@ copies or another format-summary file.
   do not add host bootloader simulations or demo unit tests.
 - `firmware/lib/`: pinned third-party git submodules. Do not edit vendored
   sources or change their revisions as a side effect of another task.
-- `tools/host/`: `run_python.sh`, `run_dotnet.sh`, `run_dashboard.sh`, and
-  `run_tests.sh`.
+- `tools/host/`: `run_python.sh`, `run_dotnet.sh`, and `run_dashboard.sh`.
 - `firmware/boards/cmake/`: shared board CMake support and internal key-header generators.
-- `tools/firmware/`: build/flash scripts.
+- `tools/firmware/`: build/flash scripts; sourced ESP-IDF setup lives under `lib/`.
 - `tools/release/`: release version resolution, notice generation and publication gates.
 - `tests/`: Bash entry points under `runner/`, release artifact checks under `release/`
   and firmware system checks under `firmware/`. Firmware
@@ -146,7 +145,7 @@ npm --prefix host/direct run checks
 npm --prefix host/direct test
 
 # Full host checks (inspect output: missing dotnet/npm may be skipped)
-tools/host/run_tests.sh
+tests/runner/run_host_tests.sh
 
 # Ceedling unit tests (gem install ceedling --no-document first)
 tests/runner/run_unit_tests.sh

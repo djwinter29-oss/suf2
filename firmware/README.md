@@ -539,7 +539,7 @@ Independent C/C++ consumer profiles run separately through
 information overrides, callback precedence and oversized-message rejection.
 Board CI retains cross-build,
 configuration, partition/size and signed-package checks; none of these prove
-hardware runtime behavior. `tools/release/verify-build.py --verifier` selects
+hardware runtime behavior. `tests/firmware/verify-build.py --verifier` selects
 the native package utility, not a bootloader harness.
 
 ### Native sanitizers and fuzzing

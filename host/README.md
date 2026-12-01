@@ -39,9 +39,9 @@ Each script works from any directory and needs no install step:
 | Script | Runs |
 | --- | --- |
 | `tools/host/run_python.sh ARGS` | the Python CLI (needs the `cryptography` package) |
-| `tools/host/run_dotnet.sh [ARGS]` | the .NET Avalonia dashboard with no arguments, or the CLI; builds it first if sources changed |
+| `tools/host/run_dotnet.sh [ARGS]` | the .NET Avalonia dashboard with no arguments, or the CLI; runs an incremental MSBuild build first |
 | `tools/host/run_dashboard.sh [PORT]` | serves a temporary dashboard copy with its Git-derived version at `http://127.0.0.1:8000/` |
-| `tools/host/run_tests.sh` | every check listed under [Checks](#checks) |
+| `tests/runner/run_host_tests.sh` | every check listed under [Checks](#checks) |
 
 ## Shared CLI syntax
 
@@ -93,10 +93,11 @@ to devices and GitHub release automation are not part of these packers.
 PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 dotnet test host/dotnet/suf2.slnx -c Release
 python host/dotnet/selfcheck.py
+npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
 
-Run these from the repository root, or run `tools/host/run_tests.sh`, which skips
+Run these from the repository root, or run `tests/runner/run_host_tests.sh`, which skips
 .NET or the dashboard if `dotnet` or `npm` is missing. CLI interoperability checks
 exercise BIN, HEX, ELF32 and ELF64 conversion and independently verify signed
 metadata. The .NET self-check compares both CLIs, independently decrypts their

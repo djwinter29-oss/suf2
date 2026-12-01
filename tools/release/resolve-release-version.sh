@@ -8,6 +8,10 @@
 # Usage: resolve-release-version.sh <tag>
 set -eu
 
+if [ "$#" -ne 1 ]; then
+    echo "Usage: resolve-release-version.sh <tag>" >&2
+    exit 1
+fi
 TAG="${1:-}"
 if ! printf '%s' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
     echo "Refusing version '$TAG' (expected a tag like v1.2.3)" >&2

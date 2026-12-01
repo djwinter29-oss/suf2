@@ -57,7 +57,7 @@ reusable workflows.
 - Distribution checks for complete license texts, .NET dependency-notice
   coverage and refusal to substitute unreviewed license metadata for text.
 
-You can run most of this locally with `tools/host/run_tests.sh`,
+You can run most of this locally with `tests/runner/run_host_tests.sh`,
 `tools/firmware/build.sh all --test` and `tests/runner/syntax-check-shell.sh`.
 
 ## Cutting a release

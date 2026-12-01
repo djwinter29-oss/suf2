@@ -26,7 +26,7 @@ Options:
   --app FILE      after the loader, copy FILE (.suf2) to the SUF2BOOT drive
   --app-only FILE only copy FILE to SUF2BOOT; do not touch the loader
   --blink         install the board's built blink.suf2 example
-  --timeout SEC   how long to wait for a drive (default 30)
+  --timeout SEC   whole decimal seconds to wait for a drive (default 30)
   --dry-run       print what would be done without writing anything
   -h, --help      show this help
 
@@ -51,12 +51,20 @@ dry=0
 while [[ $# -gt 0 ]]; do
     case $1 in
         rp2040|rp2350|esp32s3) board=$1 ;;
-        --method) method=$2; shift ;;
-        --port) port=$2; shift ;;
-        --app) app=$(realpath "$2"); shift ;;
-        --app-only) app=$(realpath "$2"); app_only=1; shift ;;
+        --method|--port|--app|--app-only|--timeout)
+            if [[ $# -lt 2 || -z $2 || $2 == -* ]]; then
+                echo "error: $1 requires a value" >&2
+                exit 2
+            fi
+            case $1 in
+                --method) method=$2 ;;
+                --port) port=$2 ;;
+                --app) app=$(realpath "$2") ;;
+                --app-only) app=$(realpath "$2"); app_only=1 ;;
+                --timeout) timeout=$2 ;;
+            esac
+            shift ;;
         --blink) blink=1 ;;
-        --timeout) timeout=$2; shift ;;
         --dry-run) dry=1 ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -69,6 +77,13 @@ dir=$repo/build/$board
 [[ $blink == 1 ]] && app=$dir/blink.suf2
 
 die() { echo "error: $*" >&2; exit 1; }
+
+# The wait loop doubles this value for half-second polling.
+if [[ ! $timeout =~ ^(0|[1-9][0-9]*)$ ]] ||
+    ! printf -v timeout '%d' "$timeout" 2>/dev/null ||
+    (( timeout > 9223372036854775807 / 2 )); then
+    die "--timeout must be a non-negative decimal integer within the timer range"
+fi
 
 run() {
     printf '+'; printf ' %q' "$@"; echo
@@ -121,8 +136,8 @@ flash_loader() {
             [[ $board == esp32s3 ]] || die "serial is supported for ESP32-S3 only"
             [[ -n $port ]] || die "ESP32-S3 flashing requires an explicit --port"
             [[ -f $dir/esp32s3.bin ]] || die "build ESP32-S3 first"
-            # shellcheck source=tools/firmware/esp_idf_env.sh
-            source "$repo/tools/firmware/esp_idf_env.sh"
+            # shellcheck source=tools/firmware/lib/esp_idf_env.sh
+            source "$repo/tools/firmware/lib/esp_idf_env.sh"
             suf2_esp32_environment "$repo"
             run python -m esptool --chip esp32s3 --port "$port" \
                 write_flash 0x0 "$dir/esp32s3.bin"

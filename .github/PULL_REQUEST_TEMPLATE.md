@@ -17,7 +17,7 @@
 
 ## Testing
 
-<!-- List the commands/suites you ran, e.g. tools/host/run_tests.sh,
+<!-- List the commands/suites you ran, e.g. tests/runner/run_host_tests.sh,
      tools/firmware/build.sh --test-only, tools/firmware/build.sh all,
      or tests/runner/syntax-check-shell.sh. -->
 <!-- Note checks you could NOT run. Distinguish simulation and flash dry runs

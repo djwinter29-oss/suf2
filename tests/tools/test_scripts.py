@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class ToolScripts(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.directory = Path(temporary.name)
+        self.bin = self.directory / "bin"
+        self.bin.mkdir()
+        self.log = self.directory / "calls.jsonl"
+        self.environment = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
+                                TOOL_CALLS=str(self.log))
+
+    def run_script(self, path, *arguments, environment=None):
+        return subprocess.run(
+            ["bash", str(path), *arguments], cwd=self.directory,
+            env=self.environment if environment is None else environment,
+            capture_output=True, text=True, timeout=15)
+
+    def fake_tools(self, *names):
+        for name in names:
+            path = self.bin / name
+            path.write_text(f"#!{sys.executable}\n" + """
+import json
+import os
+from pathlib import Path
+import sys
+
+name = Path(sys.argv[0]).name
+with open(os.environ["TOOL_CALLS"], "a") as output:
+    output.write(json.dumps([name, *sys.argv[1:]]) + "\\n")
+if name == "dotnet" and sys.argv[1:2] == ["build"]:
+    sys.exit(int(os.environ.get("BUILD_EXIT", "0")))
+""")
+            path.chmod(0o755)
+
+    def calls(self):
+        return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    def copy_script(self, relative):
+        target = self.directory / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / relative, target)
+        return target
+
+    def test_dotnet_launcher_builds_before_running_even_with_an_existing_dll(self):
+        script = self.copy_script("tools/host/run_dotnet.sh")
+        dll = self.directory / "host/dotnet/suf2/bin/Release/net10.0/suf2.dll"
+        dll.parent.mkdir(parents=True)
+        dll.write_bytes(b"existing build")
+        dashboard = self.directory / "host/direct/web/app.js"
+        dashboard.parent.mkdir(parents=True)
+        dashboard.write_text("changed dashboard")
+        self.fake_tools("dotnet")
+        for build_exit in (0, 7):
+            with self.subTest(build_exit=build_exit):
+                self.log.unlink(missing_ok=True)
+                environment = dict(self.environment, BUILD_EXIT=str(build_exit))
+                result = self.run_script(script, "--help", environment=environment)
+                self.assertEqual(result.returncode, build_exit, result.stderr)
+                calls = self.calls()
+                self.assertEqual(calls[0][:2], ["dotnet", "build"])
+                if build_exit:
+                    self.assertEqual(len(calls), 1)
+                else:
+                    self.assertEqual(calls[1], ["dotnet", str(dll), "--help"])
+
+    def test_host_runner_includes_dashboard_syntax_checks_before_tests(self):
+        script = self.copy_script("tests/runner/run_host_tests.sh")
+        (self.directory / "host").mkdir()
+        self.fake_tools("python3", "dotnet", "npm")
+        environment = dict(self.environment, PYTHON=str(self.bin / "python3"))
+        result = self.run_script(script, environment=environment)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        npm = [call for call in self.calls() if call[0] == "npm"]
+        dashboard = str(self.directory / "host/direct")
+        self.assertEqual(npm, [
+            ["npm", "--prefix", dashboard, "run", "checks", "--silent"],
+            ["npm", "--prefix", dashboard, "test", "--silent"],
+        ])
+
+    def test_firmware_options_report_missing_values_before_doing_work(self):
+        for script, options in (
+                ("build.sh", ("--key",)),
+                ("flash.sh", ("--method", "--port", "--app", "--app-only", "--timeout"))):
+            for option in options:
+                for tail in ((), ("--dry-run",)):
+                    with self.subTest(script=script, option=option, tail=tail):
+                        result = self.run_script(ROOT / "tools/firmware" / script, option, *tail)
+                        self.assertEqual(result.returncode, 2)
+                        self.assertIn(option + " requires", result.stderr)
+                        self.assertNotIn("unbound variable", result.stderr)
+                        self.assertEqual(result.stdout, "")
+
+    def test_flash_timeout_rejects_invalid_values_without_writing(self):
+        package = self.directory / "app.suf2"
+        package.write_bytes(b"dry-run only")
+        for timeout in ("-1", "08", "1+1", "999999999999999999999999", "4611686018427387904"):
+            with self.subTest(timeout=timeout):
+                result = self.run_script(
+                    ROOT / "tools/firmware/flash.sh", "--app-only", str(package),
+                    "--timeout", timeout, "--dry-run")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("--timeout", result.stderr)
+                self.assertEqual(result.stdout, "")
+        for timeout in ("0", "30"):
+            with self.subTest(timeout=timeout):
+                result = self.run_script(
+                    ROOT / "tools/firmware/flash.sh", "--app-only", str(package),
+                    "--timeout", timeout, "--dry-run")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("+ cp ", result.stdout)
+                self.assertEqual(package.read_bytes(), b"dry-run only")
+
+    def test_esp_idf_setup_restores_nounset_on_success_and_failure(self):
+        sdk = self.directory / "sdk"
+        sdk.mkdir()
+        self.fake_tools("xtensa-esp32s3-elf-gcc", "idf.py")
+        environment = dict(self.environment, IDF_PATH=str(sdk))
+        helper = ROOT / "tools/firmware/lib/esp_idf_env.sh"
+        for nounset in (False, True):
+            for export_status in (0, 1):
+                with self.subTest(nounset=nounset, export_status=export_status):
+                    (sdk / "export.sh").write_text(f"return {export_status}\n")
+                    command = f'''
+source "{helper}"
+set {"-u" if nounset else "+u"}
+if suf2_esp32_environment "{self.directory}"; then result=0; else result=$?; fi
+printf '%s:%s\\n' "$result" "$-"
+'''
+                    result = subprocess.run(
+                        ["bash", "-c", command], cwd=self.directory, env=environment,
+                        capture_output=True, text=True, timeout=15)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    status, flags = result.stdout.strip().split(":")
+                    self.assertEqual(int(status), export_status)
+                    self.assertEqual("u" in flags, nounset)
+                    if export_status:
+                        self.assertIn("ESP-IDF environment setup failed", result.stderr)
+
+    def test_release_version_rejects_missing_or_extra_arguments(self):
+        script = ROOT / "tools/release/resolve-release-version.sh"
+        for arguments in ((), ("v1.2.3", "ignored")):
+            with self.subTest(arguments=arguments):
+                result = self.run_script(script, *arguments)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Usage:", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

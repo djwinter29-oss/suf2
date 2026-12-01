@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-# Run all host tool tests: Python, .NET, dashboard and cross-producer checks.
+# Run Python, .NET/interoperability and dashboard checks.
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../host" && pwd)
 python=${PYTHON:-python3}
@@ -17,6 +17,7 @@ else
 fi
 if command -v npm >/dev/null; then
     echo "==> dashboard"
+    npm --prefix "$here/direct" run checks --silent
     npm --prefix "$here/direct" test --silent
 else
     echo "==> dashboard skipped (npm not found)"
