@@ -124,9 +124,17 @@ cache. There is no A/B slot or rollback to the previous image.
 
 ## Hardware status
 
-The loader has been built, programmed over ST-LINK on a NUCLEO-H753ZI, and
-enumerated as SUF2BOOT. The package install, commit, boot handoff, update
-request and rejection paths have not yet been exercised on hardware.
+On one NUCLEO-H753ZI, the loader has been programmed over ST-LINK and
+enumerates as SUF2BOOT. Blink's image and an uncommitted journal taken from
+`blink.suf2` were then programmed over ST-LINK. On reset, the loader:
+
+- authenticated the retained manifest and verified the installed image;
+- wrote the commit record;
+- booted blink, which printed its banner and toggled its LED.
+
+Typing `u` returned to SUF2BOOT, and a following plain reset booted blink
+again. Copying a package through SUF2BOOT, the blue-button entry and package
+rejection have not yet been exercised on hardware.
 Use the [manual checklist](../../README.md#manual-bootloader-validation)
 before relying on this demo.
 

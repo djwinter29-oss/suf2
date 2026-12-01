@@ -66,7 +66,7 @@ overriding the system Python's protections.
 
 ## Published packages and installed version
 
-Once a release is published to PyPI, install it with the selected interpreter:
+Install the published package from PyPI with the selected interpreter:
 
 ```sh
 python -m pip install suf2

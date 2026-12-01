@@ -1,6 +1,6 @@
 # SUF2 status
 
-Last checked: 2026-11-30.
+Last checked: 2026-12-01.
 
 This file records implementation compatibility, available evidence and open
 work. The [specification](spec/suf2-specification.md) owns the format and
@@ -16,7 +16,7 @@ readiness.
 | Implementations | Runnable host prototypes, a portable C library and board-porting demos |
 | Full conformance | Not established; the catalogue contains intended cases and explicitly partial assertion mappings |
 | Independent security review | Not performed |
-| Hardware validation | Not performed for RP2040, RP2350 or ESP32-S3; STM32H753 loader programming and USB enumeration only |
+| Hardware validation | Not performed for RP2040, RP2350 or ESP32-S3; STM32H753 partly exercised on one board: boot verification, pending-commit recovery, application handoff and update request; installation through SUF2BOOT untested |
 | Product readiness | Not production-ready; demos are starting points for porting and testing |
 
 Documentation checks, cryptographic models, host tests and cross-builds are
@@ -182,26 +182,23 @@ Distribution availability checked on 2026-12-01:
   wheels and checksums.
 - The [hosted dashboard](https://djwinter29-oss.github.io/suf2/) serves the SUF2
   Package Builder.
-- The [`suf2` PyPI endpoint](https://pypi.org/project/suf2/) returns HTTP 404;
-  `pip install suf2` is not yet available. The latest release's Python wheel
-  predates the distribution rename and is not an artifact of the renamed
-  package.
+- The [`suf2` package](https://pypi.org/project/suf2/) is published on PyPI;
+  the latest checked version is 0.0.5.
 
 Use the hosted dashboard or downloaded .NET app/CLI without cloning the
-repository. For the renamed Python package before PyPI publication, follow the
-[source installation guide](../host/python/README.md). The published release
-checked above predates protected-key firmware packaging.
+repository. Install the Python package from PyPI, or follow the
+[source installation guide](../host/python/README.md) for a checkout.
 
 The release automation now also builds board-specific signing-only demo
 archives using the `firmware-release` environment's protected signing key.
 These contain matched loader/provisioning and signed blink images, a public
 verification key, licenses and instructions, with separate archive checksums.
 AES master keys are excluded. PR builds continue to use public development
-fixtures without access to the release secret. Firmware archives become
-available only after this workflow is merged, configured and run successfully;
-they have not been added retroactively to the release checked above.
-These are not generic product bootloader binaries. Production signing/provisioning and release
-qualification remain separate gates under the
+fixtures without access to the release secret. The v0.0.5 release includes
+archives for RP2040, RP2350 and ESP32-S3; expand **Show all assets** on the
+release page if GitHub initially truncates the asset list.
+These are not generic product bootloader binaries. Production
+signing/provisioning and release qualification remain separate gates under the
 [release guidance](deployment/releasing.md). This page is not a live CI result;
 consult the [workflow runs](https://github.com/djwinter29-oss/suf2/actions)
 for a particular commit.
