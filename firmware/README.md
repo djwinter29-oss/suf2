@@ -9,15 +9,16 @@ cryptographic construction and receiver requirements. See
 [prototype support](../docs/status.md) for what the current implementation
 does and what remains unverified.
 
-Two receive strategies share one core. RP2 **programs image blocks into flash as
-they arrive**; ESP32-S3 **buffers the plaintext candidate image in PSRAM,
+Two receive strategies share one core. RP2 and STM32H753 **program image blocks
+into flash as they arrive**; ESP32-S3 **buffers the plaintext candidate image in PSRAM,
 verifies it, then writes flash**. Automated checks exercise the portable
 library, not either demo's installation or boot flow. Bootloader runtime
 validation is manual on real hardware; cross-builds give no evidence of full
 conformance, encrypted conformance or hardware security.
 
 This folder holds the device side of SUF2: a portable verifier library and
-USB loaders for Raspberry Pi RP2040/RP2350 and an experimental ESP32-S3 integration.
+USB loaders for Raspberry Pi RP2040/RP2350, STM32H753 (NUCLEO-H753ZI) and an
+experimental ESP32-S3 integration.
 
 ```
 firmware/
@@ -37,10 +38,14 @@ firmware/
 │   ├── rp2/              one CMake project for both Raspberry Pi chips
 │   │   ├── suf2-boot/    bootloader and ports
 │   │   └── blink/        example application
+│   ├── stm32h7/          register-level STM32H753 port reusing RP2 update/USB glue
+│   │   ├── suf2-boot/    bootloader, flash store and handoff
+│   │   └── blink/        example application
 │   └── esp32s3/          shared ESP-IDF configuration and partition layout
 │       ├── suf2-boot/    custom second-stage bootloader, USB recovery app and ports
 │       └── blink/        native ESP-IDF example application
-└── lib/                  git submodules: pico-sdk, mbedtls, esp-idf, tinyusb
+└── lib/                  git submodules: pico-sdk, mbedtls, esp-idf, tinyusb,
+                          CMSIS_5, cmsis_device_h7
 ```
 
 Each demo bootloader keeps implementation files, private headers and ports
@@ -63,7 +68,9 @@ git -C firmware/lib/pico-sdk submodule update --init lib/tinyusb
 
 You also need CMake 3.13 or newer, Ninja or Make, Python 3.10 or newer with
 `cryptography`, a host C compiler for the tests and `arm-none-eabi-gcc` for
-the RP2 boards. ESP32-S3 setup is described below. Ceedling unit tests also need Ruby.
+the RP2 and STM32H753 boards. The [STM32H7 guide](boards/stm32h7/README.md)
+covers its CMSIS submodules and ST-LINK programming. ESP32-S3 setup is
+described below. Ceedling unit tests also need Ruby.
 
 ## The library
 
@@ -624,7 +631,7 @@ cmake --build build/rp2040
 
 For RP2350, use the same source folder with `-DSUF2_BOARD=rp2350` and
 `-B build/rp2350`. Keep separate build directories for the two chips.
-The script accepts `rp2040`, `rp2350`, `esp32s3`, or `all`; `all` includes
+The script accepts `rp2040`, `rp2350`, `stm32h753`, `esp32s3`, or `all`; `all` includes
 ESP32-S3 and requires its installed SDK tools. After upgrading from the old RP2
 source folders, use `--clean` on each selected board to recreate its build cache.
 The two deployable images are written directly to `build/<board>/`:

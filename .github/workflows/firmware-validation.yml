@@ -161,6 +161,80 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  stm32h753:
+    name: Loader (STM32H753)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch libraries
+        run: |
+          git submodule update --init --depth 1 firmware/lib/mbedtls firmware/lib/tinyusb \
+            firmware/lib/CMSIS_5 firmware/lib/cmsis_device_h7
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++
+
+      - name: Install Arm GNU Toolchain
+        uses: carlosperate/arm-none-eabi-gcc-action@49f4db4520f840e77ab1e99b24cfac2c540a21b1 # v1
+        with:
+          release: "13.3.Rel1"
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Python dependencies
+        run: python -m pip install cryptography
+
+      # build.sh uses the published development test key. AES keys must not
+      # enter published binaries.
+      - name: Build loader and signed blink example
+        run: |
+          tools/firmware/build.sh stm32h753 -- -DSUF2_DECRYPTION_KEYS= \
+            -DSUF2_REPORT_STACK_USAGE=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          python3 tests/firmware/resources/suf2_resources.py build/stm32h753 \
+            > build/stm32h753/resource-report.json
+
+      - name: Build verification harness
+        run: |
+          cmake -S tests/firmware -B build/tests-firmware -G Ninja
+          cmake --build build/tests-firmware --target suf2_verify_package
+
+      - name: Verify build contract
+        run: |
+          python3 tests/firmware/verify-build.py \
+            --build-dir build/stm32h753 \
+            --board stm32h753 \
+            --verifier build/tests-firmware/native/suf2_verify_package \
+            --public-key secret/signing-public.pem
+
+      - name: Production build refuses test keys
+        run: |
+          python3 tests/firmware/check_production_guard.py \
+            --board stm32h753 --build-dir build/production-guard
+
+      - name: Flash command dry run
+        run: tools/firmware/flash.sh stm32h753 --blink --dry-run
+
+      - name: Upload development build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suf2-dev-stm32h753
+          path: |
+            build/stm32h753/stm32h753.bin
+            build/stm32h753/stm32h753.elf
+            build/stm32h753/blink.suf2
+            build/stm32h753/resource-report.json
+          if-no-files-found: error
+          retention-days: 14
+
   esp32s3:
     name: Loader (ESP32-S3)
     runs-on: ubuntu-24.04

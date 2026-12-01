@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def check_guard(board, build):
-    source = "esp32s3/suf2-boot" if board == "esp32s3" else "rp2"
+    source = {"esp32s3": "esp32s3/suf2-boot", "stm32h753": "stm32h7"}.get(board, "rp2")
     command = ["cmake", "-S", str(ROOT / "firmware/boards" / source), "-B", str(build), "-G", "Ninja",
                "-DSUF2_PRODUCTION=ON", f"-DSUF2_TRUSTED_KEYS=1:{ROOT / 'secret/signing-public.pem'}",
                "-DSUF2_PRODUCT_NAME=MyProduct"]
@@ -29,7 +29,7 @@ def check_guard(board, build):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--board", choices=("rp2040", "rp2350", "esp32s3"), required=True)
+    parser.add_argument("--board", choices=("rp2040", "rp2350", "stm32h753", "esp32s3"), required=True)
     parser.add_argument("--build-dir", type=Path, required=True)
     args = parser.parse_args()
     try:

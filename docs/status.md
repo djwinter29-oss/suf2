@@ -16,7 +16,7 @@ readiness.
 | Implementations | Runnable host prototypes, a portable C library and board-porting demos |
 | Full conformance | Not established; the catalogue contains intended cases and explicitly partial assertion mappings |
 | Independent security review | Not performed |
-| Hardware validation | Not performed for RP2040, RP2350 or ESP32-S3 |
+| Hardware validation | Not performed for RP2040, RP2350 or ESP32-S3; STM32H753 loader programming and USB enumeration only |
 | Product readiness | Not production-ready; demos are starting points for porting and testing |
 
 Documentation checks, cryptographic models, host tests and cross-builds are
@@ -38,6 +38,7 @@ need to match before integrating packaging into a build or CI pipeline.
 | [Portable C library](../firmware/README.md#the-library) | Processes blocks, authenticates assembled manifests with borrowed views, hashes exact-length plaintext regions and supports per-package decryption through integration-supplied crypto/key ports |
 | [Virtual FAT16 drive](../firmware/suf2/include/suf2/suf2_disk.h) | Generates reads for the index, information and status files; `SUF2_DISK_INFO_TEXT` optionally replaces the information callback with compile-time text; host writes remain an integration port |
 | [RP2040/RP2350 demo](../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
+| [STM32H753 demo](../firmware/boards/stm32h7/README.md) | Register-level port reusing the RP2 receiver and USB glue; streams through a one-sector RAM cache into a single application slot, verifies, then journals and commits; every boot authenticates and hashes afresh |
 | [ESP32-S3 demo](../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance |
 
 All producers preserve sparse address regions and offer explicit gap filling.
@@ -62,7 +63,8 @@ this is an implementation choice, not a library-wide key-table requirement.
 
 The demos have organized boot, update, storage and USB responsibilities,
 with recovery/main orchestration separate from crypto/key adapters. The
-[RP2 guide](../firmware/boards/rp2/README.md) and
+[RP2 guide](../firmware/boards/rp2/README.md),
+[STM32H7 guide](../firmware/boards/stm32h7/README.md) and
 [ESP32-S3 guide](../firmware/boards/esp32s3/README.md) document initial
 provisioning, flash segments, signed blink updates and recovery commands.
 
@@ -70,6 +72,7 @@ provisioning, flash segments, signed blink updates and recovery commands.
 | --- | --- | --- |
 | RP2040 | `build/rp2040/rp2040.uf2` through ROM BOOTSEL | `build/rp2040/blink.suf2` through SUF2BOOT |
 | RP2350 | `build/rp2350/rp2350.uf2` through ROM BOOTSEL | `build/rp2350/blink.suf2` through SUF2BOOT |
+| STM32H753 | `build/stm32h753/stm32h753.elf` through ST-LINK | `build/stm32h753/blink.suf2` through SUF2BOOT |
 | ESP32-S3 | `build/esp32s3/esp32s3.bin`, merging the custom second stage, partition table and recovery app for serial provisioning | `build/esp32s3/blink.suf2` through native USB SUF2BOOT |
 
 Builds and artifact checks cover loader/partition bounds, package authentication
@@ -161,8 +164,9 @@ PR9 and B43-B45 still lack executed integration evidence.
   loader trusting the demo signing key, or decrypt content encrypted with the
   demo master key. Signature and encryption-tag checks still run; their
   success does not establish a trusted publisher when the keys are public.
-- RP2040 has no hardware secure boot. The RP2350 and ESP32-S3 demos do not
-  provision hardware secure boot or irreversible OTP/eFuse settings.
+- RP2040 has no hardware secure boot. The RP2350, STM32H753 and ESP32-S3 demos
+  do not provision hardware secure boot, readout protection or irreversible
+  OTP/eFuse/option-byte settings.
 - Protecting the loader, recovery paths, trust anchors and local policy remains
   a platform responsibility; a signed package alone does not establish a
   protected trust chain.

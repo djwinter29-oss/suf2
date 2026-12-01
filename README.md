@@ -164,6 +164,7 @@ product integrations still need appropriate platform protection.
 | --- | --- | --- |
 | RP2040 / Pico | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2040` |
 | RP2350 / Pico 2 | [RP2 guide](firmware/boards/rp2/README.md) | `tools/firmware/build.sh rp2350` |
+| STM32H753 / NUCLEO-H753ZI | [STM32H7 guide](firmware/boards/stm32h7/README.md) | `tools/firmware/build.sh stm32h753` |
 | ESP32-S3 | [ESP32-S3 guide](firmware/boards/esp32s3/README.md) | `tools/firmware/build.sh esp32s3` |
 
 Each build produces a loader/provisioning image and a signed `blink.suf2`.
@@ -193,8 +194,8 @@ or independent security validation.
   firmware and source control; use a protected signing environment and
   provision the corresponding public verification keys.
 - **Establish the platform trust chain.** RP2040 has no hardware secure boot.
-  The RP2350 and ESP32-S3 demos do not provision hardware secure boot, lock
-  recovery/debug paths, or program OTP/eFuses.
+  The RP2350, STM32H753 and ESP32-S3 demos do not provision hardware secure
+  boot, lock recovery/debug paths, or program OTP/eFuses/option bytes.
 - **Do not confuse authentication with confidentiality or freshness.**
   Transit encryption is optional; demo firmware is installed in plaintext.
   Anti-rollback and encryption at rest are outside the profile's design scope.

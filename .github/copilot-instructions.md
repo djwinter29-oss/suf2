@@ -61,11 +61,16 @@ copies or another format-summary file.
 - `firmware/boards/rp2/suf2-boot/src/port/`: example Mbed TLS backend, configuration, and
   build wiring. Implementations belong to board integrations, not the public
   headers or portable core. Native tests explicitly reuse this example port.
+- `firmware/boards/stm32h7/`: register-level STM32H753 (NUCLEO-H753ZI) CMake
+  project with `common/` board helpers, `suf2-boot/` and `blink/`. It reuses
+  the RP2 receiver, MSC glue and ports from source; keep STM32-only code here
+  and use CMSIS headers, not HAL. Build into `build/stm32h753`; program the
+  loader over ST-LINK and never touch option bytes or RDP.
 - `firmware/boards/esp32s3/`: two ESP-IDF projects, `suf2-boot/` (custom
   second-stage boot selection plus USB recovery app and ports) and `blink/`.
   Keep separate `build/esp32s3/{suf2-boot,blink}/` caches. The recovery app reuses
   the RP2 Mbed TLS source; the bootloader uses IDF ROM SHA/micro-ecc.
-- Both demo bootloaders keep implementation files, private headers, app helpers
+- The demo bootloaders keep implementation files, private headers, app helpers
   and ports under `suf2-boot/src/`; project CMake entry points and guides remain
   at the top level. Bootloader runtime validation is manual on real hardware;
   do not add host bootloader simulations or demo unit tests.
