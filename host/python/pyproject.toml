@@ -26,7 +26,7 @@ dependencies = ["cryptography>=43"]
 
 [project.urls]
 Homepage = "https://github.com/djwinter29-oss/suf2"
-Documentation = "https://github.com/djwinter29-oss/suf2/blob/main/docs/cli.md"
+Documentation = "https://github.com/djwinter29-oss/suf2/blob/main/host/command-line-guide.md"
 Source = "https://github.com/djwinter29-oss/suf2"
 Issues = "https://github.com/djwinter29-oss/suf2/issues"
 Releases = "https://github.com/djwinter29-oss/suf2/releases"

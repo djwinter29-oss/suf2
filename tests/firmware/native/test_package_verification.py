@@ -3,6 +3,7 @@
 import base64
 import json
 import os
+from itertools import permutations
 from pathlib import Path
 import struct
 import subprocess
@@ -37,7 +38,8 @@ class PackageVerification(unittest.TestCase):
     def run_vector(self, vector, package=None):
         return self.run_package(
             bytes.fromhex(vector["package_hex"]) if package is None else package,
-            signing_id=vector["signing_key_id"], master_id=vector["master_key_id"])
+            signing_id=vector["signing_key_id"], master_id=vector["master_key_id"],
+            extra=("--base", hex(vector["regions"][0]["address"])))
 
     def assert_rejected(self, result):
         self.assertNotEqual(result.returncode, 0, result.stdout)
@@ -110,14 +112,56 @@ class PackageVerification(unittest.TestCase):
         for vector in FIXTURE["vectors"]:
             with self.subTest(vector=vector["name"]):
                 result = self.run_vector(vector)
-                if len(vector["regions"]) > MAX_REGIONS:
+                expected = vector.get("expected_result", "accept")
+                if expected == "reject" or len(vector["regions"]) > MAX_REGIONS:
                     self.assert_rejected(result)
                     continue
+                self.assertEqual(expected, "accept")
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(json.loads(result.stdout), {
                     "verify": "OK", "regions": len(vector["regions"]),
                     "image_bytes": sum(len(bytes.fromhex(r["plaintext_hex"])) for r in vector["regions"])
                 })
+
+    def test_fragmented_interleaved_vector_uses_global_block_indices(self):
+        vector = next(v for v in FIXTURE["vectors"]
+                      if v["name"] == "fragmented-interleaved-image-zero")
+        package = bytes.fromhex(vector["package_hex"])
+        self.assertEqual(len(package), 4 * 512)
+        self.assertEqual(len(bytes.fromhex(vector["manifest_hex"])), 160)
+
+        expected = (
+            (0, 0x08000000, 256, 9),
+            (1, 80, 80, 11),
+            (2, 0x08000100, 44, 9),
+            (3, 0, 80, 11),
+        )
+        salts = []
+        for index, (block_index, target, useful, flags) in enumerate(expected):
+            block = package[index * 512:(index + 1) * 512]
+            self.assertEqual(struct.unpack_from("<I", block, 20)[0], block_index)
+            self.assertEqual(struct.unpack_from("<I", block, 24)[0], 4)
+            self.assertEqual(struct.unpack_from("<I", block, 12)[0], target)
+            self.assertEqual(struct.unpack_from("<I", block, 32)[0], useful)
+            self.assertEqual(struct.unpack_from("<I", block, 36)[0], flags)
+            self.assertEqual(struct.unpack_from("<I", block, 40)[0], vector["master_key_id"])
+            salts.append(block[44:60])
+        self.assertTrue(all(salt == salts[0] for salt in salts))
+        self.assertEqual(self.run_vector(vector).returncode, 0)
+
+    def test_v49_interleaved_vectors_accept_every_arrival_order(self):
+        for name in ("fragmented-interleaved-image-zero-signed",
+                     "fragmented-interleaved-image-zero"):
+            vector = next(v for v in FIXTURE["vectors"] if v["name"] == name)
+            package = bytes.fromhex(vector["package_hex"])
+            blocks = [package[i:i + 512] for i in range(0, len(package), 512)]
+            for order in permutations(range(4)):
+                with self.subTest(vector=name, order=order):
+                    result = self.run_vector(vector, b"".join(blocks[i] for i in order))
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), {
+                        "verify": "OK", "regions": 1, "image_bytes": 300
+                    })
 
     def test_package_block_count_boundaries_and_indices_are_enforced(self):
         vector = next(v for v in FIXTURE["vectors"] if v["name"] == "signed-short")
@@ -145,6 +189,9 @@ class PackageVerification(unittest.TestCase):
             package = bytes.fromhex(vector["package_hex"])
             blocks = [package[i:i + 512] for i in range(0, len(package), 512)]
             result = self.run_vector(vector, b"".join(reversed(blocks)))
+            if vector.get("expected_result", "accept") == "reject":
+                self.assert_rejected(result)
+                continue
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages(self):

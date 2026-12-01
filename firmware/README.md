@@ -6,7 +6,7 @@
 
 The [specification](../docs/spec/suf2-specification.md) owns the wire format,
 cryptographic construction and receiver requirements. See
-[prototype support](../docs/status.md) for what the current implementation
+[prototype support](../docs/project/implementation-status.md) for what the current implementation
 does and what remains unverified.
 
 Two receive strategies share one core. RP2, STM32H753 and Black Pill
@@ -724,7 +724,7 @@ tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-mas
 tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
 ```
 
-Use the Python or .NET CLI's [keygen command](../docs/cli.md#generate-local-test-keys)
+Use the Python or .NET CLI's [keygen command](../host/command-line-guide.md#generate-local-test-keys)
 to generate local test keys. Its master bundles are marked test-only. Production defaults
 never pick up test AES keys. Generated headers and loader/recovery binaries with
 AES keys contain secrets: do not commit or publish them. CI published artifacts

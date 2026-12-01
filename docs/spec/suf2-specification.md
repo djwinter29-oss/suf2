@@ -301,7 +301,7 @@ For the sparse image above, using chunks of 257 and 12 bytes instead gives N = 2
 
 The image chunks cover 300 bytes exactly, and the second starts at `0x08000000` plus 256. The two fragments cover manifest bytes 0 to 159 exactly. The image blocks, taken in `blockNo` order (0 then 2), have increasing addresses, and the interleaved manifest blocks do not affect that order. The manifest fragments are placed by their offsets, not by their block numbers. Each block's nonce comes from its global number 0, 1, 2 or 3, never from a per-type count. A receiver accepts these blocks in any order but verifies the signature only after both fragments are present.
 
-The package size is 512 x (F + N) bytes. With a small manifest and 256-byte image chunks, this is about twice the included image size. Shorter chunks or more manifest fragments increase overhead; larger chunks reduce it. Gaps add no bytes to the package. Each platform handles flash alignment according to its own storage rules. See [the rationale](../why-suf2.md#why-use-uf2).
+The package size is 512 x (F + N) bytes. With a small manifest and 256-byte image chunks, this is about twice the included image size. Shorter chunks or more manifest fragments increase overhead; larger chunks reduce it. Gaps add no bytes to the package. Each platform handles flash alignment according to its own storage rules. See [the rationale](../project/rationale.md#why-use-uf2).
 
 Producers SHOULD emit ascending indices; receivers MUST accept any arrival order, including highest first. Delivery order never establishes image order.
 
@@ -754,7 +754,7 @@ For the required storage and recovery outcomes, see [section 8.3](#83-storage-an
 
 ## 11. Releases and compatibility
 
-SUF2 has no numeric format-version field. This specification fixes the block layout, transport flags, manifest encoding and cryptographic domains. Publication records and implementation support are maintained in the [release guidance](../deployment/releasing.md) and [status document](../status.md).
+SUF2 has no numeric format-version field. This specification fixes the block layout, transport flags, manifest encoding and cryptographic domains. Publication records and implementation support are maintained in the [release guidance](../deployment/releasing.md) and [implementation status](../project/implementation-status.md).
 
 Any later incompatible change MUST be a new release with three properties:
 
