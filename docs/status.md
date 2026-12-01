@@ -12,8 +12,8 @@ readiness.
 
 | Area | Current status |
 | --- | --- |
-| Design documents | Specification, threat model, trust chain and security design are written; SUF2 remains a draft profile, not an independently reviewed standard |
-| Implementations | Runnable host prototypes, a portable C library and board-porting demos |
+| Design documents | Specification, threat model, trust chain and security design are written; SUF2 is not an independently reviewed standard |
+| Implementations | Runnable host tools, a portable C library and board-porting demos |
 | Full conformance | Not established; the catalogue contains intended cases and explicitly partial assertion mappings |
 | Independent security review | Not performed |
 | Hardware validation | Not performed for RP2040, RP2350, Black Pill or ESP32-S3; STM32H753 partly exercised on one board: boot verification, pending-commit recovery, application handoff and update request; installation through SUF2BOOT untested |
@@ -25,13 +25,13 @@ trust chain or reliable installation/recovery on a real device.
 
 ## Implementation status
 
-**Python, .NET and the dashboard now target the current draft profile.**
+**Python, .NET and the dashboard now target the current SUF2 profile.**
 Product, provisioned key IDs, family, image regions and receiver limits still
 need to match before integrating packaging into a build or CI pipeline.
 
 | Component | What it does today |
 | --- | --- |
-| [Browser dashboard](../host/direct/README.md) | Produces current-draft packages with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
+| [Browser dashboard](../host/direct/README.md) | Produces packages under the current SUF2 profile with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
 | [.NET desktop UI](../host/dotnet/README.md) | Embeds the dashboard and uses its package implementation, not the .NET CLI packer |
 | [Python CLI](../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption; also used by firmware builds and native package tests |
 | [.NET CLI](../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption; desktop UI remains dashboard-based |
@@ -155,11 +155,65 @@ estimates from provider heap use and actual MCU resource budgets; see the
 
 The [conformance catalogue](spec/conformance.md) maps related assertions to
 intended cases. Default and enlarged native builds produce machine-readable
-reports: successful related assertions are **Partial**, unexecuted full cases
-remain **Not run**, and retired cases are **N/A**. A successful report still
-sets `full_catalogue_pass` to false; failed suites exit nonzero and report
-failure. This is not a full-case conformance pass.
-PR9 and B43-B45 still lack executed integration evidence.
+reports: successful related assertions are **Partial**, while full cases
+without complete evidence remain **Not run**. A successful report still sets
+`full_catalogue_pass` to false; failed suites exit nonzero and report failure.
+This is not a full-case conformance pass.
+PR7 and B39-B41 still lack executed integration evidence.
+
+### Catalogue-related existing coverage
+
+The following map identifies existing assertions related to catalogue cases.
+It is not a substitute for a per-case result report. The native verifier's
+default test policy is product `suf2 test`, target family `0x12345678`,
+application base `0x10020000` and a 64 KiB image window; tests may override it.
+The frozen fixtures use dashboard/WebCrypto signing, with test-only WebCrypto
+transport reblocking for choices the dashboard UI does not offer. They use the
+published signing key and public test-only `bytes(range(32))` master.
+Per-vector IDs are recorded in the fixture: signing IDs 1, 7 and 0xFFFFFFFF,
+and master IDs 1, 13 and 0xFFFFFFFF. These fixture IDs map public material
+only; they do not represent production provisioning.
+
+These are current-format host checks of package bytes, not `flash` or `ram`
+installation strategies. They do not execute the ESP ROM crypto provider or
+establish hardware behavior. Related catalogue cases remain **Not run** against
+their full stated fixtures unless separately reported; passing a subset must
+not upgrade the whole case to Pass.
+
+| Related IDs | Existing test / fixture | Verified library assertion |
+| --- | --- | --- |
+| V1, V4, V19, V23, V32 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; `dashboard.json` | Signed, firmware-encrypted and fully encrypted frozen vectors authenticate and match every region digest when their region count fits the build; above-capacity vectors reject. Other counts and fragmentation boundaries remain separate cases |
+| V20-V22, V28, V30 | `test_frozen_packages_verify_every_region_without_boot_or_install_results`; custom WebCrypto vectors | Selective and manifest-only encryption, full-capacity plaintext/encrypted image blocks, alternate/maximum key IDs, and mixed-encryption fragments splitting magic, count and region entries verify all digests. Other interleavings and fragmentation patterns remain separate cases |
+| V30, E1, E2 | `test_alternate_key_ids_require_exact_authorized_mappings`, `test_full_capacity_image_last_byte_is_authenticated_or_hashed` | Unknown signing/master mappings reject even with the correct test key under another ID; changing the last useful byte of a full-capacity image block rejects in plaintext and encrypted transport |
+| I1 | `test_python_cli_current_profile_packages_verify_with_portable_library` | Each image block in supported Python-produced one/two/eight-region packages is mutated independently: plaintext in signing-only mode and ciphertext in encrypted modes. Verification rejects each mutation; encrypted-tag changes also reject |
+| T50 | `test_requested_product_family_and_image_window_are_enforced` | Product, family and image-window mismatches reject; the image-first ordering and write-safety conditions in the full case remain untested |
+| V5 | `test_reverse_arrival_uses_global_indices_not_address_sorting` | Reversed package-block arrival authenticates and verifies coverage/digests; no storage or boot assertions |
+| V50 | `test_manifest_hashes_the_domain_and_unsigned_bytes_once_before_verification`; `test_crypto_vectors.py` | Mocked exact domain/unsigned bytes and frozen WebCrypto message-hashing signature checked through the prehashed provider; other signature-construction variants remain separate cases |
+| T56 | `test_image_index_order_is_not_repaired_by_sorting_addresses` | Valid signed-only two-chunk package accepts; swapping its image indices rejects canonical coverage |
+| T24, T25, T26, T43 | `test_package_block_count_boundaries_and_indices_are_enforced` | A frozen two-block package accepts; zero, one, mismatched and maximum counts or an out-of-range image index reject |
+| I8, T54, T58 | `test_fragment_gaps_and_overlaps_reject_selectively_encrypted_packages` | Shortening useful data rejects coverage; moving its address rejects exact coverage; moving it across the next chunk rejects overlap |
+| S2-S5, S7 | `test_manifest_signature_scalar_boundaries_reject_before_provider_calls` | Zero r/s, r/s equal to the order, and the smallest high-S reject without provider calls; maximum permitted r/low-S reach authentication; mocked provider |
+| S1, E1, E2 | `test_signature_plaintext_and_encrypted_tag_mutations_are_rejected` | Changed signature, image plaintext, GCM tag and ciphertext cannot produce a successful package verification |
+| S33-S35 | `test_manifest_requires_exact_length_and_bounded_regions`, `test_manifest_rejects_adjacent_overlapping_empty_and_wrapping_regions`, `test_manifest_validates_name_encodings` | Exact length, region ordering/bounds and name constraints reject before publishing views; portable API with mocked provider |
+| V35, V39 | `test_encrypted_contexts_derive_independently_and_bind_zero_salt`, `test_failed_derivation_is_not_retried_until_explicit_reset` | Zero salt is not unset; contexts bind independently; derivation failures latch and are not retried; mocked provider |
+| T40 | `test_session_count_and_encrypted_key_id_cannot_change_after_binding` | Changed encrypted key ID or block count rejects association conflict before reuse; mocked provider |
+| E5 | `test_session_firmware_required_policy_allows_plaintext_manifest_but_not_image` | Firmware-required policy accepts plaintext manifest but rejects plaintext image; all-block-required policy remains a separate case |
+| E17 | `test_encryption_requires_the_selected_master_and_exact_key_file` | Encrypted package rejects when the selected master key is unavailable; no install or candidate-write behavior is tested |
+
+Sources: [portable manifest cases](../firmware/suf2/tests/test_suf2_manifest.c),
+[portable session cases](../firmware/suf2/tests/test_suf2_session.c),
+[native package cases](../tests/firmware/native/test_package_verification.py),
+[prehashed provider checks](../tests/firmware/native/test_crypto_vectors.py)
+and [frozen dashboard vectors](../tests/firmware/vectors/dashboard.json).
+The provider checks also exercise malformed/off-curve public points and
+repeated valid/invalid GCM tags at several update splits; allocation-instrumented
+builds check cleanup after every operation. They do not execute platform ROM.
+The [fuzz entry](../tests/firmware/fuzz/fuzz_suf2.c) also checks raw
+manifests, block sequences and region hashing. Its fixed-key smoke test
+requires successful signature verification and GCM authentication. Assertions
+check unchanged outputs on failure, unchanged session state for invalid
+arguments/ignored traffic, and rejection latching until explicit clear. Bounded
+campaigns are robustness evidence, not conformance-case passes.
 
 ## Security boundaries
 
