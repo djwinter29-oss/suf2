@@ -93,7 +93,7 @@ to devices and GitHub release automation are not part of these packers.
 ```sh
 PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 dotnet test host/dotnet/suf2.slnx -c Release
-python host/dotnet/selfcheck.py
+python tests/host/check_cli_interop.py
 npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```

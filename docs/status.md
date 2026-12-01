@@ -88,8 +88,8 @@ Latest local host checks on 2026-11-30:
 | Check | Result and scope |
 | --- | --- |
 | [Python tests](../host/python/tests/) | 22 tests passed, including CLI routing, strict argument validation, image conversion, packaging and cleanup after output failures |
-| [.NET tests](../host/dotnet/tests/) | 28 tests passed in Release configuration, covering packaging and desktop/CLI launch behavior |
-| [Cross-CLI self-check](../host/dotnet/selfcheck.py) | Shared argument/help/diagnostic parity checks and 62 package cases passed, including ignored ELF headers, accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
+| [.NET tests](../host/dotnet/suf2.Tests/) | 28 tests passed in Release configuration, covering packaging and desktop/CLI launch behavior |
+| [Cross-CLI interoperability check](../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity checks and 62 package cases passed, including ignored ELF headers, accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
 
 These are local working-tree results, not a published release or a claim that
 the same revision has passed CI. The self-check compares signed metadata and

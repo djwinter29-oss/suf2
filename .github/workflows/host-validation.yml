@@ -66,11 +66,11 @@ jobs:
       - name: Build and test .NET app
         run: dotnet test host/dotnet/suf2.slnx -c Release
 
-      # selfcheck.py checks .NET output with the openssl CLI; the Ubuntu
+      # CLI interoperability checks use the openssl CLI; the Ubuntu
       # image has a known OpenSSL 3 build.
-      - name: .NET self-checks
+      - name: Python/.NET CLI interoperability
         if: runner.os == 'Linux'
-        run: python host/dotnet/selfcheck.py
+        run: python tests/host/check_cli_interop.py
 
   python-minimum:
     name: Python (3.10 minimum)

@@ -138,7 +138,7 @@ PYTHONPATH=host/python/src python3 -m unittest discover -s host/python/tests -v
 
 # .NET app, tests and independent CLI checks
 dotnet test host/dotnet/suf2.slnx -c Release
-python3 host/dotnet/selfcheck.py
+python3 tests/host/check_cli_interop.py
 
 # Dashboard
 npm --prefix host/direct run checks

@@ -51,7 +51,7 @@ after publishing and before archiving.
 
 ## Checks
 
-The solution contains the app under `suf2/` and focused tests under `tests/`.
+The solution contains the app under `suf2/` and focused tests under `suf2.Tests/`.
 Run both with:
 
 ```sh
@@ -62,10 +62,10 @@ Independent wire-format and Python CLI interoperability checks (Python 3,
 `cryptography` and OpenSSL required):
 
 ```sh
-python3 host/dotnet/selfcheck.py
+python3 tests/host/check_cli_interop.py
 ```
 
-The selfcheck runs both CLIs against the same BIN/HEX/ELF cases and checks exact
+The root-level interoperability check runs both CLIs against the same BIN/HEX/ELF cases and checks exact
 signed metadata, plaintext addresses, fragmentation, canonical transport,
 low-S signatures and all three encryption modes. It also checks identical help,
 explicit CLI prefixes, argument errors and success summaries between runtimes.
@@ -76,11 +76,11 @@ decrypts .NET output.
 It can additionally check both producers with the portable C receiver:
 
 ```sh
-python3 host/dotnet/selfcheck.py \
+python3 tests/host/check_cli_interop.py \
   --verifier build/validation/firmware-fuzz/native/suf2_verify_package
 ```
 
 That optional verifier must be built for at least eight regions. Checks do not
 install firmware or execute board boot code. Temporary test keys and packages
-are removed from ignored `build/dotnet-checks/` after each run.
+are removed from ignored `build/cli-interop/` after each run.
 

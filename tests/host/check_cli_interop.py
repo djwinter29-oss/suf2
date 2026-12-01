@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Current-profile CLI checks against Python, OpenSSL and an optional C verifier."""
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
+"""Cross-check Python and .NET CLIs with OpenSSL and an optional C verifier."""
 import argparse
 import base64
 import hashlib
@@ -15,8 +17,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-ROOT = Path(__file__).resolve().parent
-DLL = ROOT / "suf2/bin/Release/net10.0/suf2.dll"
+ROOT = Path(__file__).resolve().parents[2]
+DLL = ROOT / "host/dotnet/suf2/bin/Release/net10.0/suf2.dll"
 ORDER = int("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
 
 
@@ -59,7 +61,7 @@ def main():
         verifier = verifier.resolve()
     if not DLL.is_file():
         raise SystemExit("Build first: dotnet build host/dotnet/suf2.slnx -c Release")
-    work = ROOT.parents[1] / "build/dotnet-checks" / uuid.uuid4().hex
+    work = ROOT / "build/cli-interop" / uuid.uuid4().hex
     work.mkdir(parents=True, mode=0o700)
     checks = 0
     try:
@@ -80,7 +82,7 @@ def main():
         master_raw = work / "master.raw"
         master_raw.write_bytes(master)
         master_raw.chmod(0o600)
-        environment = dict(os.environ, PYTHONPATH=str(ROOT.parent / "python/src"))
+        environment = dict(os.environ, PYTHONPATH=str(ROOT / "host/python/src"))
 
         def syntax(args, code, message=None):
             dotnet = subprocess.run(["dotnet", str(DLL), *args], capture_output=True, text=True)
