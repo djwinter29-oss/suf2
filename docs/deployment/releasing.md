@@ -215,6 +215,9 @@ Its jobs use the `firmware-release` environment. The
 `SUF2_RELEASE_SIGNING_KEY_PEM` environment secret must contain an unencrypted
 P-256 private PEM key distinct from the published development key. A missing,
 invalid or published development key fails packaging; there is no fallback.
+Because the workflow is reusable, the [release workflow](../../.github/workflows/release.yml)
+must pass this secret by name even though it exists only in the environment;
+an unpassed environment secret silently resolves to an empty string.
 
 Only public-key derivation and the separate blink signing step receive the
 secret. OpenSSL derives the public key without writing the private key to disk.

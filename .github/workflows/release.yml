@@ -55,6 +55,8 @@ jobs:
     uses: ./.github/workflows/release-firmware.yml
     with:
       version: ${{ needs.version.outputs.version }}
+    secrets:
+      SUF2_RELEASE_SIGNING_KEY_PEM: ${{ secrets.SUF2_RELEASE_SIGNING_KEY_PEM }}
 
   dotnet-packages:
     name: .NET app

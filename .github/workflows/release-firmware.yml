@@ -6,6 +6,11 @@ on:
       version:
         required: true
         type: string
+    secrets:
+      # Must be passed by name from the caller; the firmware-release environment's
+      # value is used. An unpassed environment secret silently resolves to "".
+      SUF2_RELEASE_SIGNING_KEY_PEM:
+        required: true
 
 permissions:
   contents: read
