@@ -8,11 +8,11 @@ namespace Suf2.Host.Tests;
 public sealed class ProgramTests
 {
     [Fact]
-    public void No_arguments_start_the_dashboard()
+    public void No_arguments_start_the_desktop_app()
     {
         var plan = LaunchMode.Resolve([]);
 
-        Assert.Equal(AppMode.Dashboard, plan.Mode);
+        Assert.Equal(AppMode.Desktop, plan.Mode);
         Assert.Empty(plan.Arguments);
     }
 

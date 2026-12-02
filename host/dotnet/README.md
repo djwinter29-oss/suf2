@@ -5,13 +5,14 @@ Choose how to package firmware:
 - **Desktop app:** run `suf2` without arguments to open the package builder.
 - **Command line:** pass CLI arguments, or use `--cli` as an explicit prefix.
 
-The desktop app uses the Direct Dashboard package builder. The .NET CLI and desktop app both create signed packages for the current SUF2
+The .NET desktop app and CLI create signed packages for the current SUF2
 profile, with support for sparse regions and optional transit encryption.
 Neither sets device policy or provisions product keys.
 
-The desktop app bundles its dashboard assets and serves them locally; it does
-not fetch scripts or assets from the network. For CLI commands, supported
-inputs, signing and encryption, see the shared
+The desktop app uses native Avalonia controls and the same C# packer path as
+the CLI. It has no WebView, browser runtime, JavaScript bundle, or dependency on
+the separate `host/direct` project. For CLI commands, supported inputs,
+signing and encryption, see the shared
 [CLI user guide](../command-line-guide.md).
 
 ## Project layout
@@ -28,7 +29,7 @@ isolated in `suf2.Core/`; the app-specific code is organized under `suf2/`:
 - `suf2/Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
 - `suf2/Cli/Keygen/`: local development-key generation.
 - `suf2/Desktop/`: the Avalonia app and displayed version.
-- `suf2/Desktop/Hosting/`: local dashboard asset resolution and HTTP serving.
+- `suf2/Desktop/Assets/`: the native app icon.
 
 The core project has no Avalonia dependency. The app references it.
 `suf2.Core.Tests/` tests core internals, `suf2.Host.Tests/` tests CLI and
@@ -69,10 +70,8 @@ package and its compatibility policy are intentionally established.
 ## Build and run
 
 To build from source, run these commands from the repository root with .NET
-SDK 10. On Linux, the desktop app needs WPE WebKit or WebKitGTK. On Debian 13,
-install `libwpewebkit-2.0-1`, or install WebKitGTK with
-`libgtk-3-0 libwebkit2gtk-4.1-0 libsoup-3.0-0`. Windows uses WebView2; macOS
-uses the system WKWebView.
+SDK 10. The desktop app uses Avalonia's native platform backends and does not
+require a WebView or browser runtime.
 
 ```sh
 dotnet build host/dotnet/suf2.slnx -c Release
@@ -94,8 +93,7 @@ and run the executable from the extracted folder:
 
 In Windows PowerShell, run `.\suf2.exe` to open the desktop app or
 `.\suf2.exe --cli --help` to use the CLI. Self-contained release builds do not
-need the .NET SDK; the desktop app still needs its platform's WebView
-dependencies.
+need the .NET SDK.
 
 ## Checks
 

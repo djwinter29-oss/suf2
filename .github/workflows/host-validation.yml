@@ -91,6 +91,11 @@ jobs:
         if: runner.os == 'Linux'
         run: python tests/host/check_cli_interop.py
 
+      - name: Windows native desktop startup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tests/host/check-windows-desktop-startup.ps1 -ExecutablePath host/dotnet/suf2/bin/Release/net10.0/suf2.exe
+
   python-minimum:
     name: Python (3.10 minimum)
     runs-on: ubuntu-latest

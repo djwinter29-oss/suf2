@@ -4,9 +4,11 @@ namespace Suf2.Cli.Pack;
 
 internal static class PackCommand
 {
-    internal static void Run(string[] args)
+    internal static void Run(string[] args) =>
+        Console.WriteLine(Run(PackOptions.Parse(args)));
+
+    internal static string Run(PackOptions options)
     {
-        var options = PackOptions.Parse(args);
         var image = FirmwareImageReader.Load(options.Input, options.Base, options.End, options.Fill);
         using var key = Suf2KeyReader.LoadSigningKey(options.Key);
         Suf2MasterKey? masterKey = null;
@@ -25,8 +27,8 @@ internal static class PackCommand
                 MasterKeyId = options.MasterKeyId
             };
             Suf2Packer.WriteExclusive(options.Output, packOptions);
-            Console.WriteLine($"Created signed package: {image.Sum(region => region.Data.Length)} " +
-                $"image bytes in {image.Count} region(s); encryption: {options.Encrypt.ToString().ToLowerInvariant()}.");
+            return $"Created signed package: {image.Sum(region => region.Data.Length)} " +
+                $"image bytes in {image.Count} region(s); encryption: {options.Encrypt.ToString().ToLowerInvariant()}.";
         }
         finally
         {

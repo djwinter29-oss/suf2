@@ -43,11 +43,12 @@ reusable workflows.
 - Dashboard source syntax checks and Node tests, plus staging regressions that
   preserve unrelated output contents and verify the staged project license.
 - Python and .NET CLI checks on Linux, macOS and Windows, plus focused tests
-  for the Avalonia app's launch modes and local dashboard server. These tests
-  do not start the native desktop WebView; the release rehearsal includes a
-  manual desktop launch check below.
-- Dashboard tests on Linux and macOS. The Avalonia UI embeds these same
-  dashboard assets. The independent .NET and Python CLIs target the same
+  for the Avalonia app's launch modes. The Windows job also starts the built
+  desktop app and verifies its native window opens.
+  Release rehearsal still checks each staged platform archive below.
+- Dashboard tests on Linux and macOS cover the separate Direct Dashboard
+  project. The .NET app uses native Avalonia controls and shares the C# packer
+  path with its CLI. The independent .NET and Python CLIs target the same
   current profile; self-checks compare conversion and signed fields, decrypt
   encrypted packages and verify signatures with OpenSSL.
 - Python tests on 3.10, the oldest supported version.
@@ -117,7 +118,7 @@ release tag:
 | File | What it is |
 | --- | --- |
 | `suf2-<version>-py3-none-any.whl` | Python CLI (`pip install` it, then run `suf2`) |
-| `suf2-dotnet-v<version>-linux-x64.tar.gz` | Self-contained Avalonia app and CLI; Linux WebView libraries are system prerequisites |
+| `suf2-dotnet-v<version>-linux-x64.tar.gz` | Self-contained Avalonia app and CLI |
 | `suf2-dotnet-v<version>-osx-arm64.tar.gz` | The same for Apple silicon Macs |
 | `suf2-dotnet-v<version>-win-x64.zip` | The same for Windows |
 | `suf2-dashboard-v<version>.zip` | Offline copy of the dashboard; serve it from any static web server |
@@ -188,10 +189,8 @@ The checked-in texts used when NuGet packages omit them come from
 [Avalonia](https://github.com/AvaloniaUI/Avalonia/blob/cf8e564674700348947e93ab19105f27afe859a9/licence.md),
 [MicroCom](https://github.com/kekekeks/MicroCom/blob/76785efcafd91b5902fd19dd11145f6dd655b7b4/LICENSE)
 and [Tmds.DBus](https://github.com/tmds/Tmds.DBus/blob/b4a7fed0b878f74cb54f7cca84d2889af4e596ba/COPYING).
-The explicitly listed WebView revision also declares MIT with AvaloniaUI
-copyright in its NuGet metadata. The
-[notice helper](../../tools/release/dotnet_notices.py) limits fallback use to
-reviewed package revisions and includes their own copyright metadata.
+The [notice helper](../../tools/release/dotnet_notices.py) limits fallback use
+to reviewed package revisions and includes their own copyright metadata.
 
 When the release is published, two follow-up workflows start:
 
@@ -213,12 +212,10 @@ own the same way.
 
 Before publishing a .NET release, extract and launch the staged app archive on
 each supported target (Linux x64, Windows x64 and macOS Apple silicon). Start
-the executable with no arguments, confirm the dashboard renders in the native
-window, and close it normally. Check for platform WebView/COM startup errors;
-Windows requires the WebView2 Runtime, and Linux requires one of the WebKit
-runtimes listed in the [.NET setup guide](../../host/dotnet/README.md). Record
-the tested artifact and result with the release rehearsal. This checks desktop
-startup only; it is not evidence of SUF2 conformance or hardware behavior.
+the executable with no arguments, confirm the native package-builder window
+opens, and close it normally. Record the tested artifact and result with the
+release rehearsal. This checks desktop startup only; it is not evidence of
+SUF2 conformance or hardware behavior.
 
 To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a

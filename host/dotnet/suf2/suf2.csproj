@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Desktop/Assets/suf2.ico</ApplicationIcon>
     <AssemblyName>suf2</AssemblyName>
     <!-- MinVer derives the version from vMAJOR.MINOR.PATCH Git tags; releases set MinVerVersionOverride. -->
     <MinVerTagPrefix>v</MinVerTagPrefix>
@@ -13,7 +14,6 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.6" />
-    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="all" />
@@ -25,14 +25,13 @@
     <ProjectReference Include="../suf2.Core/suf2.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Desktop/Assets/suf2.ico" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="../../../LICENSE">
       <Link>LICENSE</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-    <Content Include="../../direct/web/**/*">
-      <Link>web/%(RecursiveDir)%(Filename)%(Extension)</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
 </Project>

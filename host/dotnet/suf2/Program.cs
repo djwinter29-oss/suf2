@@ -8,7 +8,7 @@ namespace Suf2;
 
 internal enum AppMode
 {
-    Dashboard,
+    Desktop,
     Cli
 }
 
@@ -19,7 +19,7 @@ internal static class LaunchMode
     internal static LaunchPlan Resolve(string[] args)
     {
         if (args.Length == 0)
-            return new LaunchPlan(AppMode.Dashboard, []);
+            return new LaunchPlan(AppMode.Desktop, []);
 
         if (args[0] == "--cli")
             return new LaunchPlan(AppMode.Cli, args[1..]);
@@ -34,7 +34,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         var launch = LaunchMode.Resolve(args);
-        if (launch.Mode == AppMode.Dashboard)
+        if (launch.Mode == AppMode.Desktop)
         {
             return AppBuilder.Configure<App>()
                 .UsePlatformDetect()

@@ -1,11 +1,151 @@
+<!-- SPDX-License-Identifier: BSD-3-Clause
+     Copyright (c) 2026 Ji Dong -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:web="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.WebView"
         x:Class="Suf2.Desktop.MainWindow"
-        Title="SUF2"
-        Width="1280"
+        Title="SUF2 Firmware Builder"
+        Icon="/Desktop/Assets/suf2.ico"
+        Width="1000"
         Height="900"
-        MinWidth="840"
-        MinHeight="600">
-  <web:NativeWebView x:Name="DashboardWebView" />
+        MinWidth="760"
+        MinHeight="680">
+  <ScrollViewer>
+    <StackPanel MaxWidth="880"
+                HorizontalAlignment="Center"
+                Margin="24"
+                Spacing="16">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Build a signed SUF2 package"
+                   FontSize="26"
+                   FontWeight="SemiBold" />
+        <TextBlock Text="Choose firmware, signing credentials, and package settings. Processing stays on this computer."
+                   TextWrapping="Wrap" />
+      </StackPanel>
+
+      <Border BorderThickness="1" CornerRadius="8" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Firmware image" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Text="Supported inputs: BIN, Intel HEX, ELF, and UF2."
+                     TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="InputPath" PlaceholderText="Select firmware image" />
+            <Button Grid.Column="1" Content="Browse..." Click="BrowseInput_Click" />
+          </Grid>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Base address" />
+              <TextBox x:Name="BaseAddress" PlaceholderText="Required; decimal or 0x-prefixed hex" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Product name (up to 12 ASCII characters)" />
+              <TextBox x:Name="ProductName" Text="SUF2 Product" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="For HEX, ELF, and UF2, the base must match the lowest loaded address. BIN requires an explicit base."
+                     TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="End address (optional)" />
+              <TextBox x:Name="EndAddress" PlaceholderText="Set together with fill byte" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Fill byte (optional)" />
+              <TextBox x:Name="FillByte" PlaceholderText="Set together with end address" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="Gap filling is explicit: provide both an end address and fill byte, or leave both empty."
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Border BorderThickness="1" CornerRadius="8" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Package metadata" FontSize="18" FontWeight="SemiBold" />
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto">
+            <StackPanel Spacing="4">
+              <TextBlock Text="UF2 family ID" />
+              <TextBox x:Name="FamilyId" PlaceholderText="Decimal or 0x-prefixed hex" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="Signing-key ID" />
+              <TextBox x:Name="SigningKeyId" Text="1" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Spacing="4">
+              <TextBlock Text="Security version" />
+              <TextBox x:Name="SecurityVersion" Text="0" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4">
+              <TextBlock Text="UTC timestamp (Unix seconds)" />
+              <TextBox x:Name="Timestamp" Text="0" />
+            </StackPanel>
+          </Grid>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Creator (optional, printable ASCII)" />
+            <TextBox x:Name="Creator" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Border BorderThickness="1" CornerRadius="8" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Signing" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Text="The signing key is read locally and is not saved by the app."
+                     TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="SigningKeyPath" PlaceholderText="Select P-256 private key PEM" />
+            <Button Grid.Column="1" Content="Browse..." Click="BrowseSigningKey_Click" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border BorderThickness="1" CornerRadius="8" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Encryption" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Text="Transit encryption is optional. Configure the receiver-provisioned master key only when needed."
+                     TextWrapping="Wrap" />
+          <ComboBox x:Name="EncryptionMode" SelectedIndex="0">
+            <ComboBoxItem Content="No encryption" />
+            <ComboBoxItem Content="Encrypt firmware" />
+            <ComboBoxItem Content="Encrypt firmware and manifest" />
+          </ComboBox>
+          <Border x:Name="MasterKeyFields" IsVisible="False">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox x:Name="MasterKeyPath" PlaceholderText="Select master key file" />
+                <Button Grid.Column="1" Content="Browse..." Click="BrowseMasterKey_Click" />
+              </Grid>
+              <StackPanel Spacing="4">
+                <TextBlock Text="Master-key ID" />
+                <TextBox x:Name="MasterKeyId" PlaceholderText="Nonzero receiver-provisioned ID" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <Border BorderThickness="1" CornerRadius="8" Padding="16">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Output package" FontSize="18" FontWeight="SemiBold" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="OutputPath" PlaceholderText="Choose a new .suf2 file; existing files are not overwritten" />
+            <Button Grid.Column="1" Content="Choose..." Click="BrowseOutput_Click" />
+          </Grid>
+          <TextBlock Text="The app will not overwrite an existing package."
+                     TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+        <Button x:Name="BuildButton"
+                Content="Build package"
+                Padding="20,10"
+                FontWeight="SemiBold"
+                Click="BuildPackage_Click" />
+        <TextBlock x:Name="Status"
+                   Grid.Column="1"
+                   VerticalAlignment="Center"
+                   TextWrapping="Wrap" />
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
 </Window>
