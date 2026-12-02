@@ -11,7 +11,8 @@ public sealed class FirmwareRegion
 
     /// <summary>Creates a region and copies its data.</summary>
     /// <param name="address">The first execution address represented by the data.</param>
-    /// <param name="data">Nonempty firmware bytes.</param>
+    /// <param name="data">Nonempty firmware bytes contained within the 32-bit address space.</param>
+    /// <exception cref="ArgumentException">The data is empty or extends beyond the 32-bit address space.</exception>
     public FirmwareRegion(uint address, ReadOnlySpan<byte> data)
         : this(address, data.ToArray())
     {
@@ -19,6 +20,11 @@ public sealed class FirmwareRegion
 
     private FirmwareRegion(uint address, byte[] data)
     {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Length == 0)
+            throw new ArgumentException("Firmware region data must not be empty.", nameof(data));
+        if ((ulong)data.Length > ImageBounds.AddressLimit - address)
+            throw new ArgumentException("Firmware region extends beyond the 32-bit address space.", nameof(data));
         Address = address;
         _data = data;
     }

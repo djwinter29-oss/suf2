@@ -3,7 +3,7 @@
 from io import StringIO
 from string import hexdigits
 
-from suf2.bounds import ADDRESS_SPACE, MAX_HEX_SEGMENTS, MAX_REGIONS
+from suf2.bounds import ADDRESS_SPACE, MAX_HEX_SEGMENTS, MAX_IMAGE_SIZE, MAX_REGIONS
 from suf2.errors import SUF2Error
 from suf2.input.regions import Segment
 
@@ -60,6 +60,7 @@ def read_intel_hex(data: bytes) -> list[Segment]:
     segmented = False
     ended = False
     start_types = set()
+    loaded = 0
 
     for line in StringIO(text, newline=None):
         line = line.rstrip("\n")
@@ -69,6 +70,9 @@ def read_intel_hex(data: bytes) -> list[Segment]:
             raise SUF2Error("Intel HEX data follows the end-of-file record")
         count, address, kind, payload = _parse_record(line)
         if kind == 0:
+            loaded += count
+            if loaded > MAX_IMAGE_SIZE:
+                raise SUF2Error("Loaded image exceeds 16 MiB")
             leading = min(count, 0x10000 - address) if segmented else count
             if offset + address + leading > ADDRESS_SPACE:
                 raise SUF2Error("Intel HEX data overflows the 32-bit address range")

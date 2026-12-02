@@ -5,7 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
-using Suf2.Cli.Pack;
+using Suf2.Packaging;
 
 namespace Suf2.Desktop;
 
@@ -110,10 +110,12 @@ internal sealed partial class MainWindow : Window
         SetStatus("Building package...");
         try
         {
-            var arguments = CreatePackArguments();
-            var success = await Task.Run(() =>
-                PackCommand.Run(PackOptions.Parse(arguments)));
-            SetStatus($"{success}{Environment.NewLine}Output: {Text("OutputPath")}");
+            var request = CreateBuildRequest();
+            var result = await Task.Run(() => PackageBuildService.Build(request));
+            SetStatus($"Created signed package: {result.ImageBytes} image bytes in " +
+                $"{result.RegionCount} region(s); encryption: " +
+                $"{result.Encryption.ToString().ToLowerInvariant()}.{Environment.NewLine}" +
+                $"Output: {result.OutputPath}");
         }
         catch (Exception ex) when (IsPackError(ex))
         {
@@ -128,55 +130,41 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private string[] CreatePackArguments()
+    private PackageBuildRequest CreateBuildRequest()
     {
         var encryption = _encryptionMode.SelectedIndex switch
         {
-            0 => "none",
-            1 => "firmware",
-            2 => "all",
+            0 => Suf2EncryptionMode.None,
+            1 => Suf2EncryptionMode.Firmware,
+            2 => Suf2EncryptionMode.All,
             _ => throw new ArgumentException("Choose a valid encryption mode.")
         };
-        var arguments = new List<string>
-        {
-            "pack",
-            "--input", Text("InputPath"),
-            "--output", Text("OutputPath"),
-            "--key", Text("SigningKeyPath"),
-            "--product", Text("ProductName"),
-            "--key-id", Text("SigningKeyId"),
-            "--family", Text("FamilyId"),
-            "--base", Text("BaseAddress"),
-            "--security-version", Text("SecurityVersion"),
-            "--timestamp", Text("Timestamp"),
-            "--creator", Text("Creator"),
-            "--encrypt", encryption
-        };
-
-        AddOptional(arguments, "--end", "EndAddress");
-        AddOptional(arguments, "--fill", "FillByte");
-        if (encryption != "none")
-        {
-            arguments.Add("--master-key");
-            arguments.Add(Text("MasterKeyPath"));
-            arguments.Add("--master-key-id");
-            arguments.Add(Text("MasterKeyId"));
-        }
-        return [.. arguments];
-    }
-
-    private void AddOptional(List<string> arguments, string option, string controlName)
-    {
-        var value = Text(controlName);
-        if (value.Length > 0)
-        {
-            arguments.Add(option);
-            arguments.Add(value);
-        }
+        return PackageBuildRequest.Parse(new PackageBuildInput(
+            Text("InputPath"),
+            Text("OutputPath"),
+            Text("SigningKeyPath"),
+            Text("ProductName"),
+            Text("SigningKeyId"),
+            Text("FamilyId"),
+            Text("BaseAddress"),
+            OptionalText("EndAddress"),
+            OptionalText("FillByte"),
+            Text("SecurityVersion"),
+            Text("Timestamp"),
+            Text("Creator"),
+            encryption,
+            OptionalText("MasterKeyPath"),
+            OptionalText("MasterKeyId")));
     }
 
     private string Text(string name) =>
         FindTextBox(name).Text ?? "";
+
+    private string? OptionalText(string name)
+    {
+        var value = Text(name);
+        return value.Length == 0 ? null : value;
+    }
 
     private TextBox FindTextBox(string name) =>
         this.FindControl<TextBox>(name)

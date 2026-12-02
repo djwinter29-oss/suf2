@@ -20,7 +20,7 @@ internal static class ImageRegionNormalizer
                 throw new ArgumentException("Overlapping loaded segments are not permitted.");
             previousEnd = segment.Address + (ulong)segment.Data.Length;
             total += (ulong)segment.Data.Length;
-            if (total > ImageBounds.MaxImageSize)
+            if (total > ImageBounds.MaxLoadedImageBytes)
                 throw new ArgumentException("Loaded image exceeds 16 MiB.");
         }
         var regions = new List<ImageSegment>();

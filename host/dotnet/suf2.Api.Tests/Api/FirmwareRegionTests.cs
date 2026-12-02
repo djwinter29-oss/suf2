@@ -15,4 +15,17 @@ public sealed class FirmwareRegionTests
 
         Assert.Equal(1, region.Data.Span[0]);
     }
+
+    [Fact]
+    public void Constructor_rejects_empty_data()
+    {
+        Assert.Throws<ArgumentException>(() => new FirmwareRegion(0, Array.Empty<byte>()));
+    }
+
+    [Fact]
+    public void Constructor_rejects_data_that_exceeds_the_address_space()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new FirmwareRegion(uint.MaxValue, new byte[] { 1, 2 }));
+    }
 }

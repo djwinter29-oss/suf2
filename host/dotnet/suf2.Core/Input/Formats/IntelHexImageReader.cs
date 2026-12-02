@@ -22,8 +22,8 @@ internal static class IntelHexImageReader
         var startSegmentSeen = false;
         var startLinearSeen = false;
         using var file = File.OpenRead(path);
-        if (file.Length > ImageBounds.MaxImageSize)
-            throw new ArgumentException("Input file exceeds 16 MiB.");
+        if (file.Length > ImageBounds.MaxIntelHexInputBytes)
+            throw new ArgumentException("Intel HEX input file exceeds 64 MiB.");
         using var reader = new StreamReader(file, Encoding.ASCII, false);
         // A HEX record has at most 521 characters. Bound each line before decoding.
         var lines = new BoundedHexLineReader(reader);
@@ -54,7 +54,7 @@ internal static class IntelHexImageReader
                     if (physical + (ulong)leading > ImageBounds.AddressLimit)
                         throw new ArgumentException("Intel HEX data overflows 32 bits.");
                     loaded = checked(loaded + count);
-                    if (loaded > ImageBounds.MaxImageSize)
+                    if (loaded > ImageBounds.MaxLoadedImageBytes)
                         throw new ArgumentException("Loaded image exceeds 16 MiB.");
                     if (leading != 0)
                         AppendHexSegment(segments, ref sortedCount, physical, data[..leading]);

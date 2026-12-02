@@ -21,7 +21,9 @@ internal static class HelpText
         Sparse regions are preserved. Filling requires BOTH --end and --fill.
         Product names are 0..12 printable ASCII characters; creators are 0..15.
         Signing/master-key IDs are provisioned labels, not hashes; no bytes are rebased.
-        Images are limited to 16 MiB. Only unencrypted PKCS#8 P-256 private PEM keys
+        Loaded image data is limited to 16 MiB. Intel HEX and ELF source files are
+        limited to 64 MiB; ordinary UF2 source files are limited to 32 MiB.
+        Only unencrypted PKCS#8 P-256 private PEM keys
         are accepted. Output is created exclusively; existing files are never replaced.
         Encryption needs a SUF2 AES-256 MASTER KEY PEM bundle, not a legacy AES key.
         Salts are generated afresh; user-supplied salts and nonces are not supported.

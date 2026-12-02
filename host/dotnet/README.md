@@ -27,6 +27,7 @@ isolated in `suf2.Core/`; the app-specific code is organized under `suf2/`:
 - `suf2.Core/Format/`: ordinary UF2 and SUF2 block framing constants.
 - `suf2.Core/Api/`: documented public image, key and packing API.
 - `suf2/Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
+- `suf2/Packaging/`: shared typed package-build request and service used by the CLI and desktop UI.
 - `suf2/Cli/Keygen/`: local development-key generation.
 - `suf2/Desktop/`: the Avalonia app and displayed version.
 - `suf2/Desktop/Assets/`: the native app icon.
@@ -45,6 +46,9 @@ for an addressed image checks that it matches the lowest loaded address.
 The key generator creates new Windows output directories with access limited
 to the current user, SYSTEM and Administrators, and rejects existing output
 directories that grant access to other accounts.
+Loaded image data is limited to 16 MiB. Intel HEX and ELF input containers
+are limited to 64 MiB each; ordinary UF2 input containers are limited to
+32 MiB. These are implementation limits, separate from the package wire format.
 
 ```csharp
 using Suf2;

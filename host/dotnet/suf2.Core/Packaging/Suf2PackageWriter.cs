@@ -41,8 +41,6 @@ internal static class Suf2PackageWriter
 
     internal static void WriteTo(Stream output, PackRequest request)
     {
-        if (!output.CanWrite)
-            throw new ArgumentException("Output stream must be writable.", nameof(output));
         var manifest = BuildManifest(request);
         using var encoder = new PackageBlockEncoder(request, BlockCount(request.Image, manifest.Length));
         WriteBlocks(output, encoder, request.Image, manifest);

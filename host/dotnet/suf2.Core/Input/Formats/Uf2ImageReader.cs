@@ -14,7 +14,7 @@ internal static class Uf2ImageReader
     internal static List<ImageSegment> Read(string path)
     {
         using var file = File.OpenRead(path);
-        if (file.Length > 2L * ImageBounds.MaxImageSize)
+        if (file.Length > 2L * ImageBounds.MaxLoadedImageBytes)
             throw new ArgumentException("UF2 input exceeds the 32 MiB limit.");
         var data = new byte[(int)file.Length];
         file.ReadExactly(data);

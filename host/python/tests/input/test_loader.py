@@ -4,11 +4,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from suf2.bounds import MAX_IMAGE_SIZE, MAX_UF2_FILE_SIZE
+from fixtures import elf_fixture, record
+
+from suf2.bounds import (
+    MAX_ELF_INPUT_SIZE,
+    MAX_HEX_INPUT_SIZE,
+    MAX_IMAGE_SIZE,
+    MAX_UF2_FILE_SIZE,
+)
 from suf2.input.loader import load
 
 
 class LoaderTests(unittest.TestCase):
+    @staticmethod
+    def write_sparse(path: Path, content: bytes, size: int):
+        with path.open("wb") as output:
+            output.write(content)
+            output.truncate(size)
+
     def test_input_file_limits_depend_on_format(self):
         with tempfile.TemporaryDirectory() as folder:
             for name, size in (("big.bin", MAX_IMAGE_SIZE + 1), ("big.uf2", MAX_UF2_FILE_SIZE + 1)):
@@ -23,6 +36,28 @@ class LoaderTests(unittest.TestCase):
             path.write_bytes(b"x")
             with self.assertRaisesRegex(ValueError, "must be a .bin"):
                 load(path, 0)
+
+    def test_hex_and_elf_containers_can_exceed_the_loaded_image_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            hex_path = Path(folder) / "image.hex"
+            with hex_path.open("wb") as output:
+                output.write((record(0, 0, b"x") + "\n" + record(0, 1) + "\n").encode())
+                padding = b" " * 1_000 + b"\n"
+                while output.tell() <= MAX_IMAGE_SIZE:
+                    output.write(padding)
+            self.assertEqual(load(hex_path, 0), [(0, b"x")])
+
+            elf_path = Path(folder) / "image.elf"
+            self.write_sparse(elf_path, elf_fixture(), MAX_IMAGE_SIZE + 1)
+            self.assertEqual(load(elf_path, 0x10010000), [(0x10010000, b"firmware")])
+
+    def test_hex_and_elf_containers_are_capped_at_64_mib(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for suffix, limit in ((".hex", MAX_HEX_INPUT_SIZE), (".elf", MAX_ELF_INPUT_SIZE)):
+                path = Path(folder) / f"oversized{suffix}"
+                self.write_sparse(path, b"", limit + 1)
+                with self.subTest(suffix=suffix), self.assertRaisesRegex(ValueError, "64 MiB"):
+                    load(path, 0)
 
 
 if __name__ == "__main__":

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using Suf2.Cli.Pack;
+using Suf2.Packaging;
 using Xunit;
 
 namespace Suf2.Host.Tests.Cli.Pack;
 
-public sealed class PackOptionsTests
+public sealed class PackArgumentsTests
 {
-    private static PackOptions Parse(params string[] extra) => PackOptions.Parse(
+    private static PackageBuildRequest Parse(params string[] extra) => PackArguments.Parse(
         ["pack", "--input", "image.bin", "--output", "image.suf2", "--key", "key.pem",
          "--product", "--PRODUCT", "--key-id", "4294967295", "--family", "0", "--base", "0", .. extra]);
 
@@ -16,8 +17,8 @@ public sealed class PackOptionsTests
     {
         var options = Parse("--creator", "123456789012345", "--timestamp", "0xffffffffffffffff",
             "--security-version", "0xffffffff");
-        Assert.Equal("--PRODUCT", options.Product);
-        Assert.Equal(uint.MaxValue, options.KeyId);
+        Assert.Equal("--PRODUCT", options.ProductName);
+        Assert.Equal(uint.MaxValue, options.SigningKeyId);
         Assert.Equal(ulong.MaxValue, options.Timestamp);
         Assert.Equal(uint.MaxValue, options.SecurityVersion);
         Assert.Equal("123456789012345", options.Creator);
@@ -54,6 +55,6 @@ public sealed class PackOptionsTests
         var args = new[] { "pack", "--input", "a", "--output", "b", "--key", "k",
             "--product", "", "--key-id", "1", "--family", "0", "--base", "0" };
         args[Array.IndexOf(args, name) + 1] = value;
-        Assert.Throws<ArgumentException>(() => PackOptions.Parse(args));
+        Assert.Throws<ArgumentException>(() => PackArguments.Parse(args));
     }
 }

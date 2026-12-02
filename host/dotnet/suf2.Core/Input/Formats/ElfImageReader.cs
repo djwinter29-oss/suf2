@@ -47,7 +47,8 @@ internal static class ElfImageReader
                 continue;
             if (address >= ImageBounds.AddressLimit || filesz > ImageBounds.AddressLimit - address)
                 throw new ArgumentException("ELF physical loaded range overflows 32 bits.");
-            if (filesz > ImageBounds.MaxImageSize || loaded + filesz > ImageBounds.MaxImageSize)
+            if (filesz > ImageBounds.MaxLoadedImageBytes ||
+                loaded + filesz > ImageBounds.MaxLoadedImageBytes)
                 throw new ArgumentException("ELF loaded image exceeds 16 MiB.");
             loaded += filesz;
             segments.Add(new ImageSegment(address, ReadAt(file, offset, (int)filesz)));
@@ -64,8 +65,8 @@ internal static class ElfImageReader
 
     private static void CheckInputSize(FileStream file)
     {
-        if (file.Length > ImageBounds.MaxImageSize)
-            throw new ArgumentException("Input file exceeds 16 MiB.");
+        if (file.Length > ImageBounds.MaxElfInputBytes)
+            throw new ArgumentException("ELF input file exceeds 64 MiB.");
     }
 
     private static byte[] ReadAt(FileStream file, ulong offset, int count)

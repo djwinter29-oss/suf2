@@ -73,6 +73,24 @@ public sealed class ElfImageReaderTests
         }
     }
 
+    private static List<ImageSegment> ReadPadded(byte[] elf, long fileLength)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using (var file = new FileStream(path, FileMode.Create, FileAccess.Write))
+            {
+                file.Write(elf);
+                file.SetLength(fileLength);
+            }
+            return ElfImageReader.Read(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Reads_the_physical_address_and_file_bytes_only()
     {
@@ -111,5 +129,21 @@ public sealed class ElfImageReaderTests
         Assert.Throws<ArgumentException>(() => Read(Elf32(uint.MaxValue, 2, 2, [1, 2])));
         var truncated = Elf32(0, 1, 1, [1]);
         Assert.Throws<ArgumentException>(() => Read(truncated[..60]));
+    }
+
+    [Fact]
+    public void Accepts_a_source_container_larger_than_the_loaded_image_limit()
+    {
+        var segments = ReadPadded(Elf32(0x2000, 2, 2, [7, 8]),
+            ImageBounds.MaxLoadedImageBytes + 1L);
+        Assert.Equal(new byte[] { 7, 8 }, Assert.Single(segments).Data);
+    }
+
+    [Fact]
+    public void Rejects_a_source_container_larger_than_64_MiB()
+    {
+        var error = Assert.Throws<ArgumentException>(() =>
+            ReadPadded(Elf32(0x2000, 2, 2, [7, 8]), ImageBounds.MaxElfInputBytes + 1L));
+        Assert.Contains("64 MiB", error.Message);
     }
 }

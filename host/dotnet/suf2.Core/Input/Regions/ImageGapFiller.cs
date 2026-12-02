@@ -16,7 +16,7 @@ internal static class ImageGapFiller
         if (endAddress <= fillBase)
             throw new ArgumentException("The end address must be greater than the base address.");
         var length = endAddress - fillBase;
-        if (length is 0 or > ImageBounds.MaxImageSize)
+        if (length is 0 or > ImageBounds.MaxLoadedImageBytes)
             throw new ArgumentException("Image must contain 1 byte to 16 MiB.");
         var image = new byte[(int)length];
         Array.Fill(image, fillByte);

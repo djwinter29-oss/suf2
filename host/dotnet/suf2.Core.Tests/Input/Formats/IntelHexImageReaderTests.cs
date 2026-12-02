@@ -118,4 +118,48 @@ public sealed class IntelHexImageReaderTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void Accepts_a_source_container_larger_than_the_loaded_image_limit()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using (var writer = new StreamWriter(path))
+            {
+                writer.Write(HexRecord(1, 0));
+                var padding = new string(' ', 1_000) + "\n";
+                var written = new FileInfo(path).Length;
+                while (written <= ImageBounds.MaxLoadedImageBytes)
+                {
+                    writer.Write(padding);
+                    written += padding.Length;
+                }
+            }
+
+            Assert.Empty(IntelHexImageReader.Read(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Rejects_a_source_container_larger_than_64_MiB()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using (var file = new FileStream(path, FileMode.Create, FileAccess.Write))
+                file.SetLength(ImageBounds.MaxIntelHexInputBytes + 1L);
+
+            var error = Assert.Throws<ArgumentException>(() => IntelHexImageReader.Read(path));
+            Assert.Contains("64 MiB", error.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 }
