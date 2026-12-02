@@ -2,12 +2,12 @@
 # Copyright (c) 2026 Ji Dong
 import struct
 
+from suf2.bounds import ADDRESS_SPACE
 from suf2.input.regions import Segment
-from suf2.uf2_format import (
+from suf2.input.uf2_format import (
     BLOCK_SIZE, END_MAGIC_OFFSET, FLAG_FAMILY_ID, MAGIC_END, MAGIC_START_0, MAGIC_START_1,
     MAX_PAYLOAD, PAYLOAD_OFFSET,
 )
-from suf2.validation import ADDRESS_SPACE
 
 SUF2_FAMILY = 0x1E0424ED
 # _merge packs address, file offset and size into one int: size needs 9 bits and the
@@ -73,7 +73,8 @@ def _merge(data: bytes, entries: list[int]) -> list[Segment]:
     segments = []
     entries.sort()
     start = end = _unpack(entries[0])[0]
-    chunks, parts = [], []
+    chunks: list[bytes] = []
+    parts: list[bytes] = []
     for entry in entries:
         address, offset, size = _unpack(entry)
         if address != end:

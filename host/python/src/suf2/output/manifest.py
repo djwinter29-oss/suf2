@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 from suf2.input.regions import Region
-from suf2.validation import CREATOR_LENGTH, PRODUCT_LENGTH, text_field, uint
+from suf2.bounds import CREATOR_LENGTH, PRODUCT_LENGTH, text_field, uint
 
 P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 
@@ -41,8 +41,9 @@ def build_manifest(regions: list[Region], metadata: ManifestMetadata,
     manifest += metadata.creator + struct.pack(
         "<II", metadata.security_version, metadata.family
     )
-    for address, content in regions:
-        manifest += struct.pack("<II", address, len(content)) + hashlib.sha256(content).digest()
+    for region in regions:
+        manifest += (struct.pack("<II", region.address, len(region.data))
+                     + hashlib.sha256(region.data).digest())
     signature = key.sign(b"SUF2-REGION-MANIFEST\0" + manifest, ec.ECDSA(hashes.SHA256()))
     r, s = utils.decode_dss_signature(signature)
     s = min(s, P256_ORDER - s)

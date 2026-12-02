@@ -6,21 +6,21 @@ import unittest
 from unittest.mock import patch
 
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from suf2.output.manifest import P256_ORDER
+from fixtures import signing_pem
 from suf2.output import pack
+from suf2.output.manifest import P256_ORDER
 
 
 class PackerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.key = ec.generate_private_key(ec.SECP256R1())
-        cls.pem = cls.key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                                       serialization.NoEncryption())
+        cls.pem = signing_pem(cls.key)
 
     def decode(self, package, master_key=None):
         self.assertEqual(len(package) % 512, 0)
@@ -137,8 +137,7 @@ class PackerTests(unittest.TestCase):
                 pack([(0, b"x")], pem=self.pem, **arguments)
 
     def test_rejects_wrong_curve_and_invalid_parameters(self):
-        other = ec.generate_private_key(ec.SECP384R1()).private_bytes(
-            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+        other = signing_pem(curve=ec.SECP384R1)
         for regions, pem in (
             ([(0, b"x")], other),
             ([], self.pem),

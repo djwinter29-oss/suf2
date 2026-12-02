@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
 from dataclasses import dataclass
+from typing import cast
 from string import digits as DECIMAL_DIGITS, hexdigits as HEX_DIGITS
 
-from suf2.keys import KeyKind
-from suf2.validation import (
+from suf2.bounds import (
     ADDRESS_SPACE, CREATOR_LENGTH, ENCRYPTION_MODES, PRODUCT_LENGTH, UINT32_MAX, UINT64_MAX,
-    EncryptionMode, text_field,
+    EncryptionMode, KeyKind, text_field,
 )
 
 SYNTAX_ERROR = "Unknown, duplicate or incomplete option; use --help."
@@ -73,7 +73,7 @@ def parse_keygen(args: list[str]) -> tuple[str, KeyKind]:
         raise ValueError("Missing --output.")
     if len(flags) > 1:
         raise ValueError("Use only one of --signing-only and --master-only.")
-    kind = "signing" if "--signing-only" in flags else "master" if flags else "all"
+    kind: KeyKind = "signing" if "--signing-only" in flags else "master" if flags else "all"
     return output, kind
 
 
@@ -115,9 +115,10 @@ def _build(values: dict[str, str]) -> PackOptions:
     timestamp = number(values.get("--timestamp", "0"), UINT64_MAX, "timestamp")
     creator = values.get("--creator", "")
     text_field(creator, CREATOR_LENGTH, "Creator", terminated=True)
-    encrypt = values.get("--encrypt", "none")
-    if encrypt not in ENCRYPTION_MODES:
+    encrypt_value = values.get("--encrypt", "none")
+    if encrypt_value not in ENCRYPTION_MODES:
         raise ValueError("--encrypt must be none, firmware or all.")
+    encrypt = cast(EncryptionMode, encrypt_value)
     master_key_path = None
     master_key_id = None
     if encrypt == "none":

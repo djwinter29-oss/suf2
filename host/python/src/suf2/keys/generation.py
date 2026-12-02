@@ -3,16 +3,13 @@
 import os
 import secrets
 from pathlib import Path
-from typing import Literal, get_args
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from suf2.cleanup import remove_incomplete
+from suf2.bounds import KEY_KINDS, KeyKind
+from suf2.fsutil import remove_incomplete
 from suf2.keys.master_key import encode_master_key
-
-KeyKind = Literal["all", "signing", "master"]
-KEY_KINDS = get_args(KeyKind)
 
 
 def generate_keys(output: Path, kind: KeyKind = "all") -> None:

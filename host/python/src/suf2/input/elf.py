@@ -4,7 +4,7 @@ import struct
 from typing import NamedTuple
 
 from suf2.input.regions import Segment
-from suf2.limits import MAX_IMAGE_SIZE
+from suf2.bounds import MAX_IMAGE_SIZE
 
 PT_LOAD = 1
 ET_EXEC = 2
@@ -13,7 +13,7 @@ ET_EXEC = 2
 class _Header(NamedTuple):
     phoff: int
     phsize: int
-    count: int
+    entries: int
     wide: bool
 
 
@@ -21,7 +21,7 @@ def read_elf(data: bytes) -> list[Segment]:
     header = _header(data)
     spans = []
     total_size = 0
-    for index in range(header.count):
+    for index in range(header.entries):
         kind, address, start, size, memory = _program_header(
             data, header.phoff + index * header.phsize, header.wide)
         if kind != PT_LOAD:

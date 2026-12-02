@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Ji Dong
 from pathlib import Path
 
-from suf2.limits import MAX_PEM_SIZE
+from suf2.bounds import MAX_PEM_SIZE
 
 
 def read_pem(path: Path, too_large: str) -> bytes:

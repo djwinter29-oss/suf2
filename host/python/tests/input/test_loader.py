@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from suf2.input.loader import load
-from suf2.limits import MAX_IMAGE_SIZE, MAX_UF2_FILE_SIZE
+from suf2.bounds import MAX_IMAGE_SIZE, MAX_UF2_FILE_SIZE
 
 
 class LoaderTests(unittest.TestCase):

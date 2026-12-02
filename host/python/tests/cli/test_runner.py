@@ -11,11 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-
 from suf2.cli import main
-from support import REPO_ROOT, SRC, uf2_fixture
+from fixtures import REPO_ROOT, SRC, signing_pem, uf2_fixture
 
 class RunnerTests(unittest.TestCase):
     def test_interrupted_output_never_leaves_a_partial_package(self):
@@ -53,9 +50,7 @@ class RunnerTests(unittest.TestCase):
             image = root / "firmware.bin"
             image.write_bytes(b"firmware")
             key = root / "key.pem"
-            key.write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
-                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                serialization.NoEncryption()))
+            key.write_bytes(signing_pem())
             output = root / "firmware.suf2"
             command = [sys.executable, "-m", "suf2", "pack", "--input", str(image),
                        "--output", str(output), "--key", str(key), "--product", "test",
@@ -148,9 +143,7 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "firmware.bin").write_bytes(b"firmware")
-            (root / "key.pem").write_bytes(ec.generate_private_key(ec.SECP256R1()).private_bytes(
-                serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                serialization.NoEncryption()))
+            (root / "key.pem").write_bytes(signing_pem())
             master = root / "master.pem"
             fixture = REPO_ROOT / "secret/master-key.pem"
             master.write_bytes(fixture.read_bytes())

@@ -4,7 +4,7 @@ import unittest
 
 from suf2.input import read
 from suf2.input.regions import assemble
-from support import uf2_block, uf2_fixture
+from fixtures import uf2_block, uf2_fixture
 
 
 class Uf2Tests(unittest.TestCase):

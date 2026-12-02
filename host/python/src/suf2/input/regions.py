@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
+from collections.abc import Sequence
 from typing import NamedTuple
 
-from suf2.limits import MAX_IMAGE_SIZE, MAX_REGIONS
-from suf2.validation import ADDRESS_SPACE, UINT32_MAX
+from suf2.bounds import ADDRESS_SPACE, MAX_IMAGE_SIZE, MAX_REGIONS, UINT32_MAX
 
 
 class Region(NamedTuple):
@@ -14,7 +14,7 @@ class Region(NamedTuple):
 Segment = tuple[int, bytes]
 
 
-def check_segments(segments: list[Segment]) -> None:
+def check_segments(segments: Sequence[Segment]) -> None:
     if not segments:
         raise ValueError("Firmware image must be nonempty")
     total = 0
@@ -44,7 +44,7 @@ def check_regions(regions: list[Region]) -> None:
         previous_end = address + len(content)
 
 
-def normalize(segments: list[Segment]) -> list[Region]:
+def normalize(segments: Sequence[Segment]) -> list[Region]:
     check_segments(segments)
     ordered = sorted(segments, key=lambda segment: segment[0])
     regions = []
@@ -71,7 +71,7 @@ def _merge(group: list[Segment]) -> Region:
     return Region(address, b"".join(payload for _, payload in group))
 
 
-def assemble(segments: list[Segment], base: int,
+def assemble(segments: Sequence[Segment], base: int,
              end: int | None = None, fill: int | None = None) -> list[Region]:
     if not 0 <= base <= UINT32_MAX:
         raise ValueError("Execution base must be an unsigned 32-bit address")
@@ -90,8 +90,8 @@ def assemble(segments: list[Segment], base: int,
     if not 0 < length <= MAX_IMAGE_SIZE:
         raise ValueError("Image must be nonempty and at most 16 MiB")
     result = bytearray([fill]) * length
-    for address, payload in regions:
-        start = address - base
-        result[start:start + len(payload)] = payload
+    for region in regions:
+        start = region.address - base
+        result[start:start + len(region.data)] = region.data
     return [Region(base, bytes(result))]
 

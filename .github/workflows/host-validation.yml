@@ -63,6 +63,13 @@ jobs:
       - name: Python tests
         run: python -m unittest discover -s host/python/tests -v
 
+      - name: Python type check
+        if: runner.os == 'Linux'
+        working-directory: host/python
+        run: |
+          python -m pip install mypy
+          python -m mypy
+
       - name: Build and test .NET app
         run: dotnet test host/dotnet/suf2.slnx -c Release
 

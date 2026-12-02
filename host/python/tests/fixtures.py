@@ -3,9 +3,19 @@
 from pathlib import Path
 import struct
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
 PYTHON_ROOT = Path(__file__).resolve().parents[1]
 SRC = PYTHON_ROOT / "src"
 REPO_ROOT = PYTHON_ROOT.parents[1]
+
+
+def signing_pem(key=None, curve=ec.SECP256R1):
+    """PKCS#8 PEM of the given key, or of a new key on the given curve."""
+    key = key or ec.generate_private_key(curve())
+    return key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                             serialization.NoEncryption())
 
 
 def record(address, kind, payload=b""):

@@ -4,7 +4,7 @@ import unittest
 
 from suf2.input.regions import assemble
 from suf2.input.intel_hex import read_intel_hex as intel_hex
-from support import record
+from fixtures import record
 
 class IntelHexTests(unittest.TestCase):
     def test_hex_extended_address_and_checksum(self):

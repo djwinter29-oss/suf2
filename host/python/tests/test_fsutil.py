@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from suf2.cleanup import remove_incomplete
+from suf2.fsutil import remove_incomplete
 
 
 class RemoveIncompleteTests(unittest.TestCase):

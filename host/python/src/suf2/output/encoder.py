@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Ji Dong
 import os
 import struct
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from cryptography.hazmat.primitives import hashes
@@ -9,8 +10,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from suf2.input.regions import Region, check_regions
-from suf2.uf2_format import BLOCK_SIZE, END_MAGIC_OFFSET, MAGIC_END, MAGIC_START_1
-from suf2.validation import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, uint
+from suf2.input.uf2_format import BLOCK_SIZE, END_MAGIC_OFFSET, MAGIC_END, MAGIC_START_1
+from suf2.bounds import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, uint
 
 MAGIC_START = 0x32465553
 OUTER_FLAGS = 0x2001
@@ -103,7 +104,7 @@ def _manifest_region_count(manifest: bytes) -> int:
             or manifest[:4] != MANIFEST_MAGIC
             or (len(manifest) - MANIFEST_FIXED_SIZE) % MANIFEST_REGION_SIZE):
         raise ValueError("A complete serialized SUF2 region manifest is required")
-    count = struct.unpack_from("<I", manifest, MANIFEST_REGION_COUNT_OFFSET)[0]
+    count: int = struct.unpack_from("<I", manifest, MANIFEST_REGION_COUNT_OFFSET)[0]
     if count != (len(manifest) - MANIFEST_FIXED_SIZE) // MANIFEST_REGION_SIZE:
         raise ValueError("A complete serialized SUF2 region manifest is required")
     return count
@@ -111,18 +112,19 @@ def _manifest_region_count(manifest: bytes) -> int:
 
 def _block_count(manifest: bytes, regions: list[Region]) -> int:
     count = (-(-len(manifest) // MANIFEST_CHUNK)
-             + sum(-(-len(content) // IMAGE_CHUNK) for _, content in regions))
+             + sum(-(-len(region.data) // IMAGE_CHUNK) for region in regions))
     if count > UINT32_MAX:
         raise ValueError("Package block count exceeds the 32-bit limit")
     return count
 
 
-def _chunks(manifest: bytes, regions: list[Region]):
+def _chunks(manifest: bytes, regions: list[Region]) -> Iterator[tuple[int, int, bytes]]:
     for offset in range(0, len(manifest), MANIFEST_CHUNK):
         yield MANIFEST_FLAGS, offset, manifest[offset:offset + MANIFEST_CHUNK]
-    for address, content in regions:
-        for offset in range(0, len(content), IMAGE_CHUNK):
-            yield IMAGE_FLAGS, address + offset, content[offset:offset + IMAGE_CHUNK]
+    for region in regions:
+        for offset in range(0, len(region.data), IMAGE_CHUNK):
+            yield (IMAGE_FLAGS, region.address + offset,
+                   region.data[offset:offset + IMAGE_CHUNK])
 
 
 def _write_block(block: memoryview, package: _Package, number: int, flags: int,

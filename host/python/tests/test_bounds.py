@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Ji Dong
 import unittest
 
-from suf2.validation import text_field, uint
+from suf2.bounds import text_field, uint
 
 
 class ValidationTests(unittest.TestCase):

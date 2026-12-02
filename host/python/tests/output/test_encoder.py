@@ -3,6 +3,7 @@
 import struct
 import unittest
 
+from suf2.input.regions import Region
 from suf2.output.encoder import encode_package
 
 
@@ -27,7 +28,7 @@ class EncoderTests(unittest.TestCase):
             with self.subTest(encrypt=encrypt, master_key_id=master_key_id), \
                     self.assertRaises(ValueError):
                 encode_package(
-                    manifest_fixture(), [(0x1000, b"firmware")], family=1,
+                    manifest_fixture(), [Region(0x1000, b"firmware")], family=1,
                     encrypt=encrypt, master_key=master_key, master_key_id=master_key_id,
                 )
 
@@ -47,7 +48,7 @@ class EncoderTests(unittest.TestCase):
         for manifest, regions in invalid:
             with self.subTest(manifest_length=len(manifest), regions=len(regions)), \
                 self.assertRaises(ValueError):
-                encode_package(manifest, regions, **options)
+                encode_package(manifest, [Region(*r) for r in regions], **options)
 
 
 if __name__ == "__main__":

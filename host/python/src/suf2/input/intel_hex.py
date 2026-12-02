@@ -4,8 +4,7 @@ import string
 from io import StringIO
 
 from suf2.input.regions import Segment
-from suf2.limits import MAX_HEX_SEGMENTS, MAX_REGIONS
-from suf2.validation import ADDRESS_SPACE
+from suf2.bounds import ADDRESS_SPACE, MAX_HEX_SEGMENTS, MAX_REGIONS
 
 
 class _Ranges:

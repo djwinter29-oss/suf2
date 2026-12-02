@@ -4,7 +4,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from suf2.cleanup import remove_incomplete
+from suf2.fsutil import remove_incomplete
 
 
 def _umask() -> int:
