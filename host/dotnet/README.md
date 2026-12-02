@@ -20,7 +20,7 @@ inputs, signing and encryption, see the shared
 The desktop app and CLI remain one executable, organized by folder under `suf2/`:
 
 - `Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
-- `Input/`: BIN, Intel HEX and ELF readers, image normalization and limits.
+- `Input/`: BIN, Intel HEX, ELF and UF2 readers, image normalization and limits.
 - `Output/`: manifest signing, block encoding and the SUF2 package writer.
 - `Keys/`: key generation and signing/master-key file readers.
 - `Desktop/`: the Avalonia app, the local dashboard server and the displayed version.
@@ -76,7 +76,7 @@ python3 tests/host/check_cli_interop.py
 ```
 
 The [interoperability check](../../tests/host/check_cli_interop.py) compares
-both CLIs on shared BIN, HEX and ELF cases, checks command behavior and key
+both CLIs on shared BIN, HEX, ELF and UF2 cases, checks command behavior and key
 generation, and independently verifies signatures and encrypted output. For
 an additional check with the portable C receiver, provide a verifier built
 for at least eight regions:

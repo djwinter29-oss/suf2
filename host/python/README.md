@@ -86,10 +86,11 @@ PYTHONPATH=host/python/src python -m suf2 --help
 The source package is organized by role under `src/suf2/`:
 
 - `cli/`: argument parsing (`arguments.py`) and command orchestration (`runner.py`).
-- `input/`: BIN, Intel HEX and ELF readers, plus image normalization and fill (`image.py`).
-- `output/`: manifest signing (`manifest.py`), SUF2 block encoding (`suf2.py`) and
+- `input/`: BIN, Intel HEX, ELF and UF2 readers, plus image normalization and fill (`image.py`).
+- `output/`: manifest signing (`manifest.py`), SUF2 block encoding (`blocks.py`) and
   the `pack()` entry point (`packer.py`).
-- `keys/`: test-key generation and master-key bundle parsing.
+- `keys/`: test-key generation (`generation.py`) and master-key bundle parsing (`master_key.py`).
+- `limits.py`: implementation limits shared by input and output.
 
 `input/` does not depend on `output/`. Tests live under `tests/` in
 the same `cli/`, `input/`, `output/` and `keys/` folders, with shared helpers in
@@ -98,9 +99,10 @@ the same `cli/`, `input/`, `output/` and `keys/` folders, with shared helpers in
 ## Python implementation limits
 
 The Python packer accepts up to 1,024 normalized image regions. Intel HEX input
-may contain up to 16,384 separate data ranges in record order; contiguous
-records are combined while parsing. These are Python implementation limits,
-not SUF2 format limits, and a receiver may accept fewer regions.
+is compacted by address when its temporary range count reaches 16,384; adjacent
+ranges merge even when the input records are out of order. The normalized image
+is still limited to 1,024 regions. These are Python implementation limits, not
+SUF2 format limits, and a receiver may accept fewer regions.
 
 ## Checks
 

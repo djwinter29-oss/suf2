@@ -130,13 +130,13 @@ whitespace or underscores. Quote paths and names containing spaces.
 
 | Option | Meaning |
 | --- | --- |
-| `--input FILE` | Firmware input; the extension selects BIN, Intel HEX or ELF parsing |
+| `--input FILE` | Firmware input; the extension selects BIN, Intel HEX, ELF or UF2 parsing |
 | `--output FILE` | New output file; existing files are never overwritten |
 | `--key PEM` | Unencrypted PKCS#8 PEM P-256 private signing key |
 | `--product NAME` | Literal, case-sensitive product code of up to 12 printable ASCII characters; `--product ""` is allowed and is not a wildcard |
 | `--key-id NUMBER` | Nonzero unsigned 32-bit signing-key ID provisioned on the receiver; not derived from the key |
 | `--family NUMBER` | Unsigned 32-bit target UF2 family ID |
-| `--base ADDRESS` | Unsigned 32-bit execution base; for HEX/ELF it must equal the lowest loaded physical address |
+| `--base ADDRESS` | Unsigned 32-bit execution base; for HEX/ELF/UF2 it must equal the lowest loaded physical address |
 
 ### Optional arguments
 
@@ -171,23 +171,29 @@ These are the current CLI input rules, not a definition of the wire format:
   Segment bounds and `filesz <= memsz` are checked; BSS is not synthesized.
   Extended program-header counts are unsupported.
 
-The CLIs do not accept UF2 input; use the [dashboard](direct/README.md) for its
-ordinary-UF2 conversion support.
+- **UF2 (`.uf2`):** ordinary main-flash UF2 only, with the same strict rules as
+  the [dashboard](direct/README.md). Blocks must be complete, have the UF2
+  magic numbers, a consistent block count, unique block numbers and
+  consistent flags/family metadata. Flags must be 0 or the family-ID flag;
+  file-container, MD5 and extension-tag blocks are rejected. Payloads are 4 to
+  476 bytes, and the address and length are 4-byte aligned. Padding must be zero.
+  Blocks may appear in any order. The UF2 family ID is not compared with
+  `--family`. SUF2 packages are rejected as input.
 
 All loaded bytes are included at their original addresses. Overlaps fail even
 when the overlapping bytes agree. Adjacent ranges merge into maximal regions;
 sparse gaps remain excluded without allocating their address span. No option
 silently rebases addresses or drops RAM or secondary regions.
 
-Input files, including HEX text and ELF metadata, are limited to 16 MiB.
+Input files, including HEX text and ELF metadata, are limited to 16 MiB;
+UF2 files are limited to 32 MiB because of block overhead.
 The included image must contain 1 byte to 16 MiB and fit the 32-bit address
 space. Receiver limits may be smaller.
-The Python and .NET CLIs additionally limit Intel HEX input to 16,384 separate
-data ranges and normalized images to 1,024 regions. Consecutive adjacent HEX
-records are coalesced before applying the range limit, and the .NET CLI also
-merges out-of-order adjacent records. These are implementation
-resource limits, not format limits; exceeding them rejects the input without
-changing its layout.
+The Python and .NET CLIs additionally limit Intel HEX input to 16,384 temporary
+data ranges and normalized images to 1,024 regions. Adjacent HEX records are
+merged by address when compaction is needed, including out-of-order records.
+These are implementation resource limits, not format limits; exceeding them
+rejects the input without changing its layout.
 
 The ESP32-S3 demo's experimental native-container profile requires the complete
 ESP-IDF application BIN at its documented execution-window base, not an ELF,

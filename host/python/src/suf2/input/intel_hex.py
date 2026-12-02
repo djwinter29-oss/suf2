@@ -1,6 +1,6 @@
 from io import StringIO
 
-MAX_HEX_SEGMENTS = 16_384
+from ..limits import MAX_HEX_SEGMENTS, MAX_REGIONS
 
 
 def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
@@ -10,6 +10,17 @@ def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
     ended = False
     start_types = set()
 
+    def compact_segments() -> None:
+        nonlocal segments
+        segments.sort(key=lambda segment: segment[0])
+        compacted = []
+        for address, payload in segments:
+            if compacted and address == compacted[-1][0] + len(compacted[-1][1]):
+                compacted[-1][1].extend(payload)
+            else:
+                compacted.append((address, payload))
+        segments = compacted
+
     def append_segment(address: int, payload: bytes) -> None:
         if not payload:
             return
@@ -17,9 +28,11 @@ def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
             segments[-1][1].extend(payload)
             return
         if len(segments) >= MAX_HEX_SEGMENTS:
-            raise ValueError(
-                f"Intel HEX exceeds the Python limit of {MAX_HEX_SEGMENTS:,} separate data ranges"
-            )
+            compact_segments()
+            if len(segments) > MAX_REGIONS:
+                raise ValueError(
+                    f"Intel HEX exceeds the Python limit of {MAX_REGIONS:,} separate data ranges"
+                )
         segments.append((address, bytearray(payload)))
 
     for line in StringIO(data.decode("ascii"), newline=None):
@@ -64,4 +77,5 @@ def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
             raise ValueError("Unsupported Intel HEX record type")
     if not ended:
         raise ValueError("Intel HEX end-of-file record is missing")
+    compact_segments()
     return [(address, bytes(payload)) for address, payload in segments]

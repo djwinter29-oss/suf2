@@ -35,3 +35,14 @@ def elf_fixture(payload=b"firmware", address=0x10010000, wide=False, segments=No
         contents += content
         offset += len(content)
     return bytes(header + headers + contents)
+
+
+def uf2_block(address, payload, number, total, flags=0x2000, family=0xE48BFF56):
+    block = struct.pack("<8I", 0x0A324655, 0x9E5D5157, flags, address, len(payload),
+                        number, total, family)
+    return block + payload + bytes(476 - len(payload)) + struct.pack("<I", 0x0AB16F30)
+
+
+def uf2_fixture(segments, **fields):
+    return b"".join(uf2_block(address, payload, index, len(segments), **fields)
+                    for index, (address, payload) in enumerate(segments))

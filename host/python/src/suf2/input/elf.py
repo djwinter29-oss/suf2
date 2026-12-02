@@ -1,5 +1,7 @@
 import struct
 
+from ..limits import MAX_IMAGE_SIZE
+
 
 def elf(data: bytes) -> list[tuple[int, bytes]]:
     if len(data) < 16 or data[:4] != b"\x7fELF":
@@ -26,7 +28,8 @@ def elf(data: bytes) -> list[tuple[int, bytes]]:
         raise ValueError("Unsupported ELF program-header layout")
     if phoff < header_size or phoff + phsize * count > len(data):
         raise ValueError("Truncated ELF program-header table")
-    segments = []
+    load_segments = []
+    total_size = 0
     for index in range(count):
         pos = phoff + index * phsize
         if elf_class == 1:
@@ -37,6 +40,10 @@ def elf(data: bytes) -> list[tuple[int, bytes]]:
             continue
         if size > memory or start + size > len(data):
             raise ValueError("Invalid ELF load segment")
+        if size > MAX_IMAGE_SIZE - total_size:
+            raise ValueError("ELF loadable image exceeds 16 MiB")
+        total_size += size
         if size:
-            segments.append((address, data[start:start + size]))
-    return segments
+            load_segments.append((address, start, size))
+    return [(address, data[start:start + size])
+            for address, start, size in load_segments]

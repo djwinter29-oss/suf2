@@ -1,8 +1,10 @@
 import struct
+import tracemalloc
 import unittest
 
 from suf2.input.elf import elf
 from suf2.input.image import assemble
+from suf2.limits import MAX_IMAGE_SIZE
 from support import elf_fixture
 
 class ElfTests(unittest.TestCase):
@@ -26,6 +28,33 @@ class ElfTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "executable"):
             elf(value)
 
+    def test_elf_rejects_oversized_aggregate_before_copying_segments(self):
+        count, size = 257, MAX_IMAGE_SIZE // 256
+        for wide in (False, True):
+            with self.subTest(wide=wide):
+                header_size, program_header_size = (64, 56) if wide else (52, 32)
+                data = bytearray(elf_fixture(
+                    wide=wide, segments=[(index * 0x10000, b"x") for index in range(count)]
+                ))
+                payload_offset = header_size + count * program_header_size
+                for index in range(count):
+                    entry = header_size + index * program_header_size
+                    if wide:
+                        struct.pack_into("<Q", data, entry + 8, payload_offset)
+                        struct.pack_into("<QQ", data, entry + 32, size, size)
+                    else:
+                        struct.pack_into("<I", data, entry + 4, payload_offset)
+                        struct.pack_into("<II", data, entry + 16, size, size)
+                data = bytes(data[:payload_offset]) + bytes(size)
+
+                tracemalloc.start()
+                try:
+                    with self.assertRaisesRegex(ValueError, "ELF loadable image exceeds 16 MiB"):
+                        elf(data)
+                    peak = tracemalloc.get_traced_memory()[1]
+                finally:
+                    tracemalloc.stop()
+                self.assertLess(peak, 1 << 20)
 
 
 if __name__ == "__main__":

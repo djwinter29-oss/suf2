@@ -5,7 +5,7 @@ internal static class HelpText
     internal const string Text = """
         SUF2 packer (current draft profile)
         Usage:
-          suf2 [--cli] pack --input firmware.{bin,hex,elf} --output firmware.suf2
+          suf2 [--cli] pack --input firmware.{bin,hex,elf,uf2} --output firmware.suf2
             --key signing-private.pem --product <name> --key-id <nonzero u32>
             --family <u32> --base <0x...>
             [--end <exclusive address>] [--fill <byte>]

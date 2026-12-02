@@ -1,5 +1,5 @@
-"""SUF2 output: manifest signing, package encoding and packing."""
+"""SUF2 output: manifest signing and validated package construction."""
 
-from .suf2 import encode_suf2
+from .packer import pack
 
-__all__ = ["encode_suf2"]
+__all__ = ["pack"]

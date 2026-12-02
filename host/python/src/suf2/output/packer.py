@@ -1,4 +1,4 @@
-from .suf2 import encode_suf2, validate_encryption
+from .blocks import _encode_suf2, validate_encryption
 from ..input.image import normalize
 from .manifest import ManifestMetadata, build_manifest
 
@@ -13,7 +13,7 @@ def pack(regions: list[tuple[int, bytes]], product: str, pem: bytes, *,
     )
     validate_encryption(encrypt, master_key, master_key_id)
     manifest = build_manifest(regions, metadata, pem)
-    return encode_suf2(
+    return _encode_suf2(
         manifest, regions, family=family, encrypt=encrypt,
         master_key=master_key, master_key_id=master_key_id,
     )

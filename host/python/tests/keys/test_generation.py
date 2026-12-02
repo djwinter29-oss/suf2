@@ -23,7 +23,7 @@ class KeyGeneratorTests(unittest.TestCase):
                 cleanup = (patch.object(Path, "unlink", side_effect=OSError("cleanup denied"))
                            if cleanup_fails else nullcontext())
                 error = io.StringIO()
-                with patch("suf2.keys.generator.os.open", side_effect=failing_open), cleanup, \
+                with patch("suf2.keys.generation.os.open", side_effect=failing_open), cleanup, \
                         redirect_stderr(error), redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(main(["keygen", "--output", str(root)]), 1)
                 self.assertEqual(output.getvalue(), "")

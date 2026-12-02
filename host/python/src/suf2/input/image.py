@@ -1,12 +1,10 @@
 from pathlib import Path
 
 from . import read as read_input
-
-MAX_SIZE = 16 * 1024 * 1024
-MAX_REGIONS = 1_024
+from ..limits import MAX_IMAGE_SIZE as MAX_SIZE, MAX_REGIONS
 
 
-def normalize(segments: list[tuple[int, bytes]]) -> list[tuple[int, bytes]]:
+def check_segments(segments: list[tuple[int, bytes]]) -> None:
     if not segments:
         raise ValueError("Firmware image must be nonempty")
     total = 0
@@ -20,22 +18,33 @@ def normalize(segments: list[tuple[int, bytes]]) -> list[tuple[int, bytes]]:
         total += len(payload)
     if total > MAX_SIZE:
         raise ValueError("Image must be nonempty and at most 16 MiB")
+
+
+def normalize(segments: list[tuple[int, bytes]]) -> list[tuple[int, bytes]]:
+    check_segments(segments)
+    ordered = sorted(segments, key=lambda segment: segment[0])
     regions = []
-    start = 0
-    content = bytearray()
-    for address, payload in sorted(segments, key=lambda segment: segment[0]):
-        if content and address < start + len(content):
+    group = [ordered[0]]
+    for segment in ordered[1:]:
+        previous_end = group[-1][0] + len(group[-1][1])
+        if segment[0] < previous_end:
             raise ValueError("Overlapping firmware segments are not supported")
-        if content and address != start + len(content):
-            regions.append((start, bytes(content)))
-            if len(regions) >= MAX_REGIONS:
-                raise ValueError(f"Image exceeds the Python packer's {MAX_REGIONS:,}-region limit")
-            content.clear()
-        if not content:
-            start = address
-        content.extend(payload)
-    regions.append((start, bytes(content)))
+        if segment[0] == previous_end:
+            group.append(segment)
+            continue
+        regions.append(_merge(group))
+        if len(regions) >= MAX_REGIONS:
+            raise ValueError(f"Image exceeds the Python packer's {MAX_REGIONS:,}-region limit")
+        group = [segment]
+    regions.append(_merge(group))
     return regions
+
+
+def _merge(group: list[tuple[int, bytes]]) -> tuple[int, bytes]:
+    address, payload = group[0]
+    if len(group) == 1 and isinstance(payload, bytes):
+        return address, payload
+    return address, b"".join(payload for _, payload in group)
 
 
 def assemble(segments: list[tuple[int, bytes]], base: int,
@@ -65,9 +74,11 @@ def assemble(segments: list[tuple[int, bytes]], base: int,
 
 def load(path: Path, base: int, end: int | None = None,
          fill: int | None = None) -> list[tuple[int, bytes]]:
+    # UF2 carries at most 256 payload bytes per 512-byte block in practice.
+    limit = 2 * MAX_SIZE if path.suffix.lower() == ".uf2" else MAX_SIZE
     with path.open("rb") as source:
-        data = source.read(MAX_SIZE + 1)
-    if len(data) > MAX_SIZE:
-        raise ValueError("Input file exceeds the 16 MiB limit")
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"Input file exceeds the {limit // (1 << 20)} MiB limit")
     segments = read_input(path.suffix, data, base)
     return assemble(segments, base, end, fill)

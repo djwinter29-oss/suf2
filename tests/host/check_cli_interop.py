@@ -53,6 +53,14 @@ def elf(bits, segments):
     return header + program_headers + payload
 
 
+def uf2(segments, flags=0x2000, family=0xE48BFF56, magic0=0x0A324655):
+    return b"".join(
+        struct.pack("<8I", magic0, 0x9E5D5157, flags, address, len(data), index,
+                    len(segments), family)
+        + data + bytes(476 - len(data)) + struct.pack("<I", 0x0AB16F30)
+        for index, (address, data) in enumerate(segments))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verifier", type=Path, help="optional native verifier built for at least eight regions")
@@ -272,6 +280,17 @@ def main():
         pack("fill-only.bin", b"ab", extra=("--fill", "0xff"))
         pack("wrong-base.hex", (hex_record(0x1001, 0, b"ab") + hex_record(0, 1)).encode())
         pack("large.bin", bytes(16 * 1024 * 1024 + 1))
+        pack("contiguous.uf2", uf2([(0x1004, b"efgh"), (0x1000, b"abcd")]), b"abcdefgh")
+        pack("sparse.uf2", uf2([(0x1000, b"abcd"), (0x1008, b"efgh")], flags=0),
+             [(0x1000, b"abcd"), (0x1008, b"efgh")])
+        pack("overlap.uf2", uf2([(0x1000, b"abcdefgh"), (0x1004, b"wxyz")]))
+        pack("wrong-base.uf2", uf2([(0x1004, b"abcd")]))
+        pack("unaligned.uf2", uf2([(0x1000, b"abc")]))
+        pack("flags.uf2", uf2([(0x1000, b"abcd")], flags=0x4000))
+        pack("suf2-input.uf2", uf2([(0x1000, b"abcd")], family=0x1E0424ED))
+        pack("truncated.uf2", uf2([(0x1000, b"abcd")])[:-1])
+        pack("encrypted.uf2", uf2([(0x1000, b"abcd"), (0x1008, b"efgh")]),
+             [(0x1000, b"abcd"), (0x1008, b"efgh")], mode="all")
         eof = hex_record(0, 1)
         contiguous = (hex_record(0, 2, b"\x01\x00") + hex_record(0, 0, b"ab") +
                       hex_record(0, 3, bytes(4)) + hex_record(0, 5, bytes(4)) + eof).encode()

@@ -5,6 +5,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from ..input.image import check_segments
+from ..limits import MAX_REGIONS
 from .manifest import uint
 
 
@@ -22,12 +24,33 @@ def validate_encryption(encrypt: str, master_key: bytes | None,
     return uint(master_key_id, 32, "Master-key ID", nonzero=True)
 
 
-def encode_suf2(manifest: bytes, regions: list[tuple[int, bytes]], *, family: int,
-                encrypt: str, master_key: bytes | None,
-                master_key_id: int | None) -> bytes:
+def _encode_suf2(manifest: bytes, regions: list[tuple[int, bytes]], *, family: int,
+                 encrypt: str, master_key: bytes | None,
+                 master_key_id: int | None) -> bytes:
+    if (not isinstance(manifest, bytes) or len(manifest) < 160
+            or manifest[:4] != b"SUF2"
+            or (len(manifest) - 120) % 40
+            or struct.unpack_from("<I", manifest, 20)[0] != (len(manifest) - 120) // 40):
+        raise ValueError("A complete serialized SUF2 region manifest is required")
+    region_count = struct.unpack_from("<I", manifest, 20)[0]
+    if not regions or len(regions) != region_count:
+        raise ValueError("Manifest region count does not match the firmware image")
+    if len(regions) > MAX_REGIONS:
+        raise ValueError(f"Image exceeds the Python packer's {MAX_REGIONS:,}-region limit")
+    check_segments(regions)
+    previous_end = None
+    for address, content in regions:
+        if not isinstance(content, bytes):
+            raise ValueError("Firmware regions must be byte strings")
+        if previous_end is not None and address <= previous_end:
+            raise ValueError("Firmware regions must be ordered, non-overlapping and non-adjacent")
+        previous_end = address + len(content)
+    family = uint(family, 32, "Family")
     encryption_id = validate_encryption(encrypt, master_key, master_key_id)
     fragments = (len(manifest) + 431) // 432
     count = fragments + sum((len(content) + 255) // 256 for _, content in regions)
+    if count > 0xFFFFFFFF:
+        raise ValueError("Package block count exceeds the 32-bit limit")
     aead = None
     salt = bytes(16)
     if master_key is not None:
@@ -42,11 +65,11 @@ def encode_suf2(manifest: bytes, regions: list[tuple[int, bytes]], *, family: in
             for offset in range(0, len(content), 256):
                 yield 8, address + offset, content[offset:offset + 256]
 
-    result = bytearray()
+    result = bytearray(count * 512)
     for number, (flags, target, content) in enumerate(chunks()):
         useful = len(content)
         key_field = 0
-        block = bytearray(512)
+        block = memoryview(result)[number * 512:(number + 1) * 512]
         if aead is not None and (encrypt == "all" or flags == 8):
             flags += 1
             key_field = encryption_id
@@ -64,5 +87,4 @@ def encode_suf2(manifest: bytes, regions: list[tuple[int, bytes]], *, family: in
         )
         block[76:76 + useful] = content
         struct.pack_into("<I", block, 508, 0x0AB16F30)
-        result.extend(block)
     return bytes(result)

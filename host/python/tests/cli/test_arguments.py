@@ -7,15 +7,15 @@ class ArgumentTests(unittest.TestCase):
         base = ["pack", "--input", "missing.bin", "--output", "out", "--key", "missing.pem",
                 "--product", "", "--key-id", "1", "--family", "0", "--base", "0"]
         parsed = parse(base + ["--security-version", "0xffffffff", "--timestamp", "0xffffffffffffffff"])
-        self.assertEqual((parsed["product"], parsed["security_version"], parsed["timestamp"]),
+        self.assertEqual((parsed.product, parsed.security_version, parsed.timestamp),
                          ("", 0xFFFFFFFF, 0xFFFFFFFFFFFFFFFF))
         names = base.copy()
         names[names.index("--product") + 1] = "--PRODUCT"
-        self.assertEqual(parse(names + ["--creator", "--builder"])["product"], "--PRODUCT")
+        self.assertEqual(parse(names + ["--creator", "--builder"]).product, "--PRODUCT")
         for value in ("0" * 5000 + "1", "0x" + "0" * 5000 + "1"):
             numeric = base.copy()
             numeric[numeric.index("--family") + 1] = value
-            self.assertEqual(parse(numeric)["family"], 1)
+            self.assertEqual(parse(numeric).family, 1)
         for value in ("1" * 5000, "0x" + "f" * 5000):
             numeric = base.copy()
             numeric[numeric.index("--family") + 1] = value

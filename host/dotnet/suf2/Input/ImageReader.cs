@@ -9,7 +9,8 @@ internal static class ImageReader
             ".bin" => BinaryImageReader.Read(input, baseAddress),
             ".hex" => IntelHexImageReader.Read(input),
             ".elf" => ElfImageReader.Read(input),
-            _ => throw new ArgumentException("Input extension must be .bin, .hex or .elf.")
+            ".uf2" => Uf2ImageReader.Read(input),
+            _ => throw new ArgumentException("Input extension must be .bin, .hex, .elf or .uf2.")
         };
         var regions = Normalize(segments);
         if (regions[0].Address != baseAddress)

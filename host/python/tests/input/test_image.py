@@ -1,6 +1,6 @@
 import unittest
 
-from suf2.input.image import assemble
+from suf2.input.image import assemble, normalize
 
 class ImageTests(unittest.TestCase):
     def test_sparse_is_preserved_and_filling_requires_explicit_range_and_byte(self):
@@ -18,6 +18,10 @@ class ImageTests(unittest.TestCase):
             assemble([(0, b"a"), (0xFFFFFFFF, b"z")], 0, 0x100000000, 255)
         with self.assertRaisesRegex(ValueError, "16 MiB"):
             assemble([(0, bytes(16 * 1024 * 1024 + 1))], 0)
+
+    def test_unmerged_immutable_regions_are_not_copied(self):
+        payload = bytes(1024)
+        self.assertIs(normalize([(0x2000, b"x"), (0x1000, payload)])[0][1], payload)
 
     def test_overlap_out_of_range_and_wrong_base(self):
         for segments, base, end in (
