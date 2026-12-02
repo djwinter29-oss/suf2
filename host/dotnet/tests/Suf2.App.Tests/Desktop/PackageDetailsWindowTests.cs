@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
+using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Suf2.App.Desktop;
 using Xunit;
 using static Suf2.App.Tests.Desktop.PackagePreviewFixture;
@@ -14,6 +17,102 @@ public sealed class PackageDetailsWindowTests : IDisposable
         HeadlessUnitTestSession.StartNew(typeof(DesktopTestApplication));
 
     public void Dispose() => _session.Dispose();
+
+    [Fact]
+    public Task Save_button_keeps_the_storage_item_alive_until_the_exact_package_is_written() =>
+        _session.Dispatch(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            var preview = Preview(Suf2EncryptionMode.All);
+            var window = new PackageDetailsWindow(preview);
+            var path = Path.Combine(directory.FullName, "selected.suf2");
+            var disposed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var savedBeforeDisposal = false;
+            var protectedDuringDisposal = false;
+            var file = new TestStorageFile(new Uri(path))
+            {
+                OnDispose = () =>
+                {
+                    protectedDuringDisposal = !window.SaveButton.IsEnabled && !window.CloseButton.IsEnabled;
+                    savedBeforeDisposal = File.Exists(path) &&
+                        File.ReadAllBytes(path).AsSpan().SequenceEqual(preview.Package.Data.Span);
+                    disposed.TrySetResult();
+                }
+            };
+            window.Show();
+            try
+            {
+                Assert.IsType<TestStorageProvider>(window.StorageProvider).Save =
+                    _ => Task.FromResult<IStorageFile?>(file);
+
+                window.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await disposed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+                Assert.True(file.IsDisposed);
+                Assert.True(savedBeforeDisposal);
+                Assert.True(protectedDuringDisposal);
+                Assert.Contains("Saved to", window.Status.Text);
+                Assert.True(window.SaveButton.IsEnabled);
+                Assert.True(window.CloseButton.IsEnabled);
+            }
+            finally
+            {
+                window.Close();
+                directory.Delete(recursive: true);
+            }
+            return true;
+        }, CancellationToken.None);
+
+    [Fact]
+    public Task Cancelled_save_button_preserves_the_package_and_status() => _session.Dispatch(() =>
+    {
+        var window = new PackageDetailsWindow(Preview());
+        window.Show();
+        try
+        {
+            var originalStatus = window.Status.Text;
+            Assert.IsType<TestStorageProvider>(window.StorageProvider).Save =
+                _ => Task.FromResult<IStorageFile?>(null);
+
+            window.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal(originalStatus, window.Status.Text);
+            Assert.True(window.SaveButton.IsEnabled);
+            Assert.True(window.CloseButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }, CancellationToken.None);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Save_button_reports_unsupported_pickers_and_non_local_items(bool nonLocal) => _session.Dispatch(() =>
+    {
+        var window = new PackageDetailsWindow(Preview());
+        var file = new TestStorageFile(new Uri("content://test/package.suf2"));
+        window.Show();
+        try
+        {
+            if (nonLocal)
+                Assert.IsType<TestStorageProvider>(window.StorageProvider).Save =
+                    _ => Task.FromResult<IStorageFile?>(file);
+
+            window.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Contains("Could not choose an output file:", window.Status.Text);
+            Assert.Contains(nonLocal ? "local file-system path" : "Test file picker failure.", window.Status.Text);
+            Assert.Equal(nonLocal, file.IsDisposed);
+            Assert.True(window.SaveButton.IsEnabled);
+            Assert.True(window.CloseButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }, CancellationToken.None);
 
     [Theory]
     [InlineData(Suf2EncryptionMode.None)]

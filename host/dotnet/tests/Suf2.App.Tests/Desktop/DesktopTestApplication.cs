@@ -13,11 +13,10 @@ public static class DesktopTestApplication
 {
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<Suf2Application>().UseHeadless(new AvaloniaHeadlessPlatformOptions())
-            .With<IStorageProviderFactory>(new UnavailableStorageProviderFactory());
+            .With<IStorageProviderFactory>(new TestStorageProviderFactory());
 
-    private sealed class UnavailableStorageProviderFactory : IStorageProviderFactory
+    private sealed class TestStorageProviderFactory : IStorageProviderFactory
     {
-        public IStorageProvider CreateProvider(TopLevel topLevel) =>
-            throw new NotSupportedException("Test file picker failure.");
+        public IStorageProvider CreateProvider(TopLevel topLevel) => new TestStorageProvider();
     }
 }

@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Avalonia requires this opt-in to implement storage-provider test doubles. -->
+    <AvaloniaAccessUnstablePrivateApis>true</AvaloniaAccessUnstablePrivateApis>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Headless" />
     <ProjectReference Include="../../src/Suf2.App/Suf2.App.csproj" />

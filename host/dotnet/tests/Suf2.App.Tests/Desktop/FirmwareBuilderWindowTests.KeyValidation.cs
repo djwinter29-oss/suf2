@@ -3,7 +3,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
+using Avalonia.Platform.Storage;
 using System.Security.Cryptography;
 using Suf2.App.Desktop;
 using Xunit;
@@ -13,6 +13,46 @@ namespace Suf2.App.Tests.Desktop;
 
 public sealed partial class FirmwareBuilderWindowTests
 {
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public Task Browse_key_validates_the_selected_path_and_releases_the_item(bool signing, bool valid) =>
+        _session.Dispatch(() =>
+        {
+            (string Path, bool Signing)? validated = null;
+            var window = FilledWindow(new FirmwareBuilderWindow(_ => Preview(), (path, selectedSigning) =>
+            {
+                validated = (path, selectedSigning);
+                return Task.FromResult(valid ? null : "Test rejected selection.");
+            }));
+            window.EncryptionMode.SelectedIndex = 1;
+            var path = signing ? SigningKeyFile : MasterKeyFile;
+            var file = new TestStorageFile(new Uri(path));
+            window.Show();
+            try
+            {
+                Assert.IsType<TestStorageProvider>(window.StorageProvider).Open =
+                    _ => Task.FromResult<IReadOnlyList<IStorageFile>>([file]);
+                var button = signing ? window.BrowseSigningKeyButton : window.BrowseMasterKeyButton;
+
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                Assert.Equal((path, signing), validated);
+                Assert.Equal(path, (signing ? window.SigningKeyPath : window.MasterKeyPath).Text);
+                Assert.Equal(!valid, DataValidationErrors.GetHasErrors(
+                    signing ? window.SigningKeyPath : window.MasterKeyPath));
+                Assert.Equal(!valid, (signing ? window.SigningKeyError : window.MasterKeyError).IsVisible);
+                Assert.Equal(valid, window.BuildButton.IsEnabled);
+                Assert.True(file.IsDisposed);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None);
+
     [Theory]
     [InlineData("malformed")]
     [InlineData("public")]
@@ -266,8 +306,7 @@ public sealed partial class FirmwareBuilderWindowTests
             try
             {
                 Assert.False(await window.ValidateKeyAsync(signing));
-                var browse = window.GetLogicalDescendants().OfType<Button>()
-                    .Where(button => Equals(button.Content, "Browse...")).ElementAt(signing ? 1 : 2);
+                var browse = signing ? window.BrowseSigningKeyButton : window.BrowseMasterKeyButton;
 
                 browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 

@@ -125,6 +125,8 @@ are limited to 64 MiB each; ordinary UF2 input containers are limited to
 UF2 conversion checks container length before reading its contents, and
 rejects excessive loaded bytes, overlaps and excessive region counts before
 allocating merged image buffers.
+Intel HEX decoding reuses bounded line and record buffers instead of allocating
+strings and decoded arrays for every record.
 
 ```csharp
 using Suf2;
@@ -186,6 +188,14 @@ Run the .NET test suite from the repository root:
 ```sh
 dotnet test host/dotnet/suf2.slnx -c Release
 ```
+
+The headless desktop tests exercise Browse and Save button handlers with
+per-window storage-provider fakes, including cancellation, non-local selections
+and selected-item disposal. They do not open native operating-system dialogs.
+Only the app test project enables Avalonia's unstable-API opt-in, required to
+implement its storage interfaces; the production projects do not enable it.
+HEX import tests check decoded bytes and enforce a cumulative managed-allocation
+budget for representative images; this is not a peak-memory measurement.
 
 To compare the .NET and Python CLIs, install Python 3, `cryptography` and
 OpenSSL, then run:

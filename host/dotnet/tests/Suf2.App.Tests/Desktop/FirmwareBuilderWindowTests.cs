@@ -3,6 +3,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Suf2.App.Cli.Keygen;
 using Suf2.App.Desktop;
@@ -38,6 +39,105 @@ public sealed partial class FirmwareBuilderWindowTests : IDisposable
         window.FamilyId.Text = "2";
         return window;
     }
+
+    [Fact]
+    public Task Browse_firmware_updates_the_path_and_address_fields_before_disposing_the_item() =>
+        _session.Dispatch(() =>
+        {
+            var window = FilledWindow();
+            var path = Path.Combine(_keys.FullName, "selected.hex");
+            var copiedBeforeDisposal = false;
+            var file = new TestStorageFile(new Uri(path))
+            {
+                OnDispose = () => copiedBeforeDisposal = window.InputPath.Text == path
+            };
+            window.Show();
+            try
+            {
+                Assert.IsType<TestStorageProvider>(window.StorageProvider).Open =
+                    _ => Task.FromResult<IReadOnlyList<IStorageFile>>([file]);
+
+                window.BrowseInputButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.Equal(path, window.InputPath.Text);
+                Assert.False(window.BaseAddressFields.IsVisible);
+                Assert.True(file.IsDisposed);
+                Assert.True(copiedBeforeDisposal);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None);
+
+    [Theory]
+    [InlineData("input")]
+    [InlineData("signing")]
+    [InlineData("master")]
+    public Task Cancelled_browse_keeps_paths_and_does_not_validate_keys(string target) => _session.Dispatch(() =>
+    {
+        var validations = 0;
+        var window = FilledWindow(new FirmwareBuilderWindow(_ => Preview(), (_, _) =>
+        {
+            validations++;
+            return Task.FromResult<string?>(null);
+        }));
+        window.EncryptionMode.SelectedIndex = 1;
+        window.MasterKeyPath.Text = MasterKeyFile;
+        var originalPaths = (window.InputPath.Text, window.SigningKeyPath.Text, window.MasterKeyPath.Text);
+        window.Show();
+        try
+        {
+            var originalStatus = window.Status.Text;
+            Assert.IsType<TestStorageProvider>(window.StorageProvider).Open =
+                _ => Task.FromResult<IReadOnlyList<IStorageFile>>([]);
+            var button = target switch
+            {
+                "input" => window.BrowseInputButton,
+                "signing" => window.BrowseSigningKeyButton,
+                _ => window.BrowseMasterKeyButton
+            };
+
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal(originalPaths,
+                (window.InputPath.Text, window.SigningKeyPath.Text, window.MasterKeyPath.Text));
+            Assert.Equal(originalStatus, window.Status.Text);
+            Assert.Equal(0, validations);
+            Assert.True(window.BuildButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }, CancellationToken.None);
+
+    [Fact]
+    public Task Browse_rejects_non_local_items_without_changing_the_path() => _session.Dispatch(() =>
+    {
+        var window = FilledWindow();
+        var file = new TestStorageFile(new Uri("content://test/firmware.bin"));
+        window.Show();
+        try
+        {
+            var originalPath = window.InputPath.Text;
+            Assert.IsType<TestStorageProvider>(window.StorageProvider).Open =
+                _ => Task.FromResult<IReadOnlyList<IStorageFile>>([file]);
+
+            window.BrowseInputButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal(originalPath, window.InputPath.Text);
+            Assert.Contains("Could not choose a file:", window.Status.Text);
+            Assert.Contains("local file-system path", window.Status.Text);
+            Assert.True(file.IsDisposed);
+            Assert.True(window.BuildButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }, CancellationToken.None);
 
     [Fact]
     public Task Base_address_is_hidden_initially_and_only_shown_for_binary_input() => _session.Dispatch(() =>

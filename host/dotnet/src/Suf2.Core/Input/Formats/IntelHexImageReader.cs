@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Text;
 using Suf2.Input.Regions;
@@ -27,7 +28,8 @@ internal static class IntelHexImageReader
         using var reader = new StreamReader(file, Encoding.ASCII, false);
         // A HEX record has at most 521 characters. Bound each line before decoding.
         var lines = new BoundedHexLineReader(reader);
-        while (lines.ReadLine() is { } line)
+        Span<byte> recordBuffer = stackalloc byte[byte.MaxValue + 5];
+        while (lines.TryReadLine(out var line))
         {
             line = line.Trim();
             if (line.Length == 0)
@@ -35,15 +37,23 @@ internal static class IntelHexImageReader
             if (eof)
                 throw new ArgumentException("Intel HEX contains records after EOF.");
             if (line[0] != ':' || line.Length < 11 || line.Length % 2 != 1 ||
-                !IsHex(line.AsSpan(1)))
+                !IsHex(line[1..]))
                 throw new ArgumentException("Invalid Intel HEX record.");
-            var record = Convert.FromHexString(line.AsSpan(1));
-            if (record.Length != record[0] + 5 || record.Sum(b => (int)b) % 256 != 0)
+            if ((line.Length - 1) / 2 > recordBuffer.Length)
+                throw new ArgumentException("Intel HEX length or checksum is invalid.");
+            if (Convert.FromHexString(line[1..], recordBuffer, out var consumed, out var written)
+                != OperationStatus.Done || consumed != line.Length - 1)
+                throw new ArgumentException("Invalid Intel HEX record.");
+            var record = recordBuffer[..written];
+            var checksum = 0;
+            foreach (var value in record)
+                checksum += value;
+            if (record.Length != record[0] + 5 || checksum % 256 != 0)
                 throw new ArgumentException("Intel HEX length or checksum is invalid.");
             var count = record[0];
-            var address = BinaryPrimitives.ReadUInt16BigEndian(record.AsSpan(1, 2));
+            var address = BinaryPrimitives.ReadUInt16BigEndian(record.Slice(1, 2));
             var type = record[3];
-            var data = record.AsSpan(4, count);
+            var data = record.Slice(4, count);
             if (type != 0 && address != 0)
                 throw new ArgumentException("Intel HEX control record address must be zero.");
             switch (type)
@@ -144,13 +154,14 @@ internal static class IntelHexImageReader
     {
         private const int MaxLineLength = 1024;
         private readonly char[] _buffer = new char[4096];
+        private readonly char[] _line = new char[MaxLineLength];
         private int _offset;
         private int _count;
         private bool _skipLineFeed;
 
-        internal string? ReadLine()
+        internal bool TryReadLine(out ReadOnlySpan<char> line)
         {
-            var line = new StringBuilder(128);
+            var lineLength = 0;
             while (true)
             {
                 if (_offset == _count)
@@ -158,7 +169,10 @@ internal static class IntelHexImageReader
                     _count = reader.Read(_buffer, 0, _buffer.Length);
                     _offset = 0;
                     if (_count == 0)
-                        return line.Length == 0 ? null : line.ToString();
+                    {
+                        line = _line.AsSpan(0, lineLength);
+                        return lineLength != 0;
+                    }
                 }
 
                 if (_skipLineFeed)
@@ -175,13 +189,15 @@ internal static class IntelHexImageReader
                 while (_offset < _count && _buffer[_offset] is not ('\r' or '\n'))
                     _offset++;
                 var length = _offset - start;
-                if (line.Length + length > MaxLineLength)
+                if (lineLength + length > MaxLineLength)
                     throw new ArgumentException("Intel HEX line is too long.");
-                line.Append(_buffer, start, length);
+                _buffer.AsSpan(start, length).CopyTo(_line.AsSpan(lineLength));
+                lineLength += length;
                 if (_offset < _count)
                 {
                     _skipLineFeed = _buffer[_offset++] == '\r';
-                    return line.ToString();
+                    line = _line.AsSpan(0, lineLength);
+                    return true;
                 }
             }
         }

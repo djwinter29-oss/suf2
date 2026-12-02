@@ -10,6 +10,74 @@ namespace Suf2.Core.Tests.Input.Formats;
 
 public sealed class IntelHexImageReaderTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(16)]
+    [InlineData(128)]
+    public void Large_import_reuses_line_and_record_storage(int payloadLength)
+    {
+        const int length = 1024 * 1024;
+        var directory = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(directory.FullName, "image.hex");
+        try
+        {
+            var payload = Enumerable.Range(0, payloadLength).Select(value => (byte)value).ToArray();
+            using (var writer = new StreamWriter(path))
+            {
+                for (var address = 0; address < length; address += payloadLength)
+                {
+                    if ((address & 0xffff) == 0)
+                        writer.Write(HexRecord(4, 0, (byte)(address >> 24), (byte)(address >> 16)));
+                    writer.Write(HexRecord(0, (ushort)address, payload));
+                }
+                writer.Write(HexRecord(1, 0));
+            }
+            FirmwareImageReader.Load(path);
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var regions = FirmwareImageReader.Load(path);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            var region = Assert.Single(regions);
+            Assert.Equal(0U, region.Address);
+            Assert.Equal(length, region.Data.Length);
+            for (var offset = 0; offset < length; offset += payloadLength)
+                Assert.True(region.Data.Span.Slice(offset, payloadLength).SequenceEqual(payload));
+            output.WriteLine($"1 MiB HEX, {payloadLength}-byte records: {allocated:N0} allocated bytes.");
+            Assert.True(allocated < 4 * length, $"HEX import allocated {allocated:N0} bytes.");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    public void Maximum_record_crosses_buffers_with_bounded_whitespace_and_unterminated_EOF(string newline)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var payload = Enumerable.Range(0, 255).Select(value => (byte)value).ToArray();
+            var prefix = string.Concat(Enumerable.Repeat(new string(' ', 1023) + "\n", 3))
+                + new string(' ', 1000) + "\n";
+            var record = new string(' ', 251) + HexRecord(0, 0x1000, payload).TrimEnd('\n').ToLowerInvariant()
+                + new string('\t', 252);
+            File.WriteAllText(path, prefix + record + newline + HexRecord(1, 0).TrimEnd('\n'));
+
+            var segment = Assert.Single(IntelHexImageReader.Read(path));
+
+            Assert.Equal(0x1000UL, segment.Address);
+            Assert.Equal(payload, segment.Data);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void CRLF_records_do_not_allocate_phantom_empty_lines()
     {
