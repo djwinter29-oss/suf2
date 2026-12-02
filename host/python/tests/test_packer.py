@@ -9,8 +9,12 @@ from cryptography.hazmat.primitives.asymmetric import ec, utils
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from suf2.image import assemble, elf, intel_hex
-from suf2.packer import ORDER, pack
+from suf2.input.elf import elf
+from suf2.input.intel_hex import intel_hex
+from suf2.output import encode_suf2
+from suf2.input.image import assemble
+from suf2.output.manifest import ORDER
+from suf2.output.packer import pack
 
 
 def record(address, kind, payload=b""):
@@ -66,6 +70,37 @@ class ImageTests(unittest.TestCase):
             record(0, 0, b"c"), record(0, 1)
         ])
         self.assertEqual(intel_hex(text.encode()), [(0x0800FFFF, b"ab"), (0x08000000, b"c")])
+
+    def test_hex_coalesces_adjacent_records_and_bounds_fragmentation(self):
+        count = 16_385
+        contiguous = "\n".join(
+            [record(address, 0, bytes([address & 255])) for address in range(count)]
+            + [record(0, 1)]
+        ).encode()
+        segments = intel_hex(contiguous)
+        self.assertEqual(segments, [(0, bytes(address & 255 for address in range(count)))])
+
+        fragmented = "\n".join(
+            [record(index * 2, 0, bytes([index & 255])) for index in range(count)]
+            + [record(0, 1)]
+        ).encode()
+        with self.assertRaisesRegex(ValueError, "16,384 separate data ranges"):
+            intel_hex(fragmented)
+
+    def test_hex_allows_distinct_entry_point_records_and_rejects_duplicates(self):
+        text = "\n".join([
+            record(0, 3, bytes(4)), record(0, 5, bytes(4)),
+            record(0, 0, b"x"), record(0, 1)
+        ])
+        self.assertEqual(intel_hex(text.encode()), [(0, b"x")])
+        for kind in (3, 5):
+            duplicate = "\n".join([
+                record(0, kind, bytes(4)), record(0, kind, bytes(4)), record(0, 1)
+            ])
+            with self.subTest(kind=kind), self.assertRaisesRegex(
+                ValueError, f"Duplicate Intel HEX type {kind}"
+            ):
+                intel_hex(duplicate.encode())
 
     def test_hex_segment_records_wrap_offsets_and_address_modes_can_switch(self):
         text = "\n".join([record(0, 2, b"\x01\x00"), record(0xFFFF, 0, b"ab"), record(0, 1)])
@@ -137,6 +172,11 @@ class ImageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assemble(segments, base, end, 0 if end else None)
 
+    def test_normalize_enforces_region_limit(self):
+        regions = [(index * 2, b"x") for index in range(1_025)]
+        with self.assertRaisesRegex(ValueError, "1,024-region limit"):
+            assemble(regions, 0)
+
 
 class PackageTests(unittest.TestCase):
     @classmethod
@@ -186,9 +226,28 @@ class PackageTests(unittest.TestCase):
                                      b"SUF2-REGION-MANIFEST\0" + manifest[:-64],
                                      ec.ECDSA(hashes.SHA256()))
 
+    def test_output_encoder_rejects_invalid_encryption_combinations(self):
+        master = bytes(range(32))
+        invalid = (
+            ("all", None, 1),
+            ("none", master, 1),
+            ("none", None, 1),
+            ("all", master, 0),
+            ("all", bytes(32), 1),
+            ("unknown", master, 1),
+        )
+        for encrypt, master_key, master_key_id in invalid:
+            with self.subTest(encrypt=encrypt, master_key_id=master_key_id), \
+                    self.assertRaises(ValueError):
+                encode_suf2(
+                    b"manifest", [(0x1000, b"firmware")], family=1,
+                    encrypt=encrypt, master_key=master_key, master_key_id=master_key_id,
+                )
+
     def test_current_manifest_signs_metadata_family_and_exact_region(self):
         image = bytes(range(256)) + b"short"
-        with patch("suf2.packer.os.urandom", side_effect=AssertionError("plaintext needs no salt")):
+        with patch("suf2.output.suf2.os.urandom",
+                   side_effect=AssertionError("plaintext needs no salt")):
             package = pack([(0x10010000, image)], "Product Name", self.pem,
                            key_id=0xFFFFFFFF, family=0xE48BFF56, security_version=0xFFFFFFFF,
                            timestamp=0xFFFFFFFFFFFFFFFF, creator="123456789012345")
@@ -229,7 +288,7 @@ class PackageTests(unittest.TestCase):
         master = bytes(range(32))
         regions = [(0xFFFFFFFF, b"x")]
         for mode, flags in (("firmware", (10, 9)), ("all", (11, 9))):
-            with self.subTest(mode=mode), patch("suf2.packer.os.urandom",
+            with self.subTest(mode=mode), patch("suf2.output.suf2.os.urandom",
                                               side_effect=[bytes(16), b"\1" * 16]) as random:
                 packages = [pack(regions, "test", self.pem, key_id=1, family=7, encrypt=mode,
                                  master_key=master, master_key_id=0xFFFFFFFF) for _ in range(2)]

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 using System.Reflection;
 
-namespace Suf2;
+namespace Suf2.Desktop;
 
 internal static class AppVersion
 {

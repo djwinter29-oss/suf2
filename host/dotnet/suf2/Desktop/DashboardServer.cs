@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Suf2;
+namespace Suf2.Desktop;
 
 internal sealed class DashboardServer : IDisposable
 {
@@ -56,8 +56,22 @@ internal sealed class DashboardServer : IDisposable
             {
                 return;
             }
+            catch (HttpListenerException) when (listener.IsListening)
+            {
+                continue;
+            }
 
-            await RespondAsync(context, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await RespondAsync(context, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A single bad request or dropped client must not stop the dashboard.
+                Console.Error.WriteLine($"SUF2 dashboard request failed: {ex.Message}");
+                try { context.Response.Abort(); }
+                catch (ObjectDisposedException) { }
+            }
         }
     }
 
@@ -78,6 +92,12 @@ internal sealed class DashboardServer : IDisposable
             var requestPath = Uri.UnescapeDataString(context.Request.Url?.AbsolutePath.TrimStart('/') ?? "");
             if (requestPath.Length == 0)
                 requestPath = "index.html";
+            if (requestPath.Contains('\0'))
+            {
+                response.StatusCode = (int)HttpStatusCode.BadRequest;
+                response.Close();
+                return;
+            }
 
             var filePath = Path.GetFullPath(Path.Combine(
                 _webRoot, requestPath.Replace('/', Path.DirectorySeparatorChar)));

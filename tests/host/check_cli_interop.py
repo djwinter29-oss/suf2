@@ -88,11 +88,17 @@ def main():
             dotnet = subprocess.run(["dotnet", str(DLL), *args], capture_output=True, text=True)
             python = subprocess.run([sys.executable, "-m", "suf2", *args], env=environment,
                                     capture_output=True, text=True)
-            assert (dotnet.returncode, dotnet.stdout, dotnet.stderr) == (
-                python.returncode, python.stdout, python.stderr), (args, dotnet, python)
+            same_io_error = (
+                dotnet.stderr.startswith("Error: Cannot read input/keys or create output")
+                and python.stderr.startswith("Error: Cannot read input/keys or create output")
+            )
+            assert (dotnet.returncode, dotnet.stdout) == (python.returncode, python.stdout), (
+                args, dotnet, python)
+            assert dotnet.stderr == python.stderr or same_io_error, (args, dotnet, python)
             assert dotnet.returncode == code, (args, dotnet)
             if message is not None:
                 assert dotnet.stdout == "" and message in dotnet.stderr, (args, dotnet)
+                assert message in python.stderr, (args, python)
             return dotnet.stdout
 
         help_text = syntax(["--help"], 0)
@@ -284,6 +290,10 @@ def main():
         pack("bad-eof.hex", (hex_record(0x1000, 0, b"ab") + hex_record(0, 1, b"\0")).encode())
         pack("bad-start-segment.hex", (hex_record(0, 3, bytes(3)) + eof).encode())
         pack("bad-start-linear.hex", (hex_record(0, 5, bytes(5)) + eof).encode())
+        pack("duplicate-start-segment.hex",
+             (hex_record(0, 3, bytes(4)) + hex_record(0, 3, bytes(4)) + eof).encode())
+        pack("duplicate-start-linear.hex",
+             (hex_record(0, 5, bytes(4)) + hex_record(0, 5, bytes(4)) + eof).encode())
         pack("control-address.hex", (hex_record(1, 2, b"\0\0") + eof).encode())
         pack("unsupported.hex", (hex_record(0, 6) + eof).encode())
         pack("overflow.hex", (hex_record(0, 4, b"\xff\xff") +

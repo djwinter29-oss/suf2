@@ -164,7 +164,8 @@ These are the current CLI input rules, not a definition of the wire format:
   0 through 5 are checked. Data retains its physical addresses. Linear
   addressing carries across 64 KiB record boundaries; segment-addressed
   records wrap their record offset within the segment. Entry-point records
-  are validated but do not override the base.
+  are validated but do not override the base. One type-03 and one type-05
+  record may appear; repeated records of the same type are rejected.
 - **ELF (`.elf`):** only little-endian executable ELF32/ELF64 (`ET_EXEC`).
   File-backed `PT_LOAD` bytes retain `p_paddr`, not `p_vaddr` or the entry point.
   Segment bounds and `filesz <= memsz` are checked; BSS is not synthesized.
@@ -181,6 +182,12 @@ silently rebases addresses or drops RAM or secondary regions.
 Input files, including HEX text and ELF metadata, are limited to 16 MiB.
 The included image must contain 1 byte to 16 MiB and fit the 32-bit address
 space. Receiver limits may be smaller.
+The Python and .NET CLIs additionally limit Intel HEX input to 16,384 separate
+data ranges and normalized images to 1,024 regions. Consecutive adjacent HEX
+records are coalesced before applying the range limit, and the .NET CLI also
+merges out-of-order adjacent records. These are implementation
+resource limits, not format limits; exceeding them rejects the input without
+changing its layout.
 
 The ESP32-S3 demo's experimental native-container profile requires the complete
 ESP-IDF application BIN at its documented execution-window base, not an ELF,
@@ -269,17 +276,17 @@ Python removes output it created if writing or closing fails. If that cleanup
 also fails, it reports the incomplete path on stderr; remove that specific
 artifact before retrying. Existing destinations are never removed.
 
-The CLIs share argument diagnostics, but file-format and crypto failure details
-may differ. Signatures are randomized and encrypted runs use fresh salts, so
-equal inputs and metadata do not imply byte-identical packages. Set timestamp
-and creator explicitly when build provenance is required; timestamp may use a
-build-system value such as `SOURCE_DATE_EPOCH`.
+The CLIs share argument diagnostics, but I/O, file-format and crypto failure
+details may differ by CLI. Signatures are randomized and encrypted runs use
+fresh salts, so equal inputs and metadata do not imply byte-identical packages.
+Set timestamp and creator explicitly when build provenance is required;
+timestamp may use a build-system value such as `SOURCE_DATE_EPOCH`.
 
 | Symptom | Check |
 | --- | --- |
 | Unknown, duplicate or incomplete option | Use the exact option names, separate values and only one occurrence of each option |
 | Base mismatch or excluded loaded bytes | Use the lowest physical loaded address and a range that retains every loaded byte; do not rebase or discard bytes |
-| Cannot read input/keys or create output | Check paths and permissions, the output parent directory, and whether the output already exists |
+| Cannot read input/keys or create output | Check the operation and OS reason in the message, then verify paths, permissions, and the output destination |
 | Package builds but the receiver rejects it | Check product, family, provisioned key IDs, authorized addresses and receiver resource limits against the board/product configuration |
 
 The [specification](../docs/spec/suf2-specification.md) owns the exact format

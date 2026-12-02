@@ -2,37 +2,16 @@
 // Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
 
-namespace Suf2;
+namespace Suf2.Keys;
 
 internal static class KeyGenerator
 {
-    internal static void Run(string[] args)
+    internal static void Run(string output, bool signingOnly, bool masterOnly)
     {
-        string? output = null;
-        var flags = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < args.Length;)
-        {
-            var option = args[i];
-            if (option == "--output" && output is null)
-            {
-                if (i + 1 == args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
-                    throw new ArgumentException("Unknown, duplicate or incomplete option; use --help.");
-                output = args[i + 1];
-                i += 2;
-            }
-            else if (option is "--signing-only" or "--master-only" && flags.Add(option))
-                i++;
-            else
-                throw new ArgumentException("Unknown, duplicate or incomplete option; use --help.");
-        }
-        if (string.IsNullOrEmpty(output))
-            throw new ArgumentException("Missing --output.");
-        if (flags.Count > 1)
-            throw new ArgumentException("Use only one of --signing-only and --master-only.");
         var names = new List<string>();
-        if (!flags.Contains("--master-only"))
+        if (!masterOnly)
             names.AddRange(["signing-private.pem", "signing-public.pem"]);
-        if (!flags.Contains("--signing-only"))
+        if (!signingOnly)
             names.Add("master-key.pem");
         if (names.Any(name => Path.Exists(Path.Combine(output, name))))
             throw new ArgumentException("Output files already exist; refusing to overwrite keys.");
@@ -52,7 +31,7 @@ internal static class KeyGenerator
         var created = new List<string>();
         try
         {
-            if (!flags.Contains("--master-only"))
+            if (!masterOnly)
             {
                 using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
                 var privateDer = key.ExportPkcs8PrivateKey();
@@ -67,7 +46,7 @@ internal static class KeyGenerator
                 material.Add("signing-public.pem",
                     PemEncoding.WriteUtf8("PUBLIC KEY"u8, key.ExportSubjectPublicKeyInfo()));
             }
-            if (!flags.Contains("--signing-only"))
+            if (!signingOnly)
             {
                 var payload = new byte[41];
                 "SUF2KMR1"u8.CopyTo(payload);

@@ -1,0 +1,9 @@
+namespace Suf2.Input;
+
+internal static class ImageLimits
+{
+    internal const int MaxImageSize = 16 * 1024 * 1024;
+    internal const ulong AddressLimit = 1UL << 32;
+    internal const int MaxHexSegments = 16_384;
+    internal const int MaxRegions = 1_024;
+}

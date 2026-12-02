@@ -477,6 +477,9 @@ test("Intel HEX retains addresses, handles 64 KiB boundaries and validates recor
   assert.deepEqual(readHex(segment, { base: 0x1002 }), new Uint8Array([7]));
   const linear = [record(4, 0, [0x08, 0]), record(0, 0x1000, [8]), record(5, 0, [0x08, 0, 0x10, 0]), eof].join("\r\n");
   assert.deepEqual(readHex(encoder.encode(linear), { base: 0x08001000 }), new Uint8Array([8]));
+  assert.deepEqual(parseIntelHex(ihex(
+    record(3, 0, [0, 0, 0, 0]), record(5, 0, [0, 0, 0, 0]), eof
+  )), []);
   assert.deepEqual(readHex(ihex(record(4, 0, [255, 255]), record(0, 65535, [42]), eof), { base: 0xffffffff }), new Uint8Array([42]));
 
   const crossing = ihex(record(4, 0, [0x08, 0]), record(0, 0xfffe, [1, 2, 3, 4]), eof);
@@ -517,6 +520,7 @@ test("Intel HEX retains addresses, handles 64 KiB boundaries and validates recor
     [ihex(record(4, 0, [0]), eof), /extended address/],
     [ihex(record(3, 0, [0]), eof), /start address/],
     [ihex(record(5, 1, [0, 0, 0, 0]), eof), /start address/],
+    [ihex(record(3, 0, [0, 0, 0, 0]), record(3, 0, [0, 0, 0, 0]), eof), /duplicate start/],
     [ihex(record(5, 0, [0, 0, 0, 0]), record(5, 0, [0, 0, 0, 0]), eof), /duplicate start/],
     [ihex(record(4, 0, [255, 255]), record(0, 65535, [1, 2]), eof), /overflow/],
     [ihex(data, record(0, 0x1001, [2]), eof), /overlapping/],
@@ -525,6 +529,23 @@ test("Intel HEX retains addresses, handles 64 KiB boundaries and validates recor
     [encoder.encode("é"), /ASCII/]
   ];
   for (const [input, pattern] of invalid) assert.throws(() => readHex(input), pattern);
+});
+
+test("Intel HEX coalesces adjacent records and bounds separate data ranges", () => {
+  const count = 16_385;
+  const contiguous = encoder.encode([
+    ...Array.from({ length: count }, (_, address) => record(0, address, [address & 255])),
+    eof
+  ].join("\n"));
+  const merged = parseIntelHex(contiguous);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0].bytes.length, count);
+
+  const fragmented = encoder.encode([
+    ...Array.from({ length: count }, (_, index) => record(0, index * 2, [index & 255])),
+    eof
+  ].join("\n"));
+  assert.throws(() => parseIntelHex(fragmented), /16384 separate data ranges/);
 });
 
 test("HEX explicit gap filling keeps exact range and size validation", () => {

@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:web="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.WebView"
-        x:Class="Suf2.MainWindow"
+        x:Class="Suf2.Desktop.MainWindow"
         Title="SUF2"
         Width="1280"
         Height="900"

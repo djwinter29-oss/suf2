@@ -1,7 +1,7 @@
-using Suf2;
+using Suf2.Desktop;
 using Xunit;
 
-namespace Suf2.Tests;
+namespace Suf2.Tests.Desktop;
 
 public sealed class AppVersionTests
 {

@@ -94,13 +94,14 @@ a SUF2-aware receiver; ordinary UF2 loaders do not accept SUF2 packages.
 
 ## Validation evidence and limits
 
-Latest local host checks on 2026-11-30:
+Latest local host checks on 2026-12-02:
 
 | Check | Result and scope |
 | --- | --- |
-| [Python tests](../../host/python/tests/) | 22 tests passed, including CLI routing, strict argument validation, image conversion, packaging and cleanup after output failures |
-| [.NET tests](../../host/dotnet/suf2.Tests/) | 28 tests passed in Release configuration, covering packaging and desktop/CLI launch behavior |
-| [Cross-CLI interoperability check](../../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity checks and 62 package cases passed, including ignored ELF headers, accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
+| [Python tests](../../host/python/tests/) | 28 tests passed, including CLI routing, strict argument validation, image conversion, packaging and cleanup after output failures |
+| [Dashboard checks and tests](../../host/direct/test/) | JavaScript syntax checks passed; all 20 Node tests passed |
+| [.NET tests](../../host/dotnet/suf2.Tests/) | 46 tests passed in Release configuration, covering packaging, manifest signing, key files, ELF/HEX parsing and bounds, normalized-region limits and desktop/CLI launch behavior |
+| [Cross-CLI interoperability check](../../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity and 66 package cases passed, including current wire fields, encryption/decryption, OpenSSL signature verification and overwrite protection |
 
 These are local working-tree results, not a published release or a claim that
 CI passed on the same revision. The commit, exact commands and tool versions

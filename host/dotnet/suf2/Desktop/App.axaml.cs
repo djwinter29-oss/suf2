@@ -2,7 +2,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 
-namespace Suf2;
+namespace Suf2.Desktop;
 
 internal sealed partial class App : Application
 {

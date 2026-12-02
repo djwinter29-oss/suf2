@@ -18,6 +18,9 @@
     <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="suf2.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="../../../LICENSE">
       <Link>LICENSE</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

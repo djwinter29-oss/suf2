@@ -58,9 +58,10 @@ directly as a `file:` URL is not supported.
 
 The dashboard accepts input files up to 16 MiB and includes at most 16 MiB of
 image data, 1,024 regions and 65,536 blocks. These are dashboard limits, not
-format limits. Your receiver must also accept the package's product, family,
-key IDs, addresses and size; a valid signature does not make an image suitable
-for a device.
+format limits. Intel HEX input also permits at most 16,384 separate data ranges
+in record order; contiguous records are combined while parsing. Your receiver
+must also accept the package's product, family, key IDs, addresses and size; a
+valid signature does not make an image suitable for a device.
 See the [specification](../../docs/spec/suf2-specification.md) for the format
 and receiver requirements.
 

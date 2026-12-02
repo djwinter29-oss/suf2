@@ -15,6 +15,20 @@ not fetch scripts or assets from the network. For CLI commands, supported
 inputs, signing and encryption, see the shared
 [CLI user guide](../command-line-guide.md).
 
+## Project layout
+
+The desktop app and CLI remain one executable, organized by folder under `suf2/`:
+
+- `Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
+- `Input/`: BIN, Intel HEX and ELF readers, image normalization and limits.
+- `Output/`: manifest signing, block encoding and the SUF2 package writer.
+- `Keys/`: key generation and signing/master-key file readers.
+- `Desktop/`: the Avalonia app, the local dashboard server and the displayed version.
+
+`Input/`, `Output/` and `Keys/` take plain parameters and do not depend on `Cli/`.
+`suf2/` itself keeps only the entry point and launch-mode selection.
+Tests mirror these folders under `suf2.Tests/`.
+
 ## Build and run
 
 To build from source, run these commands from the repository root with .NET

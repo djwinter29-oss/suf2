@@ -13,7 +13,8 @@ import struct
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from suf2.cli import main, parse
+from suf2.arguments import parse
+from suf2.cli import main
 from suf2.keys import load_master_key
 
 
@@ -32,7 +33,7 @@ class CliTests(unittest.TestCase):
                 cleanup = (patch.object(Path, "unlink", side_effect=OSError("cleanup denied"))
                            if cleanup_fails else nullcontext())
                 error = io.StringIO()
-                with patch("suf2.keys.os.open", side_effect=failing_open), cleanup, \
+                with patch("suf2.keys.generator.os.open", side_effect=failing_open), cleanup, \
                         redirect_stderr(error), redirect_stdout(io.StringIO()) as output:
                     self.assertEqual(main(["keygen", "--output", str(root)]), 1)
                 self.assertEqual(output.getvalue(), "")
@@ -118,6 +119,20 @@ class CliTests(unittest.TestCase):
             self.assertIn("nonempty", invalid.stderr)
             self.assertFalse(output.exists())
             self.assertNotIn("PRIVATE KEY", invalid.stderr)
+
+    def test_io_errors_report_safe_operation_and_reason(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing_input = Path(folder) / "missing firmware.bin"
+            error = io.StringIO()
+            key = Path(__file__).resolve().parents[3] / "secret/signing-private.pem"
+            args = ["pack", "--input", str(missing_input), "--output", str(Path(folder) / "out.suf2"),
+                    "--key", str(key), "--product", "test", "--key-id", "1",
+                    "--family", "7", "--base", "0x1000"]
+            with redirect_stderr(error):
+                self.assertEqual(main(args), 1)
+            self.assertIn("firmware input: ", error.getvalue())
+            self.assertIn(os.strerror(2), error.getvalue())
+            self.assertNotIn(str(missing_input), error.getvalue())
 
     def test_cli_rejects_legacy_options_and_keeps_strict_syntax(self):
         env = dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1] / "src"))

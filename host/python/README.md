@@ -81,6 +81,26 @@ Without installing the package, use `PYTHONPATH` with an already installed
 PYTHONPATH=host/python/src python -m suf2 --help
 ```
 
+## Package structure
+
+The source package is organized by role under `src/suf2/`:
+
+- `arguments.py`, `cli.py`: argument parsing and command orchestration.
+- `input/`: BIN, Intel HEX and ELF readers, plus image normalization and fill (`image.py`).
+- `output/`: manifest signing (`manifest.py`), SUF2 block encoding (`suf2.py`) and
+  the `pack()` entry point (`packer.py`).
+- `keys/`: test-key generation and master-key bundle parsing.
+
+`input/` does not depend on `output/`. Tests live under `tests/` and exercise
+the same package modules.
+
+## Python implementation limits
+
+The Python packer accepts up to 1,024 normalized image regions. Intel HEX input
+may contain up to 16,384 separate data ranges in record order; contiguous
+records are combined while parsing. These are Python implementation limits,
+not SUF2 format limits, and a receiver may accept fewer regions.
+
 ## Checks
 
 Requires Python 3.10+ and an installed `cryptography` dependency. Run from the
