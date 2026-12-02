@@ -46,6 +46,14 @@
             <TextBlock x:Name="EncryptionValue" TextWrapping="Wrap" />
             <TextBlock x:Name="MasterKeyValue" IsVisible="False" />
             <SelectableTextBlock x:Name="RegionsValue" FontFamily="monospace" TextWrapping="Wrap" />
+            <ListBox x:Name="RegionsList" IsVisible="False" MaxHeight="240" FontFamily="monospace"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
             <TextBlock Classes="hint" Text="Original image addresses and gaps are preserved. No private-key or master-key material is included in this information." />
           </StackPanel>
         </Border>

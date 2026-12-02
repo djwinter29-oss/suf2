@@ -11,6 +11,7 @@ namespace Suf2.App.Desktop;
 
 internal sealed partial class PackageDetailsWindow : Window
 {
+    private const int InlineRegionLimit = 8;
     private readonly PackagePreview _preview;
     private bool _isSaving;
 
@@ -38,8 +39,17 @@ internal sealed partial class PackageDetailsWindow : Window
         };
         MasterKeyValue.IsVisible = preview.MasterKeyId.HasValue;
         MasterKeyValue.Text = preview.MasterKeyId is { } id ? $"Master-key ID: {id}" : "";
-        RegionsValue.Text = string.Join(Environment.NewLine, preview.Regions.Select(region =>
-            $"0x{region.Address:X8} - 0x{(ulong)region.Address + (uint)region.Length - 1:X8}  ({region.Length:N0} bytes)"));
+        var regions = preview.Regions.Select(region =>
+            $"0x{region.Address:X8} - 0x{(ulong)region.Address + (uint)region.Length - 1:X8}  ({region.Length:N0} bytes)")
+            .ToArray();
+        if (regions.Length <= InlineRegionLimit)
+            RegionsValue.Text = string.Join(Environment.NewLine, regions);
+        else
+        {
+            RegionsValue.IsVisible = false;
+            RegionsList.ItemsSource = regions;
+            RegionsList.IsVisible = true;
+        }
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -54,10 +64,12 @@ internal sealed partial class PackageDetailsWindow : Window
 
     private void Close_Click(object? sender, RoutedEventArgs e) => Close();
 
-    private async void SaveAs_Click(object? sender, RoutedEventArgs e) =>
+    private async void SaveAs_Click(object? sender, RoutedEventArgs e)
+    {
+        IStorageFile? file = null;
         await RunSaveOperationAsync(async write =>
         {
-            using var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
                 Title = "Save signed SUF2 package",
                 SuggestedFileName = _preview.SuggestedFileName,
@@ -68,13 +80,15 @@ internal sealed partial class PackageDetailsWindow : Window
             if (file is not null)
                 await write(file.TryGetLocalPath()
                     ?? throw new IOException("The selected item has no local file-system path."));
-        });
+        }, () => file?.Dispose());
+    }
 
     internal Task SavePackageAsync(string path) =>
         RunSaveOperationAsync(write => write(path));
 
-    // The callback keeps the selected storage item alive until writing and cleanup finish.
-    internal async Task RunSaveOperationAsync(Func<Func<string, Task>, Task> chooseAndSave)
+    // Selection cleanup shares the busy scope without replacing the write outcome.
+    internal async Task RunSaveOperationAsync(Func<Func<string, Task>, Task> chooseAndSave,
+        Action? releaseSelection = null)
     {
         ArgumentNullException.ThrowIfNull(chooseAndSave);
         if (_isSaving)
@@ -105,9 +119,20 @@ internal sealed partial class PackageDetailsWindow : Window
         }
         finally
         {
-            _isSaving = false;
-            SaveButton.IsEnabled = true;
-            CloseButton.IsEnabled = true;
+            try
+            {
+                releaseSelection?.Invoke();
+            }
+            catch (Exception error) when (OperationErrors.IsPickerError(error))
+            {
+                Status.Text += $"{Environment.NewLine}File-picker cleanup failed: {OperationErrors.Message(error)}";
+            }
+            finally
+            {
+                _isSaving = false;
+                SaveButton.IsEnabled = true;
+                CloseButton.IsEnabled = true;
+            }
         }
     }
 

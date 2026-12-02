@@ -217,6 +217,11 @@ opens, and close it normally. Record the tested artifact and result with the
 release rehearsal. This checks desktop startup only; it is not evidence of
 SUF2 conformance or hardware behavior.
 
+Also exercise the native Open/Save dialogs on each supported operating system:
+local-file selection, cancellation, existing-output rejection and permission
+failures. Headless UI tests and the Windows startup smoke check do not
+establish native-dialog behavior. Record these results with the rehearsal.
+
 To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a
 development prerelease, and published versions can never be reused or deleted.

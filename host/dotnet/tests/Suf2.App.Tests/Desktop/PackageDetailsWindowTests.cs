@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
+using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Suf2.App.Desktop;
 using Xunit;
 using static Suf2.App.Tests.Desktop.PackagePreviewFixture;
@@ -17,6 +21,114 @@ public sealed class PackageDetailsWindowTests : IDisposable
         HeadlessUnitTestSession.StartNew(typeof(DesktopTestApplication));
 
     public void Dispose() => _session.Dispose();
+
+    [Theory]
+    [InlineData(9)]
+    [InlineData(1024)]
+    public Task Large_region_map_only_realizes_visible_rows_and_can_scroll_to_the_last_region(int count) =>
+        _session.Dispatch(() =>
+        {
+            var regions = Enumerable.Range(0, count)
+                .Select(index => new FirmwareRegion((uint)(0x1000 + index * 16), new byte[] { 42 })).ToArray();
+            var window = new PackageDetailsWindow(Preview(regions));
+            window.Show();
+            try
+            {
+                var list = window.RegionsList;
+                Assert.True(list.IsVisible);
+                Assert.False(window.RegionsValue.IsVisible);
+                list.BringIntoView();
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.Equal(regions.Length, list.Items.Count);
+                Assert.Equal("0x00001000 - 0x00001000  (1 bytes)", list.Items[0]);
+                Assert.InRange(list.GetRealizedContainers().Count(), 1, 40);
+
+                list.ScrollIntoView(regions.Length - 1);
+                window.UpdateLayout();
+                Dispatcher.UIThread.RunJobs();
+
+                var last = Assert.IsType<ListBoxItem>(list.ContainerFromIndex(regions.Length - 1));
+                var text = Assert.Single(last.GetVisualDescendants().OfType<SelectableTextBlock>());
+                Assert.Equal($"0x{regions[^1].Address:X8} - 0x{regions[^1].Address:X8}  (1 bytes)", text.Text);
+                Assert.InRange(list.GetRealizedContainers().Count(), 1, 40);
+                Assert.True(window.SaveButton.IsEnabled);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None);
+
+    private static Task SaveCompletion(PackageDetailsWindow window)
+    {
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.SaveButton.PropertyChanged += OnEnabled;
+        return completed.Task;
+
+        void OnEnabled(object? sender, AvaloniaPropertyChangedEventArgs change)
+        {
+            if (change.Property != Control.IsEnabledProperty || !window.SaveButton.IsEnabled)
+                return;
+            window.SaveButton.PropertyChanged -= OnEnabled;
+            completed.TrySetResult();
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public Task Save_button_preserves_the_write_outcome_when_storage_cleanup_fails(
+        bool nativeError, bool writeFails) => _session.Dispatch(async () =>
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var preview = Preview();
+        var window = new PackageDetailsWindow(preview);
+        var path = Path.Combine(directory.FullName, "selected.suf2");
+        var protectedDuringDisposal = false;
+        var file = new TestStorageFile(new Uri(path))
+        {
+            OnDispose = () =>
+            {
+                protectedDuringDisposal = !window.SaveButton.IsEnabled && !window.CloseButton.IsEnabled;
+                if (nativeError)
+                    throw new COMException("Test storage cleanup failure.");
+                throw new IOException("Test storage cleanup failure.");
+            }
+        };
+        window.Show();
+        try
+        {
+            if (writeFails)
+                File.WriteAllBytes(path, [99]);
+            Assert.IsType<TestStorageProvider>(window.StorageProvider).Save =
+                _ => Task.FromResult<IStorageFile?>(file);
+            var completed = SaveCompletion(window);
+
+            window.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await completed.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.Equal(writeFails ? [99] : preview.Package.Data.ToArray(), File.ReadAllBytes(path));
+            Assert.True(file.IsDisposed);
+            Assert.True(protectedDuringDisposal);
+            Assert.StartsWith(writeFails ? "Package was not saved:" : $"Saved to {path}", window.Status.Text);
+            Assert.Contains("File-picker cleanup failed: Test storage cleanup failure.", window.Status.Text);
+            Assert.DoesNotContain("Test storage cleanup failure.", window.Status.Text!.Split('\n')[0]);
+            if (!writeFails)
+                Assert.DoesNotContain("Package was not saved", window.Status.Text);
+            Assert.True(window.SaveButton.IsEnabled);
+            Assert.True(window.CloseButton.IsEnabled);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(recursive: true);
+        }
+        return true;
+    }, CancellationToken.None);
 
     [Fact]
     public Task Save_button_keeps_the_storage_item_alive_until_the_exact_package_is_written() =>
@@ -134,6 +246,8 @@ public sealed class PackageDetailsWindowTests : IDisposable
                 Assert.Equal("1970-01-01 00:00:42 UTC", window.TimestampValue.Text);
                 Assert.Contains("5 image bytes", window.SizeValue.Text);
                 Assert.Contains("2 region(s)", window.SizeValue.Text);
+                Assert.True(window.RegionsValue.IsVisible);
+                Assert.False(window.RegionsList.IsVisible);
                 Assert.Contains("0x00001000 - 0x00001001", window.RegionsValue.Text);
                 Assert.Contains("0x00002000 - 0x00002002", window.RegionsValue.Text);
                 Assert.Equal(encryption != Suf2EncryptionMode.None, window.MasterKeyValue.IsVisible);
@@ -181,40 +295,35 @@ public sealed class PackageDetailsWindowTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task Pending_picker_blocks_closing_and_concurrent_saves_until_selection_or_cancellation(bool cancel) =>
+    public Task Pending_save_button_picker_blocks_closing_until_selection_or_cancellation(bool cancel) =>
         _session.Dispatch(async () =>
         {
             var directory = Directory.CreateTempSubdirectory();
-            var selected = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var selected = new TaskCompletionSource<IStorageFile?>(TaskCreationOptions.RunContinuationsAsynchronously);
             var preview = Preview();
             var window = new PackageDetailsWindow(preview);
             window.Show();
             var originalStatus = window.Status.Text;
             var path = Path.Combine(directory.FullName, "selected.suf2");
+            var file = new TestStorageFile(new Uri(path));
+            var pickerCalls = 0;
             try
             {
-                var released = false;
-                var pending = window.RunSaveOperationAsync(async write =>
+                Assert.IsType<TestStorageProvider>(window.StorageProvider).Save = _ =>
                 {
-                    try
-                    {
-                        var selection = await selected.Task;
-                        if (selection is not null)
-                            await write(selection);
-                    }
-                    finally
-                    {
-                        Assert.False(window.SaveButton.IsEnabled);
-                        Assert.False(window.CloseButton.IsEnabled);
-                        released = true;
-                    }
-                });
+                    pickerCalls++;
+                    return selected.Task;
+                };
+                var completed = SaveCompletion(window);
+                window.SaveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 try
                 {
+                    Assert.Equal(1, pickerCalls);
+                    Assert.False(completed.IsCompleted);
                     Assert.False(window.SaveButton.IsEnabled);
                     Assert.False(window.CloseButton.IsEnabled);
                     window.Close();
-                    Assert.False(released);
+                    Assert.False(file.IsDisposed);
                     Assert.True(window.IsVisible);
                     Assert.Contains("Finish or cancel", window.Status.Text);
                     await Assert.ThrowsAsync<InvalidOperationException>(() => window.SavePackageAsync(path));
@@ -222,11 +331,11 @@ public sealed class PackageDetailsWindowTests : IDisposable
                 }
                 finally
                 {
-                    selected.TrySetResult(cancel ? null : path);
-                    await pending;
+                    selected.TrySetResult(cancel ? null : file);
+                    await completed.WaitAsync(TimeSpan.FromSeconds(10));
                 }
                 window.Close();
-                Assert.True(released);
+                Assert.Equal(!cancel, file.IsDisposed);
                 Assert.False(window.IsVisible);
                 Assert.True(window.SaveButton.IsEnabled);
                 Assert.True(window.CloseButton.IsEnabled);
