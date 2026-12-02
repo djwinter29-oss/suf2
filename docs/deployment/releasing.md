@@ -43,7 +43,9 @@ reusable workflows.
 - Dashboard source syntax checks and Node tests, plus staging regressions that
   preserve unrelated output contents and verify the staged project license.
 - Python and .NET CLI checks on Linux, macOS and Windows, plus focused tests
-  for the Avalonia app's launch modes and local dashboard server.
+  for the Avalonia app's launch modes and local dashboard server. These tests
+  do not start the native desktop WebView; the release rehearsal includes a
+  manual desktop launch check below.
 - Dashboard tests on Linux and macOS. The Avalonia UI embeds these same
   dashboard assets. The independent .NET and Python CLIs target the same
   current profile; self-checks compare conversion and signed fields, decrypt
@@ -208,6 +210,15 @@ Run **Release** by hand from the Actions tab and give it a valid release tag.
 It builds and uploads every file as a workflow artifact, but it
 creates no tag and no release. **Publish .NET app** can also be run on its
 own the same way.
+
+Before publishing a .NET release, extract and launch the staged app archive on
+each supported target (Linux x64, Windows x64 and macOS Apple silicon). Start
+the executable with no arguments, confirm the dashboard renders in the native
+window, and close it normally. Check for platform WebView/COM startup errors;
+Windows requires the WebView2 Runtime, and Linux requires one of the WebKit
+runtimes listed in the [.NET setup guide](../../host/dotnet/README.md). Record
+the tested artifact and result with the release rehearsal. This checks desktop
+startup only; it is not evidence of SUF2 conformance or hardware behavior.
 
 To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a

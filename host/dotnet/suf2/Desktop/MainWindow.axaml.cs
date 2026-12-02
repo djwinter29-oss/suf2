@@ -8,13 +8,13 @@ namespace Suf2.Desktop;
 
 internal sealed partial class MainWindow : Window
 {
-    private readonly LocalDashboardServer _dashboardServer;
+    private readonly DashboardHttpServer _dashboardServer;
 
     public MainWindow()
     {
         InitializeComponent();
         Title = $"SUF2 {AppVersion.Display}";
-        _dashboardServer = new LocalDashboardServer(Path.Combine(AppContext.BaseDirectory, "web"));
+        _dashboardServer = new DashboardHttpServer(Path.Combine(AppContext.BaseDirectory, "web"));
         var webView = this.FindControl<NativeWebView>("DashboardWebView")
             ?? throw new InvalidOperationException("The dashboard WebView is missing from the main window.");
         webView.Source = _dashboardServer.Start();

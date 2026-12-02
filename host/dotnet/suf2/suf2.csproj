@@ -18,7 +18,7 @@
     <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="suf2.Tests" />
+    <InternalsVisibleTo Include="suf2.Host.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../suf2.Core/suf2.Core.csproj" />

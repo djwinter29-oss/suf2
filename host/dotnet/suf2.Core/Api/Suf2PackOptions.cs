@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
 using Suf2.Input.Regions;
-using Suf2.Output;
+using Suf2.Packaging;
 
 namespace Suf2;
 

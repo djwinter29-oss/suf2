@@ -100,7 +100,7 @@ Latest local host checks on 2026-12-02:
 | --- | --- |
 | [Python tests](../../host/python/tests/) | 70 tests passed, including CLI routing, strict argument validation, image conversion, UF2 input, packaging, ELF resource bounds and cleanup after output failures |
 | [Dashboard checks and tests](../../host/direct/test/) | JavaScript syntax checks passed; all 20 Node tests passed |
-| [.NET tests](../../host/dotnet/suf2.Tests/) | 50 tests passed in Release configuration, covering packaging, manifest signing, key files, ELF/HEX/UF2 parsing and bounds, normalized-region limits and desktop/CLI launch behavior |
+| [.NET tests](../../host/dotnet/suf2.Core.Tests/), [host tests](../../host/dotnet/suf2.Host.Tests/) and [public API tests](../../host/dotnet/suf2.Api.Tests/) | 72 tests passed in Release configuration, covering packaging, manifest signing, key files, ELF/HEX/UF2 parsing and bounds, normalized-region limits, CLI behavior, public API and desktop hosting |
 | [Cross-CLI interoperability check](../../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity and 75 package cases passed, including current wire fields, encryption/decryption, OpenSSL signature verification and overwrite protection |
 
 These are local working-tree results, not a published release or a claim that

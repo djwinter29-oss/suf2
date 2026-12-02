@@ -10,6 +10,6 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="suf2" />
-    <InternalsVisibleTo Include="suf2.Tests" />
+    <InternalsVisibleTo Include="suf2.Core.Tests" />
   </ItemGroup>
 </Project>

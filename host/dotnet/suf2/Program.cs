@@ -30,6 +30,7 @@ internal static class LaunchMode
 
 internal static class Program
 {
+    [STAThread]
     private static int Main(string[] args)
     {
         var launch = LaunchMode.Resolve(args);

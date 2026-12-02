@@ -22,7 +22,7 @@ isolated in `suf2.Core/`; the app-specific code is organized under `suf2/`:
 - `suf2.Core/Input/Formats/`: BIN, Intel HEX, ELF and UF2 readers.
 - `suf2.Core/Input/Regions/`: shared image regions, normalization, gap filling and limits.
 - `suf2.Core/Keys/`: signing/master-key file readers.
-- `suf2.Core/Output/`: manifest signing, block encoding and the SUF2 package writer.
+- `suf2.Core/Packaging/`: manifest signing, block encoding and the SUF2 package writer.
 - `suf2.Core/Format/`: ordinary UF2 and SUF2 block framing constants.
 - `suf2.Core/Api/`: documented public image, key and packing API.
 - `suf2/Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
@@ -30,10 +30,10 @@ isolated in `suf2.Core/`; the app-specific code is organized under `suf2/`:
 - `suf2/Desktop/`: the Avalonia app and displayed version.
 - `suf2/Desktop/Hosting/`: local dashboard asset resolution and HTTP serving.
 
-The core project has no Avalonia dependency. The app references it, while
-`suf2.Tests/` tests core internals and app-specific CLI/desktop behavior.
-`suf2.Api.Tests/` references only the public core project to exercise its
-consumer-facing API boundary.
+The core project has no Avalonia dependency. The app references it.
+`suf2.Core.Tests/` tests core internals, `suf2.Host.Tests/` tests CLI and
+desktop behavior, and `suf2.Api.Tests/` references only the public core
+project to exercise its consumer-facing API boundary.
 `Suf2.Core` exposes an initial typed API for reading images, loading keys,
 packing to a caller-owned stream or returning package bytes, and writing to a
 new exclusive file. The stream API leaves stream ownership and flushing to its
