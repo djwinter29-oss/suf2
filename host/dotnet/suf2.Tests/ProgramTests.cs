@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Suf2.Tests;
 
-public sealed class LaunchModeTests
+public sealed class ProgramTests
 {
     [Fact]
     public void No_arguments_start_the_dashboard()

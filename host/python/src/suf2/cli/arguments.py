@@ -1,4 +1,4 @@
-from .output.manifest import text_field
+from ..output.manifest import text_field
 
 ADDRESS_LIMIT = 1 << 32
 HEX_DIGITS = "0123456789abcdefABCDEF"

@@ -1,0 +1,40 @@
+import unittest
+
+from suf2.input.image import assemble
+
+class ImageTests(unittest.TestCase):
+    def test_sparse_is_preserved_and_filling_requires_explicit_range_and_byte(self):
+        segments = [(0x1000, b"ab"), (0x1004, b"c")]
+        self.assertEqual(assemble(segments, 0x1000), segments)
+        self.assertEqual(assemble(segments, 0x1000, 0x1006, 255),
+                         [(0x1000, b"ab\xff\xffc\xff")])
+        with self.assertRaisesRegex(ValueError, "both"):
+            assemble(segments, 0x1000, 0x1006)
+
+    def test_adjacent_segments_merge_without_allocating_sparse_address_span(self):
+        self.assertEqual(assemble([(0xFFFFFFFF, b"z"), (1, b"b"), (0, b"a")], 0),
+                         [(0, b"ab"), (0xFFFFFFFF, b"z")])
+        with self.assertRaisesRegex(ValueError, "16 MiB"):
+            assemble([(0, b"a"), (0xFFFFFFFF, b"z")], 0, 0x100000000, 255)
+        with self.assertRaisesRegex(ValueError, "16 MiB"):
+            assemble([(0, bytes(16 * 1024 * 1024 + 1))], 0)
+
+    def test_overlap_out_of_range_and_wrong_base(self):
+        for segments, base, end in (
+            ([(5, b"ab"), (6, b"c")], 5, None),
+            ([(0xFFFFFFFF, b"ab")], 0xFFFFFFFF, None),
+            ([(5, b"a")], 4, None),
+            ([(5, b"abc")], 5, 7),
+        ):
+            with self.assertRaises(ValueError):
+                assemble(segments, base, end, 0 if end else None)
+
+    def test_normalize_enforces_region_limit(self):
+        regions = [(index * 2, b"x") for index in range(1_025)]
+        with self.assertRaisesRegex(ValueError, "1,024-region limit"):
+            assemble(regions, 0)
+
+
+
+if __name__ == "__main__":
+    unittest.main()

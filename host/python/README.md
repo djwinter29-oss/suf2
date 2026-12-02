@@ -85,14 +85,15 @@ PYTHONPATH=host/python/src python -m suf2 --help
 
 The source package is organized by role under `src/suf2/`:
 
-- `arguments.py`, `cli.py`: argument parsing and command orchestration.
+- `cli/`: argument parsing (`arguments.py`) and command orchestration (`runner.py`).
 - `input/`: BIN, Intel HEX and ELF readers, plus image normalization and fill (`image.py`).
 - `output/`: manifest signing (`manifest.py`), SUF2 block encoding (`suf2.py`) and
   the `pack()` entry point (`packer.py`).
 - `keys/`: test-key generation and master-key bundle parsing.
 
-`input/` does not depend on `output/`. Tests live under `tests/` and exercise
-the same package modules.
+`input/` does not depend on `output/`. Tests live under `tests/` in
+the same `cli/`, `input/`, `output/` and `keys/` folders, with shared helpers in
+`tests/support.py`.
 
 ## Python implementation limits
 

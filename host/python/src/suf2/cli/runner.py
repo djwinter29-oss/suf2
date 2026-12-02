@@ -2,9 +2,9 @@ import sys
 from pathlib import Path
 
 from .arguments import HELP, parse
-from .input.image import load
-from .keys import generate_keys, load_master_key
-from .output.packer import pack
+from ..input.image import load
+from ..keys import generate_keys, load_master_key
+from ..output.packer import pack
 
 
 def keygen(args: list[str]) -> None:
