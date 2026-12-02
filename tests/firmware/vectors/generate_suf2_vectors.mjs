@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { createHash, createPublicKey, webcrypto } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { packSigned } from "../../../host/direct/web/js/core/packer.js";
+import { packSigned } from "../../../host/direct/web/core/output/index.js";
 
 globalThis.crypto ??= webcrypto;
 const repo = new URL("../../../", import.meta.url);

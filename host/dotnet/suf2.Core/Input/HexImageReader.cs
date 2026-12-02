@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+using System.Buffers.Binary;
+using System.Text;
+
+namespace Suf2.Input;
+
+internal static class HexImageReader
+{
+    private static readonly IComparer<HexSegmentBuilder> SegmentAddressComparer =
+        Comparer<HexSegmentBuilder>.Create((left, right) => left.Address.CompareTo(right.Address));
+
+    internal static List<ImageSegment> Read(string path)
+    {
+        var segments = new List<HexSegmentBuilder>();
+        var sortedCount = 0;
+        ulong upper = 0;
+        var segmented = false;
+        var eof = false;
+        var loaded = 0;
+        var startSegmentSeen = false;
+        var startLinearSeen = false;
+        using var file = File.OpenRead(path);
+        if (file.Length > ImageBounds.MaxImageSize)
+            throw new ArgumentException("Input file exceeds 16 MiB.");
+        using var reader = new StreamReader(file, Encoding.ASCII, false);
+        // A HEX record has at most 521 characters. Bound each line before decoding.
+        var lines = new BoundedHexLineReader(reader);
+        while (lines.ReadLine() is { } line)
+        {
+            line = line.Trim();
+            if (line.Length == 0)
+                continue;
+            if (eof)
+                throw new ArgumentException("Intel HEX contains records after EOF.");
+            if (line[0] != ':' || line.Length < 11 || line.Length % 2 != 1 ||
+                !IsHex(line.AsSpan(1)))
+                throw new ArgumentException("Invalid Intel HEX record.");
+            var record = Convert.FromHexString(line.AsSpan(1));
+            if (record.Length != record[0] + 5 || record.Sum(b => (int)b) % 256 != 0)
+                throw new ArgumentException("Intel HEX length or checksum is invalid.");
+            var count = record[0];
+            var address = BinaryPrimitives.ReadUInt16BigEndian(record.AsSpan(1, 2));
+            var type = record[3];
+            var data = record.AsSpan(4, count);
+            if (type != 0 && address != 0)
+                throw new ArgumentException("Intel HEX control record address must be zero.");
+            switch (type)
+            {
+                case 0:
+                    var physical = upper + address;
+                    var leading = segmented ? Math.Min(count, 0x10000 - address) : count;
+                    if (physical + (ulong)leading > ImageBounds.AddressLimit)
+                        throw new ArgumentException("Intel HEX data overflows 32 bits.");
+                    loaded = checked(loaded + count);
+                    if (loaded > ImageBounds.MaxImageSize)
+                        throw new ArgumentException("Loaded image exceeds 16 MiB.");
+                    if (leading != 0)
+                        AppendHexSegment(segments, ref sortedCount, physical, data[..leading]);
+                    if (leading < count)
+                        AppendHexSegment(segments, ref sortedCount, upper, data[leading..]);
+                    break;
+                case 1 when count == 0:
+                    eof = true;
+                    break;
+                case 2 when count == 2:
+                    upper = (ulong)BinaryPrimitives.ReadUInt16BigEndian(data) << 4;
+                    segmented = true;
+                    break;
+                case 4 when count == 2:
+                    upper = (ulong)BinaryPrimitives.ReadUInt16BigEndian(data) << 16;
+                    segmented = false;
+                    break;
+                // Start-address records are entry points, not image mapping bases.
+                case 3 when count == 4:
+                    if (startSegmentSeen)
+                        throw new ArgumentException("Duplicate Intel HEX type 3 entry-point record.");
+                    startSegmentSeen = true;
+                    break;
+                case 5 when count == 4:
+                    if (startLinearSeen)
+                        throw new ArgumentException("Duplicate Intel HEX type 5 entry-point record.");
+                    startLinearSeen = true;
+                    break;
+                default:
+                    throw new ArgumentException("Unsupported Intel HEX type or invalid record length.");
+            }
+        }
+        if (!eof)
+            throw new ArgumentException("Intel HEX EOF record is required.");
+        Compact(segments, ref sortedCount);
+        return segments.Select(segment => segment.Build()).ToList();
+    }
+
+    private static void AppendHexSegment(
+        List<HexSegmentBuilder> segments, ref int sortedCount, ulong address, ReadOnlySpan<byte> data)
+    {
+        if (data.IsEmpty)
+            return;
+        if (segments.Count != 0 && address == segments[^1].End)
+        {
+            segments[^1].Append(data);
+            return;
+        }
+        if (segments.Count >= ImageBounds.MaxHexSegments)
+        {
+            Compact(segments, ref sortedCount);
+            if (segments.Count > ImageBounds.MaxRegions)
+                throw new ArgumentException(
+                    $"Intel HEX exceeds the .NET limit of {ImageBounds.MaxRegions:N0} separate data ranges.");
+        }
+        segments.Add(new HexSegmentBuilder(address, data));
+    }
+
+    private static void Compact(List<HexSegmentBuilder> segments, ref int sortedCount)
+    {
+        var count = segments.Count;
+        if (sortedCount == count)
+            return;
+        segments.Sort(sortedCount, count - sortedCount, SegmentAddressComparer);
+        var merged = new List<HexSegmentBuilder>(count);
+        var prefix = 0;
+        var batch = sortedCount;
+        while (prefix < sortedCount || batch < count)
+        {
+            HexSegmentBuilder segment;
+            if (batch == count || prefix < sortedCount &&
+                segments[prefix].Address <= segments[batch].Address)
+                segment = segments[prefix++];
+            else
+                segment = segments[batch++];
+            if (merged.Count != 0 && merged[^1].End == segment.Address)
+                merged[^1].Append(segment.Data);
+            else
+                merged.Add(segment);
+        }
+        segments.Clear();
+        segments.AddRange(merged);
+        sortedCount = segments.Count;
+    }
+
+    private sealed class BoundedHexLineReader(StreamReader reader)
+    {
+        private const int MaxLineLength = 1024;
+        private readonly char[] _buffer = new char[4096];
+        private int _offset;
+        private int _count;
+
+        internal string? ReadLine()
+        {
+            var line = new StringBuilder(128);
+            while (true)
+            {
+                if (_offset == _count)
+                {
+                    _count = reader.Read(_buffer, 0, _buffer.Length);
+                    _offset = 0;
+                    if (_count == 0)
+                        return line.Length == 0 ? null : line.ToString();
+                }
+
+                var start = _offset;
+                while (_offset < _count && _buffer[_offset] != '\n')
+                    _offset++;
+                var length = _offset - start;
+                if (line.Length + length > MaxLineLength)
+                    throw new ArgumentException("Intel HEX line is too long.");
+                line.Append(_buffer, start, length);
+                if (_offset < _count)
+                {
+                    _offset++;
+                    return line.ToString();
+                }
+            }
+        }
+    }
+
+    private static bool IsHex(ReadOnlySpan<char> value)
+    {
+        foreach (var character in value)
+            if (character is not (>= '0' and <= '9' or >= 'A' and <= 'F' or >= 'a' and <= 'f'))
+                return false;
+        return true;
+    }
+}

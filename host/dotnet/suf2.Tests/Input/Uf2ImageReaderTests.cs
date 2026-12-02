@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
 using Suf2.Input;
 using Xunit;
@@ -28,7 +30,7 @@ public sealed class Uf2ImageReaderTests
         var parsed = Assert.Single(segments);
         Assert.Equal(0x1000UL, parsed.Address);
         Assert.Equal(8, parsed.Data.Length);
-        var regions = ImageReader.Normalize(segments);
+        var regions = ImageRegionNormalizer.Normalize(segments);
         var region = Assert.Single(regions);
         Assert.Equal(0x1000UL, region.Address);
         Assert.Equal(8, region.Data.Length);
@@ -77,6 +79,6 @@ public sealed class Uf2ImageReaderTests
     {
         var segments = Uf2ImageReader.Parse(File(
             Block(0, [1, 2, 3, 4, 5, 6, 7, 8], 0, 2), Block(4, [1, 2, 3, 4], 1, 2)));
-        Assert.Throws<ArgumentException>(() => ImageReader.Normalize(segments));
+        Assert.Throws<ArgumentException>(() => ImageRegionNormalizer.Normalize(segments));
     }
 }

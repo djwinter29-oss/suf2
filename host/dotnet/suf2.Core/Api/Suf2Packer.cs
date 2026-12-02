@@ -1,5 +1,6 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
-using Suf2.Input;
 using Suf2.Output;
 
 namespace Suf2;
@@ -7,9 +8,6 @@ namespace Suf2;
 /// <summary>Creates authenticated SUF2 packages from address-preserving firmware regions.</summary>
 public static class Suf2Packer
 {
-    private sealed record PackRequest(
-        List<Segment> Image, ManifestMetadata Metadata, PackageSettings Settings, byte[]? MasterKey);
-
     /// <summary>Builds a complete package in memory.</summary>
     /// <param name="options">Package metadata, image, signing key, and optional encryption settings.</param>
     /// <returns>The complete package bytes.</returns>
@@ -18,9 +16,13 @@ public static class Suf2Packer
     /// <exception cref="CryptographicException">Signing or encryption fails.</exception>
     public static byte[] Pack(Suf2PackOptions options)
     {
-        using var output = new MemoryStream();
-        WriteTo(output, options);
-        return output.ToArray();
+        var request = Prepare(options);
+        var result = new byte[PackageWriter.GetPackageLength(request.Image)];
+        using var output = new MemoryStream(result);
+        PackageWriter.WriteTo(output, request);
+        if (output.Position != result.Length)
+            throw new InvalidOperationException("Package writer produced an unexpected output length.");
+        return result;
     }
 
     /// <summary>Writes a package at the stream's current position without taking ownership of the stream.</summary>
@@ -35,16 +37,7 @@ public static class Suf2Packer
         ArgumentNullException.ThrowIfNull(output);
         if (!output.CanWrite)
             throw new ArgumentException("Output stream must be writable.", nameof(output));
-        var request = Prepare(options);
-        try
-        {
-            PackageBuilder.WriteTo(output, request.Image, request.Metadata, request.Settings,
-                options.SigningKey, request.MasterKey);
-        }
-        finally
-        {
-            ClearMasterKey(request.MasterKey);
-        }
+        PackageWriter.WriteTo(output, Prepare(options));
     }
 
     /// <summary>Writes a complete package to a new file without replacing an existing file.</summary>
@@ -59,38 +52,12 @@ public static class Suf2Packer
     public static void WriteExclusive(string path, Suf2PackOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var request = Prepare(options);
-        try
-        {
-            PackageBuilder.WriteExclusive(path, request.Image, request.Metadata, request.Settings,
-                options.SigningKey, request.MasterKey);
-        }
-        finally
-        {
-            ClearMasterKey(request.MasterKey);
-        }
+        PackageWriter.WriteExclusive(path, Prepare(options));
     }
 
     private static PackRequest Prepare(Suf2PackOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        var segments = new List<Segment>(options.Regions.Count);
-        foreach (var region in options.Regions)
-        {
-            ArgumentNullException.ThrowIfNull(region);
-            segments.Add(new Segment(region.Address, region.Buffer));
-        }
-        var image = ImageReader.Normalize(segments);
-        var masterKey = options.MasterKey?.ToArray();
-        var settings = new PackageSettings(options.FamilyId, options.Encryption, options.MasterKeyId);
-        var metadata = new ManifestMetadata(options.ProductName, options.Creator,
-            options.SigningKeyId, options.Timestamp, options.SecurityVersion, options.FamilyId);
-        return new PackRequest(image, metadata, settings, masterKey);
-    }
-
-    private static void ClearMasterKey(byte[]? key)
-    {
-        if (key is not null)
-            CryptographicOperations.ZeroMemory(key);
+        return options.CreateRequest();
     }
 }

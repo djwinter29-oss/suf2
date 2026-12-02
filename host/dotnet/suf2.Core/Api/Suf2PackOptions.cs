@@ -1,3 +1,7 @@
+using Suf2.Output;
+using Suf2.Input;
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
 
 namespace Suf2;
@@ -52,12 +56,25 @@ public sealed class Suf2PackOptions
     public Suf2EncryptionMode Encryption { get; init; }
 
     /// <summary>
-    /// Gets or initializes the 32-byte master key. The packer copies and clears its working copy;
-    /// the caller remains responsible for protecting and clearing this source array, and must not
-    /// mutate it while a pack operation is running.
+    /// Gets or initializes the master key. The caller owns it and must keep it undisposed until the
+    /// pack operation returns.
     /// </summary>
-    public byte[]? MasterKey { get; init; }
+    public Suf2MasterKey? MasterKey { get; init; }
 
     /// <summary>Gets or initializes the nonzero receiver-provisioned master-key identifier.</summary>
     public uint? MasterKeyId { get; init; }
+
+    internal PackRequest CreateRequest()
+    {
+        var segments = new List<ImageSegment>(Regions.Count);
+        foreach (var region in Regions)
+        {
+            ArgumentNullException.ThrowIfNull(region);
+            segments.Add(new ImageSegment(region.Address, region.Buffer));
+        }
+        var metadata = new ManifestMetadata(ProductName, Creator, SigningKeyId, Timestamp,
+            SecurityVersion, FamilyId);
+        return new PackRequest(ImageRegionNormalizer.Normalize(segments), metadata, SigningKey,
+            Encryption, MasterKeyId, MasterKey?.Buffer);
+    }
 }

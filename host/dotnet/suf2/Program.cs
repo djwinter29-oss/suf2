@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using Avalonia;
 using Suf2.Cli;
 using Suf2.Desktop;

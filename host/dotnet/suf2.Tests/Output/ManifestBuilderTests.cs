@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
 using Suf2.Input;
 using Suf2.Output;
@@ -10,7 +12,7 @@ public sealed class ManifestBuilderTests
     [Fact]
     public void Manifest_is_signed_with_a_low_s_signature_and_rejects_bad_metadata()
     {
-        var regions = ImageReader.Normalize([new Segment(0, [1, 2, 3])]);
+        var regions = ImageRegionNormalizer.Normalize([new ImageSegment(0, [1, 2, 3])]);
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var options = PackageTestOptions.Parse();
         var metadata = new ManifestMetadata(options.Product, options.Creator, options.KeyId,

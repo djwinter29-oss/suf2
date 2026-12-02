@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import {
-  MAX_BYTES, normalizeSegments, parseAddress, parseElf, parseFill, parseFirmware, parseFirmwareImage,
-  parseFirmwareSegments, parseIntelHex, parseUf2
-} from "../web/js/core/input.js";
+  MAX_BYTES, detectFormat, normalizeSegments, parseAddress, parseElf, parseFill, parseFirmware,
+  parseFirmwareImage, parseFirmwareSegments, parseIntelHex, parseUf2
+} from "../web/core/input/index.js";
+import { parseMasterKey, validateSigningKeyPem } from "../web/core/keys/index.js";
 import {
-  hex, packSigned, parseCreator, parseIdentifier, parseMasterKey, parseProductName, parseTimestamp,
-  validateSigningKeyPem
-} from "../web/js/core/packer.js";
-import { DEMO_PRIVATE_KEY_PEM, DEMO_MASTER_KEY_PEM } from "../web/js/ui/demo-key.js";
+  hex, packSigned, parseCreator, parseIdentifier, parseProductName, parseTimestamp
+} from "../web/core/output/index.js";
+import { DEMO_PRIVATE_KEY_PEM, DEMO_MASTER_KEY_PEM } from "../web/ui/demo-key.js";
 
 const encoder = new TextEncoder();
 const FAMILY = 0x12345678;
@@ -672,7 +672,7 @@ test("dashboard presents package details before firmware", async () => {
 
 test("dashboard puts persistent field guidance in accessible help popovers", async () => {
   const markup = await readFile(new URL("../web/index.html", import.meta.url), "utf8");
-  const styles = await readFile(new URL("../web/css/styles.css", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../web/ui/styles.css", import.meta.url), "utf8");
   const popovers = [...markup.matchAll(/<details class="field-help[^"]*">([\s\S]*?)<\/details>/g)];
   assert.ok(popovers.length >= 14);
   for (const [, popover] of popovers) {
@@ -751,7 +751,7 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   Object.defineProperty(globalThis, "URL", {
     configurable: true, value: { createObjectURL: blob => { lastBlob = blob; return "blob:test"; }, revokeObjectURL() {} }
   });
-  await import("../web/js/ui/app.js?dom-test");
+  await import("../web/ui/app.js?dom-test");
   element("signing-key-source-file").checked = true;
   element("master-key-source-file").checked = true;
   Object.defineProperty(form, "elements", { get: () => [...controls.values()] });
@@ -920,4 +920,12 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   assert.equal(element("encryption-id").textContent, "1");
   assert.equal(element("encrypted-blocks").textContent, "3");
   assert.match(element("result-help").textContent, /public and does not protect firmware/);
+});
+
+test("detectFormat maps firmware file extensions and rejects others", () => {
+  assert.equal(detectFormat("app.BIN"), "bin");
+  assert.equal(detectFormat("app.ihex"), "hex");
+  assert.equal(detectFormat("app.axf"), "elf");
+  assert.equal(detectFormat("app.uf2"), "uf2");
+  assert.throws(() => detectFormat("app.txt"), /\.bin, \.hex/);
 });

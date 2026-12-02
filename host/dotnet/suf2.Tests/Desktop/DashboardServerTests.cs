@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Net;
 using Suf2.Desktop;
 using Xunit;
@@ -55,6 +57,29 @@ public sealed class DashboardServerTests
         }
         finally
         {
+            Directory.Delete(webRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Async_disposal_waits_for_server_and_is_idempotent()
+    {
+        var webRoot = Path.Combine(Path.GetTempPath(), $"suf2-web-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(webRoot);
+        await File.WriteAllTextAsync(Path.Combine(webRoot, "index.html"), "ok");
+        var server = new DashboardServer(webRoot);
+        var address = server.Start();
+
+        try
+        {
+            await server.DisposeAsync();
+            await server.DisposeAsync();
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            await Assert.ThrowsAnyAsync<HttpRequestException>(() => client.GetAsync(address));
+        }
+        finally
+        {
+            server.Dispose();
             Directory.Delete(webRoot, recursive: true);
         }
     }

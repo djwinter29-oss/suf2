@@ -19,7 +19,7 @@ inputs, signing and encryption, see the shared
 The desktop app and CLI remain one executable. Reusable implementation code is
 isolated in `suf2.Core/`; the app-specific code is organized under `suf2/`:
 
-- `suf2.Core/Input/`: BIN, Intel HEX, ELF and UF2 readers, image normalization and limits.
+- `suf2.Core/Input/`: BIN, Intel HEX, ELF and UF2 readers, shared region normalization and limits.
 - `suf2.Core/Keys/`: signing/master-key file readers.
 - `suf2.Core/Output/`: manifest signing, block encoding and the SUF2 package writer.
 - `suf2.Core/Format/`: ordinary UF2 and SUF2 block framing constants.
@@ -36,6 +36,9 @@ consumer-facing API boundary.
 packing to a caller-owned stream or returning package bytes, and writing to a
 new exclusive file. The stream API leaves stream ownership and flushing to its
 caller; `WriteExclusive` retains the CLI's no-overwrite behavior.
+`FirmwareImageReader.Load(path)` infers the base address for HEX, ELF and UF2;
+BIN input requires the overload with an explicit base address. Passing a base
+for an addressed image checks that it matches the lowest loaded address.
 
 ```csharp
 using Suf2;
@@ -48,7 +51,10 @@ Suf2Packer.WriteExclusive("firmware.suf2", options);
 ```
 
 The caller owns and must dispose the signing key. If supplying a master key,
-the caller is responsible for clearing its source buffer when no longer needed.
+the caller is responsible for protecting and clearing its source buffer and
+must not mutate it during packing. `FirmwareRegion` copies input bytes; its
+`ReadOnlyMemory<byte>` view should be treated as immutable, though .NET does
+not make the backing array inaccessible to deliberate low-level access.
 
 The desktop/CLI executable and core library are not currently published to
 NuGet. The public API is being kept small and dependency-light with that

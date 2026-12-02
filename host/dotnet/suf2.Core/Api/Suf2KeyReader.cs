@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
 using Suf2.Keys;
 
@@ -20,13 +22,21 @@ public static class Suf2KeyReader
 
     /// <summary>Loads the raw key bytes from a SUF2 AES-256 master-key PEM bundle.</summary>
     /// <param name="path">Path to the master-key PEM file.</param>
-    /// <returns>Master-key bytes. The caller must protect and clear this array when finished.</returns>
+    /// <returns>A master key that the caller must dispose when finished.</returns>
     /// <exception cref="ArgumentException">The bundle is malformed or its key is invalid.</exception>
     /// <exception cref="FormatException">The bundle contains invalid base64.</exception>
     /// <exception cref="IOException">The file cannot be read.</exception>
-    public static byte[] LoadMasterKey(string path)
+    public static Suf2MasterKey LoadMasterKey(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        return MasterKeyReader.Read(path);
+        var bytes = MasterKeyReader.Read(path);
+        try
+        {
+            return new Suf2MasterKey(bytes);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(bytes);
+        }
     }
 }

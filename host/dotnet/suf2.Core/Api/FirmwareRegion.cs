@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using Suf2.Input;
 
 namespace Suf2;
@@ -24,11 +26,14 @@ public sealed class FirmwareRegion
     /// <summary>Gets the first execution address represented by the data.</summary>
     public uint Address { get; }
 
-    /// <summary>Gets the region's data through a read-only memory view.</summary>
+    /// <summary>
+    /// Gets the copied region data through a read-only memory view. Treat the view as immutable;
+    /// read-only memory is an API contract and does not prevent deliberate access to its backing array.
+    /// </summary>
     public ReadOnlyMemory<byte> Data => _data;
 
     internal byte[] Buffer => _data;
 
-    internal static FirmwareRegion FromOwned(Segment segment) =>
+    internal static FirmwareRegion FromOwned(ImageSegment segment) =>
         new(checked((uint)segment.Address), segment.Data);
 }

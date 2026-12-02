@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
-using Suf2;
 using Suf2.Cli.Keygen;
+using Suf2.Cli.Pack;
 
 namespace Suf2.Cli;
 
@@ -8,7 +10,6 @@ internal static class CliRunner
 {
     internal static int Run(string[] args)
     {
-        byte[]? masterKey = null;
         try
         {
             if (args.Length == 0 ||
@@ -25,24 +26,7 @@ internal static class CliRunner
                 Console.WriteLine("Created local key material. Never use it in production.");
                 return 0;
             }
-            var options = Options.Parse(args);
-            var image = FirmwareImageReader.Load(options.Input, options.Base, options.End, options.Fill);
-            using var key = Suf2KeyReader.LoadSigningKey(options.Key);
-            if (options.MasterKey is not null)
-                masterKey = Suf2KeyReader.LoadMasterKey(options.MasterKey);
-            var packOptions = new Suf2PackOptions(image, options.Product, options.KeyId,
-                options.Family, key)
-            {
-                SecurityVersion = options.SecurityVersion,
-                Timestamp = options.Timestamp,
-                Creator = options.Creator,
-                Encryption = options.Encrypt,
-                MasterKey = masterKey,
-                MasterKeyId = options.MasterKeyId
-            };
-            Suf2Packer.WriteExclusive(options.Output, packOptions);
-            Console.WriteLine($"Created signed package: {image.Sum(region => region.Data.Length)} " +
-                $"image bytes in {image.Count} region(s); encryption: {options.Encrypt.ToString().ToLowerInvariant()}.");
+            PackCommand.Run(args);
             return 0;
         }
         catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException
@@ -58,11 +42,6 @@ internal static class CliRunner
                     : ex.Message;
             Console.Error.WriteLine($"Error: {message}");
             return 1;
-        }
-        finally
-        {
-            if (masterKey is not null)
-                CryptographicOperations.ZeroMemory(masterKey);
         }
     }
 }

@@ -30,13 +30,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "host/direct/web"
 PUBLIC = (
     "LICENSE",
-    "index.html",
-    "favicon.svg",
-    "css/styles.css",
-    "js/ui/app.js",
-    "js/ui/demo-key.js",
-    "js/core/input.js",
-    "js/core/packer.js",
+    *sorted(str(path.relative_to(SOURCE)) for path in SOURCE.rglob("*") if path.is_file()),
 )
 GENERATED = ("version.txt",)
 VERSION = re.compile(
@@ -140,7 +134,7 @@ def verify(output: Path, version: str) -> None:
             raise SystemExit(f"{name} differs from {source}")
     for name in files:
         text = (output / name).read_text(encoding="utf-8")
-        if name == "js/ui/demo-key.js":
+        if name == "ui/demo-key.js":
             fixture = (ROOT / "secret/signing-private.pem").read_text(encoding="utf-8").strip()
             master_fixture = (ROOT / "secret/master-key.pem").read_text(encoding="utf-8").strip()
             expected_demo = ("// Intentionally public development fixture. Never use this key for a product.\n"

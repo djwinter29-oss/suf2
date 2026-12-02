@@ -87,14 +87,20 @@ npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
 
-The source-level input and packing APIs are the ES-module facades
-`web/js/core/input.js` and `web/js/core/packer.js`. Input readers and address
-normalization live under `web/js/core/input/`; key parsing lives under
-`web/js/core/keys/`; package metadata, manifest signing, and block encoding
-live under `web/js/core/output/`. Shared region normalization is in
-`web/js/core/regions.js`, resource bounds are in `web/js/core/limits.js`, and
-UF2 and SUF2 frame constants are grouped under `web/js/core/format/`. UI code
-should use the facades rather than depend on these implementation modules.
+Browser sources mirror the Python library layout. `web/index.html` is the
+entry point, and everything UI-related (`app.js`, styles, favicon and the
+public demo keys) lives in `web/ui/`. The UI-free library is under `web/core/`:
+
+- `input/`: file input only, one reader per format (`bin.js`, `intel-hex.js`,
+  `elf.js`, `uf2.js`), plus `detect.js` (extension to format), `loader.js`,
+  `regions.js` and `address.js`.
+- `keys/`: parsing and validation of the signing-key and master-key PEMs the
+  dashboard accepts. It does not generate keys; use the command-line tools.
+- `output/`: package metadata, manifest signing, block encoding and package
+  assembly.
+- `format/`: frame constants and resource bounds (`limits.js`).
+
+Each folder exposes its API through `index.js`, and the UI imports only those.
 The dashboard is static browser code, not a separately published JavaScript
 package.
 

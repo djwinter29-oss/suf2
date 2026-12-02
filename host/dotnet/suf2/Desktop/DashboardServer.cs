@@ -1,24 +1,28 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Net;
 using System.Net.Sockets;
 
 namespace Suf2.Desktop;
 
-internal sealed class DashboardServer : IDisposable
+internal sealed class DashboardServer : IDisposable, IAsyncDisposable
 {
-    private readonly string _webRoot;
+    private readonly DashboardFiles _files;
     private HttpListener? _listener;
     private CancellationTokenSource? _stop;
     private Task? _serverTask;
 
     internal DashboardServer(string webRoot)
     {
-        _webRoot = Path.GetFullPath(webRoot);
+        _files = new DashboardFiles(webRoot);
     }
 
     internal Uri Start()
     {
-        if (!File.Exists(Path.Combine(_webRoot, "index.html")))
-            throw new FileNotFoundException("The bundled SUF2 dashboard is missing.", _webRoot);
+        if (_listener is not null)
+            throw new InvalidOperationException("The dashboard server has already been started.");
+        if (!_files.HasIndex)
+            throw new FileNotFoundException("The bundled SUF2 dashboard is missing.", _files.Root);
 
         var listener = StartListener(out var port);
         _listener = listener;
@@ -32,11 +36,34 @@ internal sealed class DashboardServer : IDisposable
         return new Uri($"http://127.0.0.1:{port}/");
     }
 
-    public void Dispose()
+    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+    public async ValueTask DisposeAsync()
     {
-        _stop?.Cancel();
-        _listener?.Close();
-        _stop?.Dispose();
+        var stop = Interlocked.Exchange(ref _stop, null);
+        if (stop is null)
+            return;
+        var listener = Interlocked.Exchange(ref _listener, null);
+        var serverTask = Interlocked.Exchange(ref _serverTask, null);
+        stop.Cancel();
+        listener?.Close();
+        try
+        {
+            if (serverTask is not null)
+            {
+                try
+                {
+                    await serverTask.ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                {
+                }
+            }
+        }
+        finally
+        {
+            stop.Dispose();
+        }
     }
 
     private async Task ServeAsync(HttpListener listener, CancellationToken cancellationToken)
@@ -99,19 +126,15 @@ internal sealed class DashboardServer : IDisposable
                 return;
             }
 
-            var filePath = Path.GetFullPath(Path.Combine(
-                _webRoot, requestPath.Replace('/', Path.DirectorySeparatorChar)));
-            var rootPrefix = _webRoot.EndsWith(Path.DirectorySeparatorChar)
-                ? _webRoot
-                : _webRoot + Path.DirectorySeparatorChar;
-            if (!filePath.StartsWith(rootPrefix, PathComparison) || !File.Exists(filePath))
+            var filePath = _files.Resolve(requestPath);
+            if (filePath is null)
             {
                 response.StatusCode = (int)HttpStatusCode.NotFound;
                 response.Close();
                 return;
             }
 
-            response.ContentType = ContentType(filePath);
+            response.ContentType = DashboardFiles.ContentType(filePath);
             await using var file = File.OpenRead(filePath);
             response.ContentLength64 = file.Length;
             if (context.Request.HttpMethod != "HEAD")
@@ -162,15 +185,4 @@ internal sealed class DashboardServer : IDisposable
         throw new IOException("Could not start the local SUF2 dashboard server.");
     }
 
-    private static string ContentType(string filePath) => Path.GetExtension(filePath).ToLowerInvariant() switch
-    {
-        ".html" => "text/html; charset=utf-8",
-        ".js" => "text/javascript; charset=utf-8",
-        ".css" => "text/css; charset=utf-8",
-        ".svg" => "image/svg+xml",
-        _ => "application/octet-stream"
-    };
-
-    private static StringComparison PathComparison =>
-        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }

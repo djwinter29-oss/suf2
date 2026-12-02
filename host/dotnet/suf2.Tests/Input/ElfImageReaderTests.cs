@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
 using Suf2.Input;
 using Xunit;
@@ -27,7 +29,36 @@ public sealed class ElfImageReaderTests
         return file;
     }
 
-    private static List<Segment> Read(byte[] elf)
+    private static byte[] Elf64(int programHeaderCount, uint paddr = 0x2000, byte[]? payload = null)
+    {
+        payload ??= [];
+        const int headerSize = 64;
+        const int programHeaderSize = 56;
+        var programHeaderOffset = headerSize;
+        var payloadOffset = headerSize + programHeaderCount * programHeaderSize;
+        var file = new byte[payloadOffset + payload.Length];
+        file[0] = 0x7f; file[1] = (byte)'E'; file[2] = (byte)'L'; file[3] = (byte)'F';
+        file[4] = 2; file[5] = 1; file[6] = 1;
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(16), 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(20), 1);
+        BinaryPrimitives.WriteUInt64LittleEndian(file.AsSpan(32), (ulong)programHeaderOffset);
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(52), headerSize);
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(54), programHeaderSize);
+        BinaryPrimitives.WriteUInt16LittleEndian(file.AsSpan(56), checked((ushort)programHeaderCount));
+        if (programHeaderCount > 0 && payload.Length > 0)
+        {
+            var ph = file.AsSpan(programHeaderOffset, programHeaderSize);
+            BinaryPrimitives.WriteUInt32LittleEndian(ph, 1);
+            BinaryPrimitives.WriteUInt64LittleEndian(ph[8..], (ulong)payloadOffset);
+            BinaryPrimitives.WriteUInt64LittleEndian(ph[24..], paddr);
+            BinaryPrimitives.WriteUInt64LittleEndian(ph[32..], (ulong)payload.Length);
+            BinaryPrimitives.WriteUInt64LittleEndian(ph[40..], (ulong)payload.Length + 4);
+            payload.CopyTo(file, payloadOffset);
+        }
+        return file;
+    }
+
+    private static List<ImageSegment> Read(byte[] elf)
     {
         var path = Path.GetTempFileName();
         try
@@ -48,6 +79,21 @@ public sealed class ElfImageReaderTests
         var segment = Assert.Single(segments);
         Assert.Equal(0x2000UL, segment.Address);
         Assert.Equal(new byte[] { 7, 8 }, segment.Data);
+    }
+
+    [Fact]
+    public void Reads_elf64_using_physical_address_and_file_bytes()
+    {
+        var segments = Read(Elf64(1, 0x2000, [7, 8]));
+        var segment = Assert.Single(segments);
+        Assert.Equal(0x2000UL, segment.Address);
+        Assert.Equal(new byte[] { 7, 8 }, segment.Data);
+    }
+
+    [Fact]
+    public void Reads_large_program_header_table_without_per_header_allocations()
+    {
+        Assert.Empty(Read(Elf64(60_000)));
     }
 
     [Fact]

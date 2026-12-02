@@ -1,10 +1,12 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
 
 namespace Suf2.Input;
 
 internal static class ElfImageReader
 {
-    internal static List<Segment> Read(string path)
+    internal static List<ImageSegment> Read(string path)
     {
         using var file = File.OpenRead(path);
         CheckInputSize(file);
@@ -24,12 +26,13 @@ internal static class ElfImageReader
         if (phCount is 0 or ushort.MaxValue || phSize != (is64 ? 56 : 32) ||
             phOffset < (ulong)headerSize)
             throw new ArgumentException("Invalid ELF program header table; extended counts are unsupported.");
-        CheckBounds(file, phOffset, (ulong)phSize * phCount);
-        var segments = new List<Segment>();
+        var tableSize = checked(phSize * phCount);
+        var programHeaders = ReadAt(file, phOffset, tableSize);
+        var segments = new List<ImageSegment>();
         ulong loaded = 0;
         for (var i = 0; i < phCount; i++)
         {
-            var ph = ReadAt(file, phOffset + (ulong)i * phSize, phSize);
+            var ph = programHeaders.AsSpan(i * phSize, phSize);
             if (U32(ph, 0) != 1)
                 continue;
             var offset = is64 ? U64(ph, 8) : U32(ph, 4);
@@ -41,12 +44,12 @@ internal static class ElfImageReader
                 throw new ArgumentException("ELF PT_LOAD filesz exceeds memsz.");
             if (filesz == 0)
                 continue;
-            if (address >= ImageLimits.AddressLimit || filesz > ImageLimits.AddressLimit - address)
+            if (address >= ImageBounds.AddressLimit || filesz > ImageBounds.AddressLimit - address)
                 throw new ArgumentException("ELF physical loaded range overflows 32 bits.");
-            if (filesz > ImageLimits.MaxImageSize || loaded + filesz > ImageLimits.MaxImageSize)
+            if (filesz > ImageBounds.MaxImageSize || loaded + filesz > ImageBounds.MaxImageSize)
                 throw new ArgumentException("ELF loaded image exceeds 16 MiB.");
             loaded += filesz;
-            segments.Add(new Segment(address, ReadAt(file, offset, (int)filesz)));
+            segments.Add(new ImageSegment(address, ReadAt(file, offset, (int)filesz)));
         }
         return segments;
     }
@@ -60,7 +63,7 @@ internal static class ElfImageReader
 
     private static void CheckInputSize(FileStream file)
     {
-        if (file.Length > ImageLimits.MaxImageSize)
+        if (file.Length > ImageBounds.MaxImageSize)
             throw new ArgumentException("Input file exceeds 16 MiB.");
     }
 
@@ -73,10 +76,10 @@ internal static class ElfImageReader
         return bytes;
     }
 
-    private static ushort U16(byte[] data, int offset) =>
-        BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset, 2));
-    private static uint U32(byte[] data, int offset) =>
-        BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset, 4));
-    private static ulong U64(byte[] data, int offset) =>
-        BinaryPrimitives.ReadUInt64LittleEndian(data.AsSpan(offset, 8));
+    private static ushort U16(ReadOnlySpan<byte> data, int offset) =>
+        BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(offset, 2));
+    private static uint U32(ReadOnlySpan<byte> data, int offset) =>
+        BinaryPrimitives.ReadUInt32LittleEndian(data.Slice(offset, 4));
+    private static ulong U64(ReadOnlySpan<byte> data, int offset) =>
+        BinaryPrimitives.ReadUInt64LittleEndian(data.Slice(offset, 8));
 }

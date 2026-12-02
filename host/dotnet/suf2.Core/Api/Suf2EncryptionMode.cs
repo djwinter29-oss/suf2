@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 namespace Suf2;
 
 /// <summary>Controls which package payloads are encrypted in transit.</summary>
