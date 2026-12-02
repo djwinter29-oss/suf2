@@ -11,20 +11,7 @@ import {
   PAYLOAD_OFFSET,
   SUF2_FAMILY
 } from "../format/uf2.js";
-
-const MAX_BYTES = 16 * 1024 * 1024;
-const ADDRESS_LIMIT = 0x100000000;
-
-function fail(message) {
-  throw new Error(message);
-}
-
-function bytesOf(input) {
-  const bytes = input instanceof ArrayBuffer ? new Uint8Array(input) : input;
-  if (!(bytes instanceof Uint8Array)) fail("Input must be bytes.");
-  if (!bytes.length || bytes.length > MAX_BYTES) fail("Input must be 1 byte to 16 MiB.");
-  return bytes;
-}
+import { ADDRESS_LIMIT, bytesOf, fail } from "./shared.js";
 
 function readBlock(data, index) {
   const offset = index * BLOCK_SIZE;

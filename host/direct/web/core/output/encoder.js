@@ -31,9 +31,18 @@ function blockAad(familyId, flags, masterKeyId, totalBlocks, blockNo, targetAddr
   return aad;
 }
 
+export function packageBlockCount(regions, manifestLength) {
+  const imageBlocks = regions.reduce((count, region) =>
+    count + Math.ceil(region.bytes.length / IMAGE_CHUNK), 0);
+  const totalBlocks = Math.ceil(manifestLength / CONTENT_LIMIT) + imageBlocks;
+  if (totalBlocks > MAX_BLOCKS) throw new Error(`Package exceeds this dashboard's ${MAX_BLOCKS} block limit.`);
+  return totalBlocks;
+}
+
 export async function encodePackage({
   manifest, regions, familyId, encryptionMode, masterKeyPem, masterKeyId
 }, crypto) {
+  const totalBlocks = packageBlockCount(regions, manifest.length);
   const chunks = [];
   for (const region of regions) {
     for (let offset = 0; offset < region.bytes.length; offset += IMAGE_CHUNK) {
@@ -44,8 +53,6 @@ export async function encodePackage({
     }
   }
   const fragmentCount = Math.ceil(manifest.length / CONTENT_LIMIT);
-  const totalBlocks = fragmentCount + chunks.length;
-  if (totalBlocks > MAX_BLOCKS) throw new Error(`Package exceeds this dashboard's ${MAX_BLOCKS} block limit.`);
   const salt = new Uint8Array(16);
   let masterBundle;
   let packageKey;

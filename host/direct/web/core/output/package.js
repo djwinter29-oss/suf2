@@ -2,9 +2,18 @@
 // Copyright (c) 2026 Ji Dong
 import { MAX_REGIONS } from "../format/limits.js";
 import { parseCreator, parseIdentifier, parseProductName } from "./metadata.js";
-import { encodePackage } from "./encoder.js";
-import { buildManifest } from "./manifest.js";
+import { encodePackage, packageBlockCount } from "./encoder.js";
+import { buildManifest, manifestSize } from "./manifest.js";
 import { mergeRegions } from "../input/regions.js";
+import { parseMasterKey } from "../keys/master-key.js";
+
+const regionLimitMessage = `This dashboard supports at most ${MAX_REGIONS} regions per package.`;
+
+// Regions must already be normalized into maximal, address-ordered ranges.
+export function validatePackageLimits(regions) {
+  if (regions.length > MAX_REGIONS) throw new Error(regionLimitMessage);
+  packageBlockCount(regions, manifestSize(regions.length));
+}
 
 function normalizeRegions(input) {
   if (!Array.isArray(input) || !input.length) throw new Error("Firmware must contain at least one included region.");
@@ -12,7 +21,7 @@ function normalizeRegions(input) {
     invalidMessage: "Firmware region has an invalid address or byte range.",
     overlapMessage: "Firmware regions overlap.",
     maxRegions: MAX_REGIONS,
-    maxRegionsMessage: `This dashboard supports at most ${MAX_REGIONS} regions per package.`
+    maxRegionsMessage: regionLimitMessage
   });
 }
 
@@ -25,6 +34,11 @@ export async function packSigned({
   if (!["none", "firmware", "all"].includes(encryptionMode)) throw new Error("Choose none, firmware only or all blocks for encryption.");
   if (encryptionMode !== "none" && typeof crypto.getRandomValues !== "function") {
     throw new Error("A cryptographically secure random generator is required for encryption.");
+  }
+  if (encryptionMode !== "none") {
+    parseIdentifier(String(masterKeyId), "Encryption master-key ID");
+    const bundle = parseMasterKey(masterKeyPem);
+    bundle.key.fill(0);
   }
   if (regions === undefined) {
     if (!(image instanceof Uint8Array) || !image.length || !Number.isInteger(base)) {
@@ -49,6 +63,7 @@ export async function packSigned({
   const creatorBytes = parseCreator(creator);
   const normalized = normalizeRegions(regions);
   const imageRegions = normalized.regions;
+  validatePackageLimits(imageRegions);
   const regionCount = imageRegions.length;
   const manifest = await buildManifest({
     regions: imageRegions, product, signingKeyId: keyId, timestamp, creator: creatorBytes,

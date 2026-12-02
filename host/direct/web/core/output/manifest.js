@@ -64,10 +64,14 @@ async function signManifest(manifest, keyPem, signingKeyId, crypto) {
   }
 }
 
+export function manifestSize(regionCount) {
+  return 120 + 40 * regionCount;
+}
+
 export async function buildManifest({
   regions, product, signingKeyId, timestamp, creator, securityVersion, familyId, privateKeyPem
 }, crypto) {
-  const manifestLength = 120 + 40 * regions.length;
+  const manifestLength = manifestSize(regions.length);
   const manifest = new Uint8Array(manifestLength);
   const view = new DataView(manifest.buffer);
   manifest.set(new TextEncoder().encode("SUF2"));

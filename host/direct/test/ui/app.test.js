@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { MAX_BYTES } from "../../web/core/format/limits.js";
+import { DEMO_MASTER_KEY_PEM } from "../../web/ui/demo-key.js";
+import { createKey, record, eof, ihex } from "../fixtures.js";
+
+let dashboardInstance = 0;
+
+async function createDashboard(t) {
+  const controls = new Map();
+  const pageEvents = new Map();
+  let lastBlob;
+  let focusedId;
+  const initiallyHidden = new Set([
+    "base-input", "signing-key-fields", "master-key-fields", "encryption-options",
+    "error", "gap-fill-options", "hex-gap-controls", "key-entry-error",
+    "open-signing-key", "open-master-key", "view-package",
+    "signing-key-pem-field", "master-key-pem-field",
+    "product-name-error", "family-id-error", "security-version-error", "creator-error",
+    "firmware-error", "gap-fill-error", "base-error", "signing-key-id-error",
+    "master-key-id-error"
+  ]);
+  const element = id => {
+    if (!controls.has(id)) controls.set(id, {
+      files: [], checked: false,
+      hidden: initiallyHidden.has(id),
+      open: false,
+      disabled: false, textContent: "", events: new Map(),
+      get value() { return this.inputValue ?? ""; },
+      set value(value) { this.inputValue = value; if (!value) this.files = []; },
+      addEventListener(name, listener) { this.events.set(name, listener); },
+      dispatchEvent(event) { this.events.get(event.type)?.(event); return true; },
+      showModal() { this.open = true; },
+      close() { this.open = false; this.events.get("close")?.(); },
+      focus() { focusedId = id; },
+      setAttribute(name, value) { this[name] = value; },
+      getAttribute(name) { return this[name]; },
+      removeAttribute(name) { delete this[name]; }
+    });
+    return controls.get(id);
+  };
+  const form = element("pack-form");
+  form.reset = () => {
+    for (const control of controls.values()) {
+      control.value = "";
+      control.checked = false;
+    }
+    element("signing-key-source-file").checked = true;
+    element("master-key-source-file").checked = true;
+    element("key-mode").value = "demo";
+    element("encryption-mode").value = "none";
+    element("product-name").value = "suf2 demo";
+    element("family-id").value = "0x12345678";
+    element("creator").value = "demo user";
+    element("master-key-id").value = "1";
+    element("master-key-mode").value = "demo";
+    element("signing-key-id").value = "1";
+    element("security-version").value = "0";
+    element("gap-fill").value = "0xFF";
+  };
+  t.after(() => pageEvents.get("pagehide")?.());
+  const names = ["document", "window", "crypto", "URL"];
+  for (const name of names) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name]);
+  }
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { getElementById: element } });
+  Object.defineProperty(globalThis, "window", {
+    configurable: true, value: { addEventListener: (name, listener) => pageEvents.set(name, listener) }
+  });
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: webcrypto });
+  Object.defineProperty(globalThis, "URL", {
+    configurable: true, value: { createObjectURL: blob => { lastBlob = blob; return "blob:test"; }, revokeObjectURL() {} }
+  });
+  await import(`../../web/ui/app.js?dom-test=${dashboardInstance++}`);
+  element("signing-key-source-file").checked = true;
+  element("master-key-source-file").checked = true;
+  Object.defineProperty(form, "elements", { get: () => [...controls.values()] });
+  form.reset();
+  return {
+    element, form,
+    get lastBlob() { return lastBlob; },
+    get focusedId() { return focusedId; }
+  };
+}
+
+test("dashboard ignores stale firmware completions after replacement or reset", async t => {
+  for (const action of ["replace", "reset"]) {
+    for (const failure of ["read", "parse"]) {
+      await t.test(`${action} before stale ${failure} failure`, async t => {
+        const { element } = await createDashboard(t);
+        let settle;
+        const read = new Promise((resolve, reject) => {
+          settle = failure === "read" ? () => reject(new Error("Old file read failed"))
+            : () => resolve(new Uint8Array([0]).buffer);
+        });
+        element("firmware").files = [{ name: "old.hex", size: 1, arrayBuffer: () => read }];
+        const pending = element("firmware").events.get("change")();
+        if (action === "replace") {
+          const bytes = ihex(record(0, 0x1000, [1]), eof);
+          element("firmware").files = [{
+            name: "good.hex", size: bytes.length, arrayBuffer: async () => bytes.buffer
+          }];
+          await element("firmware").events.get("change")();
+          assert.equal(element("pack").disabled, false);
+        } else {
+          await element("clear").events.get("click")();
+          assert.equal(element("pack").disabled, true);
+        }
+        const state = () => ({
+          invalid: element("firmware").getAttribute("aria-invalid"),
+          fieldError: element("firmware-error").textContent,
+          fieldErrorHidden: element("firmware-error").hidden,
+          error: element("error").textContent,
+          errorHidden: element("error").hidden,
+          summary: element("base-info").textContent,
+          status: element("status").textContent,
+          disabled: element("pack").disabled
+        });
+        const expected = state();
+        settle();
+        await pending;
+        assert.deepEqual(state(), expected);
+      });
+    }
+  }
+});
+
+test("dashboard rejects unpackageable region and block budgets during preview", async t => {
+  const { element } = await createDashboard(t);
+  const fragmented = ihex(
+    ...Array.from({ length: 1025 }, (_, index) => record(0, index * 2, [1])), eof
+  );
+  for (const [name, bytes, message] of [
+    ["fragmented.hex", fragmented, /1024 regions/],
+    ["large.bin", new Uint8Array(MAX_BYTES), /65536 block limit/]
+  ]) {
+    element("base").value = "0";
+    element("firmware").files = [{ name, size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await element("firmware").events.get("change")();
+    assert.equal(element("pack").disabled, true);
+    assert.equal(element("firmware").getAttribute("aria-invalid"), "true");
+    assert.match(element("firmware-error").textContent, message);
+    assert.doesNotMatch(element("status").textContent, /Ready to build/);
+  }
+});
+
+test("dashboard bounds inline ranges while retaining the complete expandable map", async t => {
+  const { element } = await createDashboard(t);
+  const bytes = ihex(
+    ...Array.from({ length: 1024 }, (_, index) => record(0, index * 2, [1])), eof
+  );
+  element("firmware").files = [{
+    name: "many-ranges.hex", size: bytes.length, arrayBuffer: async () => bytes.buffer
+  }];
+  await element("firmware").events.get("change")();
+  assert.equal(element("pack").disabled, false);
+  assert.ok(element("base-info").textContent.length < 400);
+  assert.match(element("base-info").textContent, /1016 more/);
+  assert.equal(element("firmware-ranges").hidden, false);
+  const ranges = element("firmware-range-list").textContent.split("\n");
+  assert.equal(ranges.length, 1024);
+  assert.equal(ranges[0], "0x00000000 to 0x00000000");
+  assert.equal(ranges.at(-1), "0x000007fe to 0x000007fe");
+  element("firmware-ranges").open = true;
+  await element("clear").events.get("click")();
+  assert.equal(element("firmware-ranges").hidden, true);
+  assert.equal(element("firmware-ranges").open, false);
+  assert.equal(element("firmware-range-list").textContent, "");
+});
+
+test("dashboard submits sparse input as regions and clears key fields after building", async t => {
+  const dashboard = await createDashboard(t);
+  const { element, form } = dashboard;
+  assert.equal(element("pack").disabled, true);
+  assert.equal(element("encryption-options").hidden, true);
+  assert.equal(element("signing-key-fields").hidden, true);
+  assert.equal(element("master-key-fields").hidden, true);
+  const sparse = ihex(record(0, 0x1000, [1]), record(0, 0x2000, [2]), eof);
+  element("firmware").files = [{
+    name: "sparse.hex", size: sparse.length, arrayBuffer: async () => sparse.buffer
+  }];
+  element("product-name").value = "TEST";
+  element("family-id").value = "0x12345678";
+  element("signing-key-id").value = "1";
+  element("security-version").value = "0";
+  element("creator").value = "demo user";
+  element("master-key-id").value = "1";
+  element("key-mode").value = "demo";
+  element("encryption-mode").value = "none";
+  element("master-key-mode").value = "demo";
+  await element("firmware").events.get("change")();
+  assert.equal(element("base-info").textContent,
+    "HEX · 2 bytes across 2 address ranges: 0x00001000 to 0x00001000, 0x00002000 to 0x00002000.");
+  assert.equal(element("pack").disabled, false);
+  element("security-version").value = "invalid";
+  await form.events.get("input")({ target: element("security-version") });
+  assert.equal(element("pack").disabled, true);
+  assert.match(element("status").textContent, /Security version/);
+  assert.equal(element("security-version").getAttribute?.("aria-invalid"), "true");
+  assert.equal(element("security-version-error").hidden, false);
+  assert.match(element("security-version-error").textContent, /Security version/);
+  element("security-version").value = "0";
+  await form.events.get("input")({ target: element("security-version") });
+  assert.equal(element("pack").disabled, false);
+  assert.equal(element("security-version").getAttribute?.("aria-invalid"), undefined);
+  assert.equal(element("security-version-error").hidden, true);
+  element("fill-gaps").checked = true;
+  await element("fill-gaps").events.get("change")();
+  assert.match(element("base-info").textContent, /Filled gaps with 0xFF/);
+  element("fill-gaps").checked = false;
+  await element("fill-gaps").events.get("change")();
+  assert.doesNotMatch(element("base-info").textContent, /Filled gaps/);
+  const submit = form.events.get("submit");
+  const timestampBefore = BigInt(Math.floor(Date.now() / 1000));
+  await submit({ preventDefault() {} });
+  const timestampAfter = BigInt(Math.floor(Date.now() / 1000));
+  const packageBytes = new Uint8Array(await dashboard.lastBlob.arrayBuffer());
+  const timestamp = new DataView(packageBytes.buffer).getBigUint64(76 + 24, true);
+  assert.ok(timestamp >= timestampBefore && timestamp <= timestampAfter);
+  assert.equal(element("error").hidden, true);
+  assert.equal(element("result").open, true);
+  assert.equal(element("region-count").textContent, "2");
+  assert.equal(element("image-size").textContent, "2 bytes");
+  assert.match(element("result-help").textContent, /public demo key; development use only/);
+  assert.equal(element("transport-profile").textContent, "SUF2 specification transport");
+  assert.match(element("base-info").textContent, /0x00001000.*0x00002000/);
+  element("close-result").events.get("click")();
+  assert.equal(element("result").open, false);
+  assert.equal(element("view-package").hidden, false);
+  assert.match(element("status").textContent, /Use View package/);
+  element("view-package").events.get("click")();
+  assert.equal(element("result").open, true);
+  assert.equal(element("status").textContent, "");
+  const custom = await createKey();
+  element("key-mode").value = "custom";
+  element("key-mode").events.get("change")();
+  assert.equal(element("key-entry").open, true);
+  assert.equal(element("signing-key-fields").hidden, false);
+  assert.equal(element("signing-key-file-field").hidden, false);
+  assert.equal(element("signing-key-pem-field").hidden, true);
+  assert.equal(element("pack").disabled, true);
+  element("signing-key-source-file").checked = false;
+  element("signing-key-source-paste").checked = true;
+  await element("signing-key-source-paste").events.get("change")();
+  assert.equal(element("signing-key-file-field").hidden, true);
+  assert.equal(element("signing-key-pem-field").hidden, false);
+  element("key-pem").value = "not a PEM";
+  await element("key-pem").events.get("input")();
+  assert.equal(element("pack").disabled, true);
+  await element("confirm-key-entry").events.get("click")();
+  assert.equal(element("key-entry-error").hidden, false);
+  assert.match(element("key-entry-error").textContent, /valid unencrypted PKCS#8 P-256/);
+  assert.equal(element("key-pem").getAttribute?.("aria-invalid"), "true");
+  assert.equal(element("key-pem").getAttribute?.("aria-describedby"), "key-entry-error");
+  element("signing-key-source-paste").checked = false;
+  element("signing-key-source-file").checked = true;
+  await element("signing-key-source-file").events.get("change")();
+  assert.equal(element("key-pem").value, "");
+  assert.equal(element("key-entry-error").hidden, true);
+  assert.equal(element("key-pem").getAttribute?.("aria-invalid"), undefined);
+  element("signing-key-source-file").checked = false;
+  element("signing-key-source-paste").checked = true;
+  await element("signing-key-source-paste").events.get("change")();
+  element("cancel-key-entry").events.get("click")();
+  assert.equal(element("key-entry").open, false);
+  assert.equal(element("key-mode").value, "demo");
+  assert.equal(element("key-pem").value, "");
+
+  element("key-mode").value = "custom";
+  element("key-mode").events.get("change")();
+  element("key-pem").value = custom.pem;
+  await element("key-pem").events.get("input")();
+  await element("confirm-key-entry").events.get("click")();
+  assert.equal(element("key-entry").open, false);
+  assert.equal(element("pack").disabled, false);
+  await submit({ preventDefault() {} });
+  assert.equal(element("result").open, true);
+  assert.equal(dashboard.focusedId, "download");
+  assert.equal(element("key-pem").value, "");
+  assert.equal(element("pack").disabled, true);
+  assert.equal(element("status").textContent, "");
+  assert.equal(element("open-signing-key").hidden, false);
+  assert.equal(element("open-signing-key").textContent, "Enter signing key");
+  element("close-result").events.get("click")();
+  assert.match(element("status").textContent, /Package ready.*Validate your custom signing key/);
+  element("open-signing-key").events.get("click")();
+  assert.equal(element("key-entry").open, true);
+  assert.equal(dashboard.focusedId, "key-pem");
+  assert.equal(element("key-mode").value, "custom");
+  let defaultPrevented = false;
+  element("key-entry").events.get("cancel")({ preventDefault() { defaultPrevented = true; } });
+  assert.equal(defaultPrevented, true);
+  assert.equal(element("key-entry").open, false);
+  assert.equal(element("key-mode").value, "custom");
+  element("open-signing-key").events.get("click")();
+  assert.equal(element("key-entry").open, true);
+  element("key-pem").value = custom.pem;
+  await element("key-pem").events.get("input")();
+  await element("confirm-key-entry").events.get("click")();
+  assert.equal(element("pack").disabled, false);
+  assert.equal(element("open-signing-key").textContent, "Change signing key");
+  element("key-mode").value = "demo";
+  element("key-mode").events.get("change")();
+  assert.equal(element("open-signing-key").hidden, true);
+  element("encryption-mode").value = "all";
+  element("encryption-mode").events.get("change")();
+  assert.equal(element("encryption-options").hidden, false);
+  element("master-key-id").value = "0";
+  await form.events.get("input")({ target: element("master-key-id") });
+  assert.equal(element("pack").disabled, true);
+  element("master-key-id").value = "1";
+  await form.events.get("input")({ target: element("master-key-id") });
+  assert.equal(element("pack").disabled, false);
+  element("master-key-mode").value = "custom";
+  element("master-key-mode").events.get("change")();
+  assert.equal(element("key-entry").open, true);
+  assert.equal(dashboard.focusedId, "master-key-file");
+  assert.equal(element("master-key-fields").hidden, false);
+  element("master-key-source-file").checked = false;
+  element("master-key-source-paste").checked = true;
+  await element("master-key-source-paste").events.get("change")();
+  assert.equal(element("master-key-file-field").hidden, true);
+  assert.equal(element("master-key-pem-field").hidden, false);
+  assert.equal(element("pack").disabled, true);
+  element("master-key-pem").value = DEMO_MASTER_KEY_PEM;
+  await element("master-key-pem").events.get("input")();
+  await element("confirm-key-entry").events.get("click")();
+  assert.equal(element("key-entry").open, false);
+  assert.equal(element("pack").disabled, false);
+  assert.equal(element("open-master-key").hidden, false);
+  element("master-key-mode").value = "demo";
+  element("master-key-mode").events.get("change")();
+  assert.equal(element("pack").disabled, false);
+  await submit({ preventDefault() {} });
+  assert.equal(element("result").open, true, element("error").textContent);
+  assert.equal(element("encryption-id").textContent, "1");
+  assert.equal(element("encrypted-blocks").textContent, "3");
+  assert.match(element("result-help").textContent, /public and does not protect firmware/);
+});

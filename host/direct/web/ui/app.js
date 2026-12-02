@@ -5,7 +5,7 @@ import {
 } from "../core/input/index.js";
 import { parseMasterKey, validateSigningKeyPem } from "../core/keys/index.js";
 import {
-  hex, packSigned, parseCreator, parseIdentifier, parseProductName
+  hex, packSigned, parseCreator, parseIdentifier, parseProductName, validatePackageLimits
 } from "../core/output/index.js";
 import { DEMO_PRIVATE_KEY_PEM, DEMO_MASTER_KEY_PEM } from "./demo-key.js";
 
@@ -26,7 +26,6 @@ const keySourcePrefix = kind => kind === "master" ? "master-key" : "signing-key"
 const keySourceFieldId = (kind, source) => kind === "master" ? `master-key-${source}` : `key-${source}`;
 let downloadUrl;
 let selectionVersion = 0;
-let buildCheckVersion = 0;
 let firmwarePreview;
 let signingKeyConfirmed = false;
 let masterKeyConfirmed = false;
@@ -80,12 +79,29 @@ function firmwareOptions(format) {
 }
 
 function firmwareSummary(parsed, options) {
-  const ranges = parsed.regions.map(region =>
+  const ranges = parsed.regions.slice(0, 8).map(region =>
     `${addressText(region.address)} to ${addressText(region.address + region.bytes.length - 1)}`
   );
   const label = parsed.regions.length === 1 ? "address range" : "address ranges";
+  const remaining = parsed.regions.length - ranges.length;
+  const more = remaining ? `; ${remaining} more (see All address ranges)` : "";
   const fill = parsed.filledGaps ? ` Filled gaps with ${fillText(options.fill)}.` : "";
-  return `${parsed.totalBytes.toLocaleString()} bytes across ${parsed.regions.length} ${label}: ${ranges.join(", ")}.${fill}`;
+  return `${parsed.totalBytes.toLocaleString()} bytes across ${parsed.regions.length} ${label}: ${ranges.join(", ")}${more}.${fill}`;
+}
+
+function showFirmwareSummary(parsed, options, format) {
+  element("base-info").textContent = `${format.toUpperCase()} · ${firmwareSummary(parsed, options)}`;
+  element("firmware-ranges").hidden = parsed.regions.length <= 8;
+  element("firmware-range-list").textContent = parsed.regions.length <= 8 ? ""
+    : parsed.regions.map(region =>
+      `${addressText(region.address)} to ${addressText(region.address + region.bytes.length - 1)}`
+    ).join("\n");
+}
+
+function clearFirmwareRanges() {
+  element("firmware-ranges").hidden = true;
+  element("firmware-ranges").open = false;
+  element("firmware-range-list").textContent = "";
 }
 
 function firmwarePreviewMatches() {
@@ -96,8 +112,7 @@ function firmwarePreviewMatches() {
     firmwarePreview.fill === element("gap-fill").value);
 }
 
-async function updateBuildAvailability() {
-  const version = ++buildCheckVersion;
+function updateBuildAvailability() {
   const button = element("pack");
   const hint = element("status");
   let invalidField;
@@ -148,13 +163,11 @@ async function updateBuildAvailability() {
         throw new Error("Choose a supported master-key option.");
       }
     }
-    if (version !== buildCheckVersion) return;
     button.disabled = false;
     if (!element("error").hidden || element("result").open) hint.textContent = "";
     else if (!element("view-package").hidden) hint.textContent = "Package ready. Use View package to review or download.";
     else hint.textContent = "Ready to build.";
   } catch (error) {
-    if (version !== buildCheckVersion) return;
     if (!element("error").hidden || element("result").open) hint.textContent = "";
     else if (!element("view-package").hidden) {
       hint.textContent = `Package ready. Use View package to review or download. ${error instanceof Error
@@ -301,7 +314,7 @@ async function validateKeyEntry() {
     keyEntryChanged = false;
     element("key-entry").close();
     refreshKeyEntryButtons();
-    await updateBuildAvailability();
+    updateBuildAvailability();
   } catch (validationError) {
     if (generation !== keyEntryVersion || activeKeyKind !== kind) return;
     error.textContent = validationError instanceof Error ? validationError.message : "The selected key is invalid.";
@@ -426,7 +439,7 @@ element("view-package").addEventListener("click", () => {
 });
 element("close-result").addEventListener("click", () => element("result").close());
 element("result").addEventListener("close", () => {
-  if (!element("view-package").hidden) void updateBuildAvailability();
+  if (!element("view-package").hidden) updateBuildAvailability();
 });
 
 function reportError(message) {
@@ -469,6 +482,7 @@ element("firmware").addEventListener("click", async event => {
 async function previewFirmware() {
   const version = ++selectionVersion;
   firmwarePreview = undefined;
+  clearFirmwareRanges();
   for (const id of ["firmware", "base", "gap-fill"]) clearFieldError(id);
   clearResult();
   element("status").textContent = "";
@@ -479,7 +493,7 @@ async function previewFirmware() {
   element("base-info").textContent = "Select a file to preview the addresses included in the package.";
   element("hex-gap-controls").hidden = true;
   element("gap-fill-options").hidden = !element("fill-gaps").checked;
-  void updateBuildAvailability();
+  updateBuildAvailability();
   if (!file) return;
   let format;
   let fieldErrorShown = false;
@@ -500,21 +514,25 @@ async function previewFirmware() {
     }
     let parsed;
     try {
-      parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), options);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (version !== selectionVersion) return;
+      parsed = parseFirmwareSegments(bytes, options);
+      validatePackageLimits(parsed.regions);
     } catch (error) {
+      if (version !== selectionVersion) return;
       showFieldError("firmware", error instanceof Error ? error.message : "Unable to validate this file.");
       fieldErrorShown = true;
       throw error;
     }
     if (version !== selectionVersion) return;
-    element("base-info").textContent = `${format.toUpperCase()} · ${firmwareSummary(parsed, options)}`;
+    showFirmwareSummary(parsed, options, format);
     firmwarePreview = {
       file,
       base: element("base").value,
       fillGaps: element("fill-gaps").checked,
       fill: element("gap-fill").value
     };
-    await updateBuildAvailability();
+    updateBuildAvailability();
   } catch (error) {
     if (version !== selectionVersion) return;
     if (!fieldErrorShown) {
@@ -524,7 +542,7 @@ async function previewFirmware() {
       ? "Unrecognized file extension."
       : "Unable to validate the firmware address ranges.";
     reportError(error.message);
-    await updateBuildAvailability();
+    updateBuildAvailability();
   }
 }
 
@@ -542,6 +560,7 @@ element("clear").addEventListener("click", () => {
   keyEntryVersion++;
   activeKeyKind = undefined;
   firmwarePreview = undefined;
+  clearFirmwareRanges();
   form.reset();
   signingKeyConfirmed = false;
   masterKeyConfirmed = false;
@@ -614,7 +633,7 @@ form.addEventListener("submit", async event => {
     const options = firmwareOptions(format);
     for (const control of form.elements) control.disabled = true;
     const parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), options);
-    element("base-info").textContent = `${format.toUpperCase()} · ${firmwareSummary(parsed, options)}`;
+    showFirmwareSummary(parsed, options, format);
     if (keyFile) privateKeyPem = await keyFile.text();
     if (masterKeyFile) masterKeyPem = await masterKeyFile.text();
     keyFile = null;
@@ -678,7 +697,7 @@ form.addEventListener("submit", async event => {
     masterKeyConfirmed = false;
     refreshKeyEntryButtons();
     for (const control of form.elements) control.disabled = false;
-    await updateBuildAvailability();
+    updateBuildAvailability();
   }
 });
 
@@ -696,10 +715,10 @@ window.addEventListener("pagehide", () => {
   if (element("key-entry").open) element("key-entry").close();
   refreshKeyEntryButtons();
   clearResult();
-  void updateBuildAvailability();
+  updateBuildAvailability();
 });
 
-void updateBuildAvailability();
+updateBuildAvailability();
 
 if (!globalThis.crypto?.subtle) {
   reportError("WebCrypto is unavailable. Serve this dashboard over HTTPS or localhost in a supported browser.");

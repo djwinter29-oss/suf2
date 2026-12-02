@@ -39,7 +39,8 @@ directly as a `file:` URL is not supported.
 2. Check the address ranges. Adjacent data is combined, gaps are preserved,
    and overlapping ranges are rejected. HEX gap filling is optional; any fill
    bytes become part of the signed package. Malformed or unsupported input is
-   rejected rather than silently rebased or discarded.
+   rejected rather than silently rebased or discarded. For more than eight
+   regions, expand **All address ranges** to review the complete map.
 3. Set the product name and family ID to values accepted by your receiver.
    The form starts with demo values; change them for your target. The security
    version is signed metadata, not rollback enforcement. The creator is
@@ -62,6 +63,10 @@ format limits. Intel HEX input also permits at most 16,384 separate data ranges
 in record order; contiguous records are combined while parsing. Your receiver
 must also accept the package's product, family, key IDs, addresses and size; a
 valid signature does not make an image suitable for a device.
+
+The preview checks package capacity before enabling building. Input-size and
+block limits apply together: an input at the maximum byte size may not fit
+once manifest blocks are included.
 See the [specification](../../docs/spec/suf2-specification.md) for the format
 and receiver requirements.
 
@@ -86,6 +91,14 @@ from the repository root. No npm install is needed:
 npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
+
+Tests mirror the browser source paths and module names:
+`web/core/input/intel-hex.js` maps to
+`test/core/input/intel-hex.test.js`, `web/ui/app.js` maps to
+`test/ui/app.test.js`, and `web/index.html` maps to `test/index.test.js`.
+Shared fixtures stay in `test/fixtures.js` or beside the tests that use them.
+Constants, barrel exports and small internal helpers are exercised through
+their consumers rather than receiving placeholder test files.
 
 Browser sources mirror the Python library layout. `web/index.html` is the
 entry point, and everything UI-related (`app.js`, styles, favicon and the

@@ -2,10 +2,18 @@
 // Copyright (c) 2026 Ji Dong
 import { ADDRESS_LIMIT, bytesOf, fail, MAX_HEX_SEGMENTS } from "./shared.js";
 
+function hexDigit(code) {
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 65 && code <= 70) return code - 55;
+  if (code >= 97 && code <= 102) return code - 87;
+  return -1;
+}
+
 export function parseIntelHex(input) {
   const bytes = bytesOf(input);
   if (bytes.some(byte => byte > 127)) fail("Intel HEX must contain ASCII text.");
   const text = new TextDecoder().decode(bytes);
+  const record = new Uint8Array(260);
   const segments = [];
   let upper = 0;
   let segmented = false;
@@ -43,13 +51,21 @@ export function parseIntelHex(input) {
     const label = `Intel HEX line ${lineNumber}`;
     if (line !== "") {
       if (eof) fail(`${label}: record after EOF.`);
-      if (line.length < 11 || line.length > 521 || !/^:[0-9a-f]+$/i.test(line) || (line.length - 1) % 2) {
+      if (line.length < 11 || line.length > 521 || line[0] !== ":" || (line.length - 1) % 2) {
         fail(`${label}: malformed record.`);
       }
-      const record = Uint8Array.from(line.slice(1).match(/../g), pair => Number.parseInt(pair, 16));
+      const recordLength = (line.length - 1) / 2;
+      let checksum = 0;
+      for (let index = 0; index < recordLength; index++) {
+        const high = hexDigit(line.charCodeAt(1 + index * 2));
+        const low = hexDigit(line.charCodeAt(2 + index * 2));
+        if (high < 0 || low < 0) fail(`${label}: malformed record.`);
+        record[index] = high * 16 + low;
+        checksum += record[index];
+      }
       const count = record[0];
-      if (record.length !== count + 5) fail(`${label}: incorrect record length.`);
-      if (record.reduce((sum, byte) => sum + byte, 0) % 256 !== 0) fail(`${label}: checksum mismatch.`);
+      if (recordLength !== count + 5) fail(`${label}: incorrect record length.`);
+      if (checksum % 256 !== 0) fail(`${label}: checksum mismatch.`);
       const address = record[1] * 256 + record[2];
       const type = record[3];
       const data = record.subarray(4, 4 + count);
