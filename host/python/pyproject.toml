@@ -12,14 +12,19 @@ license-files = ["LICENSE"]
 authors = [{name = "Ji Dong"}]
 keywords = ["uf2", "firmware", "embedded", "ecdsa", "signed-updates"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security :: Cryptography",
     "Topic :: Software Development :: Build Tools",
+    "Typing :: Typed",
 ]
 requires-python = ">=3.10"
 dependencies = ["cryptography>=43"]

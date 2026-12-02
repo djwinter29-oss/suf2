@@ -12,18 +12,18 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from suf2.bounds import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, is_master_key, uint
 from suf2.errors import SUF2Error
 from suf2.input.regions import Region, check_regions
-from suf2.input.uf2_format import (
-    BLOCK_SIZE,
-    END_MAGIC_OFFSET,
-    MAGIC_END,
-    MAGIC_START_1,
-    SUF2_MAGIC_START,
-)
 from suf2.output.manifest import (
     MANIFEST_FIXED_SIZE,
     MANIFEST_MAGIC,
     MANIFEST_REGION_COUNT_OFFSET,
     MANIFEST_REGION_SIZE,
+)
+from suf2.uf2_format import (
+    BLOCK_SIZE,
+    END_MAGIC_OFFSET,
+    MAGIC_END,
+    MAGIC_START_1,
+    SUF2_MAGIC_START,
 )
 
 OUTER_FLAGS = 0x2001

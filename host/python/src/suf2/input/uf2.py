@@ -6,7 +6,7 @@ from typing import NamedTuple
 from suf2.bounds import ADDRESS_SPACE
 from suf2.errors import SUF2Error
 from suf2.input.regions import Segment
-from suf2.input.uf2_format import (
+from suf2.uf2_format import (
     BLOCK_SIZE,
     END_MAGIC_OFFSET,
     FLAG_FAMILY_ID,

@@ -9,6 +9,9 @@ This tool only creates packages. A receiver on the target must verify them, and 
 security such as secure boot is separate. SUF2 has not had an independent security review
 and has not been validated on production hardware.
 
+The SUF2 wire format is stable; the Python API remains experimental while the package is
+`0.x`.
+
 ## Install
 
 Requires Python 3.10 or later. The only dependency is `cryptography`.
@@ -52,7 +55,7 @@ covers every option, address ranges and fill, and encryption.
 
 ## Python API
 
-The command line is the primary interface. The API is experimental while the package is `0.x`. The functions below are also exported from
+The command line is the primary interface. The functions below are also exported from
 the top-level `suf2` package; other modules are internal and may change. Invalid input,
 keys, options and packages raise `suf2.SUF2Error`, a `ValueError` subclass whose text
 matches what the CLI prints. File errors raise `OSError`.
@@ -113,15 +116,15 @@ PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 
 The package is type-checked with `mypy --strict` (`python -m mypy` from this directory) and
 linted with Ruff (`python -m ruff check .`); both are configured in `pyproject.toml`.
+Mypy checks `src/`; tests are run but are not included in the strict type check.
 
 ### Package structure
 
 The source package is organized by role under `src/suf2/`:
 
 - `cli/`: argument parsing (`arguments.py`), help text (`help.py`) and command orchestration (`runner.py`).
-- `input/`: format detection (`detect.py`), BIN, Intel HEX, ELF and UF2 readers, the shared UF2
-  container constants (`uf2_format.py`), region normalization and fill (`regions.py`), and file
-  loading with size limits (`loader.py`).
+- `input/`: format detection (`detect.py`), BIN, Intel HEX, ELF and UF2 readers, region
+  normalization and fill (`regions.py`), and file loading with size limits (`loader.py`).
 - `output/`: manifest building and signing (`manifest.py`), SUF2 block encoding (`encoder.py`) and
   the `pack()` entry point (`package.py`). `publish.py` writes the package to a temporary
   file in the output directory and links it into place, so an interrupted run never
@@ -131,6 +134,7 @@ The source package is organized by role under `src/suf2/`:
 - `errors.py`: the `SUF2Error` type.
 - `bounds.py`: field validators, option types and implementation limits shared by the CLI,
   input, manifest and encoder.
+- `uf2_format.py`: UF2 container constants shared by the reader and encoder.
 - `fsutil.py`: cleanup of incomplete files, shared by output publishing and key generation.
 
 `input/` does not depend on `output/`. Tests live under `tests/` in the same `cli/`, `input/`,

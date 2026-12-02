@@ -78,6 +78,10 @@ jobs:
           python -m pip install "ruff>=0.17,<0.18"
           python -m ruff check .
 
+      - name: Python LICENSE copy matches the repository license
+        if: runner.os == 'Linux'
+        run: cmp LICENSE host/python/LICENSE
+
       - name: Build and test .NET app
         run: dotnet test host/dotnet/suf2.slnx -c Release
 
