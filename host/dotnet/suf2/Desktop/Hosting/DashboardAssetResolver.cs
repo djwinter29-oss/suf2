@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-namespace Suf2.Desktop;
+namespace Suf2.Desktop.Hosting;
 
-internal sealed class DashboardFiles
+internal sealed class DashboardAssetResolver
 {
     private readonly string _root;
 
-    internal DashboardFiles(string root)
+    internal DashboardAssetResolver(string root)
     {
         _root = Path.GetFullPath(root);
     }

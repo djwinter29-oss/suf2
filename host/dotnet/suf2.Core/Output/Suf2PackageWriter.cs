@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using Suf2.Format;
-using Suf2.Input;
+using Suf2.Input.Regions;
 
 namespace Suf2.Output;
 
-internal static class PackageWriter
+internal static class Suf2PackageWriter
 {
     private const int ManifestChunk = 432;
     private const int ImageChunk = 256;

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
-using Suf2.Input;
+using Suf2.Input.Regions;
 using Suf2.Output;
 using Xunit;
 
 namespace Suf2.Tests.Output;
 
-public sealed class PackageWriterTests
+public sealed class Suf2PackageWriterTests
 {
     private static PackRequest Request(ECDsa key, Suf2EncryptionMode mode, uint? masterKeyId, byte[]? master,
         byte[]? image = null) => new(
@@ -21,9 +21,9 @@ public sealed class PackageWriterTests
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var key32 = new byte[32];
         key32[0] = 1;
-        Assert.Throws<ArgumentException>(() => PackageWriter.WriteExclusive(
+        Assert.Throws<ArgumentException>(() => Suf2PackageWriter.WriteExclusive(
             path, Request(key, Suf2EncryptionMode.All, 1, null)));
-        Assert.Throws<ArgumentException>(() => PackageWriter.WriteExclusive(
+        Assert.Throws<ArgumentException>(() => Suf2PackageWriter.WriteExclusive(
             path, Request(key, Suf2EncryptionMode.None, null, key32)));
         Assert.False(File.Exists(path));
     }
@@ -38,12 +38,12 @@ public sealed class PackageWriterTests
             using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             var master = Enumerable.Range(0, 32).Select(value => (byte)value).ToArray();
             var request = Request(key, Suf2EncryptionMode.All, 1, master, [1, 2, 3]);
-            PackageWriter.WriteExclusive(path, request);
+            Suf2PackageWriter.WriteExclusive(path, request);
             var first = File.ReadAllBytes(path);
-            Assert.Throws<IOException>(() => PackageWriter.WriteExclusive(path, request));
+            Assert.Throws<IOException>(() => Suf2PackageWriter.WriteExclusive(path, request));
             Assert.Equal(first, File.ReadAllBytes(path));
             File.Delete(path);
-            PackageWriter.WriteExclusive(path, request);
+            Suf2PackageWriter.WriteExclusive(path, request);
             var second = File.ReadAllBytes(path);
             Assert.False(first.AsSpan(44, 16).SequenceEqual(second.AsSpan(44, 16)));
         }

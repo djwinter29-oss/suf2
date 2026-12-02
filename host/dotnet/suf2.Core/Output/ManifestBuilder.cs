@@ -4,7 +4,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Security.Cryptography;
 using Suf2.Format;
-using Suf2.Input;
+using Suf2.Input.Regions;
 
 namespace Suf2.Output;
 

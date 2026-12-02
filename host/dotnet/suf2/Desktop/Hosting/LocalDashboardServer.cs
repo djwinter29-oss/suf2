@@ -3,18 +3,18 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace Suf2.Desktop;
+namespace Suf2.Desktop.Hosting;
 
-internal sealed class DashboardServer : IDisposable, IAsyncDisposable
+internal sealed class LocalDashboardServer : IDisposable, IAsyncDisposable
 {
-    private readonly DashboardFiles _files;
+    private readonly DashboardAssetResolver _files;
     private HttpListener? _listener;
     private CancellationTokenSource? _stop;
     private Task? _serverTask;
 
-    internal DashboardServer(string webRoot)
+    internal LocalDashboardServer(string webRoot)
     {
-        _files = new DashboardFiles(webRoot);
+        _files = new DashboardAssetResolver(webRoot);
     }
 
     internal Uri Start()
@@ -134,7 +134,7 @@ internal sealed class DashboardServer : IDisposable, IAsyncDisposable
                 return;
             }
 
-            response.ContentType = DashboardFiles.ContentType(filePath);
+            response.ContentType = DashboardAssetResolver.ContentType(filePath);
             await using var file = File.OpenRead(filePath);
             response.ContentLength64 = file.Length;
             if (context.Request.HttpMethod != "HEAD")

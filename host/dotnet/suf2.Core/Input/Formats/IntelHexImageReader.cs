@@ -2,17 +2,18 @@
 // Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
 using System.Text;
+using Suf2.Input.Regions;
 
-namespace Suf2.Input;
+namespace Suf2.Input.Formats;
 
-internal static class HexImageReader
+internal static class IntelHexImageReader
 {
-    private static readonly IComparer<HexSegmentBuilder> SegmentAddressComparer =
-        Comparer<HexSegmentBuilder>.Create((left, right) => left.Address.CompareTo(right.Address));
+    private static readonly IComparer<IntelHexSegmentBuilder> SegmentAddressComparer =
+        Comparer<IntelHexSegmentBuilder>.Create((left, right) => left.Address.CompareTo(right.Address));
 
     internal static List<ImageSegment> Read(string path)
     {
-        var segments = new List<HexSegmentBuilder>();
+        var segments = new List<IntelHexSegmentBuilder>();
         var sortedCount = 0;
         ulong upper = 0;
         var segmented = false;
@@ -93,7 +94,7 @@ internal static class HexImageReader
     }
 
     private static void AppendHexSegment(
-        List<HexSegmentBuilder> segments, ref int sortedCount, ulong address, ReadOnlySpan<byte> data)
+        List<IntelHexSegmentBuilder> segments, ref int sortedCount, ulong address, ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
             return;
@@ -109,21 +110,21 @@ internal static class HexImageReader
                 throw new ArgumentException(
                     $"Intel HEX exceeds the .NET limit of {ImageBounds.MaxRegions:N0} separate data ranges.");
         }
-        segments.Add(new HexSegmentBuilder(address, data));
+        segments.Add(new IntelHexSegmentBuilder(address, data));
     }
 
-    private static void Compact(List<HexSegmentBuilder> segments, ref int sortedCount)
+    private static void Compact(List<IntelHexSegmentBuilder> segments, ref int sortedCount)
     {
         var count = segments.Count;
         if (sortedCount == count)
             return;
         segments.Sort(sortedCount, count - sortedCount, SegmentAddressComparer);
-        var merged = new List<HexSegmentBuilder>(count);
+        var merged = new List<IntelHexSegmentBuilder>(count);
         var prefix = 0;
         var batch = sortedCount;
         while (prefix < sortedCount || batch < count)
         {
-            HexSegmentBuilder segment;
+            IntelHexSegmentBuilder segment;
             if (batch == count || prefix < sortedCount &&
                 segments[prefix].Address <= segments[batch].Address)
                 segment = segments[prefix++];

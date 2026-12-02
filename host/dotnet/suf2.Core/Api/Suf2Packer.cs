@@ -17,9 +17,9 @@ public static class Suf2Packer
     public static byte[] Pack(Suf2PackOptions options)
     {
         var request = Prepare(options);
-        var result = new byte[PackageWriter.GetPackageLength(request.Image)];
+        var result = new byte[Suf2PackageWriter.GetPackageLength(request.Image)];
         using var output = new MemoryStream(result);
-        PackageWriter.WriteTo(output, request);
+        Suf2PackageWriter.WriteTo(output, request);
         if (output.Position != result.Length)
             throw new InvalidOperationException("Package writer produced an unexpected output length.");
         return result;
@@ -37,7 +37,7 @@ public static class Suf2Packer
         ArgumentNullException.ThrowIfNull(output);
         if (!output.CanWrite)
             throw new ArgumentException("Output stream must be writable.", nameof(output));
-        PackageWriter.WriteTo(output, Prepare(options));
+        Suf2PackageWriter.WriteTo(output, Prepare(options));
     }
 
     /// <summary>Writes a complete package to a new file without replacing an existing file.</summary>
@@ -52,7 +52,7 @@ public static class Suf2Packer
     public static void WriteExclusive(string path, Suf2PackOptions options)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        PackageWriter.WriteExclusive(path, Prepare(options));
+        Suf2PackageWriter.WriteExclusive(path, Prepare(options));
     }
 
     private static PackRequest Prepare(Suf2PackOptions options)

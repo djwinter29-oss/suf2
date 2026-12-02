@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 
 namespace Suf2.Cli.Keygen;
 
@@ -43,7 +46,7 @@ internal static class KeyGenerator
     {
         if (OperatingSystem.IsWindows())
         {
-            Directory.CreateDirectory(output);
+            PrepareWindowsOutputDirectory(output);
             return;
         }
         Directory.CreateDirectory(output,
@@ -52,6 +55,43 @@ internal static class KeyGenerator
             | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
         if ((File.GetUnixFileMode(output) & shared) != 0)
             throw new ArgumentException("Output directory must not allow group or other access.");
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void PrepareWindowsOutputDirectory(string output)
+    {
+        var currentUser = WindowsIdentity.GetCurrent().User
+            ?? throw new UnauthorizedAccessException("Could not determine the current Windows user.");
+        var trustedUsers = new[]
+        {
+            currentUser,
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)
+        };
+        var trustedSet = new HashSet<SecurityIdentifier>(trustedUsers);
+        var security = new DirectorySecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.SetOwner(currentUser);
+        foreach (var user in trustedUsers)
+        {
+            security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
+                PropagationFlags.None, AccessControlType.Allow));
+        }
+
+        var directory = security.CreateDirectory(output);
+        var access = directory.GetAccessControl(AccessControlSections.Access);
+        foreach (FileSystemAccessRule rule in access.GetAccessRules(
+                     includeExplicit: true, includeInherited: true, targetType: typeof(SecurityIdentifier)))
+        {
+            if (rule.AccessControlType == AccessControlType.Allow &&
+                rule.FileSystemRights != 0 &&
+                (rule.IdentityReference is not SecurityIdentifier sid || !trustedSet.Contains(sid)))
+            {
+                throw new ArgumentException(
+                    "Output directory must not allow access to accounts other than the current user, SYSTEM, or Administrators.");
+            }
+        }
     }
 
     private static void AddSigningKeys(Dictionary<string, byte[]> material)

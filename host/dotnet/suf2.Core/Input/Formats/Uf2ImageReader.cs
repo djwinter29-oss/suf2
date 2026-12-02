@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
 using Suf2.Format;
+using Suf2.Input.Regions;
 
-namespace Suf2.Input;
+namespace Suf2.Input.Formats;
 
 internal static class Uf2ImageReader
 {

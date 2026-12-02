@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-namespace Suf2.Input;
+using Suf2.Input.Regions;
 
-internal sealed class HexSegmentBuilder
+namespace Suf2.Input.Formats;
+
+internal sealed class IntelHexSegmentBuilder
 {
     private byte[] _data;
     private int _length;
 
-    internal HexSegmentBuilder(ulong address, ReadOnlySpan<byte> data)
+    internal IntelHexSegmentBuilder(ulong address, ReadOnlySpan<byte> data)
     {
         Address = address;
         _data = new byte[Math.Max(data.Length, 16)];

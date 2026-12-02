@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
-using Suf2.Input;
+using Suf2.Input.Formats;
+using Suf2.Input.Regions;
 using Xunit;
 
-namespace Suf2.Tests.Input;
+namespace Suf2.Tests.Input.Formats;
 
 public sealed class ElfImageReaderTests
 {

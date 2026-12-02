@@ -19,14 +19,16 @@ inputs, signing and encryption, see the shared
 The desktop app and CLI remain one executable. Reusable implementation code is
 isolated in `suf2.Core/`; the app-specific code is organized under `suf2/`:
 
-- `suf2.Core/Input/`: BIN, Intel HEX, ELF and UF2 readers, shared region normalization and limits.
+- `suf2.Core/Input/Formats/`: BIN, Intel HEX, ELF and UF2 readers.
+- `suf2.Core/Input/Regions/`: shared image regions, normalization, gap filling and limits.
 - `suf2.Core/Keys/`: signing/master-key file readers.
 - `suf2.Core/Output/`: manifest signing, block encoding and the SUF2 package writer.
 - `suf2.Core/Format/`: ordinary UF2 and SUF2 block framing constants.
 - `suf2.Core/Api/`: documented public image, key and packing API.
 - `suf2/Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
 - `suf2/Cli/Keygen/`: local development-key generation.
-- `suf2/Desktop/`: the Avalonia app, local dashboard server and displayed version.
+- `suf2/Desktop/`: the Avalonia app and displayed version.
+- `suf2/Desktop/Hosting/`: local dashboard asset resolution and HTTP serving.
 
 The core project has no Avalonia dependency. The app references it, while
 `suf2.Tests/` tests core internals and app-specific CLI/desktop behavior.
@@ -39,6 +41,9 @@ caller; `WriteExclusive` retains the CLI's no-overwrite behavior.
 `FirmwareImageReader.Load(path)` infers the base address for HEX, ELF and UF2;
 BIN input requires the overload with an explicit base address. Passing a base
 for an addressed image checks that it matches the lowest loaded address.
+The key generator creates new Windows output directories with access limited
+to the current user, SYSTEM and Administrators, and rejects existing output
+directories that grant access to other accounts.
 
 ```csharp
 using Suf2;

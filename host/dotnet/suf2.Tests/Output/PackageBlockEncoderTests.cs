@@ -4,7 +4,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using Suf2.Format;
-using Suf2.Input;
+using Suf2.Input.Regions;
 using Suf2.Output;
 using Xunit;
 

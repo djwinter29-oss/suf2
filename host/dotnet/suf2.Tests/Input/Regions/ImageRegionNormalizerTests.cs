@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-using Suf2.Input;
+using Suf2.Input.Regions;
 using Xunit;
 
-namespace Suf2.Tests.Input;
+namespace Suf2.Tests.Input.Regions;
 
-public sealed class ImageReaderTests
+public sealed class ImageRegionNormalizerTests
 {
     [Fact]
     public void Regions_merge_adjacent_bytes_without_allocating_or_filling_the_address_span()

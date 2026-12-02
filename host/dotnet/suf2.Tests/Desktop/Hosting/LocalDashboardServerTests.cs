@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using System.Net;
-using Suf2.Desktop;
+using Suf2.Desktop.Hosting;
 using Xunit;
 
-namespace Suf2.Tests.Desktop;
+namespace Suf2.Tests.Desktop.Hosting;
 
-public sealed class DashboardServerTests
+public sealed class LocalDashboardServerTests
 {
     [Fact]
     public async Task Serves_files_only_from_the_dashboard_root()
@@ -17,7 +17,7 @@ public sealed class DashboardServerTests
 
         try
         {
-            using var server = new DashboardServer(webRoot);
+            using var server = new LocalDashboardServer(webRoot);
             using var client = new HttpClient();
             var address = server.Start();
 
@@ -46,7 +46,7 @@ public sealed class DashboardServerTests
 
         try
         {
-            using var server = new DashboardServer(webRoot);
+            using var server = new LocalDashboardServer(webRoot);
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
             var address = server.Start();
 
@@ -67,7 +67,7 @@ public sealed class DashboardServerTests
         var webRoot = Path.Combine(Path.GetTempPath(), $"suf2-web-{Guid.NewGuid():N}");
         Directory.CreateDirectory(webRoot);
         await File.WriteAllTextAsync(Path.Combine(webRoot, "index.html"), "ok");
-        var server = new DashboardServer(webRoot);
+        var server = new LocalDashboardServer(webRoot);
         var address = server.Start();
 
         try

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
+using Suf2.Input.Formats;
+using Suf2.Input.Regions;
+
 namespace Suf2.Input;
 
 internal static class ImageReader
@@ -10,7 +13,7 @@ internal static class ImageReader
         {
             ".bin" => BinImageReader.Read(input,
                 baseAddress ?? throw new ArgumentException("BIN input requires an explicit base address.")),
-            ".hex" => HexImageReader.Read(input),
+            ".hex" => IntelHexImageReader.Read(input),
             ".elf" => ElfImageReader.Read(input),
             ".uf2" => Uf2ImageReader.Read(input),
             _ => throw new ArgumentException("Input extension must be .bin, .hex, .elf or .uf2.")

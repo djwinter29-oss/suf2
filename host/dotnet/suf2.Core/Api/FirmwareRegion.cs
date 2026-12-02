@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-using Suf2.Input;
+using Suf2.Input.Regions;
 
 namespace Suf2;
 

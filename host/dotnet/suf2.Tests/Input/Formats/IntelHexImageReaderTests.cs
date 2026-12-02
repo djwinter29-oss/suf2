@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
-using Suf2.Input;
+using Suf2.Input.Formats;
+using Suf2.Input.Regions;
 using Xunit;
 
-namespace Suf2.Tests.Input;
+namespace Suf2.Tests.Input.Formats;
 
-public sealed class HexImageReaderTests
+public sealed class IntelHexImageReaderTests
 {
     private static string HexRecord(byte type, ushort address, params byte[] data)
     {
@@ -32,7 +33,7 @@ public sealed class HexImageReaderTests
                 writer.Write(HexRecord(1, 0));
             }
 
-            var segments = HexImageReader.Read(path);
+            var segments = IntelHexImageReader.Read(path);
             var segment = Assert.Single(segments);
             Assert.Equal(ImageBounds.MaxHexSegments + 1, segment.Data.Length);
         }
@@ -55,7 +56,7 @@ public sealed class HexImageReaderTests
                 writer.Write(HexRecord(1, 0));
             }
 
-            var error = Assert.Throws<ArgumentException>(() => HexImageReader.Read(path));
+            var error = Assert.Throws<ArgumentException>(() => IntelHexImageReader.Read(path));
             Assert.Contains("1,024", error.Message);
         }
         finally
@@ -78,7 +79,7 @@ public sealed class HexImageReaderTests
                 writer.Write(HexRecord(1, 0));
             }
 
-            var segment = Assert.Single(HexImageReader.Read(path));
+            var segment = Assert.Single(IntelHexImageReader.Read(path));
             Assert.Equal(0UL, segment.Address);
             Assert.Equal(records, segment.Data.Length);
         }
@@ -107,7 +108,7 @@ public sealed class HexImageReaderTests
                 writer.Write(HexRecord(1, 0));
             }
 
-            var segment = Assert.Single(HexImageReader.Read(path));
+            var segment = Assert.Single(IntelHexImageReader.Read(path));
             Assert.Equal(0UL, segment.Address);
             Assert.Equal(32_768, segment.Data.Length);
             Assert.Equal(Enumerable.Range(0, 32_768).Select(value => (byte)value), segment.Data);
