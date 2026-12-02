@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /*
  * NUCLEO-H753ZI board helpers shared by the SUF2 loader and example apps.
  * Register-level, no HAL. The core runs from the 64 MHz HSI that SystemInit

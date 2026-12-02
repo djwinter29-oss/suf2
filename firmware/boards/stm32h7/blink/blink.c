@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /*
  * Example application for the SUF2 loader on NUCLEO-H753ZI: blinks the yellow
  * LED and, on the ST-LINK virtual COM port, reboots into update mode when you

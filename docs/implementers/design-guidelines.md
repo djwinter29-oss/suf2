@@ -197,7 +197,7 @@ Neither receiver may commit before the last row. Document the chosen strategy an
 
 - The keys committed in this repository are public test fixtures. Production
   configurations must not trust them.
-- Key rotation and revocation are not part of this draft.
+- Key rotation and revocation are not part of this profile.
 - Follow the [producer sequence](../spec/suf2-specification.md#73-producer-sequence) for fresh runs, retries and copies; a storage-slot index is not a cryptographic block index.
 - Renaming a master-key ID does not make salt reuse safe. Changing content, a
   signature, encryption coverage, chunking or authenticated headers requires

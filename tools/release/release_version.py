@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-"""Resolve vMAJOR.MINOR.PATCH tags using the version policy shared by release tools."""
+"""Validate final release tags and explicit NuGet prerelease versions."""
 
 import argparse
 import re
@@ -19,12 +19,22 @@ def version_from_tag(tag: str) -> str:
     return validate_version(tag[1:])
 
 
+def validate_nuget_prerelease(version: str) -> str:
+    core, separator, suffix = version.partition("-")
+    validate_version(core)
+    if not separator or not re.fullmatch(r"(alpha|beta|rc)\.(0|[1-9][0-9]*)", suffix):
+        raise ValueError(f"Refusing NuGet version {version!r} (expected MAJOR.MINOR.PATCH-alpha.N, -beta.N or -rc.N)")
+    return version
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("tag", help="final release tag, for example v1.2.3")
+    parser.add_argument("tag", help="final release tag, or explicit NuGet prerelease with --nuget-prerelease")
+    parser.add_argument("--nuget-prerelease", action="store_true",
+                        help="validate an explicit alpha.N, beta.N or rc.N NuGet version instead of a final tag")
     args = parser.parse_args()
     try:
-        version = version_from_tag(args.tag)
+        version = validate_nuget_prerelease(args.tag) if args.nuget_prerelease else version_from_tag(args.tag)
     except ValueError as error:
         parser.exit(1, f"Error: {error}\n")
     print(version)

@@ -5,21 +5,26 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "suf2"
 dynamic = ["version"]
-description = "Signed firmware packaging for the draft SUF2 authenticated UF2 profile"
+description = "Signed firmware packaging for the SUF2 authenticated UF2 profile"
 readme = {file = "README.md", content-type = "text/markdown"}
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{name = "Ji Dong"}]
 keywords = ["uf2", "firmware", "embedded", "ecdsa", "signed-updates"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security :: Cryptography",
     "Topic :: Software Development :: Build Tools",
+    "Typing :: Typed",
 ]
 requires-python = ">=3.10"
 dependencies = ["cryptography>=43"]
@@ -37,6 +42,9 @@ suf2 = "suf2.cli:main"
 [tool.setuptools]
 include-package-data = false
 
+[tool.setuptools.package-data]
+suf2 = ["py.typed"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["suf2", "suf2.*"]
@@ -50,3 +58,15 @@ root = "../.."
 tag_regex = '^v(?P<version>(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$'
 version_scheme = "guess-next-dev"
 fallback_version = "0.0.0.dev0"
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+files = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]

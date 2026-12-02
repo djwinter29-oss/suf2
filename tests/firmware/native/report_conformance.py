@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Run native package assertions and report their limited catalogue relevance."""
 import argparse
 import contextlib

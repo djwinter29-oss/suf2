@@ -48,7 +48,8 @@ The [common CLI user guide](command-line-guide.md) owns Python/.NET commands, op
 packaging examples, encryption and build/CI behavior.
 Both CLIs also provide [local test-key generation](command-line-guide.md#generate-local-test-keys)
 with `suf2 keygen --output DIRECTORY`.
-Runtime installation and checks remain in the [Python](python/README.md) and [.NET](dotnet/README.md)
+Runtime installation details remain in the [Python](python/README.md) and
+[.NET](dotnet/README.md#desktop-and-command-line-tools)
 READMEs.
 
 ## Image conversion
@@ -79,7 +80,7 @@ not a trusted signing service.
 
 All producers support optional transit encryption using the current
 [cryptographic construction](../docs/spec/suf2-specification.md#7-cryptographic-construction):
-a dedicated master key and fresh salt, not the legacy direct-AES fixture.
+a dedicated master key and fresh salt.
 No encrypted-producer conformance is claimed; deployment-specific salt-collision
 risk and key provisioning still need assessment. These details do not establish
 full format conformance or platform assurance; see
@@ -93,17 +94,20 @@ to devices and GitHub release automation are not part of these packers.
 ```sh
 PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 dotnet test host/dotnet/suf2.slnx -c Release
-python tests/host/check_cli_interop.py
+python tests/host/check_cli_interop.py --dashboard --report build/tests-host/functional-report.json
 npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
 
 Run these from the repository root, or run `tests/runner/run_host_tests.sh`, which skips
-.NET or the dashboard if `dotnet` or `npm` is missing. CLI interoperability checks
-exercise BIN, HEX, ELF32 and ELF64 conversion and independently verify signed
-metadata. The .NET self-check compares both CLIs, independently decrypts their
-output and verifies signatures with OpenSSL; an optional native verifier also
-checks packages through the portable receiver. Dashboard tests exercise sparse conversion and encryption.
+.NET or the dashboard if required tools are missing. The shared functional
+checks exercise the same known BIN, HEX, ELF32/64 and UF2 inputs through both
+CLIs and the dashboard core under Node. They independently check signed
+metadata, decrypt output and verify signatures with OpenSSL. An optional
+native verifier also checks packages through the portable receiver.
+See the [host functional test plan](../docs/tests/host-functional-test-plan.md)
+for applicability differences, strict execution and dated result records.
+Dashboard unit tests additionally exercise browser flows.
 The firmware native suite verifies Python CLI output in all supported encryption
 modes and checks frozen dashboard-generated fixtures; it does not install or boot images.
 The [host validation workflow](../.github/workflows/host-validation.yml) runs

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Resource reports must use current build evidence and the actual IDF compiler."""
 import importlib.util
 import json

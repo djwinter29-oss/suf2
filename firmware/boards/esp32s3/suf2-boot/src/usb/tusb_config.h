@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 #pragma once
 
 #define CFG_TUSB_MCU OPT_MCU_ESP32S3

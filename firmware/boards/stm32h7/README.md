@@ -4,7 +4,7 @@ Build an authenticated-update bootloader, program it over the on-board
 ST-LINK, then drag a signed blink application onto **SUF2BOOT** through the
 board's user USB port.
 
-This is a development demo of the draft SUF2 profile, not a production-ready
+This is a development demo of the SUF2 profile, not a production-ready
 secure-boot solution. It does not configure readout protection (RDP), write
 protection, secure access mode or any other option byte, and the ST-LINK
 debug port stays open. Protecting the loader and its trusted keys is a

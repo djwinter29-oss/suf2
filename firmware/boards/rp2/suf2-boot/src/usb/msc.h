@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /* Shared between the loader main loop and the USB drive. */
 #pragma once
 

@@ -1,7 +1,7 @@
 # Security
 
-SUF2 is a draft authenticated UF2 profile with prototype host tools and
-firmware. It has not had an independent security review, and the demo
+SUF2 is an authenticated UF2 profile with a stable format and prototype host
+tools and firmware. It has not had an independent security review, and the demo
 bootloaders are not product-qualified. See the
 [implementation status](docs/project/implementation-status.md) for current
 support and evidence.
@@ -34,14 +34,15 @@ product security.
 
 ## Report privately
 
-If GitHub private vulnerability reporting is available for this repository,
-use **Security → Report a vulnerability**. Do not publish vulnerability
-details, exploit steps or proof-of-concept code in an issue, pull request or
-discussion.
+If GitHub private vulnerability reporting is available, use
+[Report a vulnerability](https://github.com/djwinter29-oss/suf2/security/advisories/new).
+Do not publish vulnerability details, exploit steps or proof-of-concept code
+in an issue, pull request or discussion.
 
-If private reporting is unavailable, open a minimal issue asking maintainers
-for a private reporting channel. Do not include technical details or sensitive
-data in that issue. Include the affected component and commit or artifact,
+If private reporting is unavailable, [open a minimal issue](https://github.com/djwinter29-oss/suf2/issues/new)
+asking maintainers for a private reporting channel. Do not include technical
+details, reproduction steps or sensitive data in that issue. Once a private
+channel is provided, include the affected component and commit or artifact,
 relevant board and configuration, expected and observed behavior, impact, and
 reproduction steps in the private report. Never include private signing keys,
 production secrets or data you do not have permission to share.

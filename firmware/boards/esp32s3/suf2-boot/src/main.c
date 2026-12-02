@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

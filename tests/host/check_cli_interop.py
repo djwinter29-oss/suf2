@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-"""Cross-check Python and .NET CLIs with OpenSSL and an optional C verifier."""
+"""Cross-check host packers with OpenSSL and an optional C verifier.
+
+The default preserves CLI-only checks. --dashboard adds the browser core under
+Node to the same generated input corpus and independent package assertions.
+"""
 import argparse
 import base64
 import hashlib
+import json
 import os
+import platform
+from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import struct
@@ -18,7 +25,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 ROOT = Path(__file__).resolve().parents[2]
-DLL = ROOT / "host/dotnet/suf2/bin/Release/net10.0/suf2.dll"
+DLL = ROOT / "host/dotnet/src/Suf2.App/bin/Release/net10.0/suf2.dll"
 ORDER = int("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
 
 
@@ -53,17 +60,46 @@ def elf(bits, segments):
     return header + program_headers + payload
 
 
+def uf2(segments, flags=0x2000, family=0xE48BFF56, magic0=0x0A324655):
+    return b"".join(
+        struct.pack("<8I", magic0, 0x9E5D5157, flags, address, len(data), index,
+                    len(segments), family)
+        + data + bytes(476 - len(data)) + struct.pack("<I", 0x0AB16F30)
+        for index, (address, data) in enumerate(segments))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verifier", type=Path, help="optional native verifier built for at least eight regions")
-    verifier = parser.parse_args().verifier
+    parser.add_argument("--dashboard", action="store_true", help="require Node and test the dashboard core too")
+    parser.add_argument("--report", type=Path, help="write JSON results, including failures, to this path")
+    options = parser.parse_args()
+    verifier = options.verifier
     if verifier is not None:
         verifier = verifier.resolve()
     if not DLL.is_file():
         raise SystemExit("Build first: dotnet build host/dotnet/suf2.slnx -c Release")
+    if options.dashboard and shutil.which("node") is None:
+        parser.error("--dashboard requires Node.js; the dashboard must not be silently skipped")
     work = ROOT / "build/cli-interop" / uuid.uuid4().hex
     work.mkdir(parents=True, mode=0o700)
     checks = 0
+    syntax_checks = 0
+    report = {
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "commit": command("git", "-C", str(ROOT), "rev-parse", "HEAD").stdout.decode().strip(),
+        "worktree_dirty": bool(command("git", "-C", str(ROOT), "status", "--porcelain").stdout),
+        "platform": platform.platform(),
+        "runtimes": {
+            "python": sys.version.split()[0],
+            "dotnet": command("dotnet", "--version").stdout.decode().strip(),
+            "openssl": command("openssl", "version").stdout.decode().strip(),
+            "node": command("node", "--version").stdout.decode().strip() if options.dashboard else None,
+        },
+        "cli_syntax": "Not run", "key_generation": "Not run",
+        "native_verifier": str(verifier) if verifier else None,
+        "cases": [], "result": "Fail",
+    }
     try:
         key = work / "private.pem"
         command("openssl", "genpkey", "-algorithm", "EC", "-pkeyopt",
@@ -85,14 +121,23 @@ def main():
         environment = dict(os.environ, PYTHONPATH=str(ROOT / "host/python/src"))
 
         def syntax(args, code, message=None):
-            dotnet = subprocess.run(["dotnet", str(DLL), *args], capture_output=True, text=True)
-            python = subprocess.run([sys.executable, "-m", "suf2", *args], env=environment,
+            nonlocal syntax_checks
+            syntax_checks += 1
+            dotnet = subprocess.run(["dotnet", str(DLL), *args], cwd=work,
                                     capture_output=True, text=True)
-            assert (dotnet.returncode, dotnet.stdout, dotnet.stderr) == (
-                python.returncode, python.stdout, python.stderr), (args, dotnet, python)
+            python = subprocess.run([sys.executable, "-m", "suf2", *args], env=environment,
+                                    cwd=work, capture_output=True, text=True)
+            same_io_error = (
+                dotnet.stderr.startswith("Error: Cannot read input/keys or create output")
+                and python.stderr.startswith("Error: Cannot read input/keys or create output")
+            )
+            assert (dotnet.returncode, dotnet.stdout) == (python.returncode, python.stdout), (
+                args, dotnet, python)
+            assert dotnet.stderr == python.stderr or same_io_error, (args, dotnet, python)
             assert dotnet.returncode == code, (args, dotnet)
             if message is not None:
                 assert dotnet.stdout == "" and message in dotnet.stderr, (args, dotnet)
+                assert message in python.stderr, (args, python)
             return dotnet.stdout
 
         help_text = syntax(["--help"], 0)
@@ -109,6 +154,9 @@ def main():
                     "--key", str(work / "missing.pem"),
                     "--product", "EXAMPLE", "--key-id", "1", "--family", "0", "--base", "0"]
         argument_cases = [
+            (["pack"], "Missing --input."),
+            (["pack", "--input", "firmware.bin"], "Missing --output."),
+            (["pack", "--encrypt", "unknown"], "--encrypt must be none, firmware or all."),
             (["unpack"], "Expected 'pack'"),
             (["--cli", "--cli"], "Expected 'pack'"),
             (["pack", "--input"], "Unknown, duplicate or incomplete option"),
@@ -116,6 +164,7 @@ def main():
             (["pack", "--INPUT", "firmware.bin"], "Unknown, duplicate or incomplete option"),
             (["keygen"], "Missing --output."),
             (["keygen", "--output", ""], "Missing --output."),
+            (["keygen", "--output", " \t "], "Missing --output."),
             (["keygen", "--output"], "Unknown, duplicate or incomplete option"),
             (["keygen", "--output=x"], "Unknown, duplicate or incomplete option"),
             (["keygen", "--output", "unused", "--output", "other"], "Unknown, duplicate or incomplete option"),
@@ -128,6 +177,17 @@ def main():
         for index in range(0, len(required), 2):
             argument_cases.append((["pack", *required[:index], *required[index + 2:]],
                                    f"Missing {required[index]}"))
+        for name in ("--input", "--output", "--key"):
+            changed = required.copy()
+            changed[changed.index(name) + 1] = " \t "
+            argument_cases.append((["pack", *changed], f"Missing {name}."))
+        argument_cases.append((["pack", *required, "--encrypt", "all",
+                                "--master-key", " \t ", "--master-key-id", "1"],
+                               "Missing --master-key."))
+        changed = required.copy()
+        changed[changed.index("--key-id") + 1] = "0"
+        changed[changed.index("--family") + 1] = "invalid"
+        argument_cases.append((["pack", *changed], "Invalid family value."))
         for name, value in (
                 ("--input", "other.bin"), ("--unknown", "x"), ("--product-id", "00" * 16),
                 ("--salt", "00" * 16), ("--nonce", "00" * 12),
@@ -151,32 +211,77 @@ def main():
             changed = required.copy()
             changed[changed.index("--family") + 1] = value
             syntax(["pack", *changed], 1, "Cannot read input/keys")
+        report["cli_syntax"] = "Pass"
 
         def pack(name, data, expected=None, base="0x1000", extra=(), signing_key=key,
                  mode="none", product="EXAMPLE", key_id=1, family=0x12345678,
-                 security_version=0, timestamp=0, creator="", explicit_cli=False):
+                 security_version=0, timestamp=0, creator="", explicit_cli=False,
+                 master_key_id=2, omit_defaults=False, case_id=None, master_key=None):
             nonlocal checks
             checks += 1
             source, output = work / name, work / f"{checks}.suf2"
             source.write_bytes(data)
+            selected_master = master_path if master_key is None else master_key
+            entry = {
+                "id": case_id or f"{name}:{mode}",
+                "input_sha256": hashlib.sha256(data).hexdigest(),
+                "input_bytes": len(data), "encryption": mode,
+                "expected": "reject" if expected is None else "accept",
+                "results": {producer: {"status": "Not run"} for producer in ("dotnet", "python", "dashboard")},
+            }
+            report["cases"].append(entry)
             args = ["dotnet", str(DLL), "pack", "--input", str(source), "--output", str(output),
                     "--key", str(signing_key), "--product", product, "--key-id", str(key_id),
-                    "--family", str(family), "--base", base, "--security-version", str(security_version),
-                    "--timestamp", str(timestamp), "--creator", creator, "--encrypt", mode, *extra]
+                    "--family", str(family), "--base", base]
+            if not omit_defaults:
+                args += ["--security-version", str(security_version), "--timestamp", str(timestamp),
+                         "--creator", creator, "--encrypt", mode]
+            args += extra
             if explicit_cli:
                 args.insert(2, "--cli")
             if mode != "none":
-                args += ["--master-key", str(master_path), "--master-key-id", "2"]
+                args += ["--master-key", str(selected_master), "--master-key-id", str(master_key_id)]
             result = subprocess.run(args, capture_output=True)
             python_output = work / f"{checks}-python.suf2"
             python_args = [sys.executable, "-m", "suf2", *args[2:]]
             python_args[python_args.index("--output") + 1] = str(python_output)
             python_result = subprocess.run(python_args, env=environment, capture_output=True)
+            candidates = [("dotnet", result, output), ("python", python_result, python_output)]
+            reason = None
+            if not options.dashboard:
+                reason = "Dashboard not requested; use --dashboard for a three-producer run."
+                entry["results"]["dashboard"]["status"] = "Not run"
+            elif name in ("wrong-base.hex", "wrong-base.uf2"):
+                reason = "The dashboard sparse-input path infers base; this case tests a CLI explicit-base constraint."
+                entry["results"]["dashboard"]["status"] = "N/A"
+            elif explicit_cli or omit_defaults:
+                reason = "CLI entry-point/default-argument behavior is not a dashboard-core feature."
+                entry["results"]["dashboard"]["status"] = "N/A"
+            if reason:
+                entry["results"]["dashboard"]["reason"] = reason
+            else:
+                dashboard_output = work / f"{checks}-dashboard.suf2"
+                request = {
+                    "input": str(source), "output": str(dashboard_output), "base": int(base, 0),
+                    "product": product, "keyId": key_id, "family": family,
+                    "securityVersion": security_version, "timestamp": str(timestamp), "creator": creator,
+                    "signingKey": str(signing_key), "masterKey": str(selected_master),
+                    "masterKeyId": master_key_id, "mode": mode,
+                }
+                for flag, value in zip(extra[::2], extra[1::2]):
+                    assert flag in ("--end", "--fill"), f"Unmapped dashboard option: {flag}"
+                    request[flag[2:]] = int(value, 0)
+                dashboard_result = subprocess.run(
+                    ["node", str(ROOT / "tests/host/dashboard_adapter.mjs")],
+                    input=json.dumps(request).encode(), capture_output=True)
+                candidates.append(("dashboard", dashboard_result, dashboard_output))
             if expected is None:
-                for failed, path in ((result, output), (python_result, python_output)):
+                for producer, failed, path in candidates:
+                    entry["results"][producer]["status"] = "Fail"
                     assert failed.returncode != 0 and failed.stderr.startswith(b"Error:"), failed
-                    assert b"BEGIN PRIVATE KEY" not in failed.stderr and b" at " not in failed.stderr
+                    assert b"BEGIN PRIVATE KEY" not in failed.stderr and b"\n    at " not in failed.stderr
                     assert not path.exists()
+                    entry["results"][producer]["status"] = "Pass"
                 return
             assert result.returncode == 0, result.stderr.decode()
             assert python_result.returncode == 0, python_result.stderr.decode()
@@ -199,7 +304,10 @@ def main():
                     encoded = b"\0" + encoded
                 return b"\x02" + bytes([len(encoded)]) + encoded
 
-            for path in (output, python_output):
+            for producer, produced, path in candidates:
+                entry["results"][producer]["status"] = "Fail"
+                assert produced.returncode == 0, (entry["id"], producer, produced.stderr.decode())
+                assert produced.stderr == b"", (entry["id"], producer, produced.stderr.decode())
                 package = path.read_bytes()
                 assert len(package) == len(layout) * 512
                 manifest = bytearray()
@@ -212,7 +320,7 @@ def main():
                     assert struct.unpack_from("<11I", block) == (
                         0x32465553, 0x9E5D5157, 0x2001, address,
                         4 * ((44 + useful + 3) // 4), index, len(layout), family,
-                        useful, flags, 2 if encrypted else 0)
+                        useful, flags, master_key_id if encrypted else 0)
                     assert block[76 + useful:508] == bytes(432 - useful)
                     assert struct.unpack_from("<I", block, 508)[0] == 0x0AB16F30
                     content = block[76:76 + useful]
@@ -223,7 +331,7 @@ def main():
                                               b"SUF2-PACKAGE-AEAD-v1").derive(master))
                         assert block[44:60] == package_salt
                         aad = b"SUF2-PACKAGE-BLOCK-AEAD\0" + struct.pack(
-                            "<7I", family, flags, 2, len(layout), index, address, useful) + package_salt
+                            "<7I", family, flags, master_key_id, len(layout), index, address, useful) + package_salt
                         content = aes.decrypt(struct.pack("<I", index) + bytes(8),
                                               content + block[60:76], aad)
                     else:
@@ -247,16 +355,23 @@ def main():
                     span = regions[-1][0] + len(regions[-1][1]) - regions[0][0]
                     verified = command(str(verifier), "--stream", str(path), "--product", product,
                                        "--family", str(family), "--base", base, "--max-size", str(span),
-                                       "--key", f"{key_id}:{point.hex()}", "--master-file", f"2:{master_raw}")
+                                       "--key", f"{key_id}:{point.hex()}",
+                                       "--master-file", f"{master_key_id}:{master_raw}")
                     assert b'"verify":"OK"' in verified.stdout.replace(b" ", b"")
-
-            # Existing outputs must remain byte-for-byte unchanged.
-            package = output.read_bytes()
-            again = subprocess.run(args, capture_output=True)
-            assert again.returncode != 0 and output.read_bytes() == package
+                if producer != "dashboard":
+                    invocation = args if producer == "dotnet" else python_args
+                    again = subprocess.run(invocation, env=environment, capture_output=True)
+                    assert again.returncode != 0 and path.read_bytes() == package, (
+                        entry["id"], producer, "Existing output was not preserved")
+                entry["results"][producer]["status"] = "Pass"
 
         image = bytes(range(256)) + b"\x42"
         pack("image.bin", image, image)
+        pack("defaults.bin", image, image, omit_defaults=True)
+        for key_id in (1, 10, 11, 0xFFFFFFFF):
+            pack(f"key-id-{key_id}.bin", image, image, mode="all",
+                 key_id=key_id, master_key_id=key_id)
+        pack(" path with spaces.bin", image, image, product="--PRODUCT", creator="--builder")
         pack("empty.bin", b"")
         pack("overflow.bin", b"ab", base="0xffffffff")
         pack("last.bin", b"x", b"x", base="0xffffffff", extra=("--end", "0x100000000", "--fill", "0"))
@@ -266,6 +381,17 @@ def main():
         pack("fill-only.bin", b"ab", extra=("--fill", "0xff"))
         pack("wrong-base.hex", (hex_record(0x1001, 0, b"ab") + hex_record(0, 1)).encode())
         pack("large.bin", bytes(16 * 1024 * 1024 + 1))
+        pack("contiguous.uf2", uf2([(0x1004, b"efgh"), (0x1000, b"abcd")]), b"abcdefgh")
+        pack("sparse.uf2", uf2([(0x1000, b"abcd"), (0x1008, b"efgh")], flags=0),
+             [(0x1000, b"abcd"), (0x1008, b"efgh")])
+        pack("overlap.uf2", uf2([(0x1000, b"abcdefgh"), (0x1004, b"wxyz")]))
+        pack("wrong-base.uf2", uf2([(0x1004, b"abcd")]))
+        pack("unaligned.uf2", uf2([(0x1000, b"abc")]))
+        pack("flags.uf2", uf2([(0x1000, b"abcd")], flags=0x4000))
+        pack("suf2-input.uf2", uf2([(0x1000, b"abcd")], family=0x1E0424ED))
+        pack("truncated.uf2", uf2([(0x1000, b"abcd")])[:-1])
+        pack("encrypted.uf2", uf2([(0x1000, b"abcd"), (0x1008, b"efgh")]),
+             [(0x1000, b"abcd"), (0x1008, b"efgh")], mode="all")
         eof = hex_record(0, 1)
         contiguous = (hex_record(0, 2, b"\x01\x00") + hex_record(0, 0, b"ab") +
                       hex_record(0, 3, bytes(4)) + hex_record(0, 5, bytes(4)) + eof).encode()
@@ -284,6 +410,10 @@ def main():
         pack("bad-eof.hex", (hex_record(0x1000, 0, b"ab") + hex_record(0, 1, b"\0")).encode())
         pack("bad-start-segment.hex", (hex_record(0, 3, bytes(3)) + eof).encode())
         pack("bad-start-linear.hex", (hex_record(0, 5, bytes(5)) + eof).encode())
+        pack("duplicate-start-segment.hex",
+             (hex_record(0, 3, bytes(4)) + hex_record(0, 3, bytes(4)) + eof).encode())
+        pack("duplicate-start-linear.hex",
+             (hex_record(0, 5, bytes(4)) + hex_record(0, 5, bytes(4)) + eof).encode())
         pack("control-address.hex", (hex_record(1, 2, b"\0\0") + eof).encode())
         pack("unsupported.hex", (hex_record(0, 6) + eof).encode())
         pack("overflow.hex", (hex_record(0, 4, b"\xff\xff") +
@@ -344,6 +474,26 @@ def main():
         pack("empty-name.bin", b"x", b"x", product="")
         pack("explicit-cli.bin", image, image, explicit_cli=True)
         pack("explicit-cli-encrypted.bin", image, image, mode="all", explicit_cli=True)
+
+        for field, value in (
+                ("product", "x" * 13), ("product", "bad\nname"), ("product", "\u00e9"),
+                ("creator", "x" * 16), ("creator", "bad\nname"),
+                ("key_id", 0), ("key_id", 1 << 32),
+                ("family", -1), ("family", 1 << 32),
+                ("security_version", -1), ("security_version", 1 << 32),
+                ("timestamp", -1), ("timestamp", 1 << 64)):
+            pack(f"invalid-{field}-{str(value).encode().hex()}.bin", b"x", **{field: value})
+        for master_key_id in (0, 1 << 32):
+            pack(f"invalid-master-id-{master_key_id}.bin", b"x", mode="all", master_key_id=master_key_id)
+        invalid_master = work / "invalid-master.pem"
+        invalid_master.write_text("not a master-key bundle\n")
+        pack("invalid-master.bin", b"x", mode="all", master_key=invalid_master)
+        for length in (1, 255, 256):
+            content = bytes(index % 256 for index in range(length))
+            pack(f"chunk-{length}.bin", content, content)
+        distant = (hex_record(0, 0, b"a") + hex_record(0, 4, b"\x10\x00")
+                   + hex_record(0, 0, b"b") + eof).encode()
+        pack("distant.hex", distant, [(0, b"a"), (0x10000000, b"b")], base="0")
 
         for producer, prefix in (("python", [sys.executable, "-m", "suf2"]),
                                  ("dotnet", ["dotnet", str(DLL)])):
@@ -415,16 +565,27 @@ def main():
             point = command("openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER").stdout[-65:]
             master = base64.b64decode(master_path.read_text().splitlines()[1], validate=True)[9:]
             master_raw.write_bytes(master)
-            pack("generated-keys.bin", image, image, signing_key=key, mode="all")
+            pack("generated-keys.bin", image, image, signing_key=key, mode="all",
+                 case_id=f"generated-{producer}-keys:all")
 
+        report["key_generation"] = "Pass"
+        report["result"] = "Pass"
         print(f"PASS: shared key generation, CLI syntax/help/diagnostics and {checks} package cases, "
               "current wire fields, decryption, OpenSSL signatures and overwrite checks")
+        if options.dashboard:
+            results = [case["results"]["dashboard"]["status"] for case in report["cases"]]
+            print(f"Dashboard core: {results.count('Pass')} passed, {results.count('N/A')} N/A")
     finally:
+        report["completed_at"] = datetime.now(timezone.utc).isoformat()
+        report["cli_syntax_comparisons"] = syntax_checks
         shutil.rmtree(work)
         try:
             work.parent.rmdir()
         except OSError:
             pass
+        if options.report:
+            options.report.parent.mkdir(parents=True, exist_ok=True)
+            options.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

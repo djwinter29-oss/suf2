@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Copyright (c) 2026 Ji Dong */
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #173331;
+  background: #f3f7f6;
+  line-height: 1.5;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+.topbar {
+  min-height: 3.5rem;
+  padding: .5rem max(1.25rem, calc(50% - 540px));
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  color: #f4fbf8;
+  background: #074b46;
+  box-shadow: 0 2px 6px #123b3625;
+}
+.brand { display: flex; align-items: center; gap: .55rem; }
+.brand-mark {
+  display: block;
+  width: 2rem;
+  height: 2rem;
+  border-radius: .45rem;
+}
+.brand-copy { display: grid; line-height: 1.1; }
+.brand-copy strong { font-size: .9rem; letter-spacing: .02em; }
+.brand-copy small { margin-top: .2rem; color: #c1d9d3; font-size: .68rem; }
+.brand-copy .app-version { color: #a7c7c0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+main { max-width: 1120px; margin: 0 auto; padding: 1.5rem 1.25rem 2rem; }
+.page-header { margin-bottom: 1rem; }
+h1 { font-size: clamp(1.65rem, 4vw, 2.25rem); line-height: 1.2; margin: .25rem 0 .45rem; }
+h2 { font-size: 1.1rem; margin: 0 0 .5rem; }
+p { margin: .45rem 0 .9rem; }
+.notice { border: 1px solid #ead7ad; border-left: 4px solid #b18128; background: #fffaf0; border-radius: .45rem; padding: .8rem 1rem; margin: .9rem 0 1rem; }
+.notice p:last-child { margin-bottom: 0; }
+#pack-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+#pack-form > fieldset { border: 1px solid #d4dfdc; border-top: 3px solid #0a8278; border-radius: .5rem; margin: 0; padding: .85rem 1rem 1rem; background: #fff; min-width: 0; box-shadow: 0 1px 3px #183a3510; }
+#pack-form > fieldset:not(.full-width):not(.firmware-section) { align-self: start; }
+#pack-form > .full-width, #pack-form > .firmware-section, .actions { grid-column: 1 / -1; }
+.details-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem 1.25rem; }
+.field-group { min-width: 0; }
+.field-label { display: flex; align-items: center; gap: .35rem; position: relative; margin: .4rem 0 .25rem; }
+.field-label label { margin: 0; }
+.field-error { margin: .25rem 0 0; color: #791a22; font-size: .82rem; line-height: 1.35; }
+[aria-invalid="true"] { border-color: #ac2530; }
+.field-group .help { margin: .25rem 0 .55rem; }
+legend { font-weight: 700; padding: 0 .4rem; font-size: 1rem; }
+.step { display: inline-grid; place-items: center; width: 1.55rem; height: 1.55rem; border-radius: .35rem; color: #fff; background: #087c73; margin-right: .35rem; font-size: .85rem; }
+label { display: block; font-weight: 600; margin: .65rem 0 .3rem; font-size: .9rem; }
+.field-help { position: static; margin: 0; }
+.legend-help { display: inline-block; position: relative; vertical-align: middle; }
+.field-help summary { display: grid; place-items: center; width: 1.15rem; height: 1.15rem; border: 1px solid #879b95; border-radius: 50%; color: #536a65; font-size: .72rem; font-weight: 700; line-height: 1; cursor: help; list-style: none; }
+.field-help summary::-webkit-details-marker { display: none; }
+.field-help summary:hover { color: #074b46; background: #e9f2ef; }
+.field-help-popover { display: none; position: absolute; z-index: 20; top: calc(100% + .4rem); left: 0; width: min(24rem, calc(100vw - 3rem)); padding: .7rem .8rem; border-radius: .4rem; color: #f5fbf8; background: #173331; box-shadow: 0 4px 12px #123b3640; font-size: .82rem; font-weight: 400; line-height: 1.45; }
+.field-help:hover .field-help-popover, .field-help:focus-within .field-help-popover, .field-help[open] .field-help-popover { display: block; }
+.checkbox-row { display: flex; align-items: center; gap: .45rem; position: relative; }
+.checkbox-row .checkbox { margin: .65rem 0 .3rem; }
+.key-controls { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: end; gap: .75rem; }
+.key-controls > div { min-width: 0; }
+.key-controls .field-label { margin-top: .65rem; }
+.key-source-picker { min-width: 0; border: 0; margin: 0 0 .75rem; padding: 0; }
+.key-source-picker legend { padding: 0; font-size: .9rem; }
+.key-source-choice { display: inline-flex; align-items: center; gap: .4rem; margin: .4rem .8rem .2rem 0; font-size: .9rem; cursor: pointer; }
+.key-source-choice input { width: auto; margin: 0; }
+.key-entry-trigger { margin-top: .75rem; }
+#status { grid-column: 1 / -1; justify-self: start; margin: 0; text-align: left; }
+input, select, textarea, button { font: inherit; }
+input, select, textarea { display: block; width: 100%; color: #173331; background: #fff; padding: .58rem .7rem; border: 1px solid #aebfba; border-radius: .3rem; }
+input[type="file"] { padding: .42rem; }
+.checkbox { display: flex; align-items: flex-start; gap: .6rem; }
+.checkbox input { width: auto; flex: none; margin-top: .3rem; }
+textarea { resize: vertical; font-family: ui-monospace, monospace; }
+input::placeholder, textarea::placeholder { color: #627772; opacity: 1; }
+.help { max-width: 72ch; color: #536a65; font-size: .82rem; line-height: 1.4; }
+#firmware-range-list { max-height: 16rem; overflow: auto; }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .65rem; margin-top: 0; }
+button, .download { display: inline-block; border: 1px solid #087c73; border-radius: .35rem; background: #087c73; color: #fff; padding: .65rem 1.05rem; font-weight: 650; cursor: pointer; text-decoration: none; }
+.secondary { background: #fff; color: #087c73; }
+button:hover, .download:hover { background: #075f58; color: #fff; }
+button:disabled { border-color: #b7c2bf; background: #b7c2bf; color: #536a65; cursor: not-allowed; }
+:focus-visible { outline: 3px solid #b18128; outline-offset: 3px; }
+:disabled { opacity: .65; cursor: wait; }
+.error { padding: 1rem; background: #fff0f0; border: 2px solid #ac2530; border-radius: .4rem; color: #791a22; overflow-wrap: anywhere; }
+#key-entry, #result { max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); overflow-y: auto; margin: auto; padding: 1.2rem; border: 1px solid #d4dfdc; border-top: 3px solid #0a8278; border-radius: .5rem; color: #173331; background: #fff; box-shadow: 0 12px 40px #123b3640; }
+#key-entry { width: min(36rem, calc(100vw - 2rem)); }
+#result { width: min(44rem, calc(100vw - 2rem)); }
+#key-entry::backdrop, #result::backdrop { background: #102f2d99; backdrop-filter: blur(2px); }
+#key-entry h2 { margin-bottom: .35rem; }
+#key-entry > p { margin: 0 0 .85rem; }
+#key-entry .field-label { margin-top: .5rem; }
+#key-entry-error { margin: .85rem 0 0; }
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .65rem; margin-top: 1rem; }
+.result-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.result-heading h2 { margin-bottom: .35rem; }
+.result-heading p { margin: 0 0 .75rem; }
+.result-heading button { flex: none; }
+.technical-details { margin: 0 0 1rem; }
+.technical-details summary { color: #087c73; cursor: pointer; font-weight: 650; }
+.technical-details dl { margin-bottom: 0; }
+dl { display: grid; grid-template-columns: 10rem 1fr; gap: .45rem 1rem; }
+dt { font-weight: 600; }
+dd { margin: 0; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+@media (min-width: 1200px) {
+  main { max-width: 1240px; }
+  .topbar { padding-right: max(1.25rem, calc(50% - 600px)); padding-left: max(1.25rem, calc(50% - 600px)); }
+  #pack-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #pack-form > .firmware-section { grid-column: auto; }
+  .details-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .details-grid .field-group:nth-child(4n + 3) .field-help-popover,
+  .details-grid .field-group:nth-child(4n + 4) .field-help-popover,
+  #pack-form > fieldset:nth-of-type(4) .field-help-popover { left: auto; right: 0; }
+}
+@media (min-width: 601px) and (max-width: 1199px) {
+  .details-grid .field-group:nth-child(even) .field-help-popover,
+  #pack-form > fieldset:nth-of-type(4) .field-help-popover { left: auto; right: 0; }
+}
+@media (max-width: 760px) {
+  #pack-form { grid-template-columns: 1fr; }
+  #pack-form > .full-width, #pack-form > .firmware-section, .actions { grid-column: auto; }
+}
+@media (max-width: 600px) {
+  .topbar { padding-right: 1rem; padding-left: 1rem; }
+  main { padding-top: 1.25rem; }
+  .details-grid { grid-template-columns: 1fr; }
+  dl { grid-template-columns: 1fr; }
+  dl { gap: .2rem; }
+  dd { margin-bottom: .7rem; }
+}
+@media (max-width: 420px) {
+  .key-controls { grid-template-columns: 1fr; gap: .3rem; }
+}

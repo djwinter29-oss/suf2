@@ -1,4 +1,11 @@
 <Solution>
-  <Project Path="suf2/suf2.csproj" />
-  <Project Path="suf2.Tests/suf2.Tests.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/Suf2.App/Suf2.App.csproj" />
+    <Project Path="src/Suf2.Core/Suf2.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Suf2.App.Tests/Suf2.App.Tests.csproj" />
+    <Project Path="tests/Suf2.Core.Tests/Suf2.Core.Tests.csproj" />
+    <Project Path="tests/Suf2.Api.Tests/Suf2.Api.Tests.csproj" />
+  </Folder>
 </Solution>

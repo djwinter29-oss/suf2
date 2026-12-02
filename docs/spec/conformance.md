@@ -775,9 +775,12 @@ reblocking. The native package test runs them through the portable verifier;
 that establishes evidence only for those inputs and the test's configured
 limits. The suite also checks Python-produced packages. The separate
 [host interop check](../../tests/host/check_cli_interop.py) exercises Python
-and .NET outputs with independent field, signature and decryption checks; it
+and .NET outputs and, with `--dashboard`, the browser core against shared
+known inputs with independent field, signature and decryption checks; it
 does not claim byte-for-byte package equality, since signatures and salts are
-randomized. The frozen vectors are test-only fixtures, not a claim of full
+randomized. The [host functional plan](../tests/host-functional-test-plan.md)
+describes execution, applicability and dated records.
+The frozen vectors are test-only fixtures, not a claim of full
 conformance or hardware validation.
 
 Remaining vector work is to cover every permitted region count and encryption

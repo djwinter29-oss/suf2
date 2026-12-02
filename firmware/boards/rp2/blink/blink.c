@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /*
  * Example application for the SUF2 loader: blinks the LED and, over USB
  * serial, reboots into update mode when you type 'u'.

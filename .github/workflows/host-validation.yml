@@ -63,14 +63,58 @@ jobs:
       - name: Python tests
         run: python -m unittest discover -s host/python/tests -v
 
+      - name: Python type check
+        if: runner.os == 'Linux'
+        working-directory: host/python
+        run: |
+          python -m pip install "mypy>=1.15,<2"
+          python -m mypy
+
+      - name: Python lint
+        if: runner.os == 'Linux'
+        working-directory: host/python
+        run: |
+          # Revisit this pin periodically so new Ruff releases are adopted deliberately.
+          python -m pip install "ruff>=0.17,<0.18"
+          python -m ruff check .
+
+      - name: Python LICENSE copy matches the repository license
+        if: runner.os == 'Linux'
+        run: cmp LICENSE host/python/LICENSE
+
       - name: Build and test .NET app
         run: dotnet test host/dotnet/suf2.slnx -c Release
 
-      # CLI interoperability checks use the openssl CLI; the Ubuntu
-      # image has a known OpenSSL 3 build.
-      - name: Python/.NET CLI interoperability
-        if: runner.os == 'Linux'
-        run: python tests/host/check_cli_interop.py
+      - name: Select OpenSSL 3 on macOS
+        if: runner.os == 'macOS'
+        run: |
+          openssl_prefix="$(brew --prefix openssl@3)"
+          "$openssl_prefix/bin/openssl" version
+          echo "$openssl_prefix/bin" >> "$GITHUB_PATH"
+
+      - name: Python/.NET/dashboard functional interoperability
+        run: python tests/host/check_cli_interop.py --dashboard --report build/tests-host/functional-report.json
+
+      - name: Upload functional test report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: host-functional-${{ matrix.os }}
+          path: build/tests-host/functional-report.json
+          if-no-files-found: warn
+
+      - name: Windows native desktop startup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tests/host/check-windows-desktop-startup.ps1 -ExecutablePath host/dotnet/src/Suf2.App/bin/Release/net10.0/suf2.exe
+
+      - name: Core NuGet package and isolated consumer
+        run: |
+          dotnet pack host/dotnet/src/Suf2.Core/Suf2.Core.csproj -c Release \
+            -p:MinVerVersionOverride=0.0.0-alpha.0 -p:RepositoryCommit="$GITHUB_SHA" -p:ContinuousIntegrationBuild=true \
+            -o "$RUNNER_TEMP/nuget"
+          python tests/release/check_nuget_package.py "$RUNNER_TEMP/nuget/Suf2.Core.0.0.0-alpha.0.nupkg" \
+            --version 0.0.0-alpha.0 --commit "$GITHUB_SHA"
 
   python-minimum:
     name: Python (3.10 minimum)

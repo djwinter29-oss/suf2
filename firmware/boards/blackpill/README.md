@@ -106,5 +106,5 @@ not mistake a cross-build, package check or dry run for hardware validation.
   publisher authorization.
 - Flash operations, USB retries, timing and reset behavior require validation
   on the exact board revision before product use.
-- SUF2 remains a draft profile. See the [security design](../../../docs/security/security-design.md)
+- The SUF2 format is stable, but this demo is not product-qualified. See the [security design](../../../docs/security/security-design.md)
   and [implementation status](../../../docs/project/implementation-status.md) for broader assurance limits.

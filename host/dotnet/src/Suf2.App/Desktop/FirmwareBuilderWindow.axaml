@@ -1,0 +1,156 @@
+<!-- SPDX-License-Identifier: BSD-3-Clause
+     Copyright (c) 2026 Ji Dong -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Suf2.App.Desktop.FirmwareBuilderWindow"
+        Title="SUF2 Firmware Builder"
+        Icon="/Desktop/Assets/suf2.ico"
+        Width="1000" Height="900" MinWidth="800" MinHeight="640"
+        Background="{DynamicResource PageBrush}">
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="BuildForm" MaxWidth="960" HorizontalAlignment="Stretch" Margin="28,20" Spacing="12">
+        <StackPanel Spacing="5" Margin="0,0,0,4">
+          <TextBlock Text="Build a signed firmware package" FontSize="24" FontWeight="SemiBold" />
+          <TextBlock Classes="hint"
+                     Text="Select your image and credentials. Firmware and private keys stay on this computer." />
+        </StackPanel>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock x:Name="FirmwareImageLabel" Classes="section" Text="Firmware image" />
+              <TextBlock Grid.Column="1" Classes="hint" Text="BIN / HEX / ELF / UF2"
+                         VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox x:Name="InputPath" PlaceholderText="Choose one firmware image"
+                       AutomationProperties.LabeledBy="{Binding #FirmwareImageLabel}" />
+              <Button x:Name="BrowseInputButton" Grid.Column="1" Classes="browse"
+                      AutomationProperties.Name="Browse for firmware image"
+                      Content="Browse..." Click="BrowseInput_Click" />
+            </Grid>
+            <StackPanel x:Name="BaseAddressFields" IsVisible="False" Spacing="6">
+              <TextBlock x:Name="BaseAddressLabel" Text="Binary base address" />
+              <TextBox x:Name="BaseAddress" PlaceholderText="e.g. 0x08000000"
+                       AutomationProperties.LabeledBy="{Binding #BaseAddressLabel}"
+                       Width="320" HorizontalAlignment="Left" />
+              <TextBlock Classes="hint" Text="BIN files have no address information. Enter the execution address for your target." />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Classes="section" Text="Product and package" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="20" RowDefinitions="Auto,Auto" RowSpacing="14">
+              <StackPanel Spacing="6">
+                <TextBlock x:Name="FamilyIdLabel" Text="UF2 family ID" />
+                <TextBox x:Name="FamilyId" PlaceholderText="Decimal or 0x-prefixed hex"
+                         AutomationProperties.LabeledBy="{Binding #FamilyIdLabel}" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock x:Name="ProductNameLabel" Text="Product name (up to 12 ASCII characters)" />
+                <TextBox x:Name="ProductName" Text="SUF2 Product" MaxLength="12"
+                         AutomationProperties.LabeledBy="{Binding #ProductNameLabel}" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Spacing="6">
+                <TextBlock x:Name="SecurityVersionLabel" Text="Security version" />
+                <TextBox x:Name="SecurityVersion" Text="0"
+                         AutomationProperties.LabeledBy="{Binding #SecurityVersionLabel}" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                <TextBlock x:Name="CreatorLabel" Text="Creator (optional)" />
+                <TextBox x:Name="Creator" MaxLength="15" PlaceholderText="Up to 15 printable ASCII characters"
+                         AutomationProperties.LabeledBy="{Binding #CreatorLabel}" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="hint" Text="The current UTC timestamp is added automatically when you build." />
+          </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="section" Text="Signing" />
+              <TextBlock Classes="hint" Text="Authenticate with a receiver-trusted signing key." />
+              <Grid ColumnDefinitions="80,*" ColumnSpacing="10">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="Key ID" />
+                  <ComboBox x:Name="SigningKeyId" HorizontalAlignment="Stretch" MinHeight="36"
+                            AutomationProperties.Name="Signing-key ID" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="6">
+                  <TextBlock x:Name="SigningKeyLabel" Text="Signing private key" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBox x:Name="SigningKeyPath" PlaceholderText="P-256 private key PEM"
+                             AutomationProperties.LabeledBy="{Binding #SigningKeyLabel}" />
+                    <Button x:Name="BrowseSigningKeyButton" Grid.Column="1" Classes="browse"
+                            AutomationProperties.Name="Browse for signing private key"
+                            Content="Browse..." Click="BrowseSigningKey_Click" />
+                  </Grid>
+                </StackPanel>
+              </Grid>
+              <TextBlock x:Name="SigningKeyError" Classes="hint" IsVisible="False"
+                         Foreground="{DynamicResource ErrorBrush}" />
+              <TextBlock Classes="hint" Text="Choose the ID and matching PEM key provisioned on the receiver." />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock x:Name="EncryptionModeLabel" Classes="section" Text="Encryption" />
+              <TextBlock Classes="hint" Text="Optional protection in transit. Signing is always required." />
+              <ComboBox x:Name="EncryptionMode" SelectedIndex="0" HorizontalAlignment="Stretch"
+                        AutomationProperties.LabeledBy="{Binding #EncryptionModeLabel}"
+                        MinHeight="36">
+                <ComboBoxItem Content="No encryption" />
+                <ComboBoxItem Content="Encrypt firmware" />
+                <ComboBoxItem Content="Encrypt firmware and manifest" />
+              </ComboBox>
+              <Border x:Name="MasterKeyFields" IsVisible="False">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="80,*" ColumnSpacing="10">
+                    <StackPanel Spacing="6">
+                      <TextBlock Text="Key ID" />
+                      <ComboBox x:Name="MasterKeyId" HorizontalAlignment="Stretch" MinHeight="36"
+                                AutomationProperties.Name="Encryption master-key ID" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="6">
+                      <TextBlock x:Name="MasterKeyLabel" Text="Encryption master key" />
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox x:Name="MasterKeyPath" PlaceholderText="Master key PEM bundle"
+                                 AutomationProperties.LabeledBy="{Binding #MasterKeyLabel}" />
+                        <Button x:Name="BrowseMasterKeyButton" Grid.Column="1" Classes="browse"
+                                AutomationProperties.Name="Browse for encryption master key"
+                                Content="Browse..." Click="BrowseMasterKey_Click" />
+                      </Grid>
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock x:Name="MasterKeyError" Classes="hint" IsVisible="False"
+                             Foreground="{DynamicResource ErrorBrush}" />
+                  <TextBlock Classes="hint" Text="The key and its ID must match those provisioned on the receiver." />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <TextBlock Classes="hint" Text="Build first, review the package information, then choose Save as. Nothing is written until you save." />
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="1" Background="{DynamicResource CardBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="28,16">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="20" MaxWidth="904">
+        <TextBlock x:Name="Status" Text="Ready to build. Review and save your package in the next window."
+                   Classes="hint" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="RecheckKeysButton" Content="Recheck keys"
+                Click="RecheckKeys_Click" Padding="16,12" />
+        <Button Grid.Column="2" x:Name="BuildButton" Classes="accent"
+                Content="Build signed package" Padding="22,12"
+                FontWeight="SemiBold" Click="BuildPackage_Click" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

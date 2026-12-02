@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 # Run portable SUF2 Unity/CMock tests with the latest installed Ceedling gem.
 set -euo pipefail
 

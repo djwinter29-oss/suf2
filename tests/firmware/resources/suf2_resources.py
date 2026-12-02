@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Report target layouts, compiler frames and incomplete direct-call stack estimates.
 
 This does not measure MCU high-water marks or establish a whole-system bound.

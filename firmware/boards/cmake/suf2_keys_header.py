@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Turn P-256 public keys into a C header for the SUF2 loader.
 
 Each input is ID:PATH, where ID is the nonzero 32-bit signing-key identifier

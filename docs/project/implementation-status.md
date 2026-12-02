@@ -37,9 +37,9 @@ need to match before integrating packaging into a build or CI pipeline.
 | Component | What it does today |
 | --- | --- |
 | [Browser dashboard](../../host/direct/README.md) | Produces packages under the current SUF2 profile with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
-| [.NET desktop UI](../../host/dotnet/README.md) | Embeds the dashboard and uses its package implementation, not the .NET CLI packer |
+| [.NET desktop UI](../../host/dotnet/README.md) | Native Avalonia builder using the same C# build service and packer as the CLI; independent of the browser dashboard |
 | [Python CLI](../../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption; also used by firmware builds and native package tests |
-| [.NET CLI](../../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption; desktop UI remains dashboard-based |
+| [.NET CLI](../../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption |
 | [Portable C library](../../firmware/README.md#the-library) | Processes blocks, authenticates assembled manifests with borrowed views, hashes exact-length plaintext regions and supports per-package decryption through integration-supplied crypto/key ports |
 | [Virtual FAT16 drive](../../firmware/suf2/include/suf2/suf2_disk.h) | Generates reads for the index, information and status files; `SUF2_DISK_INFO_TEXT` optionally replaces the information callback with compile-time text; host writes remain an integration port |
 | [RP2040/RP2350 demo](../../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
@@ -55,7 +55,7 @@ and full conformance remain open work.
 
 Python and .NET follow the shared [CLI guide](../../host/command-line-guide.md).
 Their no-argument behavior differs: Python shows help, while .NET opens its
-dashboard. File-format and cryptographic error details may also differ.
+native desktop builder. File-format and cryptographic error details may also differ.
 
 The portable library does not own collection, destination authorization,
 storage reads, complete-image verification, installation, journals or boot
@@ -94,19 +94,24 @@ a SUF2-aware receiver; ordinary UF2 loaders do not accept SUF2 packages.
 
 ## Validation evidence and limits
 
-Latest local host checks on 2026-11-30:
+Recorded local host checks were refreshed on 2026-12-02. See the
+[dated host test record](../tests/2026-12-02-host-functional-tests-notes.md)
+for commands, runtime versions, source identities and per-producer results.
 
 | Check | Result and scope |
 | --- | --- |
-| [Python tests](../../host/python/tests/) | 22 tests passed, including CLI routing, strict argument validation, image conversion, packaging and cleanup after output failures |
-| [.NET tests](../../host/dotnet/suf2.Tests/) | 28 tests passed in Release configuration, covering packaging and desktop/CLI launch behavior |
-| [Cross-CLI interoperability check](../../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity checks and 62 package cases passed, including ignored ELF headers, accepted and rejected inputs, encryption and overwrite protection; native C verification was enabled with the enlarged receiver |
+| [Python tests](../../host/python/tests/) | 74 tests passed, including CLI routing, strict argument validation, image conversion, UF2 input, packaging, ELF resource bounds and cleanup after output failures |
+| [Dashboard checks and tests](../../host/direct/test/) | JavaScript syntax checks passed; 56 reported Node checks passed, including two fixture-module loads |
+| [.NET tests](../../host/dotnet/tests/Suf2.Core.Tests/), [app tests](../../host/dotnet/tests/Suf2.App.Tests/) and [public API tests](../../host/dotnet/tests/Suf2.Api.Tests/) | 214 tests passed in Release configuration: 54 core, 115 app and 45 public API |
+| [Shared host interoperability check](../../tests/host/check_cli_interop.py) | 101 package cases passed for Python and .NET; the dashboard core passed 96, with five documented CLI-only N/A cases. Independent fields, decryption, OpenSSL signatures, both CLIs' output overwrite protection, 121 CLI syntax comparisons and key generation passed |
 
 These are local working-tree results, not a published release or a claim that
-CI passed on the same revision. The commit, exact commands and tool versions
-for that run were not recorded, so the results are not pinned to a reproducible
-source snapshot. The self-check compares signed metadata and image content
-rather than requiring randomized packages to be byte-identical.
+CI passed on the same revision. The record identifies the base commit and
+modified working-tree state, with hashes of the shared runner and adapter.
+The checks compare signed metadata and image content rather than requiring
+randomized packages to be byte-identical. Real browser and native desktop
+interaction, the optional C verifier and hardware checks were not run as part
+of this host record.
 
 ### Host and packaging checks
 

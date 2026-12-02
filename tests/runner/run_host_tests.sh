@@ -11,7 +11,14 @@ echo "==> Python"
 if command -v dotnet >/dev/null; then
     echo "==> .NET"
     dotnet test "$here/dotnet/suf2.slnx" -c Release --nologo -v quiet
-    "$python" "$here/../tests/host/check_cli_interop.py"
+    interop_args=()
+    if command -v node >/dev/null; then
+        interop_args+=(--dashboard)
+    else
+        echo "==> three-producer functional checks incomplete (node not found)"
+    fi
+    "$python" "$here/../tests/host/check_cli_interop.py" "${interop_args[@]}" \
+        --report "$here/../build/tests-host/functional-report.json"
 else
     echo "==> .NET skipped (dotnet not found)"
 fi

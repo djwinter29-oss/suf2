@@ -58,7 +58,7 @@ if name == "dotnet" and sys.argv[1:2] == ["build"]:
 
     def test_dotnet_launcher_builds_before_running_even_with_an_existing_dll(self):
         script = self.copy_script("tools/host/run_dotnet.sh")
-        dll = self.directory / "host/dotnet/suf2/bin/Release/net10.0/suf2.dll"
+        dll = self.directory / "host/dotnet/src/Suf2.App/bin/Release/net10.0/suf2.dll"
         dll.parent.mkdir(parents=True)
         dll.write_bytes(b"existing build")
         self.fake_tools("dotnet")
