@@ -59,6 +59,7 @@ public sealed class FirmwareBuilderWindowTests : IDisposable
 
         Assert.InRange(request.Metadata.Timestamp, before, (ulong)DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         Assert.Equal(0x1000U, request.BaseAddress);
+        Assert.Equal(1U, request.Metadata.SigningKeyId);
         Assert.Null(request.EndAddress);
         Assert.Null(request.FillByte);
         window.BaseAddress.Text = "";
@@ -93,18 +94,54 @@ public sealed class FirmwareBuilderWindowTests : IDisposable
         }
 
         window.MasterKeyPath.Text = "master.pem";
-        window.MasterKeyId.Text = "3";
+        window.MasterKeyId.SelectedItem = 3;
         var encrypted = window.CreateBuildRequest();
         Assert.Equal(Suf2EncryptionMode.All, encrypted.Encryption);
         Assert.Equal("master.pem", encrypted.MasterKeyPath);
         Assert.Equal(3U, encrypted.MasterKeyId);
 
         mode.SelectedIndex = 0;
+        window.MasterKeyId.SelectedIndex = -1;
         Assert.False(fields.IsVisible);
         var signedOnly = window.CreateBuildRequest();
         Assert.Equal(Suf2EncryptionMode.None, signedOnly.Encryption);
         Assert.Null(signedOnly.MasterKeyPath);
         Assert.Null(signedOnly.MasterKeyId);
+    }, CancellationToken.None);
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    [InlineData(10)]
+    public Task Key_dropdown_selections_are_paired_with_the_chosen_key_files(int id) => _session.Dispatch(() =>
+    {
+        var window = FilledWindow();
+        window.SigningKeyId.SelectedItem = id;
+        window.EncryptionMode.SelectedIndex = 1;
+        window.MasterKeyId.SelectedItem = id;
+        window.MasterKeyPath.Text = "master.pem";
+
+        var request = window.CreateBuildRequest();
+
+        Assert.Equal((uint)id, request.Metadata.SigningKeyId);
+        Assert.Equal("signing.pem", request.SigningKeyPath);
+        Assert.Equal((uint)id, request.MasterKeyId);
+        Assert.Equal("master.pem", request.MasterKeyPath);
+    }, CancellationToken.None);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Missing_active_key_selection_is_rejected(bool masterKey) => _session.Dispatch(() =>
+    {
+        var window = FilledWindow();
+        window.EncryptionMode.SelectedIndex = 1;
+        window.MasterKeyPath.Text = "master.pem";
+        (masterKey ? window.MasterKeyId : window.SigningKeyId).SelectedIndex = -1;
+
+        var error = Assert.Throws<ArgumentException>(() => window.CreateBuildRequest());
+
+        Assert.Contains(masterKey ? "master-key ID" : "signing-key ID", error.Message);
     }, CancellationToken.None);
 
     [Theory]

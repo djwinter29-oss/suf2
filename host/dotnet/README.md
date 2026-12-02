@@ -21,6 +21,11 @@ is available through the CLI, not the desktop form. Product and creator metadata
 are separate from signing credentials, and encryption key fields appear only when
 encryption is enabled. The timestamp is set to the current UTC time at build time;
 family ID and security version remain explicit target-specific settings.
+The product section starts with the UF2 family ID and ends with the optional
+creator. Signing and encryption each pair a key-file picker with an ID dropdown
+from 1 to 10, defaulting to 1. Select the ID provisioned for that key on the
+receiver; choosing a file does not infer its ID. This desktop convenience does
+not restrict the CLI or public API's supported key IDs.
 
 Choose **Build signed package** to create the package in memory and open its
 details window. Review its signed metadata, encryption mode, image addresses

@@ -7,6 +7,30 @@ from suf2.cli.help import HELP
 
 
 class ArgumentTests(unittest.TestCase):
+    def test_incomplete_commands_use_the_shared_validation_order(self):
+        for args, message in (
+                (["pack"], "Missing --input."),
+                (["pack", "--input", "firmware.bin"], "Missing --output."),
+                (["pack", "--encrypt", "unknown"], "--encrypt must be none, firmware or all.")):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError) as error:
+                    parse(args)
+                self.assertEqual(str(error.exception), message)
+
+    def test_blank_required_paths_are_rejected_without_trimming_metadata(self):
+        base = ["pack", "--input", "missing.bin", "--output", "out", "--key", "missing.pem",
+                "--product", " ", "--key-id", "1", "--family", "0", "--base", "0"]
+        self.assertEqual(parse(base).product, " ")
+        for name in ("--input", "--output", "--key", "--master-key"):
+            args = base.copy()
+            if name == "--master-key":
+                args += ["--encrypt", "all", "--master-key", "master.pem", "--master-key-id", "1"]
+            args[args.index(name) + 1] = " \t "
+            with self.subTest(name=name):
+                with self.assertRaises(ValueError) as error:
+                    parse(args)
+                self.assertEqual(str(error.exception), f"Missing {name}.")
+
     def test_metadata_and_encryption_options_are_validated_before_file_access(self):
         base = ["pack", "--input", "missing.bin", "--output", "out", "--key", "missing.pem",
                 "--product", "", "--key-id", "1", "--family", "0", "--base", "0"]
@@ -54,7 +78,8 @@ class ArgumentTests(unittest.TestCase):
     def test_keygen_arguments(self):
         self.assertEqual(parse_keygen(["--output", "keys"]), ("keys", "all"))
         self.assertEqual(parse_keygen(["--master-only", "--output", "keys"]), ("keys", "master"))
-        for args in ([], ["--output"], ["--output", "--signing-only"],
+        for args in ([], ["--output"], ["--output", ""], ["--output", " \t "],
+                     ["--output", "--signing-only"],
                      ["--output", "a", "--output", "b"], ["--output", "a", "--signing-only", "--master-only"],
                      ["--output", "a", "--signing-only", "--signing-only"], ["--output", "a", "extra"]):
             with self.subTest(args), self.assertRaises(ValueError):

@@ -13,6 +13,8 @@ public sealed class KeygenOptionsTests
         Assert.Equal(new KeygenOptions("out", true, false),
             KeygenOptions.Parse(["--output", "out", "--signing-only"]));
         Assert.Throws<ArgumentException>(() => KeygenOptions.Parse([]));
+        Assert.Equal("Missing --output.", Assert.Throws<ArgumentException>(() =>
+            KeygenOptions.Parse(["--output", " \t "])).Message);
         Assert.Throws<ArgumentException>(() => KeygenOptions.Parse(["--output", "a", "--output", "b"]));
         Assert.Throws<ArgumentException>(() => KeygenOptions.Parse(["--output", "--master-only"]));
         Assert.Throws<ArgumentException>(() =>

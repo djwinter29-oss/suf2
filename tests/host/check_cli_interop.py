@@ -93,9 +93,10 @@ def main():
         environment = dict(os.environ, PYTHONPATH=str(ROOT / "host/python/src"))
 
         def syntax(args, code, message=None):
-            dotnet = subprocess.run(["dotnet", str(DLL), *args], capture_output=True, text=True)
-            python = subprocess.run([sys.executable, "-m", "suf2", *args], env=environment,
+            dotnet = subprocess.run(["dotnet", str(DLL), *args], cwd=work,
                                     capture_output=True, text=True)
+            python = subprocess.run([sys.executable, "-m", "suf2", *args], env=environment,
+                                    cwd=work, capture_output=True, text=True)
             same_io_error = (
                 dotnet.stderr.startswith("Error: Cannot read input/keys or create output")
                 and python.stderr.startswith("Error: Cannot read input/keys or create output")
@@ -123,6 +124,9 @@ def main():
                     "--key", str(work / "missing.pem"),
                     "--product", "EXAMPLE", "--key-id", "1", "--family", "0", "--base", "0"]
         argument_cases = [
+            (["pack"], "Missing --input."),
+            (["pack", "--input", "firmware.bin"], "Missing --output."),
+            (["pack", "--encrypt", "unknown"], "--encrypt must be none, firmware or all."),
             (["unpack"], "Expected 'pack'"),
             (["--cli", "--cli"], "Expected 'pack'"),
             (["pack", "--input"], "Unknown, duplicate or incomplete option"),
@@ -130,6 +134,7 @@ def main():
             (["pack", "--INPUT", "firmware.bin"], "Unknown, duplicate or incomplete option"),
             (["keygen"], "Missing --output."),
             (["keygen", "--output", ""], "Missing --output."),
+            (["keygen", "--output", " \t "], "Missing --output."),
             (["keygen", "--output"], "Unknown, duplicate or incomplete option"),
             (["keygen", "--output=x"], "Unknown, duplicate or incomplete option"),
             (["keygen", "--output", "unused", "--output", "other"], "Unknown, duplicate or incomplete option"),
@@ -142,6 +147,17 @@ def main():
         for index in range(0, len(required), 2):
             argument_cases.append((["pack", *required[:index], *required[index + 2:]],
                                    f"Missing {required[index]}"))
+        for name in ("--input", "--output", "--key"):
+            changed = required.copy()
+            changed[changed.index(name) + 1] = " \t "
+            argument_cases.append((["pack", *changed], f"Missing {name}."))
+        argument_cases.append((["pack", *required, "--encrypt", "all",
+                                "--master-key", " \t ", "--master-key-id", "1"],
+                               "Missing --master-key."))
+        changed = required.copy()
+        changed[changed.index("--key-id") + 1] = "0"
+        changed[changed.index("--family") + 1] = "invalid"
+        argument_cases.append((["pack", *changed], "Invalid family value."))
         for name, value in (
                 ("--input", "other.bin"), ("--unknown", "x"), ("--product-id", "00" * 16),
                 ("--salt", "00" * 16), ("--nonce", "00" * 12),
@@ -168,19 +184,23 @@ def main():
 
         def pack(name, data, expected=None, base="0x1000", extra=(), signing_key=key,
                  mode="none", product="EXAMPLE", key_id=1, family=0x12345678,
-                 security_version=0, timestamp=0, creator="", explicit_cli=False):
+                 security_version=0, timestamp=0, creator="", explicit_cli=False,
+                 master_key_id=2, omit_defaults=False):
             nonlocal checks
             checks += 1
             source, output = work / name, work / f"{checks}.suf2"
             source.write_bytes(data)
             args = ["dotnet", str(DLL), "pack", "--input", str(source), "--output", str(output),
                     "--key", str(signing_key), "--product", product, "--key-id", str(key_id),
-                    "--family", str(family), "--base", base, "--security-version", str(security_version),
-                    "--timestamp", str(timestamp), "--creator", creator, "--encrypt", mode, *extra]
+                    "--family", str(family), "--base", base]
+            if not omit_defaults:
+                args += ["--security-version", str(security_version), "--timestamp", str(timestamp),
+                         "--creator", creator, "--encrypt", mode]
+            args += extra
             if explicit_cli:
                 args.insert(2, "--cli")
             if mode != "none":
-                args += ["--master-key", str(master_path), "--master-key-id", "2"]
+                args += ["--master-key", str(master_path), "--master-key-id", str(master_key_id)]
             result = subprocess.run(args, capture_output=True)
             python_output = work / f"{checks}-python.suf2"
             python_args = [sys.executable, "-m", "suf2", *args[2:]]
@@ -226,7 +246,7 @@ def main():
                     assert struct.unpack_from("<11I", block) == (
                         0x32465553, 0x9E5D5157, 0x2001, address,
                         4 * ((44 + useful + 3) // 4), index, len(layout), family,
-                        useful, flags, 2 if encrypted else 0)
+                        useful, flags, master_key_id if encrypted else 0)
                     assert block[76 + useful:508] == bytes(432 - useful)
                     assert struct.unpack_from("<I", block, 508)[0] == 0x0AB16F30
                     content = block[76:76 + useful]
@@ -237,7 +257,7 @@ def main():
                                               b"SUF2-PACKAGE-AEAD-v1").derive(master))
                         assert block[44:60] == package_salt
                         aad = b"SUF2-PACKAGE-BLOCK-AEAD\0" + struct.pack(
-                            "<7I", family, flags, 2, len(layout), index, address, useful) + package_salt
+                            "<7I", family, flags, master_key_id, len(layout), index, address, useful) + package_salt
                         content = aes.decrypt(struct.pack("<I", index) + bytes(8),
                                               content + block[60:76], aad)
                     else:
@@ -261,7 +281,8 @@ def main():
                     span = regions[-1][0] + len(regions[-1][1]) - regions[0][0]
                     verified = command(str(verifier), "--stream", str(path), "--product", product,
                                        "--family", str(family), "--base", base, "--max-size", str(span),
-                                       "--key", f"{key_id}:{point.hex()}", "--master-file", f"2:{master_raw}")
+                                       "--key", f"{key_id}:{point.hex()}",
+                                       "--master-file", f"{master_key_id}:{master_raw}")
                     assert b'"verify":"OK"' in verified.stdout.replace(b" ", b"")
 
             # Existing outputs must remain byte-for-byte unchanged.
@@ -271,6 +292,11 @@ def main():
 
         image = bytes(range(256)) + b"\x42"
         pack("image.bin", image, image)
+        pack("defaults.bin", image, image, omit_defaults=True)
+        for key_id in (1, 10, 11, 0xFFFFFFFF):
+            pack(f"key-id-{key_id}.bin", image, image, mode="all",
+                 key_id=key_id, master_key_id=key_id)
+        pack(" path with spaces.bin", image, image, product="--PRODUCT", creator="--builder")
         pack("empty.bin", b"")
         pack("overflow.bin", b"ab", base="0xffffffff")
         pack("last.bin", b"x", b"x", base="0xffffffff", extra=("--end", "0x100000000", "--fill", "0"))

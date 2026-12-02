@@ -23,6 +23,11 @@ internal sealed partial class FirmwareBuilderWindow : Window
         ArgumentNullException.ThrowIfNull(build);
         _build = build;
         InitializeComponent();
+        var keyIds = Enumerable.Range(1, 10).ToArray();
+        SigningKeyId.ItemsSource = keyIds;
+        MasterKeyId.ItemsSource = keyIds;
+        SigningKeyId.SelectedIndex = 0;
+        MasterKeyId.SelectedIndex = 0;
         Title = $"SUF2 Firmware Builder {AppVersion.Display}";
         InputPath.TextChanged += (_, _) => UpdateImageFields();
         EncryptionMode.SelectionChanged += EncryptionMode_SelectionChanged;
@@ -146,7 +151,7 @@ internal sealed partial class FirmwareBuilderWindow : Window
             InputPath = Text(InputPath),
             SigningKeyPath = Text(SigningKeyPath),
             ProductName = Text(ProductName),
-            SigningKeyId = Text(SigningKeyId),
+            SigningKeyId = SelectedKeyId(SigningKeyId, "signing-key ID"),
             FamilyId = Text(FamilyId),
             BaseAddress = IsBinaryInput() ? Text(BaseAddress) : null,
             SecurityVersion = Text(SecurityVersion),
@@ -154,11 +159,16 @@ internal sealed partial class FirmwareBuilderWindow : Window
             Creator = Text(Creator),
             Encryption = encryption,
             MasterKeyPath = includeMasterKey ? OptionalText(MasterKeyPath) : null,
-            MasterKeyId = includeMasterKey ? OptionalText(MasterKeyId) : null
+            MasterKeyId = includeMasterKey ? SelectedKeyId(MasterKeyId, "master-key ID") : null
         });
     }
 
     private static string Text(TextBox field) => field.Text ?? "";
+
+    private static string SelectedKeyId(ComboBox field, string name) =>
+        field.SelectedItem is int id && id is >= 1 and <= 10
+            ? id.ToString(CultureInfo.InvariantCulture)
+            : throw new ArgumentException($"Choose a {name} between 1 and 10.");
 
     private static string? OptionalText(TextBox field)
     {

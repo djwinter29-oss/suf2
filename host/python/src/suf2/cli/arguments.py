@@ -81,7 +81,7 @@ def parse_keygen(args: list[str]) -> tuple[str, KeyKind]:
             i += 1
         else:
             raise SUF2Error(SYNTAX_ERROR)
-    if not output:
+    if output is None or not output.strip():
         raise SUF2Error("Missing --output.")
     if len(flags) > 1:
         raise SUF2Error("Use only one of --signing-only and --master-only.")
@@ -107,7 +107,9 @@ def _collect(args: list[str]) -> dict[str, str]:
 
 
 def _required(values: dict[str, str], name: str, *, empty: bool = False) -> str:
-    if name not in values or (not empty and not values[name]):
+    if (name not in values or (not empty and not values[name])
+            or (name in ("--input", "--output", "--key", "--master-key")
+                and not values[name].strip())):
         raise SUF2Error(f"Missing {name}.")
     return values[name]
 
@@ -144,26 +146,31 @@ def _range_options(values: dict[str, str], base: int) -> tuple[int | None, int |
 
 
 def _build(values: dict[str, str]) -> PackOptions:
-    product = _required(values, "--product", empty=True)
-    text_field(product, PRODUCT_LENGTH, "Product name")
-    key_id = _nonzero(parse_number(_required(values, "--key-id"), UINT32_MAX, "signing-key ID"),
-                      "Signing-key ID")
-    family = parse_number(_required(values, "--family"), UINT32_MAX, "family")
-    security_version = parse_number(values.get("--security-version", "0"), UINT32_MAX,
-                              "security version")
-    timestamp = parse_number(values.get("--timestamp", "0"), UINT64_MAX, "timestamp")
-    creator = values.get("--creator", "")
-    text_field(creator, CREATOR_LENGTH, "Creator", terminated=True)
     encrypt_value = values.get("--encrypt", "none")
     if encrypt_value not in ENCRYPTION_MODES:
         raise SUF2Error("--encrypt must be none, firmware or all.")
     encrypt = cast(EncryptionMode, encrypt_value)
+    input_path = _required(values, "--input")
+    output_path = _required(values, "--output")
+    key_path = _required(values, "--key")
+    product = _required(values, "--product", empty=True)
+    key_id_text = _required(values, "--key-id")
+    family_text = _required(values, "--family")
+    base_text = _required(values, "--base")
+    key_id = parse_number(key_id_text, UINT32_MAX, "signing-key ID")
+    family = parse_number(family_text, UINT32_MAX, "family")
+    security_version = parse_number(values.get("--security-version", "0"), UINT32_MAX,
+                              "security version")
+    timestamp = parse_number(values.get("--timestamp", "0"), UINT64_MAX, "timestamp")
+    creator = values.get("--creator", "")
+    text_field(product, PRODUCT_LENGTH, "Product name")
+    text_field(creator, CREATOR_LENGTH, "Creator", terminated=True)
+    _nonzero(key_id, "Signing-key ID")
     master_key_path, master_key_id = _master_key_options(values, encrypt)
-    base = parse_number(_required(values, "--base"), UINT32_MAX, "base")
+    base = parse_number(base_text, UINT32_MAX, "base")
     end, fill = _range_options(values, base)
     return PackOptions(
-        input=_required(values, "--input"), output=_required(values, "--output"),
-        key=_required(values, "--key"), product=product, key_id=key_id, family=family,
+        input=input_path, output=output_path, key=key_path, product=product, key_id=key_id, family=family,
         security_version=security_version, timestamp=timestamp, creator=creator,
         encrypt=encrypt, master_key_path=master_key_path, master_key_id=master_key_id,
         base=base, end=end, fill=fill,

@@ -46,7 +46,9 @@ python -m suf2 --cli --help
 help also accepts `-h`, and each form accepts
 the leading `--cli`. `--cli` alone shows help. The intentional launch difference
 is **no arguments**: Python prints help, while .NET opens its desktop dashboard.
-The desktop UI uses the browser dashboard's packer, not the .NET CLI packer.
+The native desktop UI uses the same C# packer as the .NET CLI, independently
+of the browser dashboard. Its build/review/save flow, automatic timestamp and
+1-10 key-ID dropdowns are desktop conveniences, not CLI defaults or limits.
 
 ## Generate local test keys
 
@@ -128,6 +130,7 @@ arguments, not `--option=value`. Commands, option names and encryption modes
 are case-sensitive. Unknown, duplicate and incomplete options are errors.
 Numeric values accept unsigned decimal or `0x`/`0X` hexadecimal, without signs,
 whitespace or underscores. Quote paths and names containing spaces.
+Required file and directory paths must not be empty or whitespace-only.
 
 ### Required options
 
@@ -155,6 +158,8 @@ whitespace or underscores. Quote paths and names containing spaces.
 | `--master-key-id NUMBER` | Nonzero unsigned 32-bit master-key ID provisioned on the receiver; required with encryption, rejected with `none` |
 
 Product and creator names are not trimmed, case-folded or truncated.
+Both signing-key and master-key IDs accept the full nonzero unsigned 32-bit
+range; neither CLI restricts them to the desktop dropdown choices.
 The old `--product-id` syntax is not accepted. Earlier unpublished package
 profiles are not emitted as a fallback.
 
@@ -188,8 +193,8 @@ when the overlapping bytes agree. Adjacent ranges merge into maximal regions;
 sparse gaps remain excluded without allocating their address span. No option
 silently rebases addresses or drops RAM or secondary regions.
 
-Input files, including HEX text and ELF metadata, are limited to 16 MiB;
-UF2 files are limited to 32 MiB because of block overhead.
+BIN input is limited to 16 MiB; Intel HEX text and ELF containers are limited
+to 64 MiB each. Ordinary UF2 files are limited to 32 MiB because of block overhead.
 The included image must contain 1 byte to 16 MiB and fit the 32-bit address
 space. Receiver limits may be smaller.
 The Python and .NET CLIs additionally limit Intel HEX input to 16,384 temporary

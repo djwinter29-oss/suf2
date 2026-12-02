@@ -23,7 +23,7 @@ internal sealed record KeygenOptions(string Output, bool SigningOnly, bool Maste
             else
                 throw new ArgumentException("Unknown, duplicate or incomplete option; use --help.");
         }
-        if (string.IsNullOrEmpty(output))
+        if (string.IsNullOrWhiteSpace(output))
             throw new ArgumentException("Missing --output.");
         if (flags.Count > 1)
             throw new ArgumentException("Use only one of --signing-only and --master-only.");

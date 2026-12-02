@@ -50,6 +50,9 @@ public sealed class PackArgumentsTests
     [InlineData("--key-id", "4294967296")]
     [InlineData("--family", "-1")]
     [InlineData("--family", "4294967296")]
+    [InlineData("--input", " \t ")]
+    [InlineData("--output", " \t ")]
+    [InlineData("--key", " \t ")]
     public void Required_fields_are_validated(string name, string value)
     {
         var args = new[] { "pack", "--input", "a", "--output", "b", "--key", "k",

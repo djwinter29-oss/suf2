@@ -24,7 +24,8 @@ internal sealed record PackArguments(PackageBuildRequest Request, string OutputP
                 throw new ArgumentException("Unknown, duplicate or incomplete option; use --help.");
         }
         string Required(string name, bool empty = false) =>
-            values.TryGetValue(name, out var value) && (empty || value.Length > 0)
+            values.TryGetValue(name, out var value) && (empty || value.Length > 0) &&
+                (name is not ("--input" or "--output" or "--key") || !string.IsNullOrWhiteSpace(value))
             ? value : throw new ArgumentException($"Missing {name}.");
         var encryption = values.GetValueOrDefault("--encrypt", "none") switch
         {
@@ -36,8 +37,6 @@ internal sealed record PackArguments(PackageBuildRequest Request, string OutputP
         string? Optional(string name) => values.TryGetValue(name, out var value) ? value : null;
         var inputPath = Required("--input");
         var outputPath = Required("--output");
-        if (string.IsNullOrWhiteSpace(outputPath))
-            throw new ArgumentException("Missing --output.");
         var request = PackageBuildRequest.Parse(new PackageBuildFields
         {
             InputPath = inputPath,
