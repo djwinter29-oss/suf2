@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 ROOT = Path(__file__).resolve().parents[2]
-DLL = ROOT / "host/dotnet/suf2/bin/Release/net10.0/suf2.dll"
+DLL = ROOT / "host/dotnet/src/Suf2.App/bin/Release/net10.0/suf2.dll"
 ORDER = int("FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16)
 
 

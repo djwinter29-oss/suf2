@@ -63,7 +63,7 @@ jobs:
           RID: ${{ matrix.rid }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          dotnet publish host/dotnet/suf2/suf2.csproj -c Release -r "$RID" --self-contained true \
+          dotnet publish host/dotnet/src/Suf2.App/Suf2.App.csproj -c Release -r "$RID" --self-contained true \
             -p:MinVerVersionOverride="$VERSION" -o build/dotnet-release
           python tools/release/dotnet_notices.py build/dotnet-release
 

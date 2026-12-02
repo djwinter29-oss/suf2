@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <ProjectReference Include="../../src/Suf2.App/Suf2.App.csproj" />
+  </ItemGroup>
+</Project>

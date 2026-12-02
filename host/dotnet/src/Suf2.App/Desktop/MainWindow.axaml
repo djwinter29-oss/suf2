@@ -1,0 +1,182 @@
+<!-- SPDX-License-Identifier: BSD-3-Clause
+     Copyright (c) 2026 Ji Dong -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Suf2.App.Desktop.MainWindow"
+        Title="SUF2 Firmware Builder"
+        Icon="/Desktop/Assets/suf2.ico"
+        Width="1000" Height="900" MinWidth="800" MinHeight="640"
+        Background="{DynamicResource PageBrush}">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="PageBrush" Color="#F3F6FA" />
+          <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#DFE5ED" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#526176" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="PageBrush" Color="#141B25" />
+          <SolidColorBrush x:Key="CardBrush" Color="#1C2633" />
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#344257" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#B0BED0" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="FontSize" Value="17" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.browse">
+      <Setter Property="MinHeight" Value="36" />
+      <Setter Property="Padding" Value="14,6" />
+    </Style>
+  </Window.Styles>
+
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel MaxWidth="960" HorizontalAlignment="Stretch" Margin="28,20" Spacing="12">
+        <StackPanel Spacing="5" Margin="0,0,0,4">
+          <TextBlock Text="Build a signed firmware package" FontSize="24" FontWeight="SemiBold" />
+          <TextBlock Classes="hint"
+                     Text="Select your image and credentials. Firmware and private keys stay on this computer." />
+        </StackPanel>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="section" Text="Firmware image" />
+              <TextBlock Grid.Column="1" Classes="hint" Text="BIN / HEX / ELF / UF2"
+                         VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox x:Name="InputPath" PlaceholderText="Choose one firmware image" />
+              <Button Grid.Column="1" Classes="browse" Content="Browse..." Click="BrowseInput_Click" />
+            </Grid>
+            <StackPanel x:Name="BaseAddressFields" IsVisible="False" Spacing="6">
+              <TextBlock Text="Binary base address" />
+              <TextBox x:Name="BaseAddress" PlaceholderText="e.g. 0x08000000"
+                       Width="320" HorizontalAlignment="Left" />
+              <TextBlock Classes="hint" Text="BIN files have no address information. Enter the execution address for your target." />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="14">
+            <TextBlock Classes="section" Text="Product and package" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="20" RowDefinitions="Auto,Auto" RowSpacing="14">
+              <StackPanel Spacing="6">
+                <TextBlock Text="Product name (up to 12 ASCII characters)" />
+                <TextBox x:Name="ProductName" Text="SUF2 Product" MaxLength="12" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="Creator (optional)" />
+                <TextBox x:Name="Creator" MaxLength="15" PlaceholderText="Up to 15 printable ASCII characters" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Spacing="6">
+                <TextBlock Text="UF2 family ID" />
+                <TextBox x:Name="FamilyId" PlaceholderText="Decimal or 0x-prefixed hex" />
+              </StackPanel>
+              <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
+                <TextBlock Text="Security version" />
+                <TextBox x:Name="SecurityVersion" Text="0" />
+              </StackPanel>
+            </Grid>
+            <TextBlock Classes="hint" Text="The current UTC timestamp is added automatically when you build." />
+          </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="section" Text="Signing" />
+              <TextBlock Classes="hint" Text="Authenticate with a receiver-trusted signing key." />
+              <StackPanel Spacing="6">
+                <TextBlock Text="Signing-key ID" />
+                <TextBox x:Name="SigningKeyId" Text="1" PlaceholderText="Nonzero provisioned ID" />
+              </StackPanel>
+              <StackPanel Spacing="6">
+                <TextBlock Text="Signing private key" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox x:Name="SigningKeyPath" PlaceholderText="P-256 private key PEM" />
+                  <Button Grid.Column="1" Classes="browse" Content="Browse..." Click="BrowseSigningKey_Click" />
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Column="1" Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Classes="section" Text="Encryption" />
+              <TextBlock Classes="hint" Text="Optional protection in transit. Signing is always required." />
+              <ComboBox x:Name="EncryptionMode" SelectedIndex="0" HorizontalAlignment="Stretch"
+                        MinHeight="36">
+                <ComboBoxItem Content="No encryption" />
+                <ComboBoxItem Content="Encrypt firmware" />
+                <ComboBoxItem Content="Encrypt firmware and manifest" />
+              </ComboBox>
+              <Border x:Name="MasterKeyFields" IsVisible="False">
+                <StackPanel Spacing="12">
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Master-key ID" />
+                    <TextBox x:Name="MasterKeyId" PlaceholderText="Nonzero provisioned ID" />
+                  </StackPanel>
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Encryption master key" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox x:Name="MasterKeyPath" PlaceholderText="Master key PEM bundle" />
+                      <Button Grid.Column="1" Classes="browse" Content="Browse..." Click="BrowseMasterKey_Click" />
+                    </Grid>
+                  </StackPanel>
+                  <TextBlock Classes="hint" Text="The key and its ID must match those provisioned on the receiver." />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Output package" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox x:Name="OutputPath" PlaceholderText="Choose a new .suf2 file" />
+              <Button Grid.Column="1" Classes="browse" Content="Save as..." Click="BrowseOutput_Click" />
+            </Grid>
+            <TextBlock Classes="hint" Text="Existing files are never overwritten. Original image addresses and gaps are preserved." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+
+    <Border Grid.Row="1" Background="{DynamicResource CardBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="28,16">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20" MaxWidth="904">
+        <TextBlock x:Name="Status" Text="Ready to build. Your keys are never saved by the app."
+                   Classes="hint" VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="BuildButton" Classes="accent"
+                Content="Build signed package" Padding="22,12"
+                FontWeight="SemiBold" Click="BuildPackage_Click" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

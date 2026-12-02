@@ -7,7 +7,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../host" && pwd)
 proj=$here/dotnet/suf2.slnx
-dll=$here/dotnet/suf2/bin/Release/net10.0/suf2.dll
+dll=$here/dotnet/src/Suf2.App/bin/Release/net10.0/suf2.dll
 command -v dotnet >/dev/null || { echo "error: .NET SDK 10 not found" >&2; exit 1; }
 dotnet build "$proj" -c Release --nologo -v quiet >&2
 exec dotnet "$dll" "$@"

@@ -24,25 +24,43 @@ family ID and security version remain explicit target-specific settings.
 
 ## Project layout
 
-The desktop app and CLI remain one executable. Reusable implementation code is
-isolated in `suf2.Core/`; the app-specific code is organized under `suf2/`:
+The solution separates reusable package processing from the executable's UI,
+CLI and file-oriented build workflow:
 
-- `suf2.Core/Input/Formats/`: BIN, Intel HEX, ELF and UF2 readers.
-- `suf2.Core/Input/Regions/`: shared image regions, normalization, gap filling and limits.
-- `suf2.Core/Keys/`: signing/master-key file readers.
-- `suf2.Core/Packaging/`: manifest signing, block encoding and the SUF2 package writer.
-- `suf2.Core/Format/`: ordinary UF2 and SUF2 block framing constants.
-- `suf2.Core/Api/`: documented public image, key and packing API.
-- `suf2/Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
-- `suf2/Packaging/`: shared typed package-build request and service used by the CLI and desktop UI.
-- `suf2/Cli/Keygen/`: local development-key generation.
-- `suf2/Desktop/`: the Avalonia app and displayed version.
-- `suf2/Desktop/Assets/`: the native app icon.
+```text
+src/
+  Suf2.App/
+    Building/       Shared form fields, typed requests, build service and results
+    Cli/            Command parsing, help and development-key generation
+    Desktop/        Native Avalonia application, window and assets
+    Diagnostics/    Shared operation-error handling
+    Platform/       Windows console integration
+  Suf2.Core/
+    Api/            Public image, key, metadata and packing API
+    Format/         Internal wire-layout definitions
+    Input/          Format readers and region normalization
+    Keys/           Bounded PEM loading and key-specific parsing
+    Packaging/      Manifest signing, encryption and package writing
+tests/
+  Suf2.App.Tests/    Mirrors application features; includes headless UI tests
+  Suf2.Core.Tests/   Mirrors core internals
+  Suf2.Api.Tests/    Public API consumer tests with only a Core reference
+```
 
-The core project has no Avalonia dependency. The app references it.
-`suf2.Core.Tests/` tests core internals, `suf2.Host.Tests/` tests CLI and
-desktop behavior, and `suf2.Api.Tests/` references only the public core
-project to exercise its consumer-facing API boundary.
+The app's assembly and executable remain named `suf2`; its internal namespaces
+use `Suf2.App` to distinguish application workflows from core packaging.
+The app uses only the core's public API. The core has no Avalonia dependency
+and grants internal access only to its own focused tests.
+`Suf2PackageMetadata` validates signed text fields and the signing-key ID at
+the public boundary. The app parses form/CLI text once into typed build
+requests; packaging validates public API inputs independently of either UI.
+Key-specific PEM parsers share bounded ASCII loading, but retain their
+different accepted PEM encodings and clear transient key buffers.
+
+`Directory.Build.props` owns shared compiler settings; `Directory.Packages.props`
+owns package versions. The test-specific props file owns the common test runner
+dependencies, so the three test projects only declare their distinct references.
+
 `Suf2.Core` exposes an initial typed API for reading images, loading keys,
 packing to a caller-owned stream or returning package bytes, and writing to a
 new exclusive file. The stream API leaves stream ownership and flushing to its
@@ -86,8 +104,8 @@ require a WebView or browser runtime.
 
 ```sh
 dotnet build host/dotnet/suf2.slnx -c Release
-dotnet run --project host/dotnet/suf2/suf2.csproj -c Release
-dotnet run --project host/dotnet/suf2/suf2.csproj -c Release -- --cli --help
+dotnet run --project host/dotnet/src/Suf2.App/Suf2.App.csproj -c Release
+dotnet run --project host/dotnet/src/Suf2.App/Suf2.App.csproj -c Release -- --cli --help
 ```
 
 The `--` separates `dotnet run` options from app arguments.
@@ -102,9 +120,11 @@ and run the executable from the extracted folder:
 ./suf2 --cli --help
 ```
 
-In Windows PowerShell, run `.\suf2.exe` to open the desktop app or
-`.\suf2.exe --cli --help` to use the CLI. Self-contained release builds do not
-need the .NET SDK.
+In Windows PowerShell, run `.\suf2.exe` to open the desktop app without a
+background console window. For CLI use, run `.\suf2.exe --cli --help | Out-Host`;
+the pipeline waits for this Windows GUI executable to finish. CLI mode reuses
+the calling console and preserves redirected output; it never creates a console
+window. Self-contained release builds do not need the .NET SDK.
 
 ## Checks
 

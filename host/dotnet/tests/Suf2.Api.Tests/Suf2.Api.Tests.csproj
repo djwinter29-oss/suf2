@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/Suf2.Core/Suf2.Core.csproj" />
+  </ItemGroup>
+</Project>

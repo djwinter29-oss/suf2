@@ -42,7 +42,7 @@ copies or another format-summary file.
 ## Repository layout
 
 - `host/python/`: Python CLI.
-- `host/dotnet/`: `suf2.Core/` is the dependency-light reusable .NET library; `suf2/` is one Avalonia desktop/CLI executable, where no arguments open the Direct Dashboard UI and CLI arguments run the signed-only packer. `suf2.Core.Tests/` covers core internals, `suf2.Host.Tests/` covers app behavior, and `suf2.Api.Tests/` tests the public API with a Core-only reference. The core library is not currently published to NuGet.
+- `host/dotnet/`: `src/Suf2.Core/` is the dependency-light reusable .NET library; `src/Suf2.App/` is one native Avalonia desktop/CLI executable named `suf2`, independent of the Direct Dashboard. No arguments open the desktop builder; CLI arguments run the packer. Matching projects under `tests/` cover core internals, app behavior and the public API; `Suf2.Api.Tests` has a Core-only reference. Shared compiler settings and package versions live in the root props files. The core library is not currently published to NuGet.
 - `host/direct/`: static browser dashboard; browser UI in `web/ui/`, UI-free library in `web/core/{input,keys,output}/`, Node tests in `test/`.
   `dashboard_site.py` is a local-serving/release-staging convenience tool;
   do not add a separate test suite or CI test-site build for it.
