@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 export const BLOCK_SIZE = 512;
 export const MAGIC_START_0 = 0x0a324655;
 export const MAGIC_START_1 = 0x9e5d5157;

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Materialize public known-answer seeds and prove the fuzz entry reaches crypto."""
 import json
 from pathlib import Path

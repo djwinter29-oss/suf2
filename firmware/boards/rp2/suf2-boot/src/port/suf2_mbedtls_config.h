@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /*
  * Minimal Mbed TLS configuration for SUF2 verification: SHA-256 and
  * ECDSA P-256 verification and AES-256-GCM decryption. No RNG, TLS, PSA or signing code.

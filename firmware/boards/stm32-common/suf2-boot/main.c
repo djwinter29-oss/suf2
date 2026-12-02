@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /*
  * Shared SUF2 loader entry point for the STM32H7 and STM32F4 demo ports.
  *

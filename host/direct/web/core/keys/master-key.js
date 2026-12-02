@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 export function parseMasterKey(pem) {
   if (typeof pem !== "string" || !pem.length || pem.length > 16384 || /[^\x00-\x7f]/.test(pem)) {
     throw new Error("Master-key PEM must be ASCII text, from 1 byte to 16 KiB.");

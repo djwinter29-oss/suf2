@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 function decodePrivateKeyPem(pem) {
   if (typeof pem !== "string" || pem.length > 65536) throw new Error("Private key PEM must be at most 64 KiB.");
   const match = /^\s*-----BEGIN PRIVATE KEY-----\r?\n([A-Za-z0-9+/=\r\n]+)\r?\n-----END PRIVATE KEY-----\s*$/.exec(pem);

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Publication must wait for active checks without accepting unsuccessful runs."""
 import importlib.util
 import io

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Generate a private firmware master-key table from SUF2 master-key PEM files.
 
 Each input is ID:PATH, where ID is the nonzero 32-bit master-key identifier

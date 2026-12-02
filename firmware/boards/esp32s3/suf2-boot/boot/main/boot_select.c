@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 #include "bootloader_init.h"
 #include "bootloader_utility.h"
 #include "esp_log.h"

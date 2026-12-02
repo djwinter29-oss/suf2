@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 import { BLOCK_SIZE, MAGIC_END, MAGIC_START_1 } from "../format/uf2.js";
 import { OUTER_FLAGS, SUF2_MAGIC_START } from "../format/suf2.js";
 import { parseMasterKey } from "../keys/master-key.js";

@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 // Published test material only. Regeneration is explicit; tests use frozen output.
 import fs from "node:fs";
 import { createHash, createPublicKey, webcrypto } from "node:crypto";

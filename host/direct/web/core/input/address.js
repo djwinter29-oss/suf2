@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 import { ADDRESS_LIMIT, fail } from "./shared.js";
 
 export function parseAddress(text, name = "Address", exclusive = false) {

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /*
  * Flash regions owned by the loader: the META journal sector and the
  * application slot. See the STM32H7 README for the layout.

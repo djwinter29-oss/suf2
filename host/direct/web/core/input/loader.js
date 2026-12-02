@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 import { ADDRESS_LIMIT, bytesOf, fail, MAX_BYTES } from "./shared.js";
 import { parseBin } from "./bin.js";
 import { parseElf } from "./elf.js";

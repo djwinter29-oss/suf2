@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Check package bytes with the portable APIs, never demo boot or storage code."""
 import base64
 import json

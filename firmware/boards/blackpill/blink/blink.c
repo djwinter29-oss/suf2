@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /*
  * Example application for the WeAct STM32F411CEU6 Black Pill V2. The KEY
  * button requests SUF2 update mode; BOOT0 remains available for ROM recovery.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 import { ADDRESS_LIMIT, MAX_BYTES, fail } from "./shared.js";
 import { checkBase } from "./address.js";
 

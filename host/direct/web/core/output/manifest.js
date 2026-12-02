@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 import { decodePrivateKeyPem } from "../keys/signing-key.js";
 import { P256_ORDER, hex } from "./metadata.js";
 import { writeU32 } from "./binary.js";

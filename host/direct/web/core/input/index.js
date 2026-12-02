@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 export { parseAddress, parseFill } from "./address.js";
 export { parseBin } from "./bin.js";
 export { detectFormat } from "./detect.js";

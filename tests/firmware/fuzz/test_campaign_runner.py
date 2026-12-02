@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Exercise campaign provenance with real Git and stubbed build/fuzz tools."""
 import os
 from pathlib import Path

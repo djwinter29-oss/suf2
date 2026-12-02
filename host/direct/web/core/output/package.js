@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 import { MAX_REGIONS } from "../format/limits.js";
 import { parseCreator, parseIdentifier, parseProductName } from "./metadata.js";
 import { encodePackage } from "./encoder.js";

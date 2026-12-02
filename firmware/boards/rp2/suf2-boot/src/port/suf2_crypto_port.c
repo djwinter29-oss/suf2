@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 /* Default SUF2 crypto backend using Mbed TLS (SHA-256 and ECDSA P-256). */
 #include <string.h>
 

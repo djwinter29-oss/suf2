@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Copyright (c) 2026 Ji Dong
 import { ADDRESS_LIMIT, MAX_BYTES, MAX_HEX_SEGMENTS } from "../format/limits.js";
 
 export { ADDRESS_LIMIT, MAX_BYTES, MAX_HEX_SEGMENTS };

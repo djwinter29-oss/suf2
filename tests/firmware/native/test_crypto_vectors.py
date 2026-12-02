@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 """Feed a frozen WebCrypto signature to the native prehashed provider API."""
 import hashlib
 import json
