@@ -1,6 +1,10 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import os
 import tempfile
 from pathlib import Path
+
+from suf2.cleanup import remove_incomplete
 
 
 def _umask() -> int:
@@ -28,9 +32,9 @@ def publish_exclusive(path: Path, data: bytes) -> None:
             # Some removable or network file systems have no hard links.
             _write_exclusive(path, data)
     except OSError as error:
-        _remove(temporary, error)
+        remove_incomplete([temporary], error)
         raise
-    _remove(temporary, None)
+    remove_incomplete([temporary])
 
 
 def _write_exclusive(path: Path, data: bytes) -> None:
@@ -38,17 +42,5 @@ def _write_exclusive(path: Path, data: bytes) -> None:
         try:
             stream.write(data)
         except OSError as error:
-            _remove(path, error)
+            remove_incomplete([path], error)
             raise
-
-
-def _remove(path: Path, cause: OSError | None) -> None:
-    try:
-        path.unlink(missing_ok=True)
-    except OSError as cleanup_error:
-        if cause is None:
-            raise
-        raise OSError(
-            cause.errno, f"{cause.strerror or type(cause).__name__}; "
-            f"cannot remove incomplete file '{path}': {cleanup_error}"
-        ) from cause

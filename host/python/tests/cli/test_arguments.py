@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import unittest
 
 from suf2.cli.arguments import number, parse, parse_keygen

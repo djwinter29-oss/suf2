@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 MAX_IMAGE_SIZE = 16 * 1024 * 1024
 MAX_REGIONS = 1_024
 MAX_HEX_SEGMENTS = 16_384

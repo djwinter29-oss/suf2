@@ -37,6 +37,9 @@ suf2 = "suf2.cli:main"
 [tool.setuptools]
 include-package-data = false
 
+[tool.setuptools.package-data]
+suf2 = ["py.typed"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["suf2", "suf2.*"]

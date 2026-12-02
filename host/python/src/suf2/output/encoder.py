@@ -1,26 +1,42 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import os
 import struct
+from dataclasses import dataclass
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from suf2.input.regions import Region, check_segments
-from suf2.limits import MAX_REGIONS
-from suf2.validation import ENCRYPTION_MODES, uint
+from suf2.input.regions import Region, check_regions
+from suf2.uf2_format import BLOCK_SIZE, END_MAGIC_OFFSET, MAGIC_END, MAGIC_START_1
+from suf2.validation import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, uint
 
 MAGIC_START = 0x32465553
-MAGIC_MIDDLE = 0x9E5D5157
-MAGIC_END = 0x0AB16F30
 OUTER_FLAGS = 0x2001
 MANIFEST_CHUNK = 432
 IMAGE_CHUNK = 256
-BLOCK_SIZE = 512
 MANIFEST_FLAGS = 10
 IMAGE_FLAGS = 8
+ENCRYPTED_FLAG = 1
+
+# Serialized manifest layout (see the specification): fixed header, region entries, signature.
+MANIFEST_MAGIC = b"SUF2"
+MANIFEST_FIXED_SIZE = 120
+MANIFEST_REGION_SIZE = 40
+MANIFEST_REGION_COUNT_OFFSET = 20
+
+# Block layout: header, then salt and tag for encrypted blocks, then the payload.
+HEADER_SIZE = 44
+SALT_OFFSET = HEADER_SIZE
+TAG_OFFSET = 60
+PAYLOAD_OFFSET = 76
+
+AEAD_INFO = b"SUF2-PACKAGE-AEAD-v1"
+AAD_PREFIX = b"SUF2-PACKAGE-BLOCK-AEAD\0"
 
 
-def validate_encryption(encrypt: str, master_key: bytes | None,
+def validate_encryption(encrypt: EncryptionMode, master_key: bytes | None,
                         master_key_id: int | None) -> int:
     if encrypt not in ENCRYPTION_MODES:
         raise ValueError("Encryption must be none, firmware or all")
@@ -34,71 +50,99 @@ def validate_encryption(encrypt: str, master_key: bytes | None,
     return uint(master_key_id, 32, "Master-key ID", nonzero=True)
 
 
+@dataclass(frozen=True)
+class _Sealer:
+    aead: AESGCM
+    salt: bytes
+
+    @classmethod
+    def create(cls, master_key: bytes) -> "_Sealer":
+        salt = os.urandom(16)
+        package_key = HKDF(hashes.SHA256(), 32, salt, AEAD_INFO).derive(master_key)
+        return cls(AESGCM(package_key), salt)
+
+    def seal(self, number: int, content: bytes, aad: bytes) -> tuple[bytes, bytes]:
+        sealed = self.aead.encrypt(struct.pack("<I", number) + bytes(8), content, aad)
+        return sealed[:-16], sealed[-16:]
+
+
+@dataclass(frozen=True)
+class _Package:
+    family: int
+    count: int
+    encrypt: EncryptionMode
+    key_id: int
+    sealer: _Sealer | None
+
+
 def encode_package(manifest: bytes, regions: list[Region], *, family: int,
-                   encrypt: str, master_key: bytes | None,
+                   encrypt: EncryptionMode, master_key: bytes | None,
                    master_key_id: int | None) -> bytes:
     """Encode a signed manifest and its sorted, non-adjacent regions as SUF2 blocks.
 
     Callers pass regions from ``normalize``; the checks here are defensive.
     """
-    if (not isinstance(manifest, bytes) or len(manifest) < 160
-            or manifest[:4] != b"SUF2"
-            or (len(manifest) - 120) % 40
-            or struct.unpack_from("<I", manifest, 20)[0] != (len(manifest) - 120) // 40):
-        raise ValueError("A complete serialized SUF2 region manifest is required")
-    region_count = struct.unpack_from("<I", manifest, 20)[0]
-    if not regions or len(regions) != region_count:
+    if not regions or len(regions) != _manifest_region_count(manifest):
         raise ValueError("Manifest region count does not match the firmware image")
-    if len(regions) > MAX_REGIONS:
-        raise ValueError(f"Image exceeds the Python packer's {MAX_REGIONS:,}-region limit")
-    check_segments(regions)
-    previous_end = None
-    for address, content in regions:
-        if not isinstance(content, bytes):
-            raise ValueError("Firmware regions must be byte strings")
-        if previous_end is not None and address <= previous_end:
-            raise ValueError("Firmware regions must be ordered, non-overlapping and non-adjacent")
-        previous_end = address + len(content)
+    check_regions(regions)
     family = uint(family, 32, "Family")
-    encryption_id = validate_encryption(encrypt, master_key, master_key_id)
-    fragments = (len(manifest) + MANIFEST_CHUNK - 1) // MANIFEST_CHUNK
-    count = fragments + sum((len(content) + IMAGE_CHUNK - 1) // IMAGE_CHUNK for _, content in regions)
-    if count > 0xFFFFFFFF:
-        raise ValueError("Package block count exceeds the 32-bit limit")
-    aead = None
-    salt = bytes(16)
-    if master_key is not None:
-        salt = os.urandom(16)
-        package_key = HKDF(hashes.SHA256(), 32, salt, b"SUF2-PACKAGE-AEAD-v1").derive(master_key)
-        aead = AESGCM(package_key)
-
-    def chunks():
-        for offset in range(0, len(manifest), MANIFEST_CHUNK):
-            yield MANIFEST_FLAGS, offset, manifest[offset:offset + MANIFEST_CHUNK]
-        for address, content in regions:
-            for offset in range(0, len(content), IMAGE_CHUNK):
-                yield IMAGE_FLAGS, address + offset, content[offset:offset + IMAGE_CHUNK]
-
+    key_id = validate_encryption(encrypt, master_key, master_key_id)
+    count = _block_count(manifest, regions)
+    package = _Package(family, count, encrypt, key_id,
+                       _Sealer.create(master_key) if master_key is not None else None)
     result = bytearray(count * BLOCK_SIZE)
-    for number, (flags, target, content) in enumerate(chunks()):
-        useful = len(content)
-        key_field = 0
-        block = memoryview(result)[number * BLOCK_SIZE:(number + 1) * BLOCK_SIZE]
-        if aead is not None and (encrypt == "all" or flags == IMAGE_FLAGS):
-            flags += 1
-            key_field = encryption_id
-            aad = b"SUF2-PACKAGE-BLOCK-AEAD\0" + struct.pack(
-                "<7I", family, flags, key_field, count, number, target, useful
-            ) + salt
-            sealed = aead.encrypt(struct.pack("<I", number) + bytes(8), content, aad)
-            content, tag = sealed[:-16], sealed[-16:]
-            block[44:60] = salt
-            block[60:76] = tag
-        struct.pack_into(
-            "<11I", block, 0, MAGIC_START, MAGIC_MIDDLE, OUTER_FLAGS,
-            target, 4 * ((44 + useful + 3) // 4), number, count, family,
-            useful, flags, key_field,
-        )
-        block[76:76 + useful] = content
-        struct.pack_into("<I", block, BLOCK_SIZE - 4, MAGIC_END)
+    for number, (flags, target, content) in enumerate(_chunks(manifest, regions)):
+        _write_block(memoryview(result)[number * BLOCK_SIZE:(number + 1) * BLOCK_SIZE],
+                     package, number, flags, target, content)
     return bytes(result)
+
+
+def _manifest_region_count(manifest: bytes) -> int:
+    minimum = MANIFEST_FIXED_SIZE + MANIFEST_REGION_SIZE
+    if (not isinstance(manifest, bytes) or len(manifest) < minimum
+            or manifest[:4] != MANIFEST_MAGIC
+            or (len(manifest) - MANIFEST_FIXED_SIZE) % MANIFEST_REGION_SIZE):
+        raise ValueError("A complete serialized SUF2 region manifest is required")
+    count = struct.unpack_from("<I", manifest, MANIFEST_REGION_COUNT_OFFSET)[0]
+    if count != (len(manifest) - MANIFEST_FIXED_SIZE) // MANIFEST_REGION_SIZE:
+        raise ValueError("A complete serialized SUF2 region manifest is required")
+    return count
+
+
+def _block_count(manifest: bytes, regions: list[Region]) -> int:
+    count = (-(-len(manifest) // MANIFEST_CHUNK)
+             + sum(-(-len(content) // IMAGE_CHUNK) for _, content in regions))
+    if count > UINT32_MAX:
+        raise ValueError("Package block count exceeds the 32-bit limit")
+    return count
+
+
+def _chunks(manifest: bytes, regions: list[Region]):
+    for offset in range(0, len(manifest), MANIFEST_CHUNK):
+        yield MANIFEST_FLAGS, offset, manifest[offset:offset + MANIFEST_CHUNK]
+    for address, content in regions:
+        for offset in range(0, len(content), IMAGE_CHUNK):
+            yield IMAGE_FLAGS, address + offset, content[offset:offset + IMAGE_CHUNK]
+
+
+def _write_block(block: memoryview, package: _Package, number: int, flags: int,
+                 target: int, content: bytes) -> None:
+    useful = len(content)
+    key_field = 0
+    sealer = package.sealer
+    if sealer is not None and (package.encrypt == "all" or flags == IMAGE_FLAGS):
+        flags += ENCRYPTED_FLAG
+        key_field = package.key_id
+        aad = AAD_PREFIX + struct.pack(
+            "<7I", package.family, flags, key_field, package.count, number, target, useful
+        ) + sealer.salt
+        content, tag = sealer.seal(number, content, aad)
+        block[SALT_OFFSET:SALT_OFFSET + 16] = sealer.salt
+        block[TAG_OFFSET:TAG_OFFSET + 16] = tag
+    struct.pack_into(
+        "<11I", block, 0, MAGIC_START, MAGIC_START_1, OUTER_FLAGS,
+        target, 4 * ((HEADER_SIZE + useful + 3) // 4), number, package.count, package.family,
+        useful, flags, key_field,
+    )
+    block[PAYLOAD_OFFSET:PAYLOAD_OFFSET + useful] = content
+    struct.pack_into("<I", block, END_MAGIC_OFFSET, MAGIC_END)

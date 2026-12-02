@@ -88,13 +88,15 @@ The source package is organized by role under `src/suf2/`:
 - `cli/`: argument parsing (`arguments.py`), help text (`help.py`) and command orchestration (`runner.py`).
 - `input/`: BIN, Intel HEX, ELF and UF2 readers, region normalization and fill
   (`regions.py`), and file loading with size limits (`loader.py`).
-- `output/`: manifest signing (`manifest.py`), SUF2 block encoding (`encoder.py`) and
+- `output/`: manifest building and signing (`manifest.py`), SUF2 block encoding (`encoder.py`) and
   the `pack()` entry point (`__init__.py`). `publish.py` writes the package to a temporary
   file in the output directory and links it into place, so an interrupted run never
   leaves a partial package and an existing file is never replaced.
-- `keys/`: test-key generation (`generation.py`), master-key bundle parsing (`master_key.py`)
-  and bounded key-file reading (`files.py`).
+- `keys/`: test-key generation (`generation.py`), master-key bundle encoding and parsing
+  (`master_key.py`), signing-key loading (`signing_key.py`) and bounded PEM reading (`pem.py`).
 - `validation.py`: field validators and bounds shared by the CLI, manifest and encoder.
+- `uf2_format.py`: UF2 container constants shared by the UF2 reader and the encoder.
+- `cleanup.py`: cleanup of incomplete files, shared by output publishing and key generation.
 - `limits.py`: implementation limits shared by input and output.
 
 `input/` does not depend on `output/`. Tests live under `tests/` in

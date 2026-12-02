@@ -1,15 +1,16 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import hashlib
 import struct
 from dataclasses import dataclass
 
-from cryptography.exceptions import UnsupportedAlgorithm
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 from suf2.input.regions import Region
 from suf2.validation import CREATOR_LENGTH, PRODUCT_LENGTH, text_field, uint
 
-ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
+P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 
 
 @dataclass(frozen=True)
@@ -34,16 +35,7 @@ class ManifestMetadata:
 
 
 def build_manifest(regions: list[Region], metadata: ManifestMetadata,
-                   pem: bytes) -> bytes:
-    if not pem.startswith(b"-----BEGIN PRIVATE KEY-----"):
-        raise ValueError("Use an unencrypted PKCS#8 PEM private key")
-    try:
-        key = serialization.load_pem_private_key(pem, password=None)
-    except (ValueError, TypeError, UnsupportedAlgorithm) as error:
-        raise ValueError("Cannot parse the PKCS#8 signing key") from error
-    if not isinstance(key, ec.EllipticCurvePrivateKey) or not isinstance(key.curve, ec.SECP256R1):
-        raise ValueError("Signing key must use ECDSA P-256")
-
+                   key: ec.EllipticCurvePrivateKey) -> bytes:
     manifest = bytearray(b"SUF2" + metadata.product)
     manifest += struct.pack("<IIQ", metadata.key_id, len(regions), metadata.timestamp)
     manifest += metadata.creator + struct.pack(
@@ -53,6 +45,6 @@ def build_manifest(regions: list[Region], metadata: ManifestMetadata,
         manifest += struct.pack("<II", address, len(content)) + hashlib.sha256(content).digest()
     signature = key.sign(b"SUF2-REGION-MANIFEST\0" + manifest, ec.ECDSA(hashes.SHA256()))
     r, s = utils.decode_dss_signature(signature)
-    s = min(s, ORDER - s)
+    s = min(s, P256_ORDER - s)
     manifest += r.to_bytes(32, "big") + s.to_bytes(32, "big")
     return bytes(manifest)

@@ -1,6 +1,8 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import unittest
 
-from suf2.input.regions import assemble, normalize
+from suf2.input.regions import Region, assemble, check_regions, normalize
 
 class RegionTests(unittest.TestCase):
     def test_sparse_is_preserved_and_filling_requires_explicit_range_and_byte(self):
@@ -22,6 +24,13 @@ class RegionTests(unittest.TestCase):
     def test_unmerged_immutable_regions_are_not_copied(self):
         payload = bytes(1024)
         self.assertIs(normalize([(0x2000, b"x"), (0x1000, payload)])[0][1], payload)
+
+    def test_check_regions_requires_ordered_non_adjacent_byte_regions(self):
+        check_regions([Region(0, b"a"), Region(2, b"b")])
+        for regions in ([Region(2, b"a"), Region(0, b"b")], [Region(0, b"a"), Region(1, b"b")],
+                        [Region(0, bytearray(b"a"))], []):
+            with self.subTest(regions=regions), self.assertRaises(ValueError):
+                check_regions(regions)
 
     def test_overlap_out_of_range_and_wrong_base(self):
         for segments, base, end in (

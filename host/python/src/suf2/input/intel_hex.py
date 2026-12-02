@@ -1,6 +1,11 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
+import string
 from io import StringIO
 
+from suf2.input.regions import Segment
 from suf2.limits import MAX_HEX_SEGMENTS, MAX_REGIONS
+from suf2.validation import ADDRESS_SPACE
 
 
 class _Ranges:
@@ -34,7 +39,18 @@ class _Ranges:
         self.items = compacted
 
 
-def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
+def _parse_record(line: str) -> tuple[int, int, int, bytes]:
+    if not line.startswith(":") or len(line) % 2 != 1:
+        raise ValueError("Invalid Intel HEX record")
+    if any(c not in string.hexdigits for c in line[1:]):
+        raise ValueError("Invalid Intel HEX hexadecimal data")
+    raw = bytes.fromhex(line[1:])
+    if len(raw) < 5 or len(raw) != raw[0] + 5 or sum(raw) % 256:
+        raise ValueError("Invalid Intel HEX length or checksum")
+    return raw[0], int.from_bytes(raw[1:3], "big"), raw[3], raw[4:-1]
+
+
+def read_intel_hex(data: bytes) -> list[Segment]:
     try:
         text = data.decode("ascii")
     except UnicodeDecodeError:
@@ -51,18 +67,10 @@ def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
             continue
         if ended:
             raise ValueError("Intel HEX data follows the end-of-file record")
-        if not line.startswith(":") or len(line) % 2 != 1:
-            raise ValueError("Invalid Intel HEX record")
-        if any(c not in "0123456789abcdefABCDEF" for c in line[1:]):
-            raise ValueError("Invalid Intel HEX hexadecimal data")
-        raw = bytes.fromhex(line[1:])
-        if len(raw) < 5 or len(raw) != raw[0] + 5 or sum(raw) % 256:
-            raise ValueError("Invalid Intel HEX length or checksum")
-        count, address, kind = raw[0], int.from_bytes(raw[1:3], "big"), raw[3]
-        payload = raw[4:-1]
+        count, address, kind, payload = _parse_record(line)
         if kind == 0:
             leading = min(count, 0x10000 - address) if segmented else count
-            if offset + address + leading > 0x100000000:
+            if offset + address + leading > ADDRESS_SPACE:
                 raise ValueError("Intel HEX data overflows the 32-bit address range")
             if leading:
                 ranges.add(offset + address, payload[:leading])

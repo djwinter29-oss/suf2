@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 import io
 import os
@@ -32,7 +34,7 @@ class KeyGeneratorTests(unittest.TestCase):
                 self.assertEqual({path.name for path in root.iterdir()},
                                  {"signing-private.pem"} if cleanup_fails else set())
                 if cleanup_fails:
-                    self.assertIn("cannot remove incomplete key", error.getvalue())
+                    self.assertIn("cannot remove incomplete file", error.getvalue())
                     self.assertIn("cleanup denied", error.getvalue())
                 else:
                     with redirect_stdout(io.StringIO()):

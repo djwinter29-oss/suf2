@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 HELP = """\
 SUF2 packer (current draft profile)
 Usage:

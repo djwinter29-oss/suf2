@@ -1,8 +1,10 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import struct
 import tracemalloc
 import unittest
 
-from suf2.input.elf import elf
+from suf2.input.elf import read_elf as elf
 from suf2.input.regions import assemble
 from suf2.limits import MAX_IMAGE_SIZE
 from support import elf_fixture

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import hashlib
 import struct
 import unittest
@@ -9,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, utils
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from suf2.output.manifest import ORDER
+from suf2.output.manifest import P256_ORDER
 from suf2.output import pack
 
 
@@ -56,7 +58,7 @@ class PackerTests(unittest.TestCase):
     def verify_signature(self, manifest):
         r = int.from_bytes(manifest[-64:-32], "big")
         s = int.from_bytes(manifest[-32:], "big")
-        self.assertTrue(1 <= r < ORDER and 1 <= s <= ORDER // 2)
+        self.assertTrue(1 <= r < P256_ORDER and 1 <= s <= P256_ORDER // 2)
         self.key.public_key().verify(utils.encode_dss_signature(r, s),
                                      b"SUF2-REGION-MANIFEST\0" + manifest[:-64],
                                      ec.ECDSA(hashes.SHA256()))

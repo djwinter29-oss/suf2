@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import unittest
 
 from suf2.input import read
@@ -35,6 +37,12 @@ class Uf2Tests(unittest.TestCase):
         for message, data in cases.items():
             with self.subTest(message), self.assertRaisesRegex(ValueError, message.strip()):
                 read(".uf2", data, 0)
+
+    def test_merge_entry_packing_round_trips_at_the_field_limits(self):
+        from suf2.input.uf2 import _pack, _unpack
+        limits = (0xFFFFFFFC, (64 << 20) - 1, 476)
+        self.assertEqual(_unpack(_pack(*limits)), limits)
+        self.assertEqual(_unpack(_pack(0, 0, 4)), (0, 0, 4))
 
     def test_overlapping_blocks_are_rejected_by_normalization(self):
         with self.assertRaisesRegex(ValueError, "Overlapping"):

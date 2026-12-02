@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 import io
 import os

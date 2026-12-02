@@ -1,11 +1,14 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 from dataclasses import dataclass
 from string import digits as DECIMAL_DIGITS, hexdigits as HEX_DIGITS
 
+from suf2.keys import KeyKind
 from suf2.validation import (
-    CREATOR_LENGTH, ENCRYPTION_MODES, PRODUCT_LENGTH, UINT32_MAX, UINT64_MAX, text_field,
+    ADDRESS_SPACE, CREATOR_LENGTH, ENCRYPTION_MODES, PRODUCT_LENGTH, UINT32_MAX, UINT64_MAX,
+    EncryptionMode, text_field,
 )
 
-ADDRESS_LIMIT = 1 << 32
 SYNTAX_ERROR = "Unknown, duplicate or incomplete option; use --help."
 PACK_OPTIONS = (
     "--input", "--output", "--key", "--product", "--key-id", "--family", "--base", "--end",
@@ -42,7 +45,7 @@ class PackOptions:
     security_version: int
     timestamp: int
     creator: str
-    encrypt: str
+    encrypt: EncryptionMode
     master_key_path: str | None
     master_key_id: int | None
     base: int
@@ -50,7 +53,7 @@ class PackOptions:
     fill: int | None
 
 
-def parse_keygen(args: list[str]) -> tuple[str, str]:
+def parse_keygen(args: list[str]) -> tuple[str, KeyKind]:
     output = None
     flags = set()
     i = 0
@@ -125,7 +128,7 @@ def _build(values: dict[str, str]) -> PackOptions:
         master_key_id = nonzero(
             number(required("--master-key-id"), UINT32_MAX, "master-key ID"), "Master-key ID")
     base = number(required("--base"), UINT32_MAX, "base")
-    end = number(values["--end"], ADDRESS_LIMIT, "end") if "--end" in values else None
+    end = number(values["--end"], ADDRESS_SPACE, "end") if "--end" in values else None
     fill = number(values["--fill"], 255, "fill") if "--fill" in values else None
     if fill is not None and end is None:
         raise ValueError("--fill requires --end.")

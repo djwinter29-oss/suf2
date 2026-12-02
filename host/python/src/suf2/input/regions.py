@@ -1,7 +1,9 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 from typing import NamedTuple
 
-from suf2.limits import MAX_IMAGE_SIZE as MAX_SIZE, MAX_REGIONS
-from suf2.validation import UINT32_MAX
+from suf2.limits import MAX_IMAGE_SIZE, MAX_REGIONS
+from suf2.validation import ADDRESS_SPACE, UINT32_MAX
 
 
 class Region(NamedTuple):
@@ -9,7 +11,10 @@ class Region(NamedTuple):
     data: bytes
 
 
-def check_segments(segments: list[tuple[int, bytes]]) -> None:
+Segment = tuple[int, bytes]
+
+
+def check_segments(segments: list[Segment]) -> None:
     if not segments:
         raise ValueError("Firmware image must be nonempty")
     total = 0
@@ -18,14 +23,28 @@ def check_segments(segments: list[tuple[int, bytes]]) -> None:
             raise ValueError("Firmware address must be an unsigned 32-bit address")
         if not payload:
             raise ValueError("Firmware regions must be nonempty")
-        if address + len(payload) > 0x100000000:
+        if address + len(payload) > ADDRESS_SPACE:
             raise ValueError("Firmware address range exceeds 32 bits")
         total += len(payload)
-    if total > MAX_SIZE:
+    if total > MAX_IMAGE_SIZE:
         raise ValueError("Image must be nonempty and at most 16 MiB")
 
 
-def normalize(segments: list[tuple[int, bytes]]) -> list[Region]:
+def check_regions(regions: list[Region]) -> None:
+    """Validate regions that should already be ordered, non-overlapping and non-adjacent."""
+    if len(regions) > MAX_REGIONS:
+        raise ValueError(f"Image exceeds the Python packer's {MAX_REGIONS:,}-region limit")
+    check_segments(regions)
+    previous_end = None
+    for address, content in regions:
+        if not isinstance(content, bytes):
+            raise ValueError("Firmware regions must be byte strings")
+        if previous_end is not None and address <= previous_end:
+            raise ValueError("Firmware regions must be ordered, non-overlapping and non-adjacent")
+        previous_end = address + len(content)
+
+
+def normalize(segments: list[Segment]) -> list[Region]:
     check_segments(segments)
     ordered = sorted(segments, key=lambda segment: segment[0])
     regions = []
@@ -45,14 +64,14 @@ def normalize(segments: list[tuple[int, bytes]]) -> list[Region]:
     return regions
 
 
-def _merge(group: list[tuple[int, bytes]]) -> Region:
+def _merge(group: list[Segment]) -> Region:
     address, payload = group[0]
     if len(group) == 1 and isinstance(payload, bytes):
         return Region(address, payload)
     return Region(address, b"".join(payload for _, payload in group))
 
 
-def assemble(segments: list[tuple[int, bytes]], base: int,
+def assemble(segments: list[Segment], base: int,
              end: int | None = None, fill: int | None = None) -> list[Region]:
     if not 0 <= base <= UINT32_MAX:
         raise ValueError("Execution base must be an unsigned 32-bit address")
@@ -65,10 +84,10 @@ def assemble(segments: list[tuple[int, bytes]], base: int,
         raise ValueError("Execution base must match the lowest loaded address")
     if end is None or fill is None:
         return regions
-    if end < regions[-1].address + len(regions[-1].data) or end > 0x100000000:
+    if end < regions[-1].address + len(regions[-1].data) or end > ADDRESS_SPACE:
         raise ValueError("Image range must include every loaded byte without overflow")
     length = end - base
-    if not 0 < length <= MAX_SIZE:
+    if not 0 < length <= MAX_IMAGE_SIZE:
         raise ValueError("Image must be nonempty and at most 16 MiB")
     result = bytearray([fill]) * length
     for address, payload in regions:

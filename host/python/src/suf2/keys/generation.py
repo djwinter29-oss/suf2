@@ -1,14 +1,22 @@
-import base64
+# SPDX-License-Identifier: BSD-3-Clause
+# Copyright (c) 2026 Ji Dong
 import os
-from pathlib import Path
 import secrets
+from pathlib import Path
+from typing import Literal, get_args
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from suf2.cleanup import remove_incomplete
+from suf2.keys.master_key import encode_master_key
 
-def generate_keys(output: Path, kind: str = "all") -> None:
-    if kind not in ("all", "signing", "master"):
+KeyKind = Literal["all", "signing", "master"]
+KEY_KINDS = get_args(KeyKind)
+
+
+def generate_keys(output: Path, kind: KeyKind = "all") -> None:
+    if kind not in KEY_KINDS:
         raise ValueError("Invalid key kind.")
     names = ([] if kind == "master" else ["signing-private.pem", "signing-public.pem"])
     if kind != "signing":
@@ -19,23 +27,27 @@ def generate_keys(output: Path, kind: str = "all") -> None:
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix" and output.stat().st_mode & 0o077:
         raise ValueError("Output directory must not allow group or other access.")
+    _write_private(paths, _create_material(kind))
 
+
+def _create_material(kind: KeyKind) -> list[bytes]:
     material = []
     if kind != "master":
         key = ec.generate_private_key(ec.SECP256R1())
-        material.extend((
-            key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                              serialization.NoEncryption()),
-            key.public_key().public_bytes(serialization.Encoding.PEM,
-                                          serialization.PublicFormat.SubjectPublicKeyInfo),
-        ))
+        material.append(key.private_bytes(serialization.Encoding.PEM,
+                                          serialization.PrivateFormat.PKCS8,
+                                          serialization.NoEncryption()))
+        material.append(key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
     if kind != "signing":
         master = secrets.token_bytes(32)
         while not any(master):
             master = secrets.token_bytes(32)
-        encoded = base64.b64encode(b"SUF2KMR1\x01" + master)
-        material.append(b"-----BEGIN SUF2 AES-256 MASTER KEY-----\n" + encoded
-                        + b"\n-----END SUF2 AES-256 MASTER KEY-----\n")
+        material.append(encode_master_key(master))
+    return material
+
+
+def _write_private(paths: list[Path], material: list[bytes]) -> None:
     created = []
     try:
         for path, value in zip(paths, material):
@@ -44,13 +56,5 @@ def generate_keys(output: Path, kind: str = "all") -> None:
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(value)
     except OSError as error:
-        failures = []
-        for path in created:
-            try:
-                path.unlink(missing_ok=True)
-            except OSError as cleanup_error:
-                failures.append(f"cannot remove incomplete key '{path}': {cleanup_error}")
-        if failures:
-            reason = error.strerror or type(error).__name__
-            raise OSError(error.errno, "; ".join([reason, *failures])) from error
+        remove_incomplete(created, error)
         raise
