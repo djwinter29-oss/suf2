@@ -12,7 +12,7 @@ internal sealed record PackageBuildInput(
     string ProductName,
     string SigningKeyId,
     string FamilyId,
-    string BaseAddress,
+    string? BaseAddress,
     string? EndAddress,
     string? FillByte,
     string SecurityVersion,
@@ -29,7 +29,7 @@ internal sealed record PackageBuildRequest(
     string ProductName,
     uint SigningKeyId,
     uint FamilyId,
-    uint BaseAddress,
+    uint? BaseAddress,
     ulong? EndAddress,
     byte? FillByte,
     uint SecurityVersion,
@@ -67,7 +67,7 @@ internal sealed record PackageBuildRequest(
         if (input.Encryption == Suf2EncryptionMode.None)
         {
             if (input.MasterKeyPath is not null || input.MasterKeyId is not null)
-                throw new ArgumentException("Master-key options require encryption.");
+                throw new ArgumentException("Master-key options require --encrypt firmware or all.");
         }
         else
         {
@@ -78,7 +78,11 @@ internal sealed record PackageBuildRequest(
                 throw new ArgumentException("Master-key ID must be nonzero.");
         }
 
-        var baseAddress = (uint)Number(input.BaseAddress, uint.MaxValue, "base");
+        uint? baseAddress = input.BaseAddress is null
+            ? null : (uint)Number(input.BaseAddress, uint.MaxValue, "base");
+        if (!baseAddress.HasValue &&
+            string.Equals(Path.GetExtension(inputPath), ".bin", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("BIN input requires an explicit base address.");
         ulong? endAddress = input.EndAddress is null
             ? null : Number(input.EndAddress, AddressLimit, "end");
         byte? fillByte = input.FillByte is null
@@ -87,6 +91,8 @@ internal sealed record PackageBuildRequest(
             throw new ArgumentException("--fill requires --end.");
         if (endAddress.HasValue && !fillByte.HasValue)
             throw new ArgumentException("--end requires --fill.");
+        if (endAddress.HasValue && !baseAddress.HasValue)
+            throw new ArgumentException("Gap filling requires an explicit base address.");
         if (endAddress.HasValue && endAddress.Value <= baseAddress)
             throw new ArgumentException("--end must be greater than --base.");
 

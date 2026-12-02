@@ -13,8 +13,9 @@ internal static class PackageBuildService
     internal static PackageBuildResult Build(PackageBuildRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var image = FirmwareImageReader.Load(request.InputPath, request.BaseAddress,
-            request.EndAddress, request.FillByte);
+        var image = request.BaseAddress is { } baseAddress
+            ? FirmwareImageReader.Load(request.InputPath, baseAddress, request.EndAddress, request.FillByte)
+            : FirmwareImageReader.Load(request.InputPath);
         using var signingKey = Suf2KeyReader.LoadSigningKey(request.SigningKeyPath);
         Suf2MasterKey? masterKey = null;
         try

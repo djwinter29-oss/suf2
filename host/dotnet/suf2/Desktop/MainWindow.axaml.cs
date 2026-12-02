@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
+using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
@@ -15,6 +16,7 @@ internal sealed partial class MainWindow : Window
     private readonly Border _masterKeyFields;
     private readonly Button _buildButton;
     private readonly TextBlock _status;
+    private readonly StackPanel _baseAddressFields;
 
     public MainWindow()
     {
@@ -28,7 +30,11 @@ internal sealed partial class MainWindow : Window
             ?? throw new InvalidOperationException("The package button is missing.");
         _status = this.FindControl<TextBlock>("Status")
             ?? throw new InvalidOperationException("The status label is missing.");
+        _baseAddressFields = this.FindControl<StackPanel>("BaseAddressFields")
+            ?? throw new InvalidOperationException("The binary address fields are missing.");
+        FindTextBox("InputPath").TextChanged += (_, _) => UpdateImageFields();
         _encryptionMode.SelectionChanged += EncryptionMode_SelectionChanged;
+        UpdateImageFields();
         UpdateEncryptionFields();
     }
 
@@ -49,6 +55,12 @@ internal sealed partial class MainWindow : Window
 
     private void UpdateEncryptionFields() =>
         _masterKeyFields.IsVisible = _encryptionMode.SelectedIndex is 1 or 2;
+
+    private void UpdateImageFields() =>
+        _baseAddressFields.IsVisible = IsBinaryInput();
+
+    private bool IsBinaryInput() =>
+        string.Equals(Path.GetExtension(Text("InputPath")), ".bin", StringComparison.OrdinalIgnoreCase);
 
     private async void BrowseInput_Click(object? sender, RoutedEventArgs e) =>
         await BrowseOpenFileAsync("InputPath", "Firmware images",
@@ -130,7 +142,7 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private PackageBuildRequest CreateBuildRequest()
+    internal PackageBuildRequest CreateBuildRequest()
     {
         var encryption = _encryptionMode.SelectedIndex switch
         {
@@ -139,6 +151,7 @@ internal sealed partial class MainWindow : Window
             2 => Suf2EncryptionMode.All,
             _ => throw new ArgumentException("Choose a valid encryption mode.")
         };
+        var includeMasterKey = encryption != Suf2EncryptionMode.None;
         return PackageBuildRequest.Parse(new PackageBuildInput(
             Text("InputPath"),
             Text("OutputPath"),
@@ -146,15 +159,15 @@ internal sealed partial class MainWindow : Window
             Text("ProductName"),
             Text("SigningKeyId"),
             Text("FamilyId"),
-            Text("BaseAddress"),
-            OptionalText("EndAddress"),
-            OptionalText("FillByte"),
+            IsBinaryInput() ? Text("BaseAddress") : null,
+            null,
+            null,
             Text("SecurityVersion"),
-            Text("Timestamp"),
+            DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
             Text("Creator"),
             encryption,
-            OptionalText("MasterKeyPath"),
-            OptionalText("MasterKeyId")));
+            includeMasterKey ? OptionalText("MasterKeyPath") : null,
+            includeMasterKey ? OptionalText("MasterKeyId") : null));
     }
 
     private string Text(string name) =>

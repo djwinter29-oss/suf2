@@ -33,9 +33,6 @@ internal static class PackArguments
             "all" => Suf2EncryptionMode.All,
             _ => throw new ArgumentException("--encrypt must be none, firmware or all.")
         };
-        if (encryption == Suf2EncryptionMode.None &&
-            (values.ContainsKey("--master-key") || values.ContainsKey("--master-key-id")))
-            throw new ArgumentException("Master-key options require --encrypt firmware or all.");
         string? Optional(string name) => values.TryGetValue(name, out var value) ? value : null;
         return PackageBuildRequest.Parse(new PackageBuildInput(
             Required("--input"),

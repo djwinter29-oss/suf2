@@ -15,6 +15,13 @@ the separate `host/direct` project. For CLI commands, supported inputs,
 signing and encryption, see the shared
 [CLI user guide](../command-line-guide.md).
 
+The desktop form accepts one firmware image. Only BIN input asks for an execution
+base address; HEX, ELF and ordinary UF2 retain their embedded addresses. Gap filling
+is available through the CLI, not the desktop form. Product and creator metadata
+are separate from signing credentials, and encryption key fields appear only when
+encryption is enabled. The timestamp is set to the current UTC time at build time;
+family ID and security version remain explicit target-specific settings.
+
 ## Project layout
 
 The desktop app and CLI remain one executable. Reusable implementation code is

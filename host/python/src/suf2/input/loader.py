@@ -22,6 +22,9 @@ def load(path: Path, base: int, end: int | None = None,
         ".uf2": (MAX_UF2_FILE_SIZE, "UF2 input exceeds the 32 MiB limit."),
     }.get(extension, (MAX_IMAGE_SIZE, "Input file exceeds the 16 MiB limit."))
     with path.open("rb") as source:
+        if source.seek(0, 2) > limit:
+            raise SUF2Error(error)
+        source.seek(0)
         data = source.read(limit + 1)
     if len(data) > limit:
         raise SUF2Error(error)
