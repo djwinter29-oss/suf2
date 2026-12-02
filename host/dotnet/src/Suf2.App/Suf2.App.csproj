@@ -5,9 +5,6 @@
     <ApplicationIcon>Desktop/Assets/suf2.ico</ApplicationIcon>
     <AssemblyName>suf2</AssemblyName>
     <RootNamespace>Suf2.App</RootNamespace>
-    <!-- MinVer derives the version from vMAJOR.MINOR.PATCH Git tags; releases set MinVerVersionOverride. -->
-    <MinVerTagPrefix>v</MinVerTagPrefix>
-    <MinVerDefaultPreReleaseIdentifiers>dev</MinVerDefaultPreReleaseIdentifiers>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" />

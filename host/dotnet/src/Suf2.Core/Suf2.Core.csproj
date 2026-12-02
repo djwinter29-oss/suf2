@@ -2,8 +2,25 @@
   <PropertyGroup>
     <AssemblyName>Suf2.Core</AssemblyName>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>Suf2.Core</PackageId>
+    <Authors>Ji Dong</Authors>
+    <Description>Prototype authenticated SUF2 firmware packaging with address-preserving image input, mandatory signing and optional transit encryption.</Description>
+    <PackageTags>suf2;uf2;firmware;signing</PackageTags>
+    <PackageProjectUrl>https://github.com/djwinter29-oss/suf2</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/djwinter29-oss/suf2</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="MinVer" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Suf2.Core.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <None Include="../../../../LICENSE" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>

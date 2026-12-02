@@ -9,6 +9,7 @@ internal static class ImageReader
 {
     internal static List<ImageSegment> Read(string input, uint? baseAddress, ulong? end, byte? fill)
     {
+        ImageGapFiller.ValidateOptions(baseAddress, end, fill);
         List<ImageSegment> segments = Path.GetExtension(input).ToLowerInvariant() switch
         {
             ".bin" => BinImageReader.Read(input,

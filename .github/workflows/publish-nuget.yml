@@ -1,0 +1,147 @@
+name: Publish Core to NuGet
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Shared App/Core prerelease version: MAJOR.MINOR.PATCH-alpha.N, -beta.N or -rc.N"
+        required: true
+        type: string
+      publish:
+        description: "Publish publicly to NuGet.org after environment approval (otherwise build artifacts only)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nuget-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and verify Core package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Resolve prerelease version
+        id: version
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$PUBLISH" == "true" && "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "Publication must run from the default branch." >&2
+            exit 1
+          fi
+          VERSION=$(python tools/release/release_version.py --nuget-prerelease "$VERSION")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Require successful checks for the selected commit
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/release/require_release_checks.py --sha "$GITHUB_SHA" --expected-sha "$GITHUB_SHA" --wait-seconds 1800
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Test .NET and Python interoperability
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python -m pip install ./host/python
+          python tests/host/check_cli_interop.py
+          dotnet test host/dotnet/suf2.slnx -c Release -p:MinVerVersionOverride="$VERSION"
+
+      - name: Pack and test the isolated consumer
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          dotnet pack host/dotnet/src/Suf2.Core/Suf2.Core.csproj -c Release \
+            -p:MinVerVersionOverride="$VERSION" -p:RepositoryCommit="$GITHUB_SHA" -p:ContinuousIntegrationBuild=true \
+            -o build/nuget
+          python tests/release/check_nuget_package.py "build/nuget/Suf2.Core.$VERSION.nupkg" \
+            --version "$VERSION" --commit "$GITHUB_SHA"
+
+      - name: Upload verified package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nuget-package
+          path: build/nuget/Suf2.Core.${{ steps.version.outputs.version }}.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified prerelease
+    needs: package
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/Suf2.Core
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: Checkout the verified commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Recheck required tests after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/release/require_release_checks.py --sha "$GITHUB_SHA" --expected-sha "$GITHUB_SHA" --wait-seconds 1800
+
+      - name: Download the verified package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nuget-package
+          path: incoming
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: NuGet login with trusted publishing
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Publish the verified package without rebuilding
+        env:
+          VERSION: ${{ needs.package.outputs.version }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          dotnet nuget push "incoming/Suf2.Core.$VERSION.nupkg" \
+            --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json

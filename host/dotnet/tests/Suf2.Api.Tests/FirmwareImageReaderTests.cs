@@ -7,6 +7,51 @@ namespace Suf2.Api.Tests;
 
 public sealed class FirmwareImageReaderTests
 {
+    [Theory]
+    [InlineData(null, (byte)0xff)]
+    [InlineData(0x2000UL, null)]
+    [InlineData(0x100UL, (byte)0xff)]
+    [InlineData(0x1000UL, (byte)0xff)]
+    [InlineData(0x100000001UL, (byte)0xff)]
+    [InlineData(0x1001001UL, (byte)0xff)]
+    public void Load_rejects_invalid_range_options_before_accessing_the_input(ulong? end, byte? fill)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            foreach (var extension in new[] { ".bin", ".hex", ".elf", ".uf2" })
+                Assert.Throws<ArgumentException>(() =>
+                    FirmwareImageReader.Load(Path.Combine(directory.FullName, "missing" + extension),
+                        0x1000, end, fill));
+        }
+        finally
+        {
+            directory.Delete();
+        }
+    }
+
+    [Fact]
+    public void Load_fills_the_requested_range_without_discarding_loaded_bytes()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(directory.FullName, "image.hex");
+        try
+        {
+            File.WriteAllText(path, HexRecord(0, 0x1000, 1) + HexRecord(0, 0x1004, 2) + HexRecord(1, 0));
+
+            var region = Assert.Single(FirmwareImageReader.Load(path, 0x1000, 0x1006, 0xff));
+
+            Assert.Equal(0x1000u, region.Address);
+            Assert.Equal(new byte[] { 1, 0xff, 0xff, 0xff, 2, 0xff }, region.Data.ToArray());
+            Assert.Throws<ArgumentException>(() => FirmwareImageReader.Load(path, 0x1000, 0x1004, 0xff));
+        }
+        finally
+        {
+            File.Delete(path);
+            directory.Delete();
+        }
+    }
+
     private static string HexRecord(byte type, ushort address, params byte[] data)
     {
         var record = new byte[data.Length + 5];

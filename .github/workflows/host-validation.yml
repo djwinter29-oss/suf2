@@ -96,6 +96,14 @@ jobs:
         shell: pwsh
         run: ./tests/host/check-windows-desktop-startup.ps1 -ExecutablePath host/dotnet/src/Suf2.App/bin/Release/net10.0/suf2.exe
 
+      - name: Core NuGet package and isolated consumer
+        run: |
+          dotnet pack host/dotnet/src/Suf2.Core/Suf2.Core.csproj -c Release \
+            -p:MinVerVersionOverride=0.0.0-alpha.0 -p:RepositoryCommit="$GITHUB_SHA" -p:ContinuousIntegrationBuild=true \
+            -o "$RUNNER_TEMP/nuget"
+          python tests/release/check_nuget_package.py "$RUNNER_TEMP/nuget/Suf2.Core.0.0.0-alpha.0.nupkg" \
+            --version 0.0.0-alpha.0 --commit "$GITHUB_SHA"
+
   python-minimum:
     name: Python (3.10 minimum)
     runs-on: ubuntu-latest

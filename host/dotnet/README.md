@@ -23,6 +23,8 @@ For prerelease versions, add `--prerelease`. Pin the package version in
 reproducible builds and check receiver compatibility before upgrading.
 
 The public API uses the `Suf2` namespace.
+Core and the standalone .NET app share the same versioning scheme; this
+package contains only the library.
 
 ## Create your first package
 

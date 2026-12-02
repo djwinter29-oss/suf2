@@ -46,6 +46,9 @@ reusable workflows.
   for the Avalonia app's launch modes. The Windows job also starts the built
   desktop app and verifies its native window opens.
   Release rehearsal still checks each staged platform archive below.
+- A Core NuGet package built on each host platform, checked for metadata,
+  licensing and unexpected content, then restored from a local-only feed into
+  an isolated consumer with an empty package cache.
 - Dashboard tests on Linux and macOS cover the separate Direct Dashboard
   project. The .NET app uses native Avalonia controls and shares the C# packer
   path with its CLI. The independent .NET and Python CLIs target the same
@@ -146,10 +149,12 @@ The development-publish workflow uses the same override with its explicit
 not on a clean release tag; source archives without version metadata fall back
 to `0.0.0.dev0`, never a final release version.
 
-The .NET app version is derived the same way with
+The .NET app and Core library versions are derived the same way with
 [MinVer](https://github.com/adamralph/minver), a build-only dependency that is
-not shipped. Release builds pass `-p:MinVerVersionOverride=<version>` from the
-validated tag. Other Git builds use the next patch as a development version,
+not shipped. Both projects use the shared settings in
+[Directory.Build.props](../../host/dotnet/Directory.Build.props). Release
+builds pass `-p:MinVerVersionOverride=<version>` from the validated tag; the
+same override applies to App and Core. Other Git builds use the next patch as a development version,
 for example `0.0.3-dev.5` five commits after `v0.0.2`; builds without Git
 history use `0.0.0-dev`. The desktop window title shows the version; development
 builds also show a short commit. The release smoke test requires the published
@@ -181,7 +186,7 @@ Only final `vMAJOR.MINOR.PATCH` tags without leading zeroes or extra text are
 accepted. Python tools import the validator directly, without invoking Bash.
 Validation commands live
 under [tests/release/](../../tests/release/) and
-[tests/firmware/](../../tests/firmware/); both publishing workflows reuse the
+[tests/firmware/](../../tests/firmware/); the PyPI and Pages publishing workflows reuse the
 [release gate](../../tools/release/require_release_checks.py) with `--published`
 to reject drafts and prereleases before checking the required workflow runs.
 
@@ -225,6 +230,102 @@ establish native-dialog behavior. Record these results with the rehearsal.
 To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a
 development prerelease, and published versions can never be reused or deleted.
+
+## Core NuGet prereleases
+
+[Publish Core to NuGet](../../.github/workflows/publish-nuget.yml) is separate
+from the standalone app archive and final-tag release workflows. It runs only
+when manually dispatched. Its default is **build-only**: it tests the .NET
+solution and CLI interoperability, packs only `Suf2.Core`, runs the isolated
+consumer and uploads a `nuget-package` artifact. It never creates a tag or
+GitHub release. NuGet publication requires **publish** to be explicitly selected.
+
+Choose the same planned version for App and Core, not a separate library
+version sequence. The workflow applies one `MinVerVersionOverride` to the
+solution tests and package build. For this initial experimental channel,
+versions must be `MAJOR.MINOR.PATCH-alpha.N`, `-beta.N` or `-rc.N`, without
+leading zeroes or build metadata. For example, use `0.1.0-alpha.1` when testing
+that shared App/Core version. Final versions remain outside this workflow;
+the existing `vMAJOR.MINOR.PATCH` tag policy is unchanged.
+
+### Set up a NuGet account and trusted publisher
+
+1. Open the [NuGet.org sign-in page](https://www.nuget.org/users/account/LogOn)
+   and choose **Sign in with Microsoft**. Use or create a Microsoft account,
+   enable two-factor authentication, and complete registration and any email
+   confirmation. Choose the NuGet profile username carefully; it is not your
+   email address. See [individual account setup](https://learn.microsoft.com/en-us/nuget/nuget-org/individual-accounts).
+2. Check that you can publish the `Suf2.Core` package ID. A search does not
+   reserve the name, and a reserved prefix or existing owner can prevent a
+   first publication. If the ID is unavailable, update package metadata,
+   workflow paths, validation fixtures and consumer documentation together
+   before publishing under another name.
+3. In this GitHub repository, open **Settings > Environments** and create
+   **nuget**. Configure required reviewers and restrict deployment to the
+   default branch (`main`). Required reviewers must actually be configured;
+   naming an environment in YAML alone does not provide an approval gate.
+   If self-review is disabled, another reviewer must approve. Confirm the
+   repository's plan supports the required environment protection.
+4. In that environment, add secret **NUGET_USER**, containing your exact
+   NuGet profile username, not your Microsoft login/email. Do not add a
+   long-lived NuGet API key; the workflow uses OIDC trusted publishing.
+5. On NuGet.org, open your account's **Trusted Publishing** page and add a
+   GitHub policy for the NuGet account that will own the package:
+
+   | Policy field | Value |
+   | --- | --- |
+   | Repository owner | `djwinter29-oss` |
+   | Repository | `suf2` |
+   | Workflow file | `publish-nuget.yml` (filename only) |
+   | Environment | `nuget` |
+   | Package scope, where offered | `Suf2.Core`; allow new packages and new versions |
+
+   Follow the [NuGet trusted-publishing instructions](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+   for account/organization ownership. If the policy shows a temporary
+   activation window, complete activation within that window or reactivate
+   it before publishing.
+6. Merge the workflow and package changes, then wait for **PR Check** to pass
+   on the exact commit being published. Account setup and repository
+   protection are manual prerequisites; the workflow does not configure them.
+
+### Rehearse, then publish
+
+1. In **Actions > Publish Core to NuGet > Run workflow**, select `main`,
+   enter the shared prerelease version and leave **publish** unchecked.
+2. Inspect the successful checks and download the `nuget-package` artifact.
+   It contains the library assembly, XML API documentation, consumer README
+   and BSD license, without app binaries, runtime dependencies or key fixtures.
+3. When ready for a public release, dispatch the workflow again from `main`
+   with the intended version and **publish** checked. Approve the `nuget`
+   environment only after reviewing the selected commit and package results.
+4. Publication requires successful PR Check results for the exact workflow
+   commit, rechecked after approval. The publish job pushes the verified
+   artifact from that run without rebuilding. It requests a short-lived
+   NuGet key immediately before the push.
+5. Check the package listing and indexing status on NuGet.org, then install
+   the exact prerelease into a fresh consumer. For example:
+   `dotnet add package Suf2.Core --version 0.1.0-alpha.1`.
+
+NuGet publication is public. Versions cannot be overwritten, and unlisting
+does not make a version reusable. An existing version causes the workflow to
+fail rather than silently skip publication. Record the version, source commit
+and workflow result. Describe the draft profile and prototype limitations;
+NuGet availability does not establish receiver conformance or product readiness.
+
+For a local, non-publishing rehearsal from the repository root:
+
+```sh
+dotnet test host/dotnet/suf2.slnx -c Release -p:MinVerVersionOverride=0.1.0-alpha.1
+dotnet pack host/dotnet/src/Suf2.Core/Suf2.Core.csproj -c Release \
+  -p:MinVerVersionOverride=0.1.0-alpha.1 -o build/nuget
+python3 tests/release/check_nuget_package.py \
+  build/nuget/Suf2.Core.0.1.0-alpha.1.nupkg --version 0.1.0-alpha.1
+```
+
+The package checker restores only from its temporary local feed and empty
+cache, outside the source tree. Its consumer exercises signed file output,
+encryption, saving after key disposal and overwrite rejection. It does not
+publish, contact NuGet.org for package dependencies, or qualify hardware.
 
 ## Signed demo firmware
 
