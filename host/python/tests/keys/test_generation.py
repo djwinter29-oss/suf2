@@ -41,5 +41,21 @@ class KeyGeneratorTests(unittest.TestCase):
                     with redirect_stdout(io.StringIO()):
                         self.assertEqual(main(["keygen", "--output", str(root)]), 0)
 
+    @unittest.skipUnless(os.name == "posix", "POSIX permission bits")
+    def test_keys_are_private_and_a_shared_directory_is_rejected(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "keys"
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["keygen", "--output", str(root)]), 0)
+            self.assertEqual({path.stat().st_mode & 0o777 for path in root.iterdir()}, {0o600})
+            shared = Path(folder) / "shared"
+            shared.mkdir()
+            shared.chmod(0o755)
+            with redirect_stderr(io.StringIO()) as error, redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["keygen", "--output", str(shared)]), 1)
+            self.assertIn("group or other", error.getvalue())
+            self.assertEqual(list(shared.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()

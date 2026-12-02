@@ -8,22 +8,23 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from suf2.bounds import KEY_KINDS, MASTER_KEY_SIZE, KeyKind
+from suf2.errors import SUF2Error
 from suf2.fsutil import remove_incomplete
 from suf2.keys.master_key import encode_master_key
 
 
 def generate_keys(output: Path, kind: KeyKind = "all") -> None:
     if kind not in KEY_KINDS:
-        raise ValueError("Invalid key kind.")
+        raise SUF2Error("Invalid key kind.")
     names = ([] if kind == "master" else ["signing-private.pem", "signing-public.pem"])
     if kind != "signing":
         names.append("master-key.pem")
     paths = [output / name for name in names]
     if any(path.exists() or path.is_symlink() for path in paths):
-        raise ValueError("Output files already exist; refusing to overwrite keys.")
+        raise SUF2Error("Output files already exist; refusing to overwrite keys.")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix" and output.stat().st_mode & 0o077:
-        raise ValueError("Output directory must not allow group or other access.")
+        raise SUF2Error("Output directory must not allow group or other access.")
     _write_private(paths, _create_material(kind))
 
 

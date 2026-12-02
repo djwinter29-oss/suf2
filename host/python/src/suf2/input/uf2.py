@@ -4,6 +4,7 @@ import struct
 from typing import NamedTuple
 
 from suf2.bounds import ADDRESS_SPACE
+from suf2.errors import SUF2Error
 from suf2.input.regions import Segment
 from suf2.input.uf2_format import (
     BLOCK_SIZE,
@@ -29,19 +30,19 @@ class _Block(NamedTuple):
 
 def read_uf2(data: bytes) -> list[Segment]:
     if not data or len(data) % BLOCK_SIZE:
-        raise ValueError("UF2 input must contain complete 512-byte blocks")
+        raise SUF2Error("UF2 input must contain complete 512-byte blocks")
     count = len(data) // BLOCK_SIZE
     seen = bytearray(count)
     blocks: list[_Block] = []
     for index in range(count):
         block = _read_block(data, index)
         if blocks and block.kind != blocks[0].kind:
-            raise ValueError(f"UF2 block {index}: inconsistent flags or family/file-size metadata")
+            raise SUF2Error(f"UF2 block {index}: inconsistent flags or family/file-size metadata")
         if block.total != count or block.number >= count:
-            raise ValueError(f"UF2 block {index}: inconsistent block count "
+            raise SUF2Error(f"UF2 block {index}: inconsistent block count "
                              "or out-of-range block number")
         if seen[block.number]:
-            raise ValueError(f"UF2 block {index}: duplicate block number")
+            raise SUF2Error(f"UF2 block {index}: duplicate block number")
         seen[block.number] = 1
         blocks.append(block)
     return _merge(data, blocks)
@@ -55,20 +56,20 @@ def _read_block(data: bytes, index: int) -> _Block:
         "<8I", data, position)
     (magic_end,) = struct.unpack_from("<I", data, position + END_MAGIC_OFFSET)
     if (magic0, magic1, magic_end) != (MAGIC_START_0, MAGIC_START_1, MAGIC_END):
-        raise ValueError(f"{label}: invalid magic")
+        raise SUF2Error(f"{label}: invalid magic")
     if flags & FLAG_FAMILY_ID and metadata == SUF2_FAMILY:
-        raise ValueError("SUF2 packages are not firmware input; "
+        raise SUF2Error("SUF2 packages are not firmware input; "
                          "select the original BIN, HEX, ELF or ordinary UF2")
     if flags not in (0, FLAG_FAMILY_ID):
-        raise ValueError(f"{label}: unsupported flags; only ordinary main-flash UF2 "
+        raise SUF2Error(f"{label}: unsupported flags; only ordinary main-flash UF2 "
                          "without metadata extensions is supported")
     if (not 0 < size <= MAX_PAYLOAD or size % 4 or address % 4
             or address + size > ADDRESS_SPACE):
-        raise ValueError(f"{label}: payload must be 4 to 476 bytes, with 4-byte-aligned "
+        raise SUF2Error(f"{label}: payload must be 4 to 476 bytes, with 4-byte-aligned "
                          "length/address and no address overflow")
     payload = position + PAYLOAD_OFFSET
     if any(data[payload + size:position + END_MAGIC_OFFSET]):
-        raise ValueError(f"{label}: nonzero content padding")
+        raise SUF2Error(f"{label}: nonzero content padding")
     return _Block(address, payload, size, number, total, (flags, metadata))
 
 

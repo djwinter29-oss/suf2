@@ -1,87 +1,120 @@
-# Python CLI
+# suf2
 
-Use the Python CLI to package firmware from a terminal or script. For
-supported inputs, signing, optional encryption and command examples, see the
-[CLI user guide](https://github.com/djwinter29-oss/suf2/blob/main/host/command-line-guide.md).
+Sign firmware and package it as a SUF2 file, an authenticated UF2 container, from a
+terminal or a Python script. SUF2 packages carry an ECDSA P-256 signed manifest and can
+optionally encrypt the image with AES-256-GCM. The package format is defined by the
+[SUF2 specification](https://github.com/djwinter29-oss/suf2/blob/main/docs/spec/suf2-specification.md).
 
-## Install in a virtual environment (recommended)
+This tool only creates packages. A receiver on the target must verify them, and platform
+security such as secure boot is separate. SUF2 has not had an independent security review
+and has not been validated on production hardware.
 
-You need Python 3.10 or later. Installing the package also installs
-`cryptography`.
-For installs from a checkout, run the commands below from the repository root.
-The PyPI install later in this guide works from any directory.
+## Install
 
-```sh
-python -m venv .venv
-```
-
-Activate the environment for your shell:
-
-| Shell | Activate |
-| --- | --- |
-| POSIX shell | `. .venv/bin/activate` |
-| Windows PowerShell | `.\.venv\Scripts\Activate.ps1` |
-
-Then install and run:
-
-```sh
-python -m pip install ./host/python
-python -m suf2 --help
-suf2 --help
-```
-
-While activated, `python` and the installed `suf2` command use the venv. If the
-package is already installed there, skip installation. Commands work from any
-directory after installation. Use `python3` instead of `python` if that is
-your Python 3 interpreter's name.
-
-Activation is optional. Invoke the venv interpreter directly when it is not
-activated, or if PowerShell activation is restricted:
-
-```sh
-.venv/bin/python -m suf2 --help
-```
-
-On Windows, use `.\.venv\Scripts\python.exe -m suf2 --help`. Use that same
-interpreter with `-m pip install ./host/python` to install without activation.
-
-## Install for your local user
-
-Outside a venv, where the interpreter permits user installations:
-
-```sh
-python -m pip install --user ./host/python
-python -m suf2 --help
-```
-
-The `suf2` console command also works if Python's user scripts directory is on
-`PATH`; pip reports when it is missing. `python -m suf2` does not require that
-scripts directory on `PATH`, but must use the interpreter that owns the
-installation. User-installed packages are normally not visible inside an
-isolated venv.
-
-If pip reports an externally managed environment, use a venv rather than
-overriding the system Python's protections.
-
-## Install the published package
-
-Install the package from PyPI with the selected interpreter:
+Requires Python 3.10 or later. The only dependency is `cryptography`.
 
 ```sh
 python -m pip install suf2
-python -m suf2 --help
+suf2 --help
 ```
 
-## Run from the source tree
+If pip reports an externally managed environment, install into a virtual environment:
 
-Without installing the package, use `PYTHONPATH` with an already installed
-`cryptography` dependency (POSIX shell):
+```sh
+python -m venv .venv
+. .venv/bin/activate        # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+python -m pip install suf2
+```
+
+`python -m suf2` works even when the `suf2` script is not on `PATH`.
+
+## Quick start
+
+Generate local **test** keys. Never use them in products:
+
+```sh
+suf2 keygen --output ./test-keys
+```
+
+Package a raw binary. Use your own product name, key ID, family ID and load address:
+
+```sh
+suf2 pack \
+  --input firmware.bin --output firmware.suf2 \
+  --key test-keys/signing-private.pem \
+  --product EXAMPLE --key-id 1 --family 0x12345678 --base 0x08000000
+```
+
+Supported inputs are BIN, Intel HEX, ELF and ordinary UF2. Existing output files are never
+overwritten. The
+[command-line guide](https://github.com/djwinter29-oss/suf2/blob/main/host/command-line-guide.md)
+covers every option, address ranges and fill, and encryption.
+
+## Python API
+
+The command line is the primary interface. The API is experimental while the package is `0.x`. The functions below are also exported from
+the top-level `suf2` package; other modules are internal and may change. Invalid input,
+keys, options and packages raise `suf2.SUF2Error`, a `ValueError` subclass whose text
+matches what the CLI prints. File errors raise `OSError`.
+
+| Function | Purpose |
+|---|---|
+| `load(path, base, end=None, fill=None)` | Read a `.bin`, `.hex`, `.elf` or `.uf2` file (limits apply) into ordered, non-overlapping regions; `base` must equal the lowest loaded address. |
+| `read(extension, data, base)` | Convert already-loaded bytes into address segments. |
+| `read_pem(path, too_large)` | Read a bounded PEM file as bytes; `too_large` is the error text for an oversized file. |
+| `load_signing_key(pem)` | Parse an unencrypted PKCS#8 P-256 PEM into a `cryptography` private key. |
+| `load_master_key(path)` | Read a SUF2 master-key bundle as 32 bytes. |
+| `generate_keys(directory, kind="all")` | Create local **test** keys; never use them in products. |
+| `pack(regions, product, pem, *, key_id, family, ...)` | Sign and encode regions into package bytes. Optional arguments: `security_version`, `timestamp`, `creator`, `encrypt` (`"none"`, `"firmware"` or `"all"`), `master_key` and `master_key_id`. |
+| `publish_exclusive(path, data)` | Write a package all-or-nothing; an existing file is never replaced. |
+
+```python
+from pathlib import Path
+
+import suf2
+
+regions = suf2.load(Path("firmware.bin"), base=0x10010000)
+package = suf2.pack(regions, "myproduct", Path("signing-private.pem").read_bytes(),
+                    key_id=1, family=0xE48BFF56)
+suf2.publish_exclusive(Path("firmware.suf2"), package)
+```
+
+The library does not store or log keys; protecting them is the caller's responsibility.
+The API is versioned with the package (`suf2.__version__`).
+
+## Python implementation limits
+
+The Python packer accepts up to 1,024 normalized image regions. Intel HEX input
+is compacted by address when its temporary range count reaches 16,384; adjacent
+ranges merge even when the input records are out of order. The normalized image
+is still limited to 1,024 regions. These are Python implementation limits, not
+SUF2 format limits, and a receiver may accept fewer regions.
+
+## Development
+
+Install from a checkout, run from the repository root:
+
+```sh
+python -m pip install ./host/python
+```
+
+Or run without installing, with `cryptography` already installed (POSIX shell):
 
 ```sh
 PYTHONPATH=host/python/src python -m suf2 --help
 ```
 
-## Package structure
+Run the tests from the repository root. Use `discover` as shown: the tests import the shared
+`fixtures` module from their own folder, so running a single test file directly does not work.
+
+```sh
+PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
+```
+
+The package is type-checked with `mypy --strict` (`python -m mypy` from this directory) and
+linted with Ruff (`python -m ruff check .`); both are configured in `pyproject.toml`.
+
+### Package structure
 
 The source package is organized by role under `src/suf2/`:
 
@@ -95,38 +128,13 @@ The source package is organized by role under `src/suf2/`:
   leaves a partial package and an existing file is never replaced.
 - `keys/`: test-key generation (`generation.py`), master-key bundle encoding and parsing
   (`master_key.py`), signing-key loading (`signing_key.py`) and bounded PEM reading (`pem.py`).
+- `errors.py`: the `SUF2Error` type.
 - `bounds.py`: field validators, option types and implementation limits shared by the CLI,
   input, manifest and encoder.
 - `fsutil.py`: cleanup of incomplete files, shared by output publishing and key generation.
 
-`input/` does not depend on `output/`. Tests live under `tests/` in
-the same `cli/`, `input/`, `output/` and `keys/` folders, with shared helpers in
-`tests/fixtures.py`. The package is type-checked with `mypy --strict` (`python -m mypy` from
-this directory) and linted with Ruff (`python -m ruff check .`); both are configured in
-`pyproject.toml`.
-
-The package is a command-line tool. Its modules are internal and have no stability
-guarantee; use `suf2 pack` and `suf2 keygen` rather than importing them.
-
-## Python implementation limits
-
-The Python packer accepts up to 1,024 normalized image regions. Intel HEX input
-is compacted by address when its temporary range count reaches 16,384; adjacent
-ranges merge even when the input records are out of order. The normalized image
-is still limited to 1,024 regions. These are Python implementation limits, not
-SUF2 format limits, and a receiver may accept fewer regions.
-
-## Checks
-
-Requires Python 3.10+ and an installed `cryptography` dependency. Run from the
-repository root; the SUF2 package itself does not need to be installed.
-
-```sh
-PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
-```
-
-Use `discover` as shown: the tests import the shared `fixtures` module from their own
-folder, so running a single test file directly from the repository root does not work.
+`input/` does not depend on `output/`. Tests live under `tests/` in the same `cli/`, `input/`,
+`output/` and `keys/` folders, with shared helpers in `tests/fixtures.py`.
 
 ## License
 

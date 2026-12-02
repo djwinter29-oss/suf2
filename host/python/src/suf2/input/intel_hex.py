@@ -4,6 +4,7 @@ from io import StringIO
 from string import hexdigits
 
 from suf2.bounds import ADDRESS_SPACE, MAX_HEX_SEGMENTS, MAX_REGIONS
+from suf2.errors import SUF2Error
 from suf2.input.regions import Segment
 
 
@@ -22,7 +23,7 @@ class _Ranges:
         if len(self.items) >= MAX_HEX_SEGMENTS:
             self.compact()
             if len(self.items) > MAX_REGIONS:
-                raise ValueError(
+                raise SUF2Error(
                     f"Intel HEX exceeds the Python limit of {MAX_REGIONS:,} separate data ranges"
                 )
         self.items.append((address, bytearray(payload)))
@@ -40,12 +41,12 @@ class _Ranges:
 
 def _parse_record(line: str) -> tuple[int, int, int, bytes]:
     if not line.startswith(":") or len(line) % 2 != 1:
-        raise ValueError("Invalid Intel HEX record")
+        raise SUF2Error("Invalid Intel HEX record")
     if any(c not in hexdigits for c in line[1:]):
-        raise ValueError("Invalid Intel HEX hexadecimal data")
+        raise SUF2Error("Invalid Intel HEX hexadecimal data")
     raw = bytes.fromhex(line[1:])
     if len(raw) < 5 or len(raw) != raw[0] + 5 or sum(raw) % 256:
-        raise ValueError("Invalid Intel HEX length or checksum")
+        raise SUF2Error("Invalid Intel HEX length or checksum")
     return raw[0], int.from_bytes(raw[1:3], "big"), raw[3], raw[4:-1]
 
 
@@ -53,7 +54,7 @@ def read_intel_hex(data: bytes) -> list[Segment]:
     try:
         text = data.decode("ascii")
     except UnicodeDecodeError:
-        raise ValueError("Intel HEX input must be ASCII text") from None
+        raise SUF2Error("Intel HEX input must be ASCII text") from None
     ranges = _Ranges()
     offset = 0
     segmented = False
@@ -65,34 +66,34 @@ def read_intel_hex(data: bytes) -> list[Segment]:
         if not line.strip():
             continue
         if ended:
-            raise ValueError("Intel HEX data follows the end-of-file record")
+            raise SUF2Error("Intel HEX data follows the end-of-file record")
         count, address, kind, payload = _parse_record(line)
         if kind == 0:
             leading = min(count, 0x10000 - address) if segmented else count
             if offset + address + leading > ADDRESS_SPACE:
-                raise ValueError("Intel HEX data overflows the 32-bit address range")
+                raise SUF2Error("Intel HEX data overflows the 32-bit address range")
             if leading:
                 ranges.add(offset + address, payload[:leading])
             if leading < count:
                 ranges.add(offset, payload[leading:])
         elif kind == 1:
             if count != 0 or address != 0:
-                raise ValueError("Invalid Intel HEX end-of-file record")
+                raise SUF2Error("Invalid Intel HEX end-of-file record")
             ended = True
         elif kind in (2, 4):
             if count != 2 or address != 0:
-                raise ValueError("Invalid Intel HEX extended-address record")
+                raise SUF2Error("Invalid Intel HEX extended-address record")
             offset = int.from_bytes(payload, "big") << (4 if kind == 2 else 16)
             segmented = kind == 2
         elif kind in (3, 5):
             if count != 4 or address != 0:
-                raise ValueError("Invalid Intel HEX entry-point record")
+                raise SUF2Error("Invalid Intel HEX entry-point record")
             if kind in start_types:
-                raise ValueError(f"Duplicate Intel HEX type {kind} entry-point record")
+                raise SUF2Error(f"Duplicate Intel HEX type {kind} entry-point record")
             start_types.add(kind)
         else:
-            raise ValueError("Unsupported Intel HEX record type")
+            raise SUF2Error("Unsupported Intel HEX record type")
     if not ended:
-        raise ValueError("Intel HEX end-of-file record is missing")
+        raise SUF2Error("Intel HEX end-of-file record is missing")
     ranges.compact()
     return [(address, bytes(payload)) for address, payload in ranges.items]

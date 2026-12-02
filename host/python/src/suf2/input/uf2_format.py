@@ -3,6 +3,7 @@
 """UF2 container constants shared by the ordinary-UF2 reader and the SUF2 encoder."""
 
 BLOCK_SIZE = 512
+SUF2_MAGIC_START = 0x32465553
 MAGIC_START_0 = 0x0A324655
 MAGIC_START_1 = 0x9E5D5157
 MAGIC_END = 0x0AB16F30

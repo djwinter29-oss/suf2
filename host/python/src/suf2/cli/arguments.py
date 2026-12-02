@@ -16,6 +16,7 @@ from suf2.bounds import (
     KeyKind,
     text_field,
 )
+from suf2.errors import SUF2Error
 
 SYNTAX_ERROR = "Unknown, duplicate or incomplete option; use --help."
 # Pack option -> PackOptions field; tests check that every field has an option.
@@ -35,13 +36,13 @@ def parse_number(text: str, maximum: int, name: str) -> int:
     digits = text[2:] if hexadecimal else text
     valid = HEX_DIGITS if hexadecimal else DECIMAL_DIGITS
     if not digits or any(c not in valid for c in digits):
-        raise ValueError(f"Invalid {name} value.")
+        raise SUF2Error(f"Invalid {name} value.")
     digits = digits.lstrip("0") or "0"
     if len(digits) > len(format(maximum, "x" if hexadecimal else "d")):
-        raise ValueError(f"Invalid {name} value.")
+        raise SUF2Error(f"Invalid {name} value.")
     value = int(digits, 16 if hexadecimal else 10)
     if value > maximum:
-        raise ValueError(f"Invalid {name} value.")
+        raise SUF2Error(f"Invalid {name} value.")
     return value
 
 
@@ -72,25 +73,25 @@ def parse_keygen(args: list[str]) -> tuple[str, KeyKind]:
         option = args[i]
         if option == "--output" and output is None:
             if i + 1 == len(args) or args[i + 1].startswith("--"):
-                raise ValueError(SYNTAX_ERROR)
+                raise SUF2Error(SYNTAX_ERROR)
             output = args[i + 1]
             i += 2
         elif option in ("--signing-only", "--master-only") and option not in flags:
             flags.add(option)
             i += 1
         else:
-            raise ValueError(SYNTAX_ERROR)
+            raise SUF2Error(SYNTAX_ERROR)
     if not output:
-        raise ValueError("Missing --output.")
+        raise SUF2Error("Missing --output.")
     if len(flags) > 1:
-        raise ValueError("Use only one of --signing-only and --master-only.")
+        raise SUF2Error("Use only one of --signing-only and --master-only.")
     kind: KeyKind = "signing" if "--signing-only" in flags else "master" if flags else "all"
     return output, kind
 
 
 def parse(args: list[str]) -> PackOptions:
     if not args or args[0] != "pack":
-        raise ValueError("Expected 'pack' or 'keygen'; use --help for usage.")
+        raise SUF2Error("Expected 'pack' or 'keygen'; use --help for usage.")
     return _build(_collect(args[1:]))
 
 
@@ -100,20 +101,20 @@ def _collect(args: list[str]) -> dict[str, str]:
         option = args[i]
         if (option not in PACK_OPTIONS or i + 1 == len(args) or option in values
                 or (args[i + 1].startswith("--") and option not in FREE_TEXT_OPTIONS)):
-            raise ValueError(SYNTAX_ERROR)
+            raise SUF2Error(SYNTAX_ERROR)
         values[option] = args[i + 1]
     return values
 
 
 def _required(values: dict[str, str], name: str, *, empty: bool = False) -> str:
     if name not in values or (not empty and not values[name]):
-        raise ValueError(f"Missing {name}.")
+        raise SUF2Error(f"Missing {name}.")
     return values[name]
 
 
 def _nonzero(value: int, name: str) -> int:
     if not value:
-        raise ValueError(f"{name} must be nonzero.")
+        raise SUF2Error(f"{name} must be nonzero.")
     return value
 
 
@@ -121,7 +122,7 @@ def _master_key_options(values: dict[str, str],
                         encrypt: EncryptionMode) -> tuple[str | None, int | None]:
     if encrypt == "none":
         if "--master-key" in values or "--master-key-id" in values:
-            raise ValueError("Master-key options require --encrypt firmware or all.")
+            raise SUF2Error("Master-key options require --encrypt firmware or all.")
         return None, None
     path = _required(values, "--master-key")
     key_id = _nonzero(
@@ -134,11 +135,11 @@ def _range_options(values: dict[str, str], base: int) -> tuple[int | None, int |
     end = parse_number(values["--end"], ADDRESS_SPACE, "end") if "--end" in values else None
     fill = parse_number(values["--fill"], 255, "fill") if "--fill" in values else None
     if fill is not None and end is None:
-        raise ValueError("--fill requires --end.")
+        raise SUF2Error("--fill requires --end.")
     if end is not None and fill is None:
-        raise ValueError("--end requires --fill.")
+        raise SUF2Error("--end requires --fill.")
     if end is not None and end <= base:
-        raise ValueError("--end must be greater than --base.")
+        raise SUF2Error("--end must be greater than --base.")
     return end, fill
 
 
@@ -155,7 +156,7 @@ def _build(values: dict[str, str]) -> PackOptions:
     text_field(creator, CREATOR_LENGTH, "Creator", terminated=True)
     encrypt_value = values.get("--encrypt", "none")
     if encrypt_value not in ENCRYPTION_MODES:
-        raise ValueError("--encrypt must be none, firmware or all.")
+        raise SUF2Error("--encrypt must be none, firmware or all.")
     encrypt = cast(EncryptionMode, encrypt_value)
     master_key_path, master_key_id = _master_key_options(values, encrypt)
     base = parse_number(_required(values, "--base"), UINT32_MAX, "base")

@@ -4,6 +4,7 @@ import struct
 from typing import NamedTuple
 
 from suf2.bounds import MAX_IMAGE_SIZE
+from suf2.errors import SUF2Error
 from suf2.input.regions import Segment
 
 PT_LOAD = 1
@@ -33,9 +34,9 @@ def read_elf(data: bytes) -> list[Segment]:
         if kind != PT_LOAD:
             continue
         if size > memory or start + size > len(data):
-            raise ValueError("Invalid ELF load segment")
+            raise SUF2Error("Invalid ELF load segment")
         if size > MAX_IMAGE_SIZE - total_size:
-            raise ValueError("ELF loadable image exceeds 16 MiB")
+            raise SUF2Error("ELF loadable image exceeds 16 MiB")
         total_size += size
         if size:
             spans.append((address, start, size))
@@ -45,24 +46,24 @@ def read_elf(data: bytes) -> list[Segment]:
 
 def _header(data: bytes) -> _Header:
     if len(data) < IDENT_SIZE or data[:4] != b"\x7fELF":
-        raise ValueError("Invalid ELF header")
+        raise SUF2Error("Invalid ELF header")
     elf_class = data[4]
     if data[5:7] != b"\x01\x01" or elf_class not in (1, 2):
-        raise ValueError("Only little-endian ELF32/ELF64 version 1 is supported")
+        raise SUF2Error("Only little-endian ELF32/ELF64 version 1 is supported")
     wide = elf_class == 2
     header_size, program_size, phoff_offset, phoff_format, sizes_offset = ELF64 if wide else ELF32
     if len(data) < header_size:
-        raise ValueError("Truncated ELF header")
+        raise SUF2Error("Truncated ELF header")
     if struct.unpack_from("<H", data, TYPE_OFFSET)[0] != ET_EXEC:
-        raise ValueError("Only executable ELF files (ET_EXEC) are supported")
+        raise SUF2Error("Only executable ELF files (ET_EXEC) are supported")
     if struct.unpack_from("<I", data, VERSION_OFFSET)[0] != 1:
-        raise ValueError("Unsupported ELF version")
+        raise SUF2Error("Unsupported ELF version")
     phoff = struct.unpack_from(phoff_format, data, phoff_offset)[0]
     ehsize, phsize, count = struct.unpack_from("<HHH", data, sizes_offset)
     if ehsize != header_size or phsize != program_size or count in (0, 0xFFFF):
-        raise ValueError("Unsupported ELF program-header layout")
+        raise SUF2Error("Unsupported ELF program-header layout")
     if phoff < header_size or phoff + phsize * count > len(data):
-        raise ValueError("Truncated ELF program-header table")
+        raise SUF2Error("Truncated ELF program-header table")
     return _Header(phoff, phsize, count, wide)
 
 

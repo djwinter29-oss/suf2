@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Ji Dong
 import unittest
 
+from suf2.errors import SUF2Error
 from suf2.input.regions import Region, assemble, check_regions, normalize
 
 
@@ -43,12 +44,15 @@ class RegionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assemble(segments, base, end, 0 if end else None)
 
+    def test_normalize_rejects_non_bytes_payloads_with_suf2_error(self):
+        for payload in ("text", bytearray(b"a"), None):
+            with self.subTest(payload=payload), self.assertRaisesRegex(SUF2Error, "byte strings"):
+                normalize([(0, payload)])
+
     def test_normalize_enforces_region_limit(self):
         regions = [(index * 2, b"x") for index in range(1_025)]
         with self.assertRaisesRegex(ValueError, "1,024-region limit"):
             assemble(regions, 0)
-
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,11 +10,22 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from suf2.bounds import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, is_master_key, uint
+from suf2.errors import SUF2Error
 from suf2.input.regions import Region, check_regions
-from suf2.input.uf2_format import BLOCK_SIZE, END_MAGIC_OFFSET, MAGIC_END, MAGIC_START_1
-from suf2.output.manifest import MANIFEST_FIXED_SIZE, MANIFEST_MAGIC, MANIFEST_REGION_SIZE
+from suf2.input.uf2_format import (
+    BLOCK_SIZE,
+    END_MAGIC_OFFSET,
+    MAGIC_END,
+    MAGIC_START_1,
+    SUF2_MAGIC_START,
+)
+from suf2.output.manifest import (
+    MANIFEST_FIXED_SIZE,
+    MANIFEST_MAGIC,
+    MANIFEST_REGION_COUNT_OFFSET,
+    MANIFEST_REGION_SIZE,
+)
 
-MAGIC_START = 0x32465553
 OUTER_FLAGS = 0x2001
 MANIFEST_CHUNK = 432
 IMAGE_CHUNK = 256
@@ -22,15 +33,13 @@ MANIFEST_FLAGS = 10
 IMAGE_FLAGS = 8
 ENCRYPTED_FLAG = 1
 
-MANIFEST_REGION_COUNT_OFFSET = 20
-
 # Block layout: header, then salt and tag for encrypted blocks, then the payload.
 HEADER_SIZE = 44
 SALT_SIZE = 16
 TAG_SIZE = 16
 SALT_OFFSET = HEADER_SIZE
 TAG_OFFSET = SALT_OFFSET + SALT_SIZE
-PAYLOAD_OFFSET = 76
+PAYLOAD_OFFSET = TAG_OFFSET + TAG_SIZE
 
 AEAD_INFO = b"SUF2-PACKAGE-AEAD-v1"
 AAD_PREFIX = b"SUF2-PACKAGE-BLOCK-AEAD\0"
@@ -39,13 +48,13 @@ AAD_PREFIX = b"SUF2-PACKAGE-BLOCK-AEAD\0"
 def validate_encryption(encrypt: EncryptionMode, master_key: bytes | None,
                         master_key_id: int | None) -> int:
     if encrypt not in ENCRYPTION_MODES:
-        raise ValueError("Encryption must be none, firmware or all")
+        raise SUF2Error("Encryption must be none, firmware or all")
     if encrypt == "none":
         if master_key is not None or master_key_id is not None:
-            raise ValueError("Master-key options require encryption")
+            raise SUF2Error("Master-key options require encryption")
         return 0
     if not is_master_key(master_key):
-        raise ValueError("Encryption requires a nonzero 32-byte master key")
+        raise SUF2Error("Encryption requires a nonzero 32-byte master key")
     return uint(master_key_id, 32, "Master-key ID", nonzero=True)
 
 
@@ -83,7 +92,7 @@ def encode_package(manifest: bytes, regions: list[Region], *, family: int,
     Callers pass regions from ``normalize``; the checks here are defensive.
     """
     if not regions or len(regions) != _manifest_region_count(manifest):
-        raise ValueError("Manifest region count does not match the firmware image")
+        raise SUF2Error("Manifest region count does not match the firmware image")
     check_regions(regions)
     family = uint(family, 32, "Family")
     key_id = validate_encryption(encrypt, master_key, master_key_id)
@@ -102,18 +111,22 @@ def _manifest_region_count(manifest: bytes) -> int:
     if (not isinstance(manifest, bytes) or len(manifest) < minimum
             or manifest[:4] != MANIFEST_MAGIC
             or (len(manifest) - MANIFEST_FIXED_SIZE) % MANIFEST_REGION_SIZE):
-        raise ValueError("A complete serialized SUF2 region manifest is required")
+        raise SUF2Error("A complete serialized SUF2 region manifest is required")
     count: int = struct.unpack_from("<I", manifest, MANIFEST_REGION_COUNT_OFFSET)[0]
     if count != (len(manifest) - MANIFEST_FIXED_SIZE) // MANIFEST_REGION_SIZE:
-        raise ValueError("A complete serialized SUF2 region manifest is required")
+        raise SUF2Error("A complete serialized SUF2 region manifest is required")
     return count
 
 
+def _ceil_div(value: int, divisor: int) -> int:
+    return -(-value // divisor)
+
+
 def _block_count(manifest: bytes, regions: list[Region]) -> int:
-    count = (-(-len(manifest) // MANIFEST_CHUNK)
-             + sum(-(-len(region.data) // IMAGE_CHUNK) for region in regions))
+    count = (_ceil_div(len(manifest), MANIFEST_CHUNK)
+             + sum(_ceil_div(len(region.data), IMAGE_CHUNK) for region in regions))
     if count > UINT32_MAX:
-        raise ValueError("Package block count exceeds the 32-bit limit")
+        raise SUF2Error("Package block count exceeds the 32-bit limit")
     return count
 
 
@@ -141,7 +154,7 @@ def _write_block(block: memoryview, package: _Package, number: int, flags: int,
         block[SALT_OFFSET:SALT_OFFSET + SALT_SIZE] = sealer.salt
         block[TAG_OFFSET:TAG_OFFSET + TAG_SIZE] = tag
     struct.pack_into(
-        "<11I", block, 0, MAGIC_START, MAGIC_START_1, OUTER_FLAGS,
+        "<11I", block, 0, SUF2_MAGIC_START, MAGIC_START_1, OUTER_FLAGS,
         target, 4 * ((HEADER_SIZE + useful + 3) // 4), number, package.count, package.family,
         useful, flags, key_field,
     )
