@@ -7,7 +7,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from suf2.bounds import KEY_KINDS, KeyKind
+from suf2.bounds import KEY_KINDS, MASTER_KEY_SIZE, KeyKind
 from suf2.fsutil import remove_incomplete
 from suf2.keys.master_key import encode_master_key
 
@@ -37,9 +37,9 @@ def _create_material(kind: KeyKind) -> list[bytes]:
         material.append(key.public_key().public_bytes(
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
     if kind != "signing":
-        master = secrets.token_bytes(32)
+        master = secrets.token_bytes(MASTER_KEY_SIZE)
         while not any(master):
-            master = secrets.token_bytes(32)
+            master = secrets.token_bytes(MASTER_KEY_SIZE)
         material.append(encode_master_key(master))
     return material
 

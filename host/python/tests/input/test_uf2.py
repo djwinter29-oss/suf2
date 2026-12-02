@@ -38,11 +38,17 @@ class Uf2Tests(unittest.TestCase):
             with self.subTest(message), self.assertRaisesRegex(ValueError, message.strip()):
                 read(".uf2", data, 0)
 
-    def test_merge_entry_packing_round_trips_at_the_field_limits(self):
-        from suf2.input.uf2 import _pack, _unpack
-        limits = (0xFFFFFFFC, (64 << 20) - 1, 476)
-        self.assertEqual(_unpack(_pack(*limits)), limits)
-        self.assertEqual(_unpack(_pack(0, 0, 4)), (0, 0, 4))
+    def test_defects_are_reported_in_a_fixed_order(self):
+        padded = bytearray(uf2_block(0, b"abcd", 0, 5))
+        padded[40] = 1
+        cases = {
+            "padding": bytes(padded),
+            "inconsistent flags": uf2_block(0, b"abcd", 0, 2) + uf2_block(4, b"efgh", 1, 5, family=1),
+            "block count": uf2_block(0, b"abcd", 0, 2) + uf2_block(4, b"efgh", 1, 3),
+        }
+        for message, data in cases.items():
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                read(".uf2", data, 0)
 
     def test_overlapping_blocks_are_rejected_by_normalization(self):
         with self.assertRaisesRegex(ValueError, "Overlapping"):

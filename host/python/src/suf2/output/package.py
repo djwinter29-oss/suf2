@@ -13,6 +13,7 @@ def pack(regions: Sequence[Segment], product: str, pem: bytes, *,
          key_id: int, family: int, security_version: int = 0, timestamp: int = 0,
          creator: str = "", encrypt: EncryptionMode = "none", master_key: bytes | None = None,
          master_key_id: int | None = None) -> bytes:
+    """Sign and encode ``regions``; they are re-normalized so direct callers get the same checks."""
     image = normalize(regions)
     metadata = ManifestMetadata.create(
         product, key_id, family, security_version, timestamp, creator

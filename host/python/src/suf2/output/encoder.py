@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from suf2.input.regions import Region, check_regions
 from suf2.input.uf2_format import BLOCK_SIZE, END_MAGIC_OFFSET, MAGIC_END, MAGIC_START_1
-from suf2.bounds import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, uint
+from suf2.bounds import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, is_master_key, uint
 
 MAGIC_START = 0x32465553
 OUTER_FLAGS = 0x2001
@@ -29,8 +29,10 @@ MANIFEST_REGION_COUNT_OFFSET = 20
 
 # Block layout: header, then salt and tag for encrypted blocks, then the payload.
 HEADER_SIZE = 44
+SALT_SIZE = 16
+TAG_SIZE = 16
 SALT_OFFSET = HEADER_SIZE
-TAG_OFFSET = 60
+TAG_OFFSET = SALT_OFFSET + SALT_SIZE
 PAYLOAD_OFFSET = 76
 
 AEAD_INFO = b"SUF2-PACKAGE-AEAD-v1"
@@ -45,8 +47,7 @@ def validate_encryption(encrypt: EncryptionMode, master_key: bytes | None,
         if master_key is not None or master_key_id is not None:
             raise ValueError("Master-key options require encryption")
         return 0
-    if (not isinstance(master_key, bytes) or len(master_key) != 32
-            or not any(master_key)):
+    if not is_master_key(master_key):
         raise ValueError("Encryption requires a nonzero 32-byte master key")
     return uint(master_key_id, 32, "Master-key ID", nonzero=True)
 
@@ -58,13 +59,13 @@ class _Sealer:
 
     @classmethod
     def create(cls, master_key: bytes) -> "_Sealer":
-        salt = os.urandom(16)
+        salt = os.urandom(SALT_SIZE)
         package_key = HKDF(hashes.SHA256(), 32, salt, AEAD_INFO).derive(master_key)
         return cls(AESGCM(package_key), salt)
 
     def seal(self, number: int, content: bytes, aad: bytes) -> tuple[bytes, bytes]:
         sealed = self.aead.encrypt(struct.pack("<I", number) + bytes(8), content, aad)
-        return sealed[:-16], sealed[-16:]
+        return sealed[:-TAG_SIZE], sealed[-TAG_SIZE:]
 
 
 @dataclass(frozen=True)
@@ -139,8 +140,8 @@ def _write_block(block: memoryview, package: _Package, number: int, flags: int,
             "<7I", package.family, flags, key_field, package.count, number, target, useful
         ) + sealer.salt
         content, tag = sealer.seal(number, content, aad)
-        block[SALT_OFFSET:SALT_OFFSET + 16] = sealer.salt
-        block[TAG_OFFSET:TAG_OFFSET + 16] = tag
+        block[SALT_OFFSET:SALT_OFFSET + SALT_SIZE] = sealer.salt
+        block[TAG_OFFSET:TAG_OFFSET + TAG_SIZE] = tag
     struct.pack_into(
         "<11I", block, 0, MAGIC_START, MAGIC_START_1, OUTER_FLAGS,
         target, 4 * ((HEADER_SIZE + useful + 3) // 4), number, package.count, package.family,

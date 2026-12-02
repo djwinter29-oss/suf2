@@ -71,6 +71,7 @@ def _run_pack(args: list[str]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
+    # The .NET executable needs --cli to select command-line mode; accept it here for parity.
     if args[:1] == ["--cli"]:
         args = args[1:]
     if _wants_help(args):

@@ -31,6 +31,7 @@ def publish_exclusive(path: Path, data: bytes) -> None:
         except OSError:
             # Some removable or network file systems have no hard links.
             _write_exclusive(path, data)
+        _sync_directory(path.parent)
     except OSError as error:
         remove_incomplete([temporary], error)
         raise
@@ -44,3 +45,14 @@ def _write_exclusive(path: Path, data: bytes) -> None:
         except OSError as error:
             remove_incomplete([path], error)
             raise
+
+
+def _sync_directory(directory: Path) -> None:
+    """Make the new directory entry durable where the platform allows it."""
+    if os.name != "posix":
+        return
+    descriptor = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)

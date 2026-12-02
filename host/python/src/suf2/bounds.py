@@ -14,6 +14,7 @@ UINT64_MAX = 0xFFFFFFFFFFFFFFFF
 ADDRESS_SPACE = 1 << 32
 PRODUCT_LENGTH = 12
 CREATOR_LENGTH = 16
+MASTER_KEY_SIZE = 32
 
 # Implementation limits of this packer, not format limits.
 MAX_IMAGE_SIZE = 16 * 1024 * 1024
@@ -21,6 +22,10 @@ MAX_REGIONS = 1_024
 MAX_HEX_SEGMENTS = 16_384
 MAX_UF2_FILE_SIZE = 2 * MAX_IMAGE_SIZE
 MAX_PEM_SIZE = 16 * 1024
+
+
+def is_master_key(value: object) -> bool:
+    return isinstance(value, bytes) and len(value) == MASTER_KEY_SIZE and any(value)
 
 
 def uint(value: object, bits: int, name: str, *, nonzero: bool = False) -> int:

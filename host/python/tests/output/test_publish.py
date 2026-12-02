@@ -46,6 +46,14 @@ class PublishTests(unittest.TestCase):
                 os.umask(previous)
             self.assertEqual(target.stat().st_mode & 0o777, 0o640)
 
+    @unittest.skipUnless(os.name == "posix", "directory sync is POSIX-only")
+    def test_syncs_the_directory_after_publishing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "out.suf2"
+            with patch("suf2.output.publish.os.fsync", wraps=os.fsync) as fsync:
+                publish_exclusive(target, b"package")
+            self.assertEqual(fsync.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

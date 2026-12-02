@@ -2,9 +2,9 @@
 # Copyright (c) 2026 Ji Dong
 from pathlib import Path
 
+from suf2.bounds import MAX_IMAGE_SIZE, MAX_UF2_FILE_SIZE
 from suf2.input.detect import read
 from suf2.input.regions import Region, assemble
-from suf2.bounds import MAX_IMAGE_SIZE, MAX_UF2_FILE_SIZE
 
 
 def load(path: Path, base: int, end: int | None = None,

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
 from dataclasses import dataclass
-from typing import cast
 from string import digits as DECIMAL_DIGITS, hexdigits as HEX_DIGITS
+from typing import cast
 
 from suf2.bounds import (
     ADDRESS_SPACE, CREATOR_LENGTH, ENCRYPTION_MODES, PRODUCT_LENGTH, UINT32_MAX, UINT64_MAX,
@@ -10,12 +10,15 @@ from suf2.bounds import (
 )
 
 SYNTAX_ERROR = "Unknown, duplicate or incomplete option; use --help."
-PACK_OPTIONS = (
-    "--input", "--output", "--key", "--product", "--key-id", "--family", "--base", "--end",
-    "--fill", "--security-version", "--timestamp", "--creator", "--encrypt", "--master-key",
-    "--master-key-id",
-)
-# These two may legitimately take a value that begins with "--".
+# Pack option -> PackOptions field; tests check that every field has an option.
+PACK_OPTION_FIELDS = {
+    "--input": "input", "--output": "output", "--key": "key", "--product": "product",
+    "--key-id": "key_id", "--family": "family", "--base": "base", "--end": "end",
+    "--fill": "fill", "--security-version": "security_version", "--timestamp": "timestamp",
+    "--creator": "creator", "--encrypt": "encrypt", "--master-key": "master_key_path",
+    "--master-key-id": "master_key_id",
+}
+PACK_OPTIONS = tuple(PACK_OPTION_FIELDS)
 FREE_TEXT_OPTIONS = ("--product", "--creator")
 
 
@@ -94,22 +97,49 @@ def _collect(args: list[str]) -> dict[str, str]:
     return values
 
 
+def _required(values: dict[str, str], name: str, *, empty: bool = False) -> str:
+    if name not in values or (not empty and not values[name]):
+        raise ValueError(f"Missing {name}.")
+    return values[name]
+
+
+def _nonzero(value: int, name: str) -> int:
+    if not value:
+        raise ValueError(f"{name} must be nonzero.")
+    return value
+
+
+def _master_key_options(values: dict[str, str],
+                        encrypt: EncryptionMode) -> tuple[str | None, int | None]:
+    if encrypt == "none":
+        if "--master-key" in values or "--master-key-id" in values:
+            raise ValueError("Master-key options require --encrypt firmware or all.")
+        return None, None
+    path = _required(values, "--master-key")
+    key_id = _nonzero(
+        number(_required(values, "--master-key-id"), UINT32_MAX, "master-key ID"),
+        "Master-key ID")
+    return path, key_id
+
+
+def _range_options(values: dict[str, str], base: int) -> tuple[int | None, int | None]:
+    end = number(values["--end"], ADDRESS_SPACE, "end") if "--end" in values else None
+    fill = number(values["--fill"], 255, "fill") if "--fill" in values else None
+    if fill is not None and end is None:
+        raise ValueError("--fill requires --end.")
+    if end is not None and fill is None:
+        raise ValueError("--end requires --fill.")
+    if end is not None and end <= base:
+        raise ValueError("--end must be greater than --base.")
+    return end, fill
+
+
 def _build(values: dict[str, str]) -> PackOptions:
-    def required(name: str, *, empty: bool = False) -> str:
-        if name not in values or (not empty and not values[name]):
-            raise ValueError(f"Missing {name}.")
-        return values[name]
-
-    def nonzero(value: int, name: str) -> int:
-        if not value:
-            raise ValueError(f"{name} must be nonzero.")
-        return value
-
-    product = required("--product", empty=True)
+    product = _required(values, "--product", empty=True)
     text_field(product, PRODUCT_LENGTH, "Product name")
-    key_id = nonzero(number(required("--key-id"), UINT32_MAX, "signing-key ID"),
-                     "Signing-key ID")
-    family = number(required("--family"), UINT32_MAX, "family")
+    key_id = _nonzero(number(_required(values, "--key-id"), UINT32_MAX, "signing-key ID"),
+                      "Signing-key ID")
+    family = number(_required(values, "--family"), UINT32_MAX, "family")
     security_version = number(values.get("--security-version", "0"), UINT32_MAX,
                               "security version")
     timestamp = number(values.get("--timestamp", "0"), UINT64_MAX, "timestamp")
@@ -119,26 +149,11 @@ def _build(values: dict[str, str]) -> PackOptions:
     if encrypt_value not in ENCRYPTION_MODES:
         raise ValueError("--encrypt must be none, firmware or all.")
     encrypt = cast(EncryptionMode, encrypt_value)
-    master_key_path = None
-    master_key_id = None
-    if encrypt == "none":
-        if "--master-key" in values or "--master-key-id" in values:
-            raise ValueError("Master-key options require --encrypt firmware or all.")
-    else:
-        master_key_path = required("--master-key")
-        master_key_id = nonzero(
-            number(required("--master-key-id"), UINT32_MAX, "master-key ID"), "Master-key ID")
-    base = number(required("--base"), UINT32_MAX, "base")
-    end = number(values["--end"], ADDRESS_SPACE, "end") if "--end" in values else None
-    fill = number(values["--fill"], 255, "fill") if "--fill" in values else None
-    if fill is not None and end is None:
-        raise ValueError("--fill requires --end.")
-    if end is not None and fill is None:
-        raise ValueError("--end requires --fill.")
-    if end is not None and end <= base:
-        raise ValueError("--end must be greater than --base.")
+    master_key_path, master_key_id = _master_key_options(values, encrypt)
+    base = number(_required(values, "--base"), UINT32_MAX, "base")
+    end, fill = _range_options(values, base)
     return PackOptions(
-        required("--input"), required("--output"), required("--key"), product, key_id,
-        family, security_version, timestamp, creator, encrypt, master_key_path,
-        master_key_id, base, end, fill,
+        _required(values, "--input"), _required(values, "--output"), _required(values, "--key"),
+        product, key_id, family, security_version, timestamp, creator, encrypt,
+        master_key_path, master_key_id, base, end, fill,
     )

@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Ji Dong
 import unittest
 
-from suf2.cli.arguments import number, parse, parse_keygen
+from suf2.cli.arguments import PACK_OPTION_FIELDS, PackOptions, number, parse, parse_keygen
 
 class ArgumentTests(unittest.TestCase):
     def test_metadata_and_encryption_options_are_validated_before_file_access(self):
@@ -57,6 +57,10 @@ class ArgumentTests(unittest.TestCase):
                      ["--output", "a", "--signing-only", "--signing-only"], ["--output", "a", "extra"]):
             with self.subTest(args), self.assertRaises(ValueError):
                 parse_keygen(args)
+    def test_every_pack_option_field_has_an_option(self):
+        from dataclasses import fields
+        self.assertEqual(sorted(PACK_OPTION_FIELDS.values()),
+                         sorted(field.name for field in fields(PackOptions)))
 
 
 if __name__ == "__main__":
