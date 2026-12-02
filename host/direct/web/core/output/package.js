@@ -28,9 +28,12 @@ function normalizeRegions(input) {
 export async function packSigned({
   regions, image, base, productName, signingKeyId, familyId, securityVersion = 0,
   timestamp = 0n, creator = "", privateKeyPem, encryptionMode = "none", masterKeyPem,
-  masterKeyId = 0
+  masterKeyId = 0, onProgress
 }, crypto = globalThis.crypto) {
   if (!crypto?.subtle) throw new Error("WebCrypto is unavailable. Use HTTPS or localhost in a supported browser.");
+  if (onProgress !== undefined && typeof onProgress !== "function") {
+    throw new Error("Progress callback must be a function.");
+  }
   if (!["none", "firmware", "all"].includes(encryptionMode)) throw new Error("Choose none, firmware only or all blocks for encryption.");
   if (encryptionMode !== "none" && typeof crypto.getRandomValues !== "function") {
     throw new Error("A cryptographically secure random generator is required for encryption.");
@@ -72,7 +75,7 @@ export async function packSigned({
   privateKeyPem = null;
 
   const encoded = await encodePackage({
-    manifest, regions: imageRegions, familyId, encryptionMode, masterKeyPem, masterKeyId
+    manifest, regions: imageRegions, familyId, encryptionMode, masterKeyPem, masterKeyId, onProgress
   }, crypto);
   masterKeyPem = null;
   return {

@@ -32,7 +32,7 @@ test("packer rejects invalid signed metadata, overlapping ranges and missing mas
   }, webcrypto), /Master-key PEM/);
 });
 
-test("packer rejects invalid encryption and package budgets before invoking crypto", async () => {
+test("packer rejects invalid configuration and package budgets before invoking crypto", async () => {
   const crypto = {
     subtle: new Proxy({}, {
       get() { assert.fail("Invalid requests must not invoke WebCrypto."); }
@@ -45,6 +45,7 @@ test("packer rejects invalid encryption and package budgets before invoking cryp
     privateKeyPem: DEMO_PRIVATE_KEY_PEM
   };
   for (const [options, message] of [
+    [{ onProgress: true }, /Progress callback/],
     [{ encryptionMode: "all", masterKeyId: 0, masterKeyPem: DEMO_MASTER_KEY_PEM }, /Encryption master-key ID/],
     [{ encryptionMode: "all", masterKeyId: MASTER_ID }, /Master-key PEM/],
     [{ encryptionMode: "firmware", masterKeyId: MASTER_ID, masterKeyPem: "invalid" }, /MASTER KEY/],
@@ -61,11 +62,14 @@ test("packer rejects invalid encryption and package budgets before invoking cryp
 
 test("packer includes manifest blocks when accepting the exact block budget", async () => {
   const image = new Uint8Array(MAX_BYTES - 256);
+  let progressUpdates = 0;
   const result = await packSigned({
     image, base: 0, productName: "TEST", signingKeyId: 1, familyId: FAMILY,
-    privateKeyPem: DEMO_PRIVATE_KEY_PEM
+    privateKeyPem: DEMO_PRIVATE_KEY_PEM,
+    onProgress() { progressUpdates++; }
   }, webcrypto);
   assert.equal(result.totalBlocks, 65536);
   assert.equal(result.bytes.length, 65536 * 512);
   assert.deepEqual(result.regions[0].bytes, image);
+  assert.ok(progressUpdates <= 22, "Even a maximum-sized package must use coarse progress updates.");
 });

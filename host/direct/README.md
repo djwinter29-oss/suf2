@@ -57,9 +57,11 @@ directly as a `file:` URL is not supported.
 6. Build and download the `.suf2` package. Key inputs are cleared after each
    attempt. **Reset form** also revokes the current download.
 
-Build controls stay disabled while a package is being prepared. Navigating
-away clears key inputs and discards any unfinished build's result. Re-enter
-custom keys before building again after returning.
+Build controls stay disabled while a package is being prepared. During block
+encoding, the status shows completed blocks and a percentage; this does not
+include the earlier parsing, hashing and signing stages. Navigating away clears
+key inputs and discards any unfinished build's result. Re-enter custom keys
+before building again after returning.
 
 The dashboard accepts input files up to 16 MiB and includes at most 16 MiB of
 image data, 1,024 regions and 65,536 blocks. These are dashboard limits, not

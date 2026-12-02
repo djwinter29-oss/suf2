@@ -39,19 +39,25 @@ export function packageBlockCount(regions, manifestLength) {
   return totalBlocks;
 }
 
-export async function encodePackage({
-  manifest, regions, familyId, encryptionMode, masterKeyPem, masterKeyId
-}, crypto) {
-  const totalBlocks = packageBlockCount(regions, manifest.length);
-  const chunks = [];
+function* packageBlocks(manifest, regions) {
+  for (let offset = 0; offset < manifest.length; offset += CONTENT_LIMIT) {
+    yield { type: "manifest", address: offset, content: manifest.subarray(offset, offset + CONTENT_LIMIT) };
+  }
   for (const region of regions) {
     for (let offset = 0; offset < region.bytes.length; offset += IMAGE_CHUNK) {
-      chunks.push({
-        address: region.address + offset,
-        content: region.bytes.subarray(offset, Math.min(offset + IMAGE_CHUNK, region.bytes.length))
-      });
+      yield {
+        type: "image", address: region.address + offset,
+        content: region.bytes.subarray(offset, offset + IMAGE_CHUNK)
+      };
     }
   }
+}
+
+export async function encodePackage({
+  manifest, regions, familyId, encryptionMode, masterKeyPem, masterKeyId, onProgress
+}, crypto) {
+  const totalBlocks = packageBlockCount(regions, manifest.length);
+  const progressInterval = Math.max(256, Math.ceil(totalBlocks / 20));
   const fragmentCount = Math.ceil(manifest.length / CONTENT_LIMIT);
   const salt = new Uint8Array(16);
   let masterBundle;
@@ -77,16 +83,10 @@ export async function encodePackage({
   }
 
   const bytes = new Uint8Array(totalBlocks * BLOCK_SIZE);
-  const blocks = [];
-  for (let offset = 0; offset < manifest.length; offset += CONTENT_LIMIT) {
-    const content = manifest.subarray(offset, Math.min(offset + CONTENT_LIMIT, manifest.length));
-    blocks.push({ type: "manifest", address: offset, content });
-  }
-  for (const chunk of chunks) blocks.push({ type: "image", ...chunk });
-
+  onProgress?.({ completedBlocks: 0, totalBlocks });
   let encryptedBlocks = 0;
-  for (let blockNo = 0; blockNo < blocks.length; blockNo++) {
-    const block = blocks[blockNo];
+  let blockNo = 0;
+  for (const block of packageBlocks(manifest, regions)) {
     const encrypted = encryptionMode === "all" || (encryptionMode === "firmware" && block.type === "image");
     const flags = block.type === "manifest" ? (encrypted ? 11 : 10) : (encrypted ? 9 : 8);
     const useful = block.content.length;
@@ -125,10 +125,14 @@ export async function encodePackage({
       bytes.set(block.content, outputOffset + 76);
     }
     view.setUint32(508, MAGIC_END, true);
+    blockNo++;
+    if (blockNo % progressInterval === 0 || blockNo === totalBlocks) {
+      onProgress?.({ completedBlocks: blockNo, totalBlocks });
+    }
   }
   masterBundle?.key.fill(0);
   return {
-    bytes, chunkCount: chunks.length, fragmentCount, totalBlocks, encryptedBlocks,
+    bytes, chunkCount: totalBlocks - fragmentCount, fragmentCount, totalBlocks, encryptedBlocks,
     encryptionMasterKeyId: encryptionId, encryptionTestOnly: masterBundle?.testOnly ?? false
   };
 }

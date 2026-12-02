@@ -87,6 +87,14 @@ async function createDashboard(t, crypto = webcrypto) {
   };
 }
 
+async function selectSparseFirmware({ element }) {
+  const bytes = ihex(record(0, 0x1000, [1]), record(0, 0x2000, [2]), eof);
+  element("firmware").files = [{
+    name: "sparse.hex", size: bytes.length, arrayBuffer: async () => bytes.buffer
+  }];
+  await element("firmware").events.get("change")();
+}
+
 test("dashboard ignores stale firmware completions after replacement or reset", async t => {
   for (const action of ["replace", "reset"]) {
     for (const failure of ["read", "parse"]) {
@@ -316,27 +324,14 @@ test("dashboard bounds inline ranges while retaining the complete expandable map
   assert.equal(element("firmware-range-list").textContent, "");
 });
 
-test("dashboard submits sparse input as regions and clears key fields after building", async t => {
+test("dashboard validates metadata and previews sparse input before reviewing its package", async t => {
   const dashboard = await createDashboard(t);
   const { element, form } = dashboard;
   assert.equal(element("pack").disabled, true);
   assert.equal(element("encryption-options").hidden, true);
   assert.equal(element("signing-key-fields").hidden, true);
   assert.equal(element("master-key-fields").hidden, true);
-  const sparse = ihex(record(0, 0x1000, [1]), record(0, 0x2000, [2]), eof);
-  element("firmware").files = [{
-    name: "sparse.hex", size: sparse.length, arrayBuffer: async () => sparse.buffer
-  }];
-  element("product-name").value = "TEST";
-  element("family-id").value = "0x12345678";
-  element("signing-key-id").value = "1";
-  element("security-version").value = "0";
-  element("creator").value = "demo user";
-  element("master-key-id").value = "1";
-  element("key-mode").value = "demo";
-  element("encryption-mode").value = "none";
-  element("master-key-mode").value = "demo";
-  await element("firmware").events.get("change")();
+  await selectSparseFirmware(dashboard);
   assert.equal(element("base-info").textContent,
     "HEX · 2 bytes across 2 address ranges: 0x00001000 to 0x00001000, 0x00002000 to 0x00002000.");
   assert.equal(element("pack").disabled, false);
@@ -379,6 +374,13 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   element("view-package").events.get("click")();
   assert.equal(element("result").open, true);
   assert.equal(element("status").textContent, "");
+});
+
+test("dashboard validates, cancels and clears custom signing keys and permits re-entry", async t => {
+  const dashboard = await createDashboard(t);
+  const { element, form } = dashboard;
+  await selectSparseFirmware(dashboard);
+  const submit = form.events.get("submit");
   const custom = await createKey();
   element("key-mode").value = "custom";
   element("key-mode").events.get("change")();
@@ -450,6 +452,13 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   element("key-mode").value = "demo";
   element("key-mode").events.get("change")();
   assert.equal(element("open-signing-key").hidden, true);
+});
+
+test("dashboard validates encryption options and reviews encrypted results", async t => {
+  const dashboard = await createDashboard(t);
+  const { element, form } = dashboard;
+  await selectSparseFirmware(dashboard);
+  const submit = form.events.get("submit");
   element("encryption-mode").value = "all";
   element("encryption-mode").events.get("change")();
   assert.equal(element("encryption-options").hidden, false);
@@ -484,4 +493,95 @@ test("dashboard submits sparse input as regions and clears key fields after buil
   assert.equal(element("encryption-id").textContent, "1");
   assert.equal(element("encrypted-blocks").textContent, "3");
   assert.match(element("result-help").textContent, /public and does not protect firmware/);
+});
+
+test("dashboard reports active crypto failures, clears keys and restores controls without a download", async t => {
+  for (const stage of ["randomness", "deriveKey", "encrypt"]) {
+    await t.test(stage, async t => {
+      const crypto = {
+        getRandomValues(bytes) {
+          if (stage === "randomness") throw new Error("Injected random failure");
+          return webcrypto.getRandomValues(bytes);
+        },
+        subtle: new Proxy(webcrypto.subtle, {
+          get(target, name) {
+            if (name === stage) return () => { throw new Error(`Injected ${stage} failure`); };
+            return target[name].bind(target);
+          }
+        })
+      };
+      const dashboard = await createDashboard(t, crypto);
+      const { element, form } = dashboard;
+      await selectSparseFirmware(dashboard);
+      element("encryption-mode").value = "all";
+      element("encryption-mode").events.get("change")();
+      const custom = await createKey();
+      for (const [mode, prefix, field, pem] of [
+        ["key-mode", "signing-key", "key-pem", custom.pem],
+        ["master-key-mode", "master-key", "master-key-pem", DEMO_MASTER_KEY_PEM]
+      ]) {
+        element(mode).value = "custom";
+        element(mode).events.get("change")();
+        element(`${prefix}-source-file`).checked = false;
+        element(`${prefix}-source-paste`).checked = true;
+        element(`${prefix}-source-paste`).events.get("change")();
+        element(field).value = pem;
+        element(field).events.get("input")();
+        await element("confirm-key-entry").events.get("click")();
+      }
+      assert.equal(element("pack").disabled, false);
+      await form.events.get("submit")({ preventDefault() {} });
+      assert.equal(element("error").hidden, false);
+      assert.match(element("error").textContent, /no package was produced/);
+      assert.equal(element("key-pem").value, "");
+      assert.equal(element("master-key-pem").value, "");
+      assert.equal(element("clear").disabled, false);
+      assert.equal(element("pack").disabled, true);
+      assert.equal(element("result").open, false);
+      assert.equal(element("view-package").hidden, true);
+      assert.equal(dashboard.lastBlob, undefined);
+    });
+  }
+});
+
+test("dashboard shows coarse encoding progress and ignores it after page cleanup", async t => {
+  let resume;
+  const pending = new Promise(resolve => { resume = resolve; });
+  let entered;
+  const paused = new Promise(resolve => { entered = resolve; });
+  let encryptions = 0;
+  const crypto = {
+    getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
+    subtle: new Proxy(webcrypto.subtle, {
+      get(target, name) {
+        if (name === "encrypt") return async (...args) => {
+          if (++encryptions === 257) {
+            entered();
+            await pending;
+          }
+          return target.encrypt(...args);
+        };
+        return target[name].bind(target);
+      }
+    })
+  };
+  const { element, form, pageEvents } = await createDashboard(t, crypto);
+  const bytes = new Uint8Array(512 * 256);
+  element("base").value = "0x1000";
+  element("firmware").files = [{
+    name: "image.bin", size: bytes.length, arrayBuffer: async () => bytes.buffer
+  }];
+  await element("firmware").events.get("change")();
+  element("encryption-mode").value = "all";
+  element("encryption-mode").events.get("change")();
+  const build = form.events.get("submit")({ preventDefault() {} });
+  await paused;
+  const progress = element("status").textContent;
+  pageEvents.get("pagehide")();
+  resume();
+  await build;
+  assert.match(progress, /256 of 513.*49%/);
+  assert.equal(element("status").textContent, "");
+  assert.equal(element("result").open, false);
+  assert.equal(element("pack").disabled, true);
 });

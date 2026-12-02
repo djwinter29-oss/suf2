@@ -674,7 +674,13 @@ form.addEventListener("submit", async event => {
       privateKeyPem,
       encryptionMode,
       masterKeyId: encryptionMode === "none" ? 0 : parseAddress(element("master-key-id").value, "Encryption master-key ID"),
-      masterKeyPem
+      masterKeyPem,
+      onProgress({ completedBlocks, totalBlocks }) {
+        if (version !== buildVersion) return;
+        const percent = Math.floor(completedBlocks * 100 / totalBlocks);
+        element("status").textContent =
+          `Encoding package blocks: ${completedBlocks.toLocaleString()} of ${totalBlocks.toLocaleString()} (${percent}%).`;
+      }
     });
     privateKeyPem = null;
     masterKeyPem = null;

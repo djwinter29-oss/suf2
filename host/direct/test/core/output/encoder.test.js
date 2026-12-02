@@ -138,3 +138,28 @@ test("encrypted modes use one HKDF-derived package key, implicit block nonces an
     assert.deepEqual(new Uint8Array(Buffer.concat(recovered)), source);
   }
 });
+
+test("encoding reports bounded monotonic progress through the final block", async () => {
+  const updates = [];
+  const result = await packSigned({
+    regions: [
+      { address: 0x1000, bytes: new Uint8Array(512 * 256 + 1) },
+      ...Array.from({ length: 8 }, (_, index) => ({
+        address: 0x40000 + index * 2, bytes: new Uint8Array([index])
+      }))
+    ],
+    productName: "PROGRESS", signingKeyId: SIGNING_ID, familyId: FAMILY,
+    privateKeyPem: DEMO_PRIVATE_KEY_PEM,
+    onProgress: update => updates.push(update)
+  }, webcrypto);
+  assert.equal(result.fragmentCount, 2);
+  assert.deepEqual(updates[0], { completedBlocks: 0, totalBlocks: result.totalBlocks });
+  assert.deepEqual(updates.at(-1), {
+    completedBlocks: result.totalBlocks, totalBlocks: result.totalBlocks
+  });
+  assert.ok(updates.length < 10, "Progress must be batched rather than reported for every block.");
+  for (let index = 1; index < updates.length; index++) {
+    assert.ok(updates[index].completedBlocks > updates[index - 1].completedBlocks);
+    assert.equal(updates[index].totalBlocks, result.totalBlocks);
+  }
+});
