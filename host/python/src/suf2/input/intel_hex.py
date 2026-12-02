@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-import string
 from io import StringIO
+from string import hexdigits
 
-from suf2.input.regions import Segment
 from suf2.bounds import ADDRESS_SPACE, MAX_HEX_SEGMENTS, MAX_REGIONS
+from suf2.input.regions import Segment
 
 
 class _Ranges:
@@ -41,7 +41,7 @@ class _Ranges:
 def _parse_record(line: str) -> tuple[int, int, int, bytes]:
     if not line.startswith(":") or len(line) % 2 != 1:
         raise ValueError("Invalid Intel HEX record")
-    if any(c not in string.hexdigits for c in line[1:]):
+    if any(c not in hexdigits for c in line[1:]):
         raise ValueError("Invalid Intel HEX hexadecimal data")
     raw = bytes.fromhex(line[1:])
     if len(raw) < 5 or len(raw) != raw[0] + 5 or sum(raw) % 256:

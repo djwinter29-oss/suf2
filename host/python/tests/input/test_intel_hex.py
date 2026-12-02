@@ -2,9 +2,11 @@
 # Copyright (c) 2026 Ji Dong
 import unittest
 
-from suf2.input.regions import assemble
-from suf2.input.intel_hex import read_intel_hex as intel_hex
 from fixtures import record
+
+from suf2.input.intel_hex import read_intel_hex as intel_hex
+from suf2.input.regions import assemble
+
 
 class IntelHexTests(unittest.TestCase):
     def test_hex_extended_address_and_checksum(self):

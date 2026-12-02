@@ -2,9 +2,10 @@
 # Copyright (c) 2026 Ji Dong
 import unittest
 
+from fixtures import uf2_block, uf2_fixture
+
 from suf2.input import read
 from suf2.input.regions import assemble
-from fixtures import uf2_block, uf2_fixture
 
 
 class Uf2Tests(unittest.TestCase):

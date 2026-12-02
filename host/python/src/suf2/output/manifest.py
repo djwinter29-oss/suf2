@@ -7,9 +7,14 @@ from dataclasses import dataclass
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
-from suf2.input.regions import Region
 from suf2.bounds import CREATOR_LENGTH, PRODUCT_LENGTH, text_field, uint
+from suf2.input.regions import Region
 
+# Serialized manifest layout (see the specification): fixed header, region entries, signature.
+MANIFEST_MAGIC = b"SUF2"
+MANIFEST_FIXED_SIZE = 120
+MANIFEST_REGION_SIZE = 40
+SIGNATURE_CONTEXT = b"SUF2-REGION-MANIFEST\0"
 P256_ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
 
 
@@ -36,7 +41,7 @@ class ManifestMetadata:
 
 def build_manifest(regions: list[Region], metadata: ManifestMetadata,
                    key: ec.EllipticCurvePrivateKey) -> bytes:
-    manifest = bytearray(b"SUF2" + metadata.product)
+    manifest = bytearray(MANIFEST_MAGIC + metadata.product)
     manifest += struct.pack("<IIQ", metadata.key_id, len(regions), metadata.timestamp)
     manifest += metadata.creator + struct.pack(
         "<II", metadata.security_version, metadata.family
@@ -44,7 +49,7 @@ def build_manifest(regions: list[Region], metadata: ManifestMetadata,
     for region in regions:
         manifest += (struct.pack("<II", region.address, len(region.data))
                      + hashlib.sha256(region.data).digest())
-    signature = key.sign(b"SUF2-REGION-MANIFEST\0" + manifest, ec.ECDSA(hashes.SHA256()))
+    signature = key.sign(SIGNATURE_CONTEXT + manifest, ec.ECDSA(hashes.SHA256()))
     r, s = utils.decode_dss_signature(signature)
     s = min(s, P256_ORDER - s)
     manifest += r.to_bytes(32, "big") + s.to_bytes(32, "big")

@@ -2,9 +2,9 @@
 # Copyright (c) 2026 Ji Dong
 import errno
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from suf2.output.publish import publish_exclusive

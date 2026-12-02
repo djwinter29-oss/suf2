@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
-from suf2.input.loader import load
 from suf2.bounds import MAX_IMAGE_SIZE, MAX_UF2_FILE_SIZE
+from suf2.input.loader import load
 
 
 class LoaderTests(unittest.TestCase):

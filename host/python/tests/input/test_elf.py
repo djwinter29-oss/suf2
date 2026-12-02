@@ -4,10 +4,12 @@ import struct
 import tracemalloc
 import unittest
 
+from fixtures import elf_fixture
+
+from suf2.bounds import MAX_IMAGE_SIZE
 from suf2.input.elf import read_elf as elf
 from suf2.input.regions import assemble
-from suf2.bounds import MAX_IMAGE_SIZE
-from fixtures import elf_fixture
+
 
 class ElfTests(unittest.TestCase):
     def test_elf_32_and_64_excludes_bss(self):

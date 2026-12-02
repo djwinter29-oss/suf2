@@ -18,6 +18,7 @@ def pack(regions: Sequence[Segment], product: str, pem: bytes, *,
     metadata = ManifestMetadata.create(
         product, key_id, family, security_version, timestamp, creator
     )
+    # Fail before signing; encode_package repeats the check for direct callers.
     validate_encryption(encrypt, master_key, master_key_id)
     manifest = build_manifest(image, metadata, load_signing_key(pem))
     return encode_package(

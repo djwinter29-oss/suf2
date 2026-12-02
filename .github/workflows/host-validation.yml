@@ -70,6 +70,14 @@ jobs:
           python -m pip install "mypy>=1.15,<2"
           python -m mypy
 
+      - name: Python lint
+        if: runner.os == 'Linux'
+        working-directory: host/python
+        run: |
+          # Revisit this pin periodically so new Ruff releases are adopted deliberately.
+          python -m pip install "ruff>=0.17,<0.18"
+          python -m ruff check .
+
       - name: Build and test .NET app
         run: dotnet test host/dotnet/suf2.slnx -c Release
 

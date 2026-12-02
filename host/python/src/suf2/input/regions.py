@@ -11,6 +11,7 @@ class Region(NamedTuple):
     data: bytes
 
 
+# Raw reader output (unchecked, any order); ``normalize`` turns segments into validated Regions.
 Segment = tuple[int, bytes]
 
 
@@ -27,7 +28,7 @@ def check_segments(segments: Sequence[Segment]) -> None:
             raise ValueError("Firmware address range exceeds 32 bits")
         total += len(payload)
     if total > MAX_IMAGE_SIZE:
-        raise ValueError("Image must be nonempty and at most 16 MiB")
+        raise ValueError("Image exceeds 16 MiB")
 
 
 def check_regions(regions: list[Region]) -> None:
@@ -73,6 +74,10 @@ def _merge(group: list[Segment]) -> Region:
 
 def assemble(segments: Sequence[Segment], base: int,
              end: int | None = None, fill: int | None = None) -> list[Region]:
+    """Normalize segments and optionally fill gaps up to ``end``.
+
+    The CLI validates these options first; the checks here protect direct callers.
+    """
     if not 0 <= base <= UINT32_MAX:
         raise ValueError("Execution base must be an unsigned 32-bit address")
     if (end is None) != (fill is None):
@@ -88,7 +93,7 @@ def assemble(segments: Sequence[Segment], base: int,
         raise ValueError("Image range must include every loaded byte without overflow")
     length = end - base
     if not 0 < length <= MAX_IMAGE_SIZE:
-        raise ValueError("Image must be nonempty and at most 16 MiB")
+        raise ValueError("Image range must be nonempty and at most 16 MiB")
     result = bytearray([fill]) * length
     for region in regions:
         start = region.address - base

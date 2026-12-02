@@ -102,7 +102,11 @@ The source package is organized by role under `src/suf2/`:
 `input/` does not depend on `output/`. Tests live under `tests/` in
 the same `cli/`, `input/`, `output/` and `keys/` folders, with shared helpers in
 `tests/fixtures.py`. The package is type-checked with `mypy --strict` (`python -m mypy` from
-this directory).
+this directory) and linted with Ruff (`python -m ruff check .`); both are configured in
+`pyproject.toml`.
+
+The package is a command-line tool. Its modules are internal and have no stability
+guarantee; use `suf2 pack` and `suf2 keygen` rather than importing them.
 
 ## Python implementation limits
 
@@ -120,6 +124,9 @@ repository root; the SUF2 package itself does not need to be installed.
 ```sh
 PYTHONPATH=host/python/src python -m unittest discover -s host/python/tests -v
 ```
+
+Use `discover` as shown: the tests import the shared `fixtures` module from their own
+folder, so running a single test file directly from the repository root does not work.
 
 ## License
 

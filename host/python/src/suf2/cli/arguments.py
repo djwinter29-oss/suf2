@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
 from dataclasses import dataclass
-from string import digits as DECIMAL_DIGITS, hexdigits as HEX_DIGITS
+from string import digits as DECIMAL_DIGITS
+from string import hexdigits as HEX_DIGITS
 from typing import cast
 
 from suf2.bounds import (
-    ADDRESS_SPACE, CREATOR_LENGTH, ENCRYPTION_MODES, PRODUCT_LENGTH, UINT32_MAX, UINT64_MAX,
-    EncryptionMode, KeyKind, text_field,
+    ADDRESS_SPACE,
+    CREATOR_LENGTH,
+    ENCRYPTION_MODES,
+    PRODUCT_LENGTH,
+    UINT32_MAX,
+    UINT64_MAX,
+    EncryptionMode,
+    KeyKind,
+    text_field,
 )
 
 SYNTAX_ERROR = "Unknown, duplicate or incomplete option; use --help."
@@ -22,7 +30,7 @@ PACK_OPTIONS = tuple(PACK_OPTION_FIELDS)
 FREE_TEXT_OPTIONS = ("--product", "--creator")
 
 
-def number(text: str, maximum: int, name: str) -> int:
+def parse_number(text: str, maximum: int, name: str) -> int:
     hexadecimal = text[:2].lower() == "0x"
     digits = text[2:] if hexadecimal else text
     valid = HEX_DIGITS if hexadecimal else DECIMAL_DIGITS
@@ -117,14 +125,14 @@ def _master_key_options(values: dict[str, str],
         return None, None
     path = _required(values, "--master-key")
     key_id = _nonzero(
-        number(_required(values, "--master-key-id"), UINT32_MAX, "master-key ID"),
+        parse_number(_required(values, "--master-key-id"), UINT32_MAX, "master-key ID"),
         "Master-key ID")
     return path, key_id
 
 
 def _range_options(values: dict[str, str], base: int) -> tuple[int | None, int | None]:
-    end = number(values["--end"], ADDRESS_SPACE, "end") if "--end" in values else None
-    fill = number(values["--fill"], 255, "fill") if "--fill" in values else None
+    end = parse_number(values["--end"], ADDRESS_SPACE, "end") if "--end" in values else None
+    fill = parse_number(values["--fill"], 255, "fill") if "--fill" in values else None
     if fill is not None and end is None:
         raise ValueError("--fill requires --end.")
     if end is not None and fill is None:
@@ -137,12 +145,12 @@ def _range_options(values: dict[str, str], base: int) -> tuple[int | None, int |
 def _build(values: dict[str, str]) -> PackOptions:
     product = _required(values, "--product", empty=True)
     text_field(product, PRODUCT_LENGTH, "Product name")
-    key_id = _nonzero(number(_required(values, "--key-id"), UINT32_MAX, "signing-key ID"),
+    key_id = _nonzero(parse_number(_required(values, "--key-id"), UINT32_MAX, "signing-key ID"),
                       "Signing-key ID")
-    family = number(_required(values, "--family"), UINT32_MAX, "family")
-    security_version = number(values.get("--security-version", "0"), UINT32_MAX,
+    family = parse_number(_required(values, "--family"), UINT32_MAX, "family")
+    security_version = parse_number(values.get("--security-version", "0"), UINT32_MAX,
                               "security version")
-    timestamp = number(values.get("--timestamp", "0"), UINT64_MAX, "timestamp")
+    timestamp = parse_number(values.get("--timestamp", "0"), UINT64_MAX, "timestamp")
     creator = values.get("--creator", "")
     text_field(creator, CREATOR_LENGTH, "Creator", terminated=True)
     encrypt_value = values.get("--encrypt", "none")
@@ -150,10 +158,12 @@ def _build(values: dict[str, str]) -> PackOptions:
         raise ValueError("--encrypt must be none, firmware or all.")
     encrypt = cast(EncryptionMode, encrypt_value)
     master_key_path, master_key_id = _master_key_options(values, encrypt)
-    base = number(_required(values, "--base"), UINT32_MAX, "base")
+    base = parse_number(_required(values, "--base"), UINT32_MAX, "base")
     end, fill = _range_options(values, base)
     return PackOptions(
-        _required(values, "--input"), _required(values, "--output"), _required(values, "--key"),
-        product, key_id, family, security_version, timestamp, creator, encrypt,
-        master_key_path, master_key_id, base, end, fill,
+        input=_required(values, "--input"), output=_required(values, "--output"),
+        key=_required(values, "--key"), product=product, key_id=key_id, family=family,
+        security_version=security_version, timestamp=timestamp, creator=creator,
+        encrypt=encrypt, master_key_path=master_key_path, master_key_id=master_key_id,
+        base=base, end=end, fill=fill,
     )

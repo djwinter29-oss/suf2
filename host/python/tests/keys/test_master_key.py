@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
 import base64
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from suf2.keys import encode_master_key, load_master_key, read_pem
+
 
 class MasterKeyTests(unittest.TestCase):
     def test_encoded_key_round_trips_and_rejects_invalid_keys(self):

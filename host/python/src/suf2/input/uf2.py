@@ -6,8 +6,15 @@ from typing import NamedTuple
 from suf2.bounds import ADDRESS_SPACE
 from suf2.input.regions import Segment
 from suf2.input.uf2_format import (
-    BLOCK_SIZE, END_MAGIC_OFFSET, FLAG_FAMILY_ID, MAGIC_END, MAGIC_START_0, MAGIC_START_1,
-    MAX_PAYLOAD, PAYLOAD_OFFSET, SUF2_FAMILY,
+    BLOCK_SIZE,
+    END_MAGIC_OFFSET,
+    FLAG_FAMILY_ID,
+    MAGIC_END,
+    MAGIC_START_0,
+    MAGIC_START_1,
+    MAX_PAYLOAD,
+    PAYLOAD_OFFSET,
+    SUF2_FAMILY,
 )
 
 

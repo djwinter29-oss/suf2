@@ -9,9 +9,10 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
+from suf2.bounds import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, is_master_key, uint
 from suf2.input.regions import Region, check_regions
 from suf2.input.uf2_format import BLOCK_SIZE, END_MAGIC_OFFSET, MAGIC_END, MAGIC_START_1
-from suf2.bounds import ENCRYPTION_MODES, UINT32_MAX, EncryptionMode, is_master_key, uint
+from suf2.output.manifest import MANIFEST_FIXED_SIZE, MANIFEST_MAGIC, MANIFEST_REGION_SIZE
 
 MAGIC_START = 0x32465553
 OUTER_FLAGS = 0x2001
@@ -21,10 +22,6 @@ MANIFEST_FLAGS = 10
 IMAGE_FLAGS = 8
 ENCRYPTED_FLAG = 1
 
-# Serialized manifest layout (see the specification): fixed header, region entries, signature.
-MANIFEST_MAGIC = b"SUF2"
-MANIFEST_FIXED_SIZE = 120
-MANIFEST_REGION_SIZE = 40
 MANIFEST_REGION_COUNT_OFFSET = 20
 
 # Block layout: header, then salt and tag for encrypted blocks, then the payload.
@@ -64,6 +61,7 @@ class _Sealer:
         return cls(AESGCM(package_key), salt)
 
     def seal(self, number: int, content: bytes, aad: bytes) -> tuple[bytes, bytes]:
+        # Nonce: little-endian block number plus 8 zero bytes; the key is unique per package.
         sealed = self.aead.encrypt(struct.pack("<I", number) + bytes(8), content, aad)
         return sealed[:-TAG_SIZE], sealed[-TAG_SIZE:]
 

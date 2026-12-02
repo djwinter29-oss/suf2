@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-from contextlib import nullcontext, redirect_stderr, redirect_stdout
 import io
 import os
-from pathlib import Path
 import tempfile
 import unittest
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
 from suf2.cli import main
+
 
 class KeyGeneratorTests(unittest.TestCase):
     def test_keygen_cleans_partial_output_and_reports_cleanup_failures(self):

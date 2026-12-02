@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-from contextlib import nullcontext, redirect_stderr, redirect_stdout
 import io
 import os
-from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
+from pathlib import Path
 from unittest.mock import patch
 
-from suf2.cli import main
 from fixtures import REPO_ROOT, SRC, signing_pem, uf2_fixture
+
+from suf2.cli import main
+
 
 class RunnerTests(unittest.TestCase):
     def test_interrupted_output_never_leaves_a_partial_package(self):
@@ -88,6 +90,13 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(main(args), 1)
             self.assertIn("UF2 block 0", stderr.getvalue())
             self.assertFalse(output.exists())
+
+    def test_optional_cli_flag_is_accepted_and_help_is_shown(self):
+        for args in (["--cli", "--help"], ["--cli"], ["--help"]):
+            out = io.StringIO()
+            with self.subTest(args), redirect_stdout(out):
+                self.assertEqual(main(args), 0)
+            self.assertIn("Usage:", out.getvalue())
 
     def test_io_errors_report_safe_operation_and_reason(self):
         with tempfile.TemporaryDirectory() as folder:

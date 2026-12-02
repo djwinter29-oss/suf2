@@ -4,8 +4,8 @@ import unittest
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-
 from fixtures import signing_pem
+
 from suf2.keys.signing_key import load_signing_key
 
 

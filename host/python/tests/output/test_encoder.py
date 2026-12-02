@@ -3,8 +3,17 @@
 import struct
 import unittest
 
+from cryptography.hazmat.primitives import serialization
+from fixtures import signing_pem
+
 from suf2.input.regions import Region
 from suf2.output.encoder import encode_package
+from suf2.output.manifest import (
+    MANIFEST_FIXED_SIZE,
+    MANIFEST_REGION_SIZE,
+    ManifestMetadata,
+    build_manifest,
+)
 
 
 def manifest_fixture(region_count=1):
@@ -14,6 +23,14 @@ def manifest_fixture(region_count=1):
 
 
 class EncoderTests(unittest.TestCase):
+    def test_built_manifest_matches_the_layout_the_encoder_parses(self):
+        key = serialization.load_pem_private_key(signing_pem(), None)
+        regions = [Region(0x1000, b"abcd"), Region(0x2000, b"efgh")]
+        manifest = build_manifest(regions, ManifestMetadata.create("product", 1, 2, 0, 0, ""), key)
+        self.assertEqual(len(manifest), MANIFEST_FIXED_SIZE + MANIFEST_REGION_SIZE * len(regions))
+        self.assertEqual(len(encode_package(manifest, regions, family=2, encrypt="none",
+                                            master_key=None, master_key_id=None)) % 512, 0)
+
     def test_internal_encoder_rejects_invalid_encryption_combinations(self):
         master = bytes(range(32))
         invalid = (

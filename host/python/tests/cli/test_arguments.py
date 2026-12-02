@@ -2,7 +2,9 @@
 # Copyright (c) 2026 Ji Dong
 import unittest
 
-from suf2.cli.arguments import PACK_OPTION_FIELDS, PackOptions, number, parse, parse_keygen
+from suf2.cli.arguments import PACK_OPTION_FIELDS, PackOptions, parse, parse_keygen, parse_number
+from suf2.cli.help import HELP
+
 
 class ArgumentTests(unittest.TestCase):
     def test_metadata_and_encryption_options_are_validated_before_file_access(self):
@@ -36,11 +38,11 @@ class ArgumentTests(unittest.TestCase):
 
 
     def test_number_accepts_the_maximum_and_rejects_malformed_text(self):
-        self.assertEqual(number("4294967295", 0xFFFFFFFF, "x"), 0xFFFFFFFF)
-        self.assertEqual(number("0XfF", 255, "x"), 255)
+        self.assertEqual(parse_number("4294967295", 0xFFFFFFFF, "x"), 0xFFFFFFFF)
+        self.assertEqual(parse_number("0XfF", 255, "x"), 255)
         for text in ("", "0x", " 1", "1 ", "+1", "1_0", "0x1g", "256"):
             with self.subTest(text=text), self.assertRaises(ValueError):
-                number(text, 255, "x")
+                parse_number(text, 255, "x")
 
     def test_end_may_reach_the_top_of_the_address_space_but_not_pass_it(self):
         base = ["pack", "--input", "a", "--output", "b", "--key", "k", "--product", "",
@@ -61,6 +63,11 @@ class ArgumentTests(unittest.TestCase):
         from dataclasses import fields
         self.assertEqual(sorted(PACK_OPTION_FIELDS.values()),
                          sorted(field.name for field in fields(PackOptions)))
+
+    def test_help_documents_every_pack_option(self):
+        for option in PACK_OPTION_FIELDS:
+            with self.subTest(option):
+                self.assertIn(option, HELP)
 
 
 if __name__ == "__main__":
