@@ -1,11 +1,18 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-"""Cross-check Python and .NET CLIs with OpenSSL and an optional C verifier."""
+"""Cross-check host packers with OpenSSL and an optional C verifier.
+
+The default preserves CLI-only checks. --dashboard adds the browser core under
+Node to the same generated input corpus and independent package assertions.
+"""
 import argparse
 import base64
 import hashlib
+import json
 import os
+import platform
+from datetime import datetime, timezone
 from pathlib import Path
 import shutil
 import struct
@@ -64,14 +71,35 @@ def uf2(segments, flags=0x2000, family=0xE48BFF56, magic0=0x0A324655):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--verifier", type=Path, help="optional native verifier built for at least eight regions")
-    verifier = parser.parse_args().verifier
+    parser.add_argument("--dashboard", action="store_true", help="require Node and test the dashboard core too")
+    parser.add_argument("--report", type=Path, help="write JSON results, including failures, to this path")
+    options = parser.parse_args()
+    verifier = options.verifier
     if verifier is not None:
         verifier = verifier.resolve()
     if not DLL.is_file():
         raise SystemExit("Build first: dotnet build host/dotnet/suf2.slnx -c Release")
+    if options.dashboard and shutil.which("node") is None:
+        parser.error("--dashboard requires Node.js; the dashboard must not be silently skipped")
     work = ROOT / "build/cli-interop" / uuid.uuid4().hex
     work.mkdir(parents=True, mode=0o700)
     checks = 0
+    syntax_checks = 0
+    report = {
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "commit": command("git", "-C", str(ROOT), "rev-parse", "HEAD").stdout.decode().strip(),
+        "worktree_dirty": bool(command("git", "-C", str(ROOT), "status", "--porcelain").stdout),
+        "platform": platform.platform(),
+        "runtimes": {
+            "python": sys.version.split()[0],
+            "dotnet": command("dotnet", "--version").stdout.decode().strip(),
+            "openssl": command("openssl", "version").stdout.decode().strip(),
+            "node": command("node", "--version").stdout.decode().strip() if options.dashboard else None,
+        },
+        "cli_syntax": "Not run", "key_generation": "Not run",
+        "native_verifier": str(verifier) if verifier else None,
+        "cases": [], "result": "Fail",
+    }
     try:
         key = work / "private.pem"
         command("openssl", "genpkey", "-algorithm", "EC", "-pkeyopt",
@@ -93,6 +121,8 @@ def main():
         environment = dict(os.environ, PYTHONPATH=str(ROOT / "host/python/src"))
 
         def syntax(args, code, message=None):
+            nonlocal syntax_checks
+            syntax_checks += 1
             dotnet = subprocess.run(["dotnet", str(DLL), *args], cwd=work,
                                     capture_output=True, text=True)
             python = subprocess.run([sys.executable, "-m", "suf2", *args], env=environment,
@@ -181,15 +211,25 @@ def main():
             changed = required.copy()
             changed[changed.index("--family") + 1] = value
             syntax(["pack", *changed], 1, "Cannot read input/keys")
+        report["cli_syntax"] = "Pass"
 
         def pack(name, data, expected=None, base="0x1000", extra=(), signing_key=key,
                  mode="none", product="EXAMPLE", key_id=1, family=0x12345678,
                  security_version=0, timestamp=0, creator="", explicit_cli=False,
-                 master_key_id=2, omit_defaults=False):
+                 master_key_id=2, omit_defaults=False, case_id=None, master_key=None):
             nonlocal checks
             checks += 1
             source, output = work / name, work / f"{checks}.suf2"
             source.write_bytes(data)
+            selected_master = master_path if master_key is None else master_key
+            entry = {
+                "id": case_id or f"{name}:{mode}",
+                "input_sha256": hashlib.sha256(data).hexdigest(),
+                "input_bytes": len(data), "encryption": mode,
+                "expected": "reject" if expected is None else "accept",
+                "results": {producer: {"status": "Not run"} for producer in ("dotnet", "python", "dashboard")},
+            }
+            report["cases"].append(entry)
             args = ["dotnet", str(DLL), "pack", "--input", str(source), "--output", str(output),
                     "--key", str(signing_key), "--product", product, "--key-id", str(key_id),
                     "--family", str(family), "--base", base]
@@ -200,17 +240,48 @@ def main():
             if explicit_cli:
                 args.insert(2, "--cli")
             if mode != "none":
-                args += ["--master-key", str(master_path), "--master-key-id", str(master_key_id)]
+                args += ["--master-key", str(selected_master), "--master-key-id", str(master_key_id)]
             result = subprocess.run(args, capture_output=True)
             python_output = work / f"{checks}-python.suf2"
             python_args = [sys.executable, "-m", "suf2", *args[2:]]
             python_args[python_args.index("--output") + 1] = str(python_output)
             python_result = subprocess.run(python_args, env=environment, capture_output=True)
+            candidates = [("dotnet", result, output), ("python", python_result, python_output)]
+            reason = None
+            if not options.dashboard:
+                reason = "Dashboard not requested; use --dashboard for a three-producer run."
+                entry["results"]["dashboard"]["status"] = "Not run"
+            elif name in ("wrong-base.hex", "wrong-base.uf2"):
+                reason = "The dashboard sparse-input path infers base; this case tests a CLI explicit-base constraint."
+                entry["results"]["dashboard"]["status"] = "N/A"
+            elif explicit_cli or omit_defaults:
+                reason = "CLI entry-point/default-argument behavior is not a dashboard-core feature."
+                entry["results"]["dashboard"]["status"] = "N/A"
+            if reason:
+                entry["results"]["dashboard"]["reason"] = reason
+            else:
+                dashboard_output = work / f"{checks}-dashboard.suf2"
+                request = {
+                    "input": str(source), "output": str(dashboard_output), "base": int(base, 0),
+                    "product": product, "keyId": key_id, "family": family,
+                    "securityVersion": security_version, "timestamp": str(timestamp), "creator": creator,
+                    "signingKey": str(signing_key), "masterKey": str(selected_master),
+                    "masterKeyId": master_key_id, "mode": mode,
+                }
+                for flag, value in zip(extra[::2], extra[1::2]):
+                    assert flag in ("--end", "--fill"), f"Unmapped dashboard option: {flag}"
+                    request[flag[2:]] = int(value, 0)
+                dashboard_result = subprocess.run(
+                    ["node", str(ROOT / "tests/host/dashboard_adapter.mjs")],
+                    input=json.dumps(request).encode(), capture_output=True)
+                candidates.append(("dashboard", dashboard_result, dashboard_output))
             if expected is None:
-                for failed, path in ((result, output), (python_result, python_output)):
+                for producer, failed, path in candidates:
+                    entry["results"][producer]["status"] = "Fail"
                     assert failed.returncode != 0 and failed.stderr.startswith(b"Error:"), failed
-                    assert b"BEGIN PRIVATE KEY" not in failed.stderr and b" at " not in failed.stderr
+                    assert b"BEGIN PRIVATE KEY" not in failed.stderr and b"\n    at " not in failed.stderr
                     assert not path.exists()
+                    entry["results"][producer]["status"] = "Pass"
                 return
             assert result.returncode == 0, result.stderr.decode()
             assert python_result.returncode == 0, python_result.stderr.decode()
@@ -233,7 +304,10 @@ def main():
                     encoded = b"\0" + encoded
                 return b"\x02" + bytes([len(encoded)]) + encoded
 
-            for path in (output, python_output):
+            for producer, produced, path in candidates:
+                entry["results"][producer]["status"] = "Fail"
+                assert produced.returncode == 0, (entry["id"], producer, produced.stderr.decode())
+                assert produced.stderr == b"", (entry["id"], producer, produced.stderr.decode())
                 package = path.read_bytes()
                 assert len(package) == len(layout) * 512
                 manifest = bytearray()
@@ -284,11 +358,12 @@ def main():
                                        "--key", f"{key_id}:{point.hex()}",
                                        "--master-file", f"{master_key_id}:{master_raw}")
                     assert b'"verify":"OK"' in verified.stdout.replace(b" ", b"")
-
-            # Existing outputs must remain byte-for-byte unchanged.
-            package = output.read_bytes()
-            again = subprocess.run(args, capture_output=True)
-            assert again.returncode != 0 and output.read_bytes() == package
+                if producer != "dashboard":
+                    invocation = args if producer == "dotnet" else python_args
+                    again = subprocess.run(invocation, env=environment, capture_output=True)
+                    assert again.returncode != 0 and path.read_bytes() == package, (
+                        entry["id"], producer, "Existing output was not preserved")
+                entry["results"][producer]["status"] = "Pass"
 
         image = bytes(range(256)) + b"\x42"
         pack("image.bin", image, image)
@@ -400,6 +475,26 @@ def main():
         pack("explicit-cli.bin", image, image, explicit_cli=True)
         pack("explicit-cli-encrypted.bin", image, image, mode="all", explicit_cli=True)
 
+        for field, value in (
+                ("product", "x" * 13), ("product", "bad\nname"), ("product", "\u00e9"),
+                ("creator", "x" * 16), ("creator", "bad\nname"),
+                ("key_id", 0), ("key_id", 1 << 32),
+                ("family", -1), ("family", 1 << 32),
+                ("security_version", -1), ("security_version", 1 << 32),
+                ("timestamp", -1), ("timestamp", 1 << 64)):
+            pack(f"invalid-{field}-{str(value).encode().hex()}.bin", b"x", **{field: value})
+        for master_key_id in (0, 1 << 32):
+            pack(f"invalid-master-id-{master_key_id}.bin", b"x", mode="all", master_key_id=master_key_id)
+        invalid_master = work / "invalid-master.pem"
+        invalid_master.write_text("not a master-key bundle\n")
+        pack("invalid-master.bin", b"x", mode="all", master_key=invalid_master)
+        for length in (1, 255, 256):
+            content = bytes(index % 256 for index in range(length))
+            pack(f"chunk-{length}.bin", content, content)
+        distant = (hex_record(0, 0, b"a") + hex_record(0, 4, b"\x10\x00")
+                   + hex_record(0, 0, b"b") + eof).encode()
+        pack("distant.hex", distant, [(0, b"a"), (0x10000000, b"b")], base="0")
+
         for producer, prefix in (("python", [sys.executable, "-m", "suf2"]),
                                  ("dotnet", ["dotnet", str(DLL)])):
             for kind, flags, names in (
@@ -470,16 +565,27 @@ def main():
             point = command("openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER").stdout[-65:]
             master = base64.b64decode(master_path.read_text().splitlines()[1], validate=True)[9:]
             master_raw.write_bytes(master)
-            pack("generated-keys.bin", image, image, signing_key=key, mode="all")
+            pack("generated-keys.bin", image, image, signing_key=key, mode="all",
+                 case_id=f"generated-{producer}-keys:all")
 
+        report["key_generation"] = "Pass"
+        report["result"] = "Pass"
         print(f"PASS: shared key generation, CLI syntax/help/diagnostics and {checks} package cases, "
               "current wire fields, decryption, OpenSSL signatures and overwrite checks")
+        if options.dashboard:
+            results = [case["results"]["dashboard"]["status"] for case in report["cases"]]
+            print(f"Dashboard core: {results.count('Pass')} passed, {results.count('N/A')} N/A")
     finally:
+        report["completed_at"] = datetime.now(timezone.utc).isoformat()
+        report["cli_syntax_comparisons"] = syntax_checks
         shutil.rmtree(work)
         try:
             work.parent.rmdir()
         except OSError:
             pass
+        if options.report:
+            options.report.parent.mkdir(parents=True, exist_ok=True)
+            options.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

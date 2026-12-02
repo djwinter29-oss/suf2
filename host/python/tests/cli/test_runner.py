@@ -183,7 +183,7 @@ class RunnerTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<2I", package, 36), (11, 2))
             self.assertEqual(struct.unpack_from("<2I", package, 512 + 36), (9, 2))
             (root / "out.suf2").unlink()
-            master.write_bytes((REPO_ROOT / "secret/encryption-key.pem").read_bytes())
+            master.write_bytes((REPO_ROOT / "secret/signing-public.pem").read_bytes())
             result = subprocess.run(command, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 1)
             self.assertIn("MASTER KEY", result.stderr)

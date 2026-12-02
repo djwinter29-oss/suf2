@@ -94,21 +94,24 @@ a SUF2-aware receiver; ordinary UF2 loaders do not accept SUF2 packages.
 
 ## Validation evidence and limits
 
-Recorded local host checks: the .NET results were refreshed after the source/test
-layout cleanup; the other component results retain the 2026-12-02 run.
+Recorded local host checks were refreshed on 2026-12-02. See the
+[dated host test record](../tests/2026-12-02-host-functional-tests-notes.md)
+for commands, runtime versions, source identities and per-producer results.
 
 | Check | Result and scope |
 | --- | --- |
-| [Python tests](../../host/python/tests/) | 72 tests passed, including CLI routing, strict argument validation, image conversion, UF2 input, packaging, ELF resource bounds and cleanup after output failures |
-| [Dashboard checks and tests](../../host/direct/test/) | JavaScript syntax checks passed; all 20 Node tests passed |
-| [.NET tests](../../host/dotnet/tests/Suf2.Core.Tests/), [app tests](../../host/dotnet/tests/Suf2.App.Tests/) and [public API tests](../../host/dotnet/tests/Suf2.Api.Tests/) | 98 tests passed in Release configuration, covering packaging, manifest signing, bounded key files, ELF/HEX/UF2 parsing and bounds, normalized-region limits, CLI behavior, public metadata validation, headless desktop behavior and the Windows GUI subsystem |
-| [Cross-CLI interoperability check](../../tests/host/check_cli_interop.py) | Shared argument/help/diagnostic parity and 75 package cases passed, including current wire fields, encryption/decryption, OpenSSL signature verification and overwrite protection |
+| [Python tests](../../host/python/tests/) | 74 tests passed, including CLI routing, strict argument validation, image conversion, UF2 input, packaging, ELF resource bounds and cleanup after output failures |
+| [Dashboard checks and tests](../../host/direct/test/) | JavaScript syntax checks passed; 56 reported Node checks passed, including two fixture-module loads |
+| [.NET tests](../../host/dotnet/tests/Suf2.Core.Tests/), [app tests](../../host/dotnet/tests/Suf2.App.Tests/) and [public API tests](../../host/dotnet/tests/Suf2.Api.Tests/) | 214 tests passed in Release configuration: 54 core, 115 app and 45 public API |
+| [Shared host interoperability check](../../tests/host/check_cli_interop.py) | 101 package cases passed for Python and .NET; the dashboard core passed 96, with five documented CLI-only N/A cases. Independent fields, decryption, OpenSSL signatures, both CLIs' output overwrite protection, 121 CLI syntax comparisons and key generation passed |
 
 These are local working-tree results, not a published release or a claim that
-CI passed on the same revision. The commit, exact commands and tool versions
-for that run were not recorded, so the results are not pinned to a reproducible
-source snapshot. The self-check compares signed metadata and image content
-rather than requiring randomized packages to be byte-identical.
+CI passed on the same revision. The record identifies the base commit and
+modified working-tree state, with hashes of the shared runner and adapter.
+The checks compare signed metadata and image content rather than requiring
+randomized packages to be byte-identical. Real browser and native desktop
+interaction, the optional C verifier and hardware checks were not run as part
+of this host record.
 
 ### Host and packaging checks
 

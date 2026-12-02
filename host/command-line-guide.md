@@ -81,9 +81,6 @@ protected parent directory on either platform. Keys are written locally, never
 printed or uploaded. Custom output directories may not be Git-ignored; never
 commit private or master keys.
 
-This replaces the standalone `tools/keys/generate-keys.py` utility. It does
-not generate its obsolete `encryption-key.pem` direct-AES bundle or accept
-`--aes-only`; current packers and firmware key tools reject that legacy format.
 Key generation does not provision devices or assign key IDs. Configure matching
 nonzero signing/master-key IDs separately when packing and provisioning.
 
@@ -263,8 +260,8 @@ python -m suf2 pack \
 ```
 
 Use a dedicated `SUF2 AES-256 MASTER KEY` PEM bundle and provision its ID and
-key on the receiver separately from signing credentials. Legacy direct-AES
-bundles are rejected; the key tooling documents the supported bundle.
+key on the receiver separately from signing credentials. The key tooling
+documents the supported bundle.
 
 Each encrypted run generates a fresh CSPRNG salt and derives a package key
 before encryption. User-supplied salts and nonces are not supported. Changed
