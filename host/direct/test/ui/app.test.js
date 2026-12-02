@@ -9,7 +9,7 @@ import { createKey, record, eof, ihex } from "../fixtures.js";
 
 let dashboardInstance = 0;
 
-async function createDashboard(t) {
+async function createDashboard(t, crypto = webcrypto) {
   const controls = new Map();
   const pageEvents = new Map();
   let lastBlob;
@@ -71,7 +71,7 @@ async function createDashboard(t) {
   Object.defineProperty(globalThis, "window", {
     configurable: true, value: { addEventListener: (name, listener) => pageEvents.set(name, listener) }
   });
-  Object.defineProperty(globalThis, "crypto", { configurable: true, value: webcrypto });
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: crypto });
   Object.defineProperty(globalThis, "URL", {
     configurable: true, value: { createObjectURL: blob => { lastBlob = blob; return "blob:test"; }, revokeObjectURL() {} }
   });
@@ -81,7 +81,7 @@ async function createDashboard(t) {
   Object.defineProperty(form, "elements", { get: () => [...controls.values()] });
   form.reset();
   return {
-    element, form,
+    element, form, pageEvents,
     get lastBlob() { return lastBlob; },
     get focusedId() { return focusedId; }
   };
@@ -124,6 +124,150 @@ test("dashboard ignores stale firmware completions after replacement or reset", 
         settle();
         await pending;
         assert.deepEqual(state(), expected);
+      });
+    }
+  }
+});
+
+test("dashboard ignores edited preview options until their own validation completes", async t => {
+  for (const field of ["base", "gap-fill", "fill-gaps"]) {
+    for (const failure of [false, true]) {
+      await t.test(`${field} changed before read ${failure ? "failure" : "success"}`, async t => {
+        const { element, form } = await createDashboard(t);
+        const bytes = field === "base" ? new Uint8Array([1])
+          : ihex(record(0, 0x1000, [1]), record(0, 0x1002, [2]), eof);
+        let settle;
+        const pending = new Promise((resolve, reject) => {
+          settle = () => failure ? reject(new Error("Old read failed")) : resolve(bytes.buffer);
+        });
+        let reads = 0;
+        element("firmware").files = [{
+          name: field === "base" ? "image.bin" : "image.hex", size: bytes.length,
+          arrayBuffer: () => ++reads === 1 ? pending : Promise.resolve(bytes.buffer)
+        }];
+        element("base").value = "0x1000";
+        element("fill-gaps").checked = field === "gap-fill";
+        const preview = element(field).events.get("change")();
+        if (field === "fill-gaps") element(field).checked = true;
+        else element(field).value = field === "base" ? "0x2000" : "0x00";
+        form.events.get("input")();
+        const state = () => ({
+          summary: element("base-info").textContent,
+          status: element("status").textContent,
+          error: element("error").textContent,
+          invalid: element("firmware").getAttribute("aria-invalid"),
+          disabled: element("pack").disabled
+        });
+        const expected = state();
+        settle();
+        await preview;
+        assert.deepEqual(state(), expected);
+        assert.equal(element("pack").disabled, true);
+        await element(field).events.get("change")();
+        assert.equal(element("pack").disabled, false);
+        assert.match(element("base-info").textContent, field === "base" ? /0x00002000/
+          : field === "gap-fill" ? /Filled gaps with 0x00/ : /Filled gaps with 0xFF/);
+      });
+    }
+  }
+});
+
+test("dashboard prevents overlapping builds and preserves busy state during readiness events", async t => {
+  const { element, form } = await createDashboard(t);
+  const bytes = new Uint8Array([1]);
+  let resolve;
+  const pending = new Promise(done => { resolve = done; });
+  let reads = 0;
+  element("base").value = "0x1000";
+  element("firmware").files = [{
+    name: "image.bin", size: bytes.length,
+    arrayBuffer: () => ++reads === 1 ? Promise.resolve(bytes.buffer) : pending
+  }];
+  await element("firmware").events.get("change")();
+  const submit = () => form.events.get("submit")({ preventDefault() {} });
+  const first = submit();
+  const second = submit();
+  form.events.get("input")();
+  form.events.get("change")();
+  const busy = { reads, disabled: element("pack").disabled, status: element("status").textContent };
+  resolve(bytes.buffer);
+  await Promise.all([first, second]);
+  assert.deepEqual(busy, { reads: 2, disabled: true, status: "Building your package in this browser…" });
+  assert.equal(element("result").open, true);
+  assert.equal(element("clear").disabled, false);
+});
+
+test("dashboard discards obsolete builds without disturbing newer work after page restoration", async t => {
+  for (const stage of ["file read", "signing"]) {
+    for (const failure of [false, true]) {
+      await t.test(`${stage} ${failure ? "failure" : "success"} after pagehide`, async t => {
+        let settle;
+        const pending = new Promise((resolve, reject) => {
+          settle = () => failure ? reject(new Error("Old build failed")) : resolve();
+        });
+        let entered;
+        const signing = new Promise(resolve => { entered = resolve; });
+        const crypto = {
+          subtle: new Proxy(webcrypto.subtle, {
+            get(target, name) {
+              if (name === "sign" && stage === "signing") return async (...args) => {
+                entered();
+                await pending;
+                return target.sign(...args);
+              };
+              return target[name].bind(target);
+            }
+          })
+        };
+        const dashboard = await createDashboard(t, crypto);
+        const { element, form, pageEvents } = dashboard;
+        const bytes = new Uint8Array([1]);
+        let reads = 0;
+        element("base").value = "0x1000";
+        element("firmware").files = [{
+          name: "old.bin", size: bytes.length,
+          arrayBuffer: () => stage === "file read" && ++reads > 1
+            ? pending.then(() => bytes.buffer) : Promise.resolve(bytes.buffer)
+        }];
+        await element("firmware").events.get("change")();
+        const submit = () => form.events.get("submit")({ preventDefault() {} });
+        const oldBuild = submit();
+        if (stage === "signing") await signing;
+        pageEvents.get("pagehide")();
+        const hiddenBuildDisabled = element("pack").disabled;
+        const hiddenBuild = submit();
+        pageEvents.get("pageshow")?.();
+        let resume;
+        const newRead = new Promise(resolve => { resume = resolve; });
+        let newReads = 0;
+        element("firmware").files = [{
+          name: "new.bin", size: bytes.length,
+          arrayBuffer: () => ++newReads === 1 ? Promise.resolve(bytes.buffer) : newRead
+        }];
+        await element("firmware").events.get("change")();
+        const newBuild = submit();
+        settle();
+        await Promise.all([oldBuild, hiddenBuild]);
+        const state = {
+          busy: element("clear").disabled,
+          status: element("status").textContent,
+          result: element("result").open,
+          error: element("error").hidden,
+          download: element("download").getAttribute("href"),
+          blob: dashboard.lastBlob
+        };
+        Object.defineProperty(globalThis, "crypto", { configurable: true, value: webcrypto });
+        resume(bytes.buffer);
+        await newBuild;
+        assert.equal(hiddenBuildDisabled, true);
+        assert.deepEqual(state, {
+          busy: true, status: "Building your package in this browser…",
+          result: false, error: true, download: undefined, blob: undefined
+        });
+        assert.equal(element("result").open, true);
+        assert.equal(element("download").download, "new.suf2");
+        assert.equal(element("error").hidden, true);
+        assert.equal(element("clear").disabled, false);
       });
     }
   }

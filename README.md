@@ -4,9 +4,7 @@
 [![Release workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/badge.svg)](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-**Quick links:** [Package firmware](#try-it) · [Download demo firmware](#try-the-bootloader-demos) · [Integrate a receiver](#what-you-can-reuse) · [Specification](docs/spec/suf2-specification.md) · [Implementation status](docs/project/implementation-status.md)
-
-**Project policies:** [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+**Quick links:** [Package firmware](#try-it) · [PyPI](https://pypi.org/project/suf2/) · [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Download demo firmware](#try-the-bootloader-demos) · [Integrate a receiver](#what-you-can-reuse) · [Specification](docs/spec/suf2-specification.md) · [Implementation status](docs/project/implementation-status.md)
 
 **Keep the UF2 update experience. Add mandatory firmware authentication.**
 

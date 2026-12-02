@@ -227,6 +227,18 @@ local-file selection, cancellation, existing-output rejection and permission
 failures. Headless UI tests and the Windows startup smoke check do not
 establish native-dialog behavior. Record these results with the rehearsal.
 
+With the platform's native screen reader, navigate the builder by keyboard,
+including the BIN base address and encrypted-mode fields. Confirm meaningful
+field names, distinct signing/master-key IDs and contextual Browse actions.
+Headless automation-name tests do not establish native screen-reader behavior;
+record the screen reader and results with the rehearsal.
+
+For the browser dashboard, check address/fill edits during file loading and
+navigating away and back during a build. Confirm that obsolete work cannot
+replace the current preview, reopen a result or interfere with a new build.
+Record the browser and results; Node fake-DOM tests do not establish browser
+navigation or back/forward-cache behavior.
+
 To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a
 development prerelease, and published versions can never be reused or deleted.

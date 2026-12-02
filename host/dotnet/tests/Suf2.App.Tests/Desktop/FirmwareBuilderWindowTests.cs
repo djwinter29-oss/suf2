@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Interactivity;
@@ -39,6 +40,55 @@ public sealed partial class FirmwareBuilderWindowTests : IDisposable
         window.FamilyId.Text = "2";
         return window;
     }
+
+    [Theory]
+    [InlineData("firmware.bin", 0)]
+    [InlineData("firmware.hex", 1)]
+    [InlineData("firmware.bin", 2)]
+    public Task Visible_inputs_and_browse_buttons_have_contextual_automation_names(
+        string inputPath, int encryptionMode) => _session.Dispatch(() =>
+    {
+        var window = FilledWindow();
+        window.InputPath.Text = inputPath;
+        window.EncryptionMode.SelectedIndex = encryptionMode;
+        window.Show();
+        try
+        {
+            List<(Control Control, string Name)> controls =
+            [
+                (window.InputPath, "Firmware image"),
+                (window.FamilyId, "UF2 family ID"),
+                (window.ProductName, "Product name (up to 12 ASCII characters)"),
+                (window.SecurityVersion, "Security version"),
+                (window.Creator, "Creator (optional)"),
+                (window.SigningKeyId, "Signing-key ID"),
+                (window.SigningKeyPath, "Signing private key"),
+                (window.EncryptionMode, "Encryption"),
+                (window.BrowseInputButton, "Browse for firmware image"),
+                (window.BrowseSigningKeyButton, "Browse for signing private key")
+            ];
+            if (window.BaseAddressFields.IsVisible)
+                controls.Add((window.BaseAddress, "Binary base address"));
+            if (window.MasterKeyFields.IsVisible)
+            {
+                controls.AddRange([
+                    (window.MasterKeyId, "Encryption master-key ID"),
+                    (window.MasterKeyPath, "Encryption master key"),
+                    (window.BrowseMasterKeyButton, "Browse for encryption master key")
+                ]);
+            }
+            foreach (var (control, name) in controls)
+            {
+                var peer = ControlAutomationPeer.CreatePeerForElement(control);
+                Assert.NotNull(peer);
+                Assert.Equal(name, peer.GetName());
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }, CancellationToken.None);
 
     [Fact]
     public Task Browse_firmware_updates_the_path_and_address_fields_before_disposing_the_item() =>

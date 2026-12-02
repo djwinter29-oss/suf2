@@ -26,6 +26,9 @@ const keySourcePrefix = kind => kind === "master" ? "master-key" : "signing-key"
 const keySourceFieldId = (kind, source) => kind === "master" ? `master-key-${source}` : `key-${source}`;
 let downloadUrl;
 let selectionVersion = 0;
+let buildVersion = 0;
+let building = false;
+let pageActive = true;
 let firmwarePreview;
 let signingKeyConfirmed = false;
 let masterKeyConfirmed = false;
@@ -104,12 +107,17 @@ function clearFirmwareRanges() {
   element("firmware-range-list").textContent = "";
 }
 
-function firmwarePreviewMatches() {
+function firmwarePreviewMatches(preview = firmwarePreview) {
   const file = element("firmware").files[0];
-  return Boolean(file && firmwarePreview?.file === file &&
-    firmwarePreview.base === element("base").value &&
-    firmwarePreview.fillGaps === element("fill-gaps").checked &&
-    firmwarePreview.fill === element("gap-fill").value);
+  return Boolean(file && preview?.file === file &&
+    preview.base === element("base").value &&
+    preview.fillGaps === element("fill-gaps").checked &&
+    preview.fill === element("gap-fill").value);
+}
+
+function setBuilding(value) {
+  building = value;
+  for (const control of form.elements) control.disabled = value;
 }
 
 function updateBuildAvailability() {
@@ -127,6 +135,7 @@ function updateBuildAvailability() {
   };
   clearBuildFieldErrors();
   button.disabled = true;
+  if (building || !pageActive) return;
   if (!globalThis.crypto?.subtle) {
     hint.textContent = "WebCrypto is unavailable; serve this page over HTTPS or localhost.";
     return;
@@ -426,10 +435,12 @@ function clearResult() {
 }
 
 form.addEventListener("input", () => {
+  if (building || !pageActive) return;
   clearResult();
   return updateBuildAvailability();
 });
 form.addEventListener("change", () => {
+  if (building || !pageActive) return;
   clearResult();
   return updateBuildAvailability();
 });
@@ -488,7 +499,14 @@ async function previewFirmware() {
   element("status").textContent = "";
   element("error").hidden = true;
   element("error").textContent = "";
-  const file = element("firmware").files[0];
+  const selection = {
+    file: element("firmware").files[0],
+    base: element("base").value,
+    fillGaps: element("fill-gaps").checked,
+    fill: element("gap-fill").value
+  };
+  const { file } = selection;
+  const isCurrent = () => version === selectionVersion && firmwarePreviewMatches(selection);
   element("base-input").hidden = true;
   element("base-info").textContent = "Select a file to preview the addresses included in the package.";
   element("hex-gap-controls").hidden = true;
@@ -515,26 +533,21 @@ async function previewFirmware() {
     let parsed;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      if (version !== selectionVersion) return;
+      if (!isCurrent()) return;
       parsed = parseFirmwareSegments(bytes, options);
       validatePackageLimits(parsed.regions);
     } catch (error) {
-      if (version !== selectionVersion) return;
+      if (!isCurrent()) return;
       showFieldError("firmware", error instanceof Error ? error.message : "Unable to validate this file.");
       fieldErrorShown = true;
       throw error;
     }
-    if (version !== selectionVersion) return;
+    if (!isCurrent()) return;
     showFirmwareSummary(parsed, options, format);
-    firmwarePreview = {
-      file,
-      base: element("base").value,
-      fillGaps: element("fill-gaps").checked,
-      fill: element("gap-fill").value
-    };
+    firmwarePreview = selection;
     updateBuildAvailability();
   } catch (error) {
-    if (version !== selectionVersion) return;
+    if (!isCurrent()) return;
     if (!fieldErrorShown) {
       showFieldError("firmware", error instanceof Error ? error.message : "Unable to validate this file.");
     }
@@ -588,6 +601,9 @@ element("clear").addEventListener("click", () => {
 
 form.addEventListener("submit", async event => {
   event.preventDefault();
+  if (building || !pageActive) return;
+  const version = ++buildVersion;
+  setBuilding(true);
   clearResult();
   element("error").hidden = true;
   element("error").textContent = "";
@@ -631,11 +647,18 @@ form.addEventListener("submit", async event => {
       }
     }
     const options = firmwareOptions(format);
-    for (const control of form.elements) control.disabled = true;
-    const parsed = parseFirmwareSegments(new Uint8Array(await file.arrayBuffer()), options);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (version !== buildVersion) return;
+    const parsed = parseFirmwareSegments(bytes, options);
     showFirmwareSummary(parsed, options, format);
-    if (keyFile) privateKeyPem = await keyFile.text();
-    if (masterKeyFile) masterKeyPem = await masterKeyFile.text();
+    if (keyFile) {
+      privateKeyPem = await keyFile.text();
+      if (version !== buildVersion) return;
+    }
+    if (masterKeyFile) {
+      masterKeyPem = await masterKeyFile.text();
+      if (version !== buildVersion) return;
+    }
     keyFile = null;
     masterKeyFile = null;
     clearKey();
@@ -655,6 +678,7 @@ form.addEventListener("submit", async event => {
     });
     privateKeyPem = null;
     masterKeyPem = null;
+    if (version !== buildVersion) return;
     downloadUrl = URL.createObjectURL(new Blob([result.bytes], { type: "application/octet-stream" }));
     element("download").href = downloadUrl;
     const stem = file.name.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_") || "firmware";
@@ -685,23 +709,28 @@ form.addEventListener("submit", async event => {
     element("result").showModal();
     element("download").focus();
   } catch (error) {
-    reportError(error.message || "Packing failed.");
+    if (version === buildVersion) reportError(error.message || "Packing failed.");
   } finally {
     privateKeyPem = null;
     keyFile = null;
     masterKeyPem = null;
     masterKeyFile = null;
-    clearKey();
-    clearMasterKey();
-    signingKeyConfirmed = false;
-    masterKeyConfirmed = false;
-    refreshKeyEntryButtons();
-    for (const control of form.elements) control.disabled = false;
-    updateBuildAvailability();
+    if (version === buildVersion) {
+      clearKey();
+      clearMasterKey();
+      signingKeyConfirmed = false;
+      masterKeyConfirmed = false;
+      refreshKeyEntryButtons();
+      setBuilding(false);
+      updateBuildAvailability();
+    }
   }
 });
 
 window.addEventListener("pagehide", () => {
+  pageActive = false;
+  buildVersion++;
+  setBuilding(false);
   selectionVersion++;
   keyEntryVersion++;
   activeKeyKind = undefined;
@@ -715,6 +744,11 @@ window.addEventListener("pagehide", () => {
   if (element("key-entry").open) element("key-entry").close();
   refreshKeyEntryButtons();
   clearResult();
+  updateBuildAvailability();
+});
+
+window.addEventListener("pageshow", () => {
+  pageActive = true;
   updateBuildAvailability();
 });
 

@@ -57,6 +57,10 @@ directly as a `file:` URL is not supported.
 6. Build and download the `.suf2` package. Key inputs are cleared after each
    attempt. **Reset form** also revokes the current download.
 
+Build controls stay disabled while a package is being prepared. Navigating
+away clears key inputs and discards any unfinished build's result. Re-enter
+custom keys before building again after returning.
+
 The dashboard accepts input files up to 16 MiB and includes at most 16 MiB of
 image data, 1,024 regions and 65,536 blocks. These are dashboard limits, not
 format limits. Intel HEX input also permits at most 16,384 separate data ranges
@@ -64,9 +68,9 @@ in record order; contiguous records are combined while parsing. Your receiver
 must also accept the package's product, family, key IDs, addresses and size; a
 valid signature does not make an image suitable for a device.
 
-The preview checks package capacity before enabling building. Input-size and
-block limits apply together: an input at the maximum byte size may not fit
-once manifest blocks are included.
+The preview checks the current address/fill options and package capacity
+before enabling building. Input-size and block limits apply together: an
+input at the maximum byte size may not fit once manifest blocks are included.
 See the [specification](../../docs/spec/suf2-specification.md) for the format
 and receiver requirements.
 
