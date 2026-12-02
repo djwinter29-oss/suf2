@@ -86,6 +86,8 @@ public sealed class Suf2PackOptions
     internal PackRequest CreateRequest()
     {
         SigningKeyReader.ValidateCurve(SigningKey);
+        var masterKey = MasterKey?.Buffer;
+        Suf2PackageWriter.Validate(Encryption, MasterKeyId, masterKey);
         var segments = new List<ImageSegment>(Regions.Count);
         foreach (var region in Regions)
         {
@@ -99,6 +101,6 @@ public sealed class Suf2PackOptions
             : new Suf2PackageMetadata(ProductName, Creator, SigningKeyId, Timestamp,
                 SecurityVersion, FamilyId);
         return new PackRequest(ImageRegionNormalizer.Normalize(segments), metadata, SigningKey,
-            Encryption, MasterKeyId, MasterKey?.Buffer);
+            Encryption, MasterKeyId, masterKey);
     }
 }

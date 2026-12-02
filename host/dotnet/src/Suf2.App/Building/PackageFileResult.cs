@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 namespace Suf2.App.Building;
 
-internal sealed record PackageBuildResult(
+internal sealed record PackageFileResult(
     string OutputPath,
     long ImageBytes,
     int RegionCount,

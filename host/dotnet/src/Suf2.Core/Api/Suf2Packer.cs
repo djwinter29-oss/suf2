@@ -18,7 +18,10 @@ public static class Suf2Packer
     /// <summary>Builds a complete package in memory.</summary>
     /// <param name="options">Package metadata, image, signing key, and optional encryption settings.</param>
     /// <returns>The complete package bytes.</returns>
-    /// <remarks>Use <see cref="WriteTo"/> for larger packages to avoid buffering the complete output.</remarks>
+    /// <remarks>
+    /// Invalid options are rejected before allocating the output buffer.
+    /// Use <see cref="WriteTo"/> for larger packages to avoid buffering the complete output.
+    /// </remarks>
     /// <exception cref="ArgumentException">The options, regions, or encryption settings are invalid.</exception>
     /// <exception cref="CryptographicException">Signing or encryption fails.</exception>
     public static byte[] Pack(Suf2PackOptions options)

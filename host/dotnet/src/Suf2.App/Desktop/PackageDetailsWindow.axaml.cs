@@ -48,16 +48,14 @@ internal sealed partial class PackageDetailsWindow : Window
         if (_isSaving)
         {
             e.Cancel = true;
-            Status.Text = "Wait for the package to finish saving before closing.";
+            Status.Text = "Finish or cancel the save operation before closing.";
         }
     }
 
     private void Close_Click(object? sender, RoutedEventArgs e) => Close();
 
-    private async void SaveAs_Click(object? sender, RoutedEventArgs e)
-    {
-        SaveButton.IsEnabled = false;
-        try
+    private async void SaveAs_Click(object? sender, RoutedEventArgs e) =>
+        await RunSaveOperationAsync(async write =>
         {
             using var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
@@ -68,39 +66,48 @@ internal sealed partial class PackageDetailsWindow : Window
                 ShowOverwritePrompt = false
             });
             if (file is not null)
-                await SavePackageAsync(file.TryGetLocalPath()
+                await write(file.TryGetLocalPath()
                     ?? throw new IOException("The selected item has no local file-system path."));
-        }
-        catch (Exception error) when (OperationErrors.IsPickerError(error))
-        {
-            Status.Text = $"Could not choose an output file: {error.Message}";
-        }
-        finally
-        {
-            SaveButton.IsEnabled = true;
-        }
-    }
+        });
 
-    internal async Task SavePackageAsync(string path)
+    internal Task SavePackageAsync(string path) =>
+        RunSaveOperationAsync(write => write(path));
+
+    // The callback keeps the selected storage item alive until writing and cleanup finish.
+    internal async Task RunSaveOperationAsync(Func<Func<string, Task>, Task> chooseAndSave)
     {
+        ArgumentNullException.ThrowIfNull(chooseAndSave);
         if (_isSaving)
             throw new InvalidOperationException("The package is already being saved.");
         _isSaving = true;
         SaveButton.IsEnabled = false;
-        Status.Text = "Saving package...";
+        CloseButton.IsEnabled = false;
+        var previousStatus = Status.Text;
+        var choosingPath = true;
         try
         {
-            await Task.Run(() => _preview.Package.WriteExclusive(path));
-            Status.Text = $"Saved to {path}";
+            await chooseAndSave(async path =>
+            {
+                choosingPath = false;
+                Status.Text = "Saving package...";
+                await Task.Run(() => _preview.Package.WriteExclusive(path));
+                Status.Text = $"Saved to {path}";
+            });
+            if (choosingPath)
+                Status.Text = previousStatus;
         }
-        catch (Exception error) when (OperationErrors.IsExpected(error))
+        catch (Exception error) when (choosingPath
+            ? OperationErrors.IsPickerError(error) : OperationErrors.IsExpected(error))
         {
-            Status.Text = $"Package was not saved: {OperationErrors.Message(error)}";
+            Status.Text = choosingPath
+                ? $"Could not choose an output file: {OperationErrors.Message(error)}"
+                : $"Package was not saved: {OperationErrors.Message(error)}";
         }
         finally
         {
             _isSaving = false;
             SaveButton.IsEnabled = true;
+            CloseButton.IsEnabled = true;
         }
     }
 

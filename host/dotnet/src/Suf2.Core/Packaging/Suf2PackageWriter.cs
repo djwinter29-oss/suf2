@@ -83,21 +83,20 @@ internal static class Suf2PackageWriter
 
     private static byte[] BuildManifest(PackRequest request)
     {
-        Validate(request);
+        Validate(request.Encryption, request.MasterKeyId, request.MasterKey);
         return ManifestBuilder.Build(request.Image, request.Metadata, request.SigningKey);
     }
 
-    internal static void Validate(PackRequest request)
+    internal static void Validate(Suf2EncryptionMode encryption, uint? masterKeyId, byte[]? masterKey)
     {
-        var masterKey = request.MasterKey;
-        if (!Enum.IsDefined(request.Encryption))
+        if (!Enum.IsDefined(encryption))
             throw new ArgumentException("Unsupported encryption mode.");
-        if (request.Encryption == Suf2EncryptionMode.None &&
-            (masterKey is not null || request.MasterKeyId.HasValue))
+        if (encryption == Suf2EncryptionMode.None &&
+            (masterKey is not null || masterKeyId.HasValue))
             throw new ArgumentException("Master-key options require encryption.");
-        if (request.Encryption != Suf2EncryptionMode.None &&
+        if (encryption != Suf2EncryptionMode.None &&
             (masterKey is not { Length: 32 } || !masterKey.Any(b => b != 0) ||
-             request.MasterKeyId is null or 0))
+             masterKeyId is null or 0))
             throw new ArgumentException("Encryption needs a nonzero master key and master-key ID.");
     }
 }

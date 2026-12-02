@@ -3,12 +3,60 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Suf2.Api.Tests;
 
-public sealed class Suf2PackerTests
+public sealed class Suf2PackerTests(ITestOutputHelper output)
 {
     private const int BlockSize = 512;
+
+    [Theory]
+    [InlineData(nameof(Suf2Packer.Pack), false)]
+    [InlineData(nameof(Suf2Packer.Pack), true)]
+    [InlineData(nameof(Suf2Packer.Build), false)]
+    [InlineData(nameof(Suf2Packer.Build), true)]
+    [InlineData(nameof(Suf2Packer.WriteTo), false)]
+    [InlineData(nameof(Suf2Packer.WriteTo), true)]
+    [InlineData(nameof(Suf2Packer.WriteExclusive), false)]
+    [InlineData(nameof(Suf2Packer.WriteExclusive), true)]
+    public void Invalid_encryption_is_rejected_before_merging_images_or_allocating_output(string api, bool adjacent)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        const int half = 4 * 1024 * 1024;
+        FirmwareRegion[] regions = adjacent
+            ? [new FirmwareRegion(0, new byte[half]), new FirmwareRegion(half, new byte[half])]
+            : [new FirmwareRegion(0, new byte[2 * half])];
+        var options = new Suf2PackOptions(regions, "test", 1, 2, key)
+        {
+            Encryption = Suf2EncryptionMode.Firmware
+        };
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Action pack = api switch
+        {
+            nameof(Suf2Packer.Pack) => () => Suf2Packer.Pack(options),
+            nameof(Suf2Packer.Build) => () => Suf2Packer.Build(options),
+            nameof(Suf2Packer.WriteTo) => () => Suf2Packer.WriteTo(Stream.Null, options),
+            nameof(Suf2Packer.WriteExclusive) => () => Suf2Packer.WriteExclusive(path, options),
+            _ => throw new ArgumentException("Unsupported test API.", nameof(api))
+        };
+        try
+        {
+            Assert.Throws<ArgumentException>(pack);
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Assert.Throws<ArgumentException>(pack);
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            output.WriteLine($"{api}, adjacent={adjacent}: {allocated:N0} allocated bytes.");
+            Assert.True(allocated < 64 * 1024, $"Rejected options allocated {allocated:N0} bytes.");
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
 
     [Theory]
     [InlineData("1.3.132.0.10")]
@@ -85,19 +133,46 @@ public sealed class Suf2PackerTests
         Assert.Equal(0x32465553u, BinaryPrimitives.ReadUInt32LittleEndian(package));
     }
 
-    [Fact]
-    public void WriteTo_rejects_encryption_without_key_material_before_writing()
+    [Theory]
+    [InlineData(Suf2EncryptionMode.Firmware, false, 1U)]
+    [InlineData(Suf2EncryptionMode.All, true, null)]
+    [InlineData(Suf2EncryptionMode.All, true, 0U)]
+    [InlineData(Suf2EncryptionMode.None, true, 1U)]
+    [InlineData(Suf2EncryptionMode.None, false, 1U)]
+    [InlineData((Suf2EncryptionMode)99, false, null)]
+    public void All_output_APIs_reject_invalid_encryption_before_writing(
+        Suf2EncryptionMode encryption, bool hasMasterKey, uint? masterKeyId)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var keyBytes = new byte[32];
+        keyBytes[0] = 1;
+        using var masterKey = new Suf2MasterKey(keyBytes);
         var options = new Suf2PackOptions(
             [new FirmwareRegion(0x1000, new byte[] { 1, 2, 3 })], "test", 1, 2, key)
         {
-            Encryption = Suf2EncryptionMode.Firmware
+            Encryption = encryption,
+            MasterKey = hasMasterKey ? masterKey : null,
+            MasterKeyId = masterKeyId
         };
         using var output = new MemoryStream();
+        output.WriteByte(0x5A);
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            Assert.Throws<ArgumentException>(() => Suf2Packer.Pack(options));
+            Assert.Throws<ArgumentException>(() => Suf2Packer.Build(options));
+            Assert.Throws<ArgumentException>(() => Suf2Packer.WriteTo(output, options));
+            Assert.Throws<ArgumentException>(() => Suf2Packer.WriteExclusive(path, options));
 
-        Assert.Throws<ArgumentException>(() => Suf2Packer.WriteTo(output, options));
-        Assert.Empty(output.ToArray());
+            Assert.True(output.CanWrite);
+            Assert.Equal(1, output.Position);
+            Assert.Equal(new byte[] { 0x5A }, output.ToArray());
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

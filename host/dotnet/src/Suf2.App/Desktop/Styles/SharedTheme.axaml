@@ -10,12 +10,14 @@
           <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
           <SolidColorBrush x:Key="CardBorderBrush" Color="#DFE5ED" />
           <SolidColorBrush x:Key="MutedBrush" Color="#526176" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#B42318" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
           <SolidColorBrush x:Key="PageBrush" Color="#141B25" />
           <SolidColorBrush x:Key="CardBrush" Color="#1C2633" />
           <SolidColorBrush x:Key="CardBorderBrush" Color="#344257" />
           <SolidColorBrush x:Key="MutedBrush" Color="#B0BED0" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#FFB4AB" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

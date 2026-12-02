@@ -173,14 +173,14 @@ internal static class IntelHexImageReader
 
                 var start = _offset;
                 while (_offset < _count && _buffer[_offset] is not ('\r' or '\n'))
-                    _skipLineFeed = _buffer[_offset++] == '\r';
+                    _offset++;
                 var length = _offset - start;
                 if (line.Length + length > MaxLineLength)
                     throw new ArgumentException("Intel HEX line is too long.");
                 line.Append(_buffer, start, length);
                 if (_offset < _count)
                 {
-                    _offset++;
+                    _skipLineFeed = _buffer[_offset++] == '\r';
                     return line.ToString();
                 }
             }

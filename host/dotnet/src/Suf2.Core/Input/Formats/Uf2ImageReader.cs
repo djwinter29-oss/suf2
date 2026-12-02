@@ -14,9 +14,9 @@ internal static class Uf2ImageReader
     internal static List<ImageSegment> Read(string path)
     {
         using var file = File.OpenRead(path);
-        if (file.Length > 2L * ImageBounds.MaxLoadedImageBytes)
-            throw new ArgumentException("UF2 input exceeds the 32 MiB limit.");
-        var data = new byte[(int)file.Length];
+        var length = file.Length;
+        ValidateLength(length);
+        var data = new byte[(int)length];
         file.ReadExactly(data);
         if (file.ReadByte() != -1)
             throw new ArgumentException("UF2 changed while reading.");
@@ -28,11 +28,11 @@ internal static class Uf2ImageReader
 
     internal static List<ImageSegment> Parse(byte[] data)
     {
-        if (data.Length is 0 || data.Length % Uf2Format.BlockSize != 0)
-            throw new ArgumentException("UF2 input must contain complete 512-byte blocks.");
+        ValidateLength(data.Length);
         var count = data.Length / Uf2Format.BlockSize;
         var seen = new bool[count];
         var blocks = new List<Block>(count);
+        var loaded = 0;
         for (var index = 0; index < count; index++)
         {
             var block = ReadBlock(data, index);
@@ -42,10 +42,21 @@ internal static class Uf2ImageReader
                 throw new ArgumentException($"UF2 block {index}: inconsistent block count or out-of-range block number.");
             if (seen[block.Number])
                 throw new ArgumentException($"UF2 block {index}: duplicate block number.");
+            loaded = checked(loaded + block.Size);
+            if (loaded > ImageBounds.MaxLoadedImageBytes)
+                throw new ArgumentException("Loaded image exceeds 16 MiB.");
             seen[block.Number] = true;
             blocks.Add(block);
         }
         return Merge(data, blocks);
+    }
+
+    private static void ValidateLength(long length)
+    {
+        if (length > 2L * ImageBounds.MaxLoadedImageBytes)
+            throw new ArgumentException("UF2 input exceeds the 32 MiB limit.");
+        if (length == 0 || length % Uf2Format.BlockSize != 0)
+            throw new ArgumentException("UF2 input must contain complete 512-byte blocks.");
     }
 
     private static Block ReadBlock(byte[] data, int index)
@@ -74,26 +85,48 @@ internal static class Uf2ImageReader
 
     private static List<ImageSegment> Merge(ReadOnlySpan<byte> data, List<Block> blocks)
     {
-        var sorted = blocks.OrderBy(block => block.Address).ThenBy(block => block.Offset).ToArray();
+        blocks.Sort((left, right) =>
+        {
+            var address = left.Address.CompareTo(right.Address);
+            return address != 0 ? address : left.Offset.CompareTo(right.Offset);
+        });
+        ValidateRegions(blocks);
         var segments = new List<ImageSegment>();
         var first = 0;
-        while (first < sorted.Length)
+        while (first < blocks.Count)
         {
             var next = first + 1;
-            var end = (ulong)sorted[first].Address + (uint)sorted[first].Size;
-            while (next < sorted.Length && sorted[next].Address == end)
-                end += (uint)sorted[next++].Size;
-            var content = new byte[(int)(end - sorted[first].Address)];
+            var end = (ulong)blocks[first].Address + (uint)blocks[first].Size;
+            while (next < blocks.Count && blocks[next].Address == end)
+                end += (uint)blocks[next++].Size;
+            var content = new byte[(int)(end - blocks[first].Address)];
             var contentOffset = 0;
             for (var index = first; index < next; index++)
             {
-                var block = sorted[index];
+                var block = blocks[index];
                 data.Slice(block.Offset, block.Size).CopyTo(content.AsSpan(contentOffset));
                 contentOffset += block.Size;
             }
-            segments.Add(new ImageSegment(sorted[first].Address, content));
+            segments.Add(new ImageSegment(blocks[first].Address, content));
             first = next;
         }
         return segments;
+    }
+
+    private static void ValidateRegions(List<Block> blocks)
+    {
+        ulong end = 0;
+        var regions = 0;
+        foreach (var block in blocks)
+        {
+            if (block.Address < end)
+                throw new ArgumentException("Overlapping loaded segments are not permitted.");
+            if (regions == 0 || block.Address > end)
+            {
+                if (++regions > ImageBounds.MaxRegions)
+                    throw new ArgumentException($"Image exceeds the .NET packer's {ImageBounds.MaxRegions:N0}-region limit.");
+            }
+            end = (ulong)block.Address + (uint)block.Size;
+        }
     }
 }

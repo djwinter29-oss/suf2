@@ -9,7 +9,7 @@
         Background="{DynamicResource PageBrush}">
   <Grid RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel MaxWidth="960" HorizontalAlignment="Stretch" Margin="28,20" Spacing="12">
+      <StackPanel x:Name="BuildForm" MaxWidth="960" HorizontalAlignment="Stretch" Margin="28,20" Spacing="12">
         <StackPanel Spacing="5" Margin="0,0,0,4">
           <TextBlock Text="Build a signed firmware package" FontSize="24" FontWeight="SemiBold" />
           <TextBlock Classes="hint"
@@ -79,6 +79,8 @@
                   </Grid>
                 </StackPanel>
               </Grid>
+              <TextBlock x:Name="SigningKeyError" Classes="hint" IsVisible="False"
+                         Foreground="{DynamicResource ErrorBrush}" />
               <TextBlock Classes="hint" Text="Choose the ID and matching PEM key provisioned on the receiver." />
             </StackPanel>
           </Border>
@@ -108,6 +110,8 @@
                       </Grid>
                     </StackPanel>
                   </Grid>
+                  <TextBlock x:Name="MasterKeyError" Classes="hint" IsVisible="False"
+                             Foreground="{DynamicResource ErrorBrush}" />
                   <TextBlock Classes="hint" Text="The key and its ID must match those provisioned on the receiver." />
                 </StackPanel>
               </Border>
@@ -121,10 +125,12 @@
 
     <Border Grid.Row="1" Background="{DynamicResource CardBrush}"
             BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="28,16">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20" MaxWidth="904">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="20" MaxWidth="904">
         <TextBlock x:Name="Status" Text="Ready to build. Review and save your package in the next window."
                    Classes="hint" VerticalAlignment="Center" />
-        <Button Grid.Column="1" x:Name="BuildButton" Classes="accent"
+        <Button Grid.Column="1" x:Name="RecheckKeysButton" Content="Recheck keys"
+                Click="RecheckKeys_Click" Padding="16,12" />
+        <Button Grid.Column="2" x:Name="BuildButton" Classes="accent"
                 Content="Build signed package" Padding="22,12"
                 FontWeight="SemiBold" Click="BuildPackage_Click" />
       </Grid>

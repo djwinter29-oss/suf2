@@ -27,6 +27,20 @@ from 1 to 10, defaulting to 1. Select the ID provisioned for that key on the
 receiver; choosing a file does not infer its ID. This desktop convenience does
 not restrict the CLI or public API's supported key IDs.
 
+The desktop validates key files after browsing or leaving a key-path field,
+and again before building. Invalid files are highlighted with an explanation
+and block building until corrected. Signing requires an unencrypted PKCS#8
+P-256 private-key PEM; encryption requires the current SUF2 AES-256 master-key
+PEM bundle. Encryption keys are ignored when encryption is disabled.
+Validation disposes imported keys immediately and does not cache key material.
+It checks the file and key format, not whether the receiver trusts the selected
+key ID. The packer independently loads and checks the files again when building.
+After repairing a key file in place, choose **Recheck keys** to reload the
+signing key and any active encryption key without changing their paths.
+Field errors stay beside the keys; the footer shows remaining key problems
+or the current operation's status. Explicit operation failures take precedence
+over the key-correction reminder without clearing individual key errors.
+
 Choose **Build signed package** to create the package in memory and open its
 details window. Review its signed metadata, encryption mode, image addresses
 and sizes, then choose **Save as...**. The builder does not ask for an output
@@ -34,8 +48,10 @@ path or write an output file before this step. Saving writes the exact built
 bytes without loading keys, rebuilding or signing again. Existing files are
 never overwritten; choose a different filename to retry. Closing the details
 window discards its in-memory package, but leaves any saved copies intact.
-The builder blocks closing during a build, and the details window blocks
-closing during a save so that completion and failure cleanup can finish.
+The builder blocks closing during a build or explicit key recheck. The details
+window blocks closing and starting another save throughout the file dialog
+and write, so completion and failure cleanup can finish. Cancelling the dialog
+leaves the package available for another save attempt.
 
 ## Project layout
 
@@ -66,7 +82,7 @@ tests/
 The app's assembly and executable remain named `suf2`; its internal namespaces
 use `Suf2.App` to distinguish application workflows from core packaging.
 Within `Desktop/`, `Suf2Application.axaml` owns lifecycle startup and includes
-`Styles/BuilderTheme.axaml`; `FirmwareBuilderWindow.axaml` defines the
+`Styles/SharedTheme.axaml`; `FirmwareBuilderWindow.axaml` defines the
 package-builder window, and `PackageDetailsWindow.axaml` owns package inspection
 and saving. Each window has a matching `.axaml.cs` code-behind file and uses
 Avalonia-generated named-control references rather than runtime string lookups.
@@ -88,8 +104,10 @@ dependencies, so the three test projects only declare their distinct references.
 
 `Suf2.Core` exposes an initial typed API for reading images, loading keys,
 packing to a caller-owned stream or returning package bytes, and writing to a
-new exclusive file. The stream API leaves stream ownership and flushing to its
-caller; `WriteExclusive` retains the CLI's no-overwrite behavior.
+new exclusive file. Invalid encryption options are rejected before merging
+image regions or allocating the buffered package output. The stream API leaves
+stream ownership and flushing to its caller; `WriteExclusive` retains the CLI's
+no-overwrite behavior.
 For build-first workflows, `Suf2Packer.Build(options)` returns a completed
 `Suf2Package`. Its `Data` view contains the signed package bytes, and its
 `WriteExclusive(path)` method saves them after the signing and master keys
@@ -104,6 +122,9 @@ directories that grant access to other accounts.
 Loaded image data is limited to 16 MiB. Intel HEX and ELF input containers
 are limited to 64 MiB each; ordinary UF2 input containers are limited to
 32 MiB. These are implementation limits, separate from the package wire format.
+UF2 conversion checks container length before reading its contents, and
+rejects excessive loaded bytes, overlaps and excessive region counts before
+allocating merged image buffers.
 
 ```csharp
 using Suf2;

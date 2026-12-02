@@ -4,11 +4,113 @@ using System.Buffers.Binary;
 using Suf2.Input.Formats;
 using Suf2.Input.Regions;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Suf2.Core.Tests.Input.Formats;
 
-public sealed class Uf2ImageReaderTests
+public sealed class Uf2ImageReaderTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(8 * 1024 * 1024 + 1)]
+    public void Invalid_container_lengths_are_rejected_without_reading_the_file(int length)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Write))
+                file.SetLength(length);
+            Assert.Throws<ArgumentException>(() => Uf2ImageReader.Read(path));
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var error = Assert.Throws<ArgumentException>(() => Uf2ImageReader.Read(path));
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Contains("complete 512", error.Message);
+            Assert.True(allocated < 64 * 1024, $"Invalid container allocated {allocated:N0} bytes.");
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Excess_loaded_bytes_are_rejected_before_copying_image_data()
+    {
+        var data = Blocks(40_000, index => ((uint)(index * 476), 476));
+        Uf2ImageReader.Parse(File(Block(0, [0, 0, 0, 0], 0, 1)));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var error = Assert.Throws<ArgumentException>(() => Uf2ImageReader.Parse(data));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        output.WriteLine($"Rejected 19,040,000 image bytes: {allocated:N0} allocated bytes.");
+        Assert.Contains("Loaded image exceeds 16 MiB", error.Message);
+        Assert.True(allocated < 2 * 1024 * 1024, $"Rejected image allocated {allocated:N0} bytes.");
+    }
+
+    [Fact]
+    public void The_loaded_byte_limit_is_inclusive()
+    {
+        const int length = ImageBounds.MaxLoadedImageBytes;
+        var data = Blocks((length + 475) / 476,
+            index => ((uint)(index * 476), Math.Min(476, length - index * 476)));
+
+        var segment = Assert.Single(Uf2ImageReader.Parse(data));
+
+        Assert.Equal(0UL, segment.Address);
+        Assert.Equal(length, segment.Data.Length);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Invalid_ranges_are_rejected_before_copying_a_large_valid_prefix(bool overlap)
+    {
+        const int prefixCount = 4096;
+        const int prefixLength = prefixCount * 476;
+        var count = prefixCount + (overlap ? 1 : ImageBounds.MaxRegions);
+        var data = Blocks(count, index => index < prefixCount
+            ? ((uint)(index * 476), 476)
+            : ((uint)(overlap ? prefixLength - 4 : prefixLength + 4 + (index - prefixCount) * 8), 4));
+        Uf2ImageReader.Parse(File(Block(0, [0, 0, 0, 0], 0, 1)));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var error = Assert.Throws<ArgumentException>(() => Uf2ImageReader.Parse(data));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Contains(overlap ? "Overlapping" : "region limit", error.Message);
+        Assert.True(allocated < 512 * 1024, $"Rejected ranges allocated {allocated:N0} bytes.");
+    }
+
+    [Fact]
+    public void Sorting_large_reversed_input_does_not_duplicate_block_storage()
+    {
+        const int count = 4096;
+        var data = new byte[count * 512];
+        for (var index = 0; index < count; index++)
+        {
+            var number = (uint)(count - index - 1);
+            var payload = new byte[4];
+            BinaryPrimitives.WriteUInt32LittleEndian(payload, number);
+            Block(number * 4, payload, number, count).CopyTo(data, index * 512);
+        }
+        Uf2ImageReader.Parse(File(Block(0, [0, 0, 0, 0], 0, 1)));
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var segments = Uf2ImageReader.Parse(data);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        output.WriteLine($"4,096 reversed UF2 blocks: {allocated:N0} allocated bytes.");
+        Assert.True(allocated < 256 * 1024, $"UF2 conversion allocated {allocated:N0} bytes.");
+        var segment = Assert.Single(segments);
+        Assert.Equal(0UL, segment.Address);
+        Assert.Equal(count * 4, segment.Data.Length);
+        for (var index = 0; index < count; index++)
+            Assert.Equal((uint)index, BinaryPrimitives.ReadUInt32LittleEndian(segment.Data.AsSpan(index * 4)));
+    }
+
     private static byte[] Block(uint address, byte[] payload, uint number, uint total,
         uint flags = 0x2000, uint family = 0xE48BFF56)
     {
@@ -22,6 +124,21 @@ public sealed class Uf2ImageReaderTests
     }
 
     private static byte[] File(params byte[][] blocks) => blocks.SelectMany(block => block).ToArray();
+
+    private static byte[] Blocks(int count, Func<int, (uint Address, int Size)> describe)
+    {
+        var data = new byte[count * 512];
+        var block = Block(0, new byte[476], 0, (uint)count);
+        for (var index = 0; index < count; index++)
+        {
+            var (address, size) = describe(index);
+            BinaryPrimitives.WriteUInt32LittleEndian(block.AsSpan(12), address);
+            BinaryPrimitives.WriteUInt32LittleEndian(block.AsSpan(16), (uint)size);
+            BinaryPrimitives.WriteUInt32LittleEndian(block.AsSpan(20), (uint)index);
+            block.CopyTo(data, index * 512);
+        }
+        return data;
+    }
 
     [Fact]
     public void Reads_addressed_blocks_regardless_of_file_order()
@@ -76,10 +193,9 @@ public sealed class Uf2ImageReaderTests
     }
 
     [Fact]
-    public void Overlapping_blocks_are_rejected_by_normalization()
+    public void Overlapping_blocks_are_rejected_by_the_reader()
     {
-        var segments = Uf2ImageReader.Parse(File(
-            Block(0, [1, 2, 3, 4, 5, 6, 7, 8], 0, 2), Block(4, [1, 2, 3, 4], 1, 2)));
-        Assert.Throws<ArgumentException>(() => ImageRegionNormalizer.Normalize(segments));
+        Assert.Throws<ArgumentException>(() => Uf2ImageReader.Parse(File(
+            Block(0, [1, 2, 3, 4, 5, 6, 7, 8], 0, 2), Block(4, [1, 2, 3, 4], 1, 2))));
     }
 }

@@ -11,11 +11,11 @@ internal static class PackageBuildService
             Array.AsReadOnly(image.Select(region => new PackageRegion(region.Address, region.Data.Length)).ToArray()),
             request.Encryption, request.MasterKeyId));
 
-    internal static PackageBuildResult BuildToFile(PackageBuildRequest request, string outputPath) =>
+    internal static PackageFileResult BuildToFile(PackageBuildRequest request, string outputPath) =>
         Build(request, (options, image) =>
         {
             Suf2Packer.WriteExclusive(outputPath, options);
-            return new PackageBuildResult(outputPath,
+            return new PackageFileResult(outputPath,
                 image.Sum(region => (long)region.Data.Length), image.Count, request.Encryption);
         });
 

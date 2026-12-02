@@ -3,6 +3,6 @@
              x:Class="Suf2.App.Desktop.Suf2Application">
   <Application.Styles>
     <FluentTheme />
-    <StyleInclude Source="avares://suf2/Desktop/Styles/BuilderTheme.axaml" />
+    <StyleInclude Source="avares://suf2/Desktop/Styles/SharedTheme.axaml" />
   </Application.Styles>
 </Application>

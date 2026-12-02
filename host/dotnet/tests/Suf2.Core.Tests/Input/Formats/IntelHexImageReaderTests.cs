@@ -4,11 +4,44 @@ using System.Buffers.Binary;
 using Suf2.Input.Formats;
 using Suf2.Input.Regions;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Suf2.Core.Tests.Input.Formats;
 
-public sealed class IntelHexImageReaderTests
+public sealed class IntelHexImageReaderTests(ITestOutputHelper output)
 {
+    [Fact]
+    public void CRLF_records_do_not_allocate_phantom_empty_lines()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var text = string.Concat(Enumerable.Range(0, 10_000)
+                .Select(index => HexRecord(0, (ushort)index, (byte)index))) + HexRecord(1, 0);
+            var lfPath = Path.Combine(directory.FullName, "lf.hex");
+            var crlfPath = Path.Combine(directory.FullName, "crlf.hex");
+            File.WriteAllText(lfPath, text);
+            File.WriteAllText(crlfPath, text.Replace("\n", "\r\n"));
+            IntelHexImageReader.Read(lfPath);
+            IntelHexImageReader.Read(crlfPath);
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            var lf = IntelHexImageReader.Read(lfPath);
+            var lfAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            before = GC.GetAllocatedBytesForCurrentThread();
+            var crlf = IntelHexImageReader.Read(crlfPath);
+            var crlfAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.Equal(Assert.Single(lf).Data, Assert.Single(crlf).Data);
+            output.WriteLine($"10,000 HEX records: LF {lfAllocated:N0}; CRLF {crlfAllocated:N0} allocated bytes.");
+            Assert.InRange(crlfAllocated - lfAllocated, -32_768L, 32_768L);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static string HexRecord(byte type, ushort address, params byte[] data)
     {
         var record = new byte[data.Length + 5];
