@@ -25,5 +25,7 @@ public sealed class OperationErrorsTests
         Assert.Equal(error.Message, OperationErrors.Message(error));
         Assert.True(OperationErrors.IsExpected(error));
         Assert.False(OperationErrors.IsExpected(new NullReferenceException()));
+        Assert.False(OperationErrors.IsExpected(new InvalidOperationException()));
+        Assert.False(OperationErrors.IsExpected(new ObjectDisposedException("key")));
     }
 }

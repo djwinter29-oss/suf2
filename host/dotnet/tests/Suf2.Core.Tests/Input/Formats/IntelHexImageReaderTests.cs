@@ -20,6 +20,67 @@ public sealed class IntelHexImageReaderTests
         return $":{Convert.ToHexString(record)}\n";
     }
 
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    public void Accepts_record_line_endings_without_changing_image_bytes(string newline)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, (HexRecord(0, 0x1000, 7, 8) + HexRecord(1, 0))
+                .Replace("\n", newline));
+
+            var segment = Assert.Single(IntelHexImageReader.Read(path));
+            Assert.Equal(0x1000UL, segment.Address);
+            Assert.Equal(new byte[] { 7, 8 }, segment.Data);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Handles_CRLF_split_across_the_line_reader_buffer()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var padding = string.Concat(Enumerable.Repeat(new string(' ', 1023) + "\n", 3))
+                + new string(' ', 1023) + "\r\n";
+            File.WriteAllText(path, padding + HexRecord(0, 0x1000, 7, 8) + HexRecord(1, 0));
+
+            var segment = Assert.Single(IntelHexImageReader.Read(path));
+            Assert.Equal(new byte[] { 7, 8 }, segment.Data);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r")]
+    [InlineData("\r\n")]
+    public void Rejects_oversized_lines_with_every_supported_line_ending(string newline)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, new string(' ', 2048) + newline + HexRecord(1, 0));
+
+            var error = Assert.Throws<ArgumentException>(() => IntelHexImageReader.Read(path));
+            Assert.Contains("line is too long", error.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void Coalesces_adjacent_records_before_applying_the_range_limit()
     {

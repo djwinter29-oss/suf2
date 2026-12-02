@@ -137,7 +137,9 @@ def verify(output: Path, version: str) -> None:
         if name == "ui/demo-key.js":
             fixture = (ROOT / "secret/signing-private.pem").read_text(encoding="utf-8").strip()
             master_fixture = (ROOT / "secret/master-key.pem").read_text(encoding="utf-8").strip()
-            expected_demo = ("// Intentionally public development fixture. Never use this key for a product.\n"
+            expected_demo = ("// SPDX-License-Identifier: BSD-3-Clause\n"
+                             "// Copyright (c) 2026 Ji Dong\n"
+                             "// Intentionally public development fixture. Never use this key for a product.\n"
                              f"export const DEMO_PRIVATE_KEY_PEM = `{fixture}\n`;\n"
                              f"export const DEMO_MASTER_KEY_PEM = `{master_fixture}\n`;\n")
             if text != expected_demo:

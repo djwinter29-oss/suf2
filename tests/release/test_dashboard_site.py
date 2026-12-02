@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Ji Dong
 import importlib.util
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,26 @@ SPEC.loader.exec_module(site)
 
 
 class DashboardStagingTests(unittest.TestCase):
+    def test_verify_rejects_altered_demo_fixtures_or_extra_code_even_when_matching_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            shutil.copytree(site.SOURCE, source)
+            demo = source / "ui/demo-key.js"
+            original = demo.read_text(encoding="utf-8")
+            changes = (
+                ("altered-fixture", original.replace("-----BEGIN PRIVATE KEY-----",
+                                                    "-----BEGIN EC PRIVATE KEY-----")),
+                ("extra-code", original + "export const unexpected = true;\n"),
+            )
+            for name, content in changes:
+                with self.subTest(name=name), patch.object(site, "SOURCE", source):
+                    demo.write_text(content, encoding="utf-8")
+                    output = root / name
+                    site.build(output, "1.2.3")
+                    with self.assertRaisesRegex(SystemExit, "only the published development"):
+                        site.verify(output, "1.2.3")
+
     def test_build_does_not_overwrite_a_file_created_after_directory_validation(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "site"

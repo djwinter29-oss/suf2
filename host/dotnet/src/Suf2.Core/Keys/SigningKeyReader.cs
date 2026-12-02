@@ -32,9 +32,9 @@ internal static class SigningKeyReader
             try
             {
                 key.ImportPkcs8PrivateKey(der.AsSpan(0, derLength), out var bytesRead);
-                if (bytesRead != derLength ||
-                    key.ExportParameters(false).Curve.Oid.Value != "1.2.840.10045.3.1.7")
+                if (bytesRead != derLength)
                     throw new ArgumentException("Key must use the named P-256 curve.");
+                ValidateCurve(key);
                 return key;
             }
             catch
@@ -49,5 +49,11 @@ internal static class SigningKeyReader
                 CryptographicOperations.ZeroMemory(der);
             Array.Clear(chars);
         }
+    }
+
+    internal static void ValidateCurve(ECDsa key)
+    {
+        if (key.ExportParameters(false).Curve.Oid.Value != "1.2.840.10045.3.1.7")
+            throw new ArgumentException("Key must use the named P-256 curve.");
     }
 }

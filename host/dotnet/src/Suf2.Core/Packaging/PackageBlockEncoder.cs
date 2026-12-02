@@ -14,7 +14,6 @@ internal sealed class PackageBlockEncoder : IDisposable
     private readonly PackRequest _request;
     private readonly uint _count;
     private readonly byte[] _salt = new byte[BlockLayout.SaltLength];
-    private readonly byte[]? _packageKey;
     private readonly AesGcm? _aes;
     private readonly BlockAad _aad;
     private readonly byte[] _block = new byte[Uf2Format.BlockSize];
@@ -24,15 +23,23 @@ internal sealed class PackageBlockEncoder : IDisposable
     {
         _request = request;
         _count = count;
+        if (request.MasterKey is not null)
+            RandomNumberGenerator.Fill(_salt);
+        _aad = new BlockAad(request.Family, count, _salt);
         if (request.MasterKey is { } masterKey)
         {
-            RandomNumberGenerator.Fill(_salt);
-            _packageKey = new byte[32];
-            HKDF.DeriveKey(HashAlgorithmName.SHA256, masterKey, _packageKey, _salt,
-                "SUF2-PACKAGE-AEAD-v1"u8);
-            _aes = new AesGcm(_packageKey, BlockLayout.TagLength);
+            Span<byte> packageKey = stackalloc byte[32];
+            try
+            {
+                HKDF.DeriveKey(HashAlgorithmName.SHA256, masterKey, packageKey, _salt,
+                    "SUF2-PACKAGE-AEAD-v1"u8);
+                _aes = new AesGcm(packageKey, BlockLayout.TagLength);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(packageKey);
+            }
         }
-        _aad = new BlockAad(request.Family, count, _salt);
     }
 
     // The returned buffer is reused by the next call.
@@ -70,12 +77,7 @@ internal sealed class PackageBlockEncoder : IDisposable
         return _block;
     }
 
-    public void Dispose()
-    {
-        _aes?.Dispose();
-        if (_packageKey is not null)
-            CryptographicOperations.ZeroMemory(_packageKey);
-    }
+    public void Dispose() => _aes?.Dispose();
 
     private static void Put(byte[] bytes, int offset, uint value) =>
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(offset, 4), value);

@@ -146,6 +146,7 @@ internal static class IntelHexImageReader
         private readonly char[] _buffer = new char[4096];
         private int _offset;
         private int _count;
+        private bool _skipLineFeed;
 
         internal string? ReadLine()
         {
@@ -160,9 +161,19 @@ internal static class IntelHexImageReader
                         return line.Length == 0 ? null : line.ToString();
                 }
 
+                if (_skipLineFeed)
+                {
+                    _skipLineFeed = false;
+                    if (_buffer[_offset] == '\n')
+                    {
+                        _offset++;
+                        continue;
+                    }
+                }
+
                 var start = _offset;
-                while (_offset < _count && _buffer[_offset] != '\n')
-                    _offset++;
+                while (_offset < _count && _buffer[_offset] is not ('\r' or '\n'))
+                    _skipLineFeed = _buffer[_offset++] == '\r';
                 var length = _offset - start;
                 if (line.Length + length > MaxLineLength)
                     throw new ArgumentException("Intel HEX line is too long.");

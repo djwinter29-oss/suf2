@@ -49,6 +49,9 @@ tests/
 
 The app's assembly and executable remain named `suf2`; its internal namespaces
 use `Suf2.App` to distinguish application workflows from core packaging.
+Within `Desktop/`, `Suf2Application.axaml` owns application-wide styles and
+lifecycle startup; `FirmwareBuilderWindow.axaml` defines the package-builder
+window. Each has a matching `.axaml.cs` code-behind file.
 The app uses only the core's public API. The core has no Avalonia dependency
 and grants internal access only to its own focused tests.
 `Suf2PackageMetadata` validates signed text fields and the signing-key ID at

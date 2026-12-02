@@ -36,7 +36,8 @@ internal static class ManifestBuilder
             var offset = ManifestLayout.HeaderLength + ManifestLayout.RegionEntryLength * index;
             Put(manifest, offset, checked((uint)region.Address));
             Put(manifest, offset + ManifestLayout.RegionLengthOffset, (uint)region.Data.Length);
-            SHA256.HashData(region.Data).CopyTo(manifest, offset + ManifestLayout.RegionHashOffset);
+            SHA256.HashData(region.Data,
+                manifest.AsSpan(offset + ManifestLayout.RegionHashOffset, SHA256.HashSizeInBytes));
         }
         var signed = new byte[manifest.Length - ManifestLayout.SignatureLength + 21];
         "SUF2-REGION-MANIFEST\0"u8.CopyTo(signed);

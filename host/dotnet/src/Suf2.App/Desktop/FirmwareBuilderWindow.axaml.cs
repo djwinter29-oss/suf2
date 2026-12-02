@@ -3,42 +3,42 @@
 using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Suf2.App.Building;
 using Suf2.App.Diagnostics;
 
 namespace Suf2.App.Desktop;
 
-internal sealed partial class MainWindow : Window
+internal sealed partial class FirmwareBuilderWindow : Window
 {
-    private readonly ComboBox _encryptionMode;
-    private readonly Border _masterKeyFields;
-    private readonly Button _buildButton;
-    private readonly TextBlock _status;
-    private readonly StackPanel _baseAddressFields;
+    private readonly Func<PackageBuildRequest, PackageBuildResult> _build;
+    private bool _isBuilding;
 
-    public MainWindow()
+    public FirmwareBuilderWindow() : this(PackageBuildService.Build)
     {
+    }
+
+    internal FirmwareBuilderWindow(Func<PackageBuildRequest, PackageBuildResult> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        _build = build;
         InitializeComponent();
         Title = $"SUF2 Firmware Builder {AppVersion.Display}";
-        _encryptionMode = this.FindControl<ComboBox>("EncryptionMode")
-            ?? throw new InvalidOperationException("The encryption selector is missing.");
-        _masterKeyFields = this.FindControl<Border>("MasterKeyFields")
-            ?? throw new InvalidOperationException("The master-key fields are missing.");
-        _buildButton = this.FindControl<Button>("BuildButton")
-            ?? throw new InvalidOperationException("The package button is missing.");
-        _status = this.FindControl<TextBlock>("Status")
-            ?? throw new InvalidOperationException("The status label is missing.");
-        _baseAddressFields = this.FindControl<StackPanel>("BaseAddressFields")
-            ?? throw new InvalidOperationException("The binary address fields are missing.");
-        FindTextBox("InputPath").TextChanged += (_, _) => UpdateImageFields();
-        _encryptionMode.SelectionChanged += EncryptionMode_SelectionChanged;
+        InputPath.TextChanged += (_, _) => UpdateImageFields();
+        EncryptionMode.SelectionChanged += EncryptionMode_SelectionChanged;
         UpdateImageFields();
         UpdateEncryptionFields();
     }
 
-    private void InitializeComponent() => AvaloniaXamlLoader.Load(this);
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_isBuilding)
+        {
+            e.Cancel = true;
+            SetStatus("A package is being built. Wait for it to finish before closing.");
+        }
+    }
 
     protected override void OnOpened(EventArgs e)
     {
@@ -54,23 +54,23 @@ internal sealed partial class MainWindow : Window
         UpdateEncryptionFields();
 
     private void UpdateEncryptionFields() =>
-        _masterKeyFields.IsVisible = _encryptionMode.SelectedIndex is 1 or 2;
+        MasterKeyFields.IsVisible = EncryptionMode.SelectedIndex is 1 or 2;
 
     private void UpdateImageFields() =>
-        _baseAddressFields.IsVisible = IsBinaryInput();
+        BaseAddressFields.IsVisible = IsBinaryInput();
 
     private bool IsBinaryInput() =>
-        string.Equals(Path.GetExtension(Text("InputPath")), ".bin", StringComparison.OrdinalIgnoreCase);
+        string.Equals(Path.GetExtension(Text(InputPath)), ".bin", StringComparison.OrdinalIgnoreCase);
 
     private async void BrowseInput_Click(object? sender, RoutedEventArgs e) =>
-        await BrowseOpenFileAsync("InputPath", "Firmware images",
+        await BrowseOpenFileAsync(InputPath, "Firmware images",
             ["*.bin", "*.hex", "*.elf", "*.uf2"]);
 
     private async void BrowseSigningKey_Click(object? sender, RoutedEventArgs e) =>
-        await BrowseOpenFileAsync("SigningKeyPath", "PEM signing keys", ["*.pem"]);
+        await BrowseOpenFileAsync(SigningKeyPath, "PEM signing keys", ["*.pem"]);
 
     private async void BrowseMasterKey_Click(object? sender, RoutedEventArgs e) =>
-        await BrowseOpenFileAsync("MasterKeyPath", "Master key files",
+        await BrowseOpenFileAsync(MasterKeyPath, "Master key files",
             ["*.pem", "*.key", "*.hex", "*.txt"]);
 
     private async void BrowseOutput_Click(object? sender, RoutedEventArgs e)
@@ -86,7 +86,7 @@ internal sealed partial class MainWindow : Window
                 ShowOverwritePrompt = false
             });
             if (file is not null)
-                FindTextBox("OutputPath").Text = GetLocalPath(file);
+                OutputPath.Text = GetLocalPath(file);
         }
         catch (Exception ex) when (IsPickerError(ex))
         {
@@ -94,7 +94,7 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private async Task BrowseOpenFileAsync(string controlName, string fileType, string[] patterns)
+    private async Task BrowseOpenFileAsync(TextBox target, string fileType, string[] patterns)
     {
         try
         {
@@ -108,7 +108,7 @@ internal sealed partial class MainWindow : Window
                 return;
 
             using var file = files[0];
-            FindTextBox(controlName).Text = GetLocalPath(file);
+            target.Text = GetLocalPath(file);
         }
         catch (Exception ex) when (IsPickerError(ex))
         {
@@ -116,14 +116,20 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private async void BuildPackage_Click(object? sender, RoutedEventArgs e)
+    private async void BuildPackage_Click(object? sender, RoutedEventArgs e) =>
+        await BuildPackageAsync();
+
+    internal async Task BuildPackageAsync()
     {
-        _buildButton.IsEnabled = false;
+        if (_isBuilding)
+            throw new InvalidOperationException("A package build is already running.");
+        _isBuilding = true;
+        BuildButton.IsEnabled = false;
         SetStatus("Building package...");
         try
         {
             var request = CreateBuildRequest();
-            var result = await Task.Run(() => PackageBuildService.Build(request));
+            var result = await Task.Run(() => _build(request));
             SetStatus($"{result.Summary}{Environment.NewLine}Output: {result.OutputPath}");
         }
         catch (Exception ex) when (OperationErrors.IsExpected(ex))
@@ -132,13 +138,14 @@ internal sealed partial class MainWindow : Window
         }
         finally
         {
-            _buildButton.IsEnabled = true;
+            _isBuilding = false;
+            BuildButton.IsEnabled = true;
         }
     }
 
     internal PackageBuildRequest CreateBuildRequest()
     {
-        var encryption = _encryptionMode.SelectedIndex switch
+        var encryption = EncryptionMode.SelectedIndex switch
         {
             0 => Suf2EncryptionMode.None,
             1 => Suf2EncryptionMode.Firmware,
@@ -148,34 +155,29 @@ internal sealed partial class MainWindow : Window
         var includeMasterKey = encryption != Suf2EncryptionMode.None;
         return PackageBuildRequest.Parse(new PackageBuildFields
         {
-            InputPath = Text("InputPath"),
-            OutputPath = Text("OutputPath"),
-            SigningKeyPath = Text("SigningKeyPath"),
-            ProductName = Text("ProductName"),
-            SigningKeyId = Text("SigningKeyId"),
-            FamilyId = Text("FamilyId"),
-            BaseAddress = IsBinaryInput() ? Text("BaseAddress") : null,
-            SecurityVersion = Text("SecurityVersion"),
+            InputPath = Text(InputPath),
+            OutputPath = Text(OutputPath),
+            SigningKeyPath = Text(SigningKeyPath),
+            ProductName = Text(ProductName),
+            SigningKeyId = Text(SigningKeyId),
+            FamilyId = Text(FamilyId),
+            BaseAddress = IsBinaryInput() ? Text(BaseAddress) : null,
+            SecurityVersion = Text(SecurityVersion),
             Timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-            Creator = Text("Creator"),
+            Creator = Text(Creator),
             Encryption = encryption,
-            MasterKeyPath = includeMasterKey ? OptionalText("MasterKeyPath") : null,
-            MasterKeyId = includeMasterKey ? OptionalText("MasterKeyId") : null
+            MasterKeyPath = includeMasterKey ? OptionalText(MasterKeyPath) : null,
+            MasterKeyId = includeMasterKey ? OptionalText(MasterKeyId) : null
         });
     }
 
-    private string Text(string name) =>
-        FindTextBox(name).Text ?? "";
+    private static string Text(TextBox field) => field.Text ?? "";
 
-    private string? OptionalText(string name)
+    private static string? OptionalText(TextBox field)
     {
-        var value = Text(name);
+        var value = Text(field);
         return value.Length == 0 ? null : value;
     }
-
-    private TextBox FindTextBox(string name) =>
-        this.FindControl<TextBox>(name)
-        ?? throw new InvalidOperationException($"The {name} field is missing.");
 
     private static string GetLocalPath(IStorageItem item) =>
         item.TryGetLocalPath()
@@ -185,5 +187,5 @@ internal sealed partial class MainWindow : Window
         exception is IOException or UnauthorizedAccessException or InvalidOperationException
             or NotSupportedException or System.Runtime.InteropServices.COMException;
 
-    private void SetStatus(string message) => _status.Text = message;
+    private void SetStatus(string message) => Status.Text = message;
 }

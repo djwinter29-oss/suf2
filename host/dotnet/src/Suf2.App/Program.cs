@@ -37,7 +37,7 @@ internal static class Program
         var launch = LaunchMode.Resolve(args);
         if (launch.Mode == AppMode.Desktop)
         {
-            return AppBuilder.Configure<DesktopApplication>()
+            return AppBuilder.Configure<Suf2Application>()
                 .UsePlatformDetect()
                 .StartWithClassicDesktopLifetime(args);
         }

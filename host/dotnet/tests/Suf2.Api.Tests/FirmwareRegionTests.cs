@@ -28,4 +28,18 @@ public sealed class FirmwareRegionTests
         Assert.Throws<ArgumentException>(() =>
             new FirmwareRegion(uint.MaxValue, new byte[] { 1, 2 }));
     }
+
+    [Fact]
+    public void Invalid_region_is_rejected_without_copying_its_large_input()
+    {
+        var source = new byte[8 * 1024 * 1024];
+        Action create = () => _ = new FirmwareRegion(uint.MaxValue, source);
+        Assert.Throws<ArgumentException>(create);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Throws<ArgumentException>(create);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, 0, 64 * 1024);
+    }
 }

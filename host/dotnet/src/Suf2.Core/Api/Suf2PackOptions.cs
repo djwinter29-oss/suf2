@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
 using Suf2.Input.Regions;
+using Suf2.Keys;
 using Suf2.Packaging;
 
 namespace Suf2;
@@ -9,6 +10,23 @@ namespace Suf2;
 /// <summary>Metadata, signing credentials, image regions, and optional encryption settings.</summary>
 public sealed class Suf2PackOptions
 {
+    private readonly Suf2PackageMetadata? _metadata;
+
+    /// <summary>Creates package options using already validated signed metadata.</summary>
+    /// <param name="regions">Firmware ranges with physical execution addresses.</param>
+    /// <param name="metadata">Validated metadata covered by the manifest signature.</param>
+    /// <param name="signingKey">P-256 signing key. The caller retains ownership.</param>
+    public Suf2PackOptions(IReadOnlyList<FirmwareRegion> regions, Suf2PackageMetadata metadata,
+        ECDsa signingKey)
+        : this(regions, (metadata ?? throw new ArgumentNullException(nameof(metadata))).ProductName,
+            metadata.SigningKeyId, metadata.FamilyId, signingKey)
+    {
+        _metadata = metadata;
+        SecurityVersion = metadata.SecurityVersion;
+        Timestamp = metadata.Timestamp;
+        Creator = metadata.Creator;
+    }
+
     /// <summary>Creates package options for the supplied firmware regions and signing key.</summary>
     /// <param name="regions">Firmware ranges with physical execution addresses.</param>
     /// <param name="productName">Printable ASCII product label of at most 12 characters.</param>
@@ -66,14 +84,19 @@ public sealed class Suf2PackOptions
 
     internal PackRequest CreateRequest()
     {
+        SigningKeyReader.ValidateCurve(SigningKey);
         var segments = new List<ImageSegment>(Regions.Count);
         foreach (var region in Regions)
         {
             ArgumentNullException.ThrowIfNull(region);
             segments.Add(new ImageSegment(region.Address, region.Buffer));
         }
-        var metadata = new Suf2PackageMetadata(ProductName, Creator, SigningKeyId, Timestamp,
-            SecurityVersion, FamilyId);
+        var metadata = _metadata is { } supplied &&
+            supplied.Creator == Creator && supplied.Timestamp == Timestamp &&
+            supplied.SecurityVersion == SecurityVersion
+            ? supplied
+            : new Suf2PackageMetadata(ProductName, Creator, SigningKeyId, Timestamp,
+                SecurityVersion, FamilyId);
         return new PackRequest(ImageRegionNormalizer.Normalize(segments), metadata, SigningKey,
             Encryption, MasterKeyId, MasterKey?.Buffer);
     }

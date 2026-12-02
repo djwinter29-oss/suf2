@@ -14,17 +14,16 @@ public sealed class FirmwareRegion
     /// <param name="data">Nonempty firmware bytes contained within the 32-bit address space.</param>
     /// <exception cref="ArgumentException">The data is empty or extends beyond the 32-bit address space.</exception>
     public FirmwareRegion(uint address, ReadOnlySpan<byte> data)
-        : this(address, data.ToArray())
     {
+        Validate(address, data.Length);
+        Address = address;
+        _data = data.ToArray();
     }
 
     private FirmwareRegion(uint address, byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
-        if (data.Length == 0)
-            throw new ArgumentException("Firmware region data must not be empty.", nameof(data));
-        if ((ulong)data.Length > ImageBounds.AddressLimit - address)
-            throw new ArgumentException("Firmware region extends beyond the 32-bit address space.", nameof(data));
+        Validate(address, data.Length);
         Address = address;
         _data = data;
     }
@@ -42,4 +41,12 @@ public sealed class FirmwareRegion
 
     internal static FirmwareRegion FromOwned(ImageSegment segment) =>
         new(checked((uint)segment.Address), segment.Data);
+
+    private static void Validate(uint address, int length)
+    {
+        if (length == 0)
+            throw new ArgumentException("Firmware region data must not be empty.", "data");
+        if ((ulong)length > ImageBounds.AddressLimit - address)
+            throw new ArgumentException("Firmware region extends beyond the 32-bit address space.", "data");
+    }
 }

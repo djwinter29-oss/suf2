@@ -6,14 +6,14 @@ using Avalonia.Markup.Xaml;
 
 namespace Suf2.App.Desktop;
 
-internal sealed partial class DesktopApplication : Application
+internal sealed partial class Suf2Application : Application
 {
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+            desktop.MainWindow = new FirmwareBuilderWindow();
 
         base.OnFrameworkInitializationCompleted();
     }

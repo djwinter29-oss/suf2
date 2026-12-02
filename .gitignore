@@ -61,6 +61,7 @@ __pycache__/
 node_modules/
 host/dotnet/**/bin/
 host/dotnet/**/obj/
+host/dotnet/**/.checks/
 host/python/build/
 tools/keys/local/
 host/shared/local/

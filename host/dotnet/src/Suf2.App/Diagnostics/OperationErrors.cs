@@ -8,8 +8,7 @@ internal static class OperationErrors
 {
     internal static bool IsExpected(Exception error) =>
         error is ArgumentException or FormatException or OverflowException
-            or IOException or UnauthorizedAccessException or CryptographicException
-            or InvalidOperationException;
+            or IOException or UnauthorizedAccessException or CryptographicException;
 
     // Crypto provider exceptions may include details of imported key material.
     internal static string Message(Exception error) => error is CryptographicException

@@ -13,13 +13,8 @@ internal static class PackageBuildService
         using var signingKey = Suf2KeyReader.LoadSigningKey(request.SigningKeyPath);
         using var masterKey = request.MasterKeyPath is { } path
             ? Suf2KeyReader.LoadMasterKey(path) : null;
-        var metadata = request.Metadata;
-        var options = new Suf2PackOptions(image, metadata.ProductName, metadata.SigningKeyId,
-            metadata.FamilyId, signingKey)
+        var options = new Suf2PackOptions(image, request.Metadata, signingKey)
         {
-            SecurityVersion = metadata.SecurityVersion,
-            Timestamp = metadata.Timestamp,
-            Creator = metadata.Creator,
             Encryption = request.Encryption,
             MasterKey = masterKey,
             MasterKeyId = request.MasterKeyId
