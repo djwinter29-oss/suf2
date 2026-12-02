@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>suf2</AssemblyName>
     <!-- MinVer derives the version from vMAJOR.MINOR.PATCH Git tags; releases set MinVerVersionOverride. -->
     <MinVerTagPrefix>v</MinVerTagPrefix>

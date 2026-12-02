@@ -14,9 +14,7 @@ public sealed class ManifestBuilderTests
     {
         var regions = ImageRegionNormalizer.Normalize([new ImageSegment(0, [1, 2, 3])]);
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var options = PackageTestOptions.Parse();
-        var metadata = new ManifestMetadata(options.Product, options.Creator, options.KeyId,
-            options.Timestamp, options.SecurityVersion, options.Family);
+        var metadata = new ManifestMetadata("", "", uint.MaxValue, 0, 0, 0);
         var manifest = ManifestBuilder.Build(regions, metadata, key);
         Assert.Equal(120 + 40, manifest.Length);
         var signature = manifest.AsSpan(manifest.Length - 64);
