@@ -6,7 +6,7 @@ Choose how to package firmware:
 - **Command line:** pass CLI arguments, or use `--cli` as an explicit prefix.
 
 The desktop app uses the Direct Dashboard package builder. The separate .NET
-CLI and desktop app both create signed packages for the current SUF2 draft
+CLI and desktop app both create signed packages for the current SUF2
 profile, with support for sparse regions and optional transit encryption.
 Neither sets device policy or provisions product keys.
 

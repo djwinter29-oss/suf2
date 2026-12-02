@@ -5,7 +5,7 @@ optional encryption. It processes firmware and keys in your browser and does
 not upload them. It loads no third-party scripts, sets no cookies, and uses no
 service workers or browser storage.
 
-The dashboard creates packages for the current draft profile, but that does
+The dashboard creates packages for the current SUF2 profile, but that does
 not establish full conformance or hardware validation. It is a prototype, not
 a production release tool. See
 [implementation status](../../docs/project/implementation-status.md) for

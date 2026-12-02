@@ -1,7 +1,7 @@
 # Working on SUF2
 
-SUF2 is a draft authenticated UF2 profile with prototype host packers and
-firmware. Do not describe it as production-ready, security-reviewed, or
+SUF2 is an authenticated UF2 profile with a stable format and prototype host
+packers and firmware. Do not describe it as production-ready, security-reviewed, or
 hardware-validated without evidence.
 
 ## Start with the relevant design
@@ -29,7 +29,7 @@ document ownership.
 Do not duplicate wire-format details in other documents.
 
 Keep READMEs, rationale and integration guides free of copied wire tables,
-numeric draft-format summaries and exhaustive lists of fields not yet
+numeric format summaries and exhaustive lists of fields not yet
 implemented. Link to the owning section instead. These documents may explain
 security meaning, trade-offs and actual tool/board behavior; clearly label
 implementation-specific or historical values.
@@ -97,7 +97,7 @@ outputs belong in ignored `build/`.
   or boot bypasses. Use established cryptographic libraries, not custom crypto.
 - Use the [specification's cryptographic construction](../docs/spec/suf2-specification.md#7-cryptographic-construction)
   and [implementation status](../docs/project/implementation-status.md)
-  rather than copying a draft algorithm or capability summary here.
+  rather than copying an algorithm or capability summary here.
   Do not claim encrypted conformance without evidence. For the older direct-key,
   random-nonce prototype, a per-process/local counter does not replace its
   required shared AES-key lifetime invocation budget.

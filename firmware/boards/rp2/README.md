@@ -3,7 +3,7 @@
 Build an authenticated-update bootloader, install it through the chip's ROM
 BOOTSEL drive, then drag a signed blink application onto **SUF2BOOT**.
 
-This is a development demo of the draft SUF2 profile, not a production-ready
+This is a development demo of the SUF2 profile, not a production-ready
 secure-boot solution. RP2040 has no hardware secure boot; this RP2350 demo
 does not enable hardware secure boot or provision OTP. Protecting the loader
 and its trusted keys is a separate platform responsibility. See the

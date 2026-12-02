@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-"""Host-side tooling for the draft SUF2 format."""
+"""Host-side tooling for the SUF2 format."""
 
 from importlib import metadata as _metadata
 

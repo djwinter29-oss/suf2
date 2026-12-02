@@ -1,6 +1,6 @@
 # Why SUF2?
 
-UF2 makes firmware easy to copy onto many microcontrollers, often by dragging a file onto a device that appears as a USB drive. SUF2 lets a project keep that familiar update flow while checking that updates are signed by a trusted key and meet each device's local policy. SUF2 is a draft UF2-derived format for projects that want this approach.
+UF2 makes firmware easy to copy onto many microcontrollers, often by dragging a file onto a device that appears as a USB drive. SUF2 lets a project keep that familiar update flow while checking that updates are signed by a trusted key and meet each device's local policy. SUF2 is a UF2-derived format for projects that want this approach.
 
 ## When SUF2 may fit
 

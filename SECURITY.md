@@ -1,7 +1,7 @@
 # Security
 
-SUF2 is a draft authenticated UF2 profile with prototype host tools and
-firmware. It has not had an independent security review, and the demo
+SUF2 is an authenticated UF2 profile with a stable format and prototype host
+tools and firmware. It has not had an independent security review, and the demo
 bootloaders are not product-qualified. See the
 [implementation status](docs/project/implementation-status.md) for current
 support and evidence.

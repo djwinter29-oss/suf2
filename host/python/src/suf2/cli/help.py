@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
 HELP = """\
-SUF2 packer (current draft profile)
+SUF2 packer (current profile)
 Usage:
   suf2 [--cli] pack --input firmware.{bin,hex,elf,uf2} --output firmware.suf2
     --key signing-private.pem --product <name> --key-id <nonzero u32>

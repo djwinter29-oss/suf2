@@ -1,7 +1,7 @@
 # Agent guidance
 
-SUF2 is a draft authenticated UF2 profile with prototype host tools and
-firmware. Do not describe it as production-ready, independently security
+SUF2 is an authenticated UF2 profile with a stable format and prototype host
+tools and firmware. Do not describe it as production-ready, independently security
 reviewed or hardware-validated without evidence.
 
 Before making a change:

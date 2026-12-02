@@ -98,6 +98,20 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(main(args), 0)
             self.assertIn("Usage:", out.getvalue())
 
+    def test_optional_cli_flag_precedes_pack_and_keygen(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "image.bin").write_bytes(b"firmware")
+            (root / "key.pem").write_bytes(signing_pem())
+            args = ["--cli", "pack", "--input", str(root / "image.bin"),
+                    "--output", str(root / "out.suf2"), "--key", str(root / "key.pem"),
+                    "--product", "test", "--key-id", "1", "--family", "7", "--base", "0x1000"]
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(args), 0)
+                self.assertEqual(main(["--cli", "keygen", "--output", str(root / "keys")]), 0)
+            self.assertTrue((root / "out.suf2").is_file())
+            self.assertTrue((root / "keys" / "master-key.pem").is_file())
+
     def test_io_errors_report_safe_operation_and_reason(self):
         with tempfile.TemporaryDirectory() as folder:
             missing_input = Path(folder) / "missing firmware.bin"
@@ -121,7 +135,7 @@ class RunnerTests(unittest.TestCase):
 
         helped = run("--help")
         self.assertEqual(helped.returncode, 0)
-        self.assertTrue(helped.stdout.startswith("SUF2 packer (current draft profile)"))
+        self.assertTrue(helped.stdout.startswith("SUF2 packer (current profile)"))
         self.assertTrue(helped.stdout.endswith("\n"))
         self.assertFalse(helped.stdout.endswith("\n\n"))
         for args in ([], ["-h"], ["pack", "--help"], ["pack", "-h"], ["--cli"],

@@ -3,7 +3,7 @@ namespace Suf2.Cli;
 internal static class HelpText
 {
     internal const string Text = """
-        SUF2 packer (current draft profile)
+        SUF2 packer (current profile)
         Usage:
           suf2 [--cli] pack --input firmware.{bin,hex,elf,uf2} --output firmware.suf2
             --key signing-private.pem --product <name> --key-id <nonzero u32>
