@@ -85,11 +85,16 @@ PYTHONPATH=host/python/src python -m suf2 --help
 
 The source package is organized by role under `src/suf2/`:
 
-- `cli/`: argument parsing (`arguments.py`) and command orchestration (`runner.py`).
-- `input/`: BIN, Intel HEX, ELF and UF2 readers, plus image normalization and fill (`image.py`).
-- `output/`: manifest signing (`manifest.py`), SUF2 block encoding (`blocks.py`) and
-  the `pack()` entry point (`packer.py`).
-- `keys/`: test-key generation (`generation.py`) and master-key bundle parsing (`master_key.py`).
+- `cli/`: argument parsing (`arguments.py`), help text (`help.py`) and command orchestration (`runner.py`).
+- `input/`: BIN, Intel HEX, ELF and UF2 readers, region normalization and fill
+  (`regions.py`), and file loading with size limits (`loader.py`).
+- `output/`: manifest signing (`manifest.py`), SUF2 block encoding (`encoder.py`) and
+  the `pack()` entry point (`__init__.py`). `publish.py` writes the package to a temporary
+  file in the output directory and links it into place, so an interrupted run never
+  leaves a partial package and an existing file is never replaced.
+- `keys/`: test-key generation (`generation.py`), master-key bundle parsing (`master_key.py`)
+  and bounded key-file reading (`files.py`).
+- `validation.py`: field validators and bounds shared by the CLI, manifest and encoder.
 - `limits.py`: implementation limits shared by input and output.
 
 `input/` does not depend on `output/`. Tests live under `tests/` in

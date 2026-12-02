@@ -1,41 +1,51 @@
 from io import StringIO
 
-from ..limits import MAX_HEX_SEGMENTS, MAX_REGIONS
+from suf2.limits import MAX_HEX_SEGMENTS, MAX_REGIONS
+
+
+class _Ranges:
+    """Address-ordered data ranges, compacted when the temporary limit is reached."""
+
+    def __init__(self) -> None:
+        self.items: list[tuple[int, bytearray]] = []
+
+    def add(self, address: int, payload: bytes) -> None:
+        if not payload:
+            return
+        if self.items and address == self.items[-1][0] + len(self.items[-1][1]):
+            self.items[-1][1].extend(payload)
+            return
+        if len(self.items) >= MAX_HEX_SEGMENTS:
+            self.compact()
+            if len(self.items) > MAX_REGIONS:
+                raise ValueError(
+                    f"Intel HEX exceeds the Python limit of {MAX_REGIONS:,} separate data ranges"
+                )
+        self.items.append((address, bytearray(payload)))
+
+    def compact(self) -> None:
+        self.items.sort(key=lambda item: item[0])
+        compacted: list[tuple[int, bytearray]] = []
+        for address, payload in self.items:
+            if compacted and address == compacted[-1][0] + len(compacted[-1][1]):
+                compacted[-1][1].extend(payload)
+            else:
+                compacted.append((address, payload))
+        self.items = compacted
 
 
 def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
-    segments = []
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError:
+        raise ValueError("Intel HEX input must be ASCII text") from None
+    ranges = _Ranges()
     offset = 0
     segmented = False
     ended = False
     start_types = set()
 
-    def compact_segments() -> None:
-        nonlocal segments
-        segments.sort(key=lambda segment: segment[0])
-        compacted = []
-        for address, payload in segments:
-            if compacted and address == compacted[-1][0] + len(compacted[-1][1]):
-                compacted[-1][1].extend(payload)
-            else:
-                compacted.append((address, payload))
-        segments = compacted
-
-    def append_segment(address: int, payload: bytes) -> None:
-        if not payload:
-            return
-        if segments and address == segments[-1][0] + len(segments[-1][1]):
-            segments[-1][1].extend(payload)
-            return
-        if len(segments) >= MAX_HEX_SEGMENTS:
-            compact_segments()
-            if len(segments) > MAX_REGIONS:
-                raise ValueError(
-                    f"Intel HEX exceeds the Python limit of {MAX_REGIONS:,} separate data ranges"
-                )
-        segments.append((address, bytearray(payload)))
-
-    for line in StringIO(data.decode("ascii"), newline=None):
+    for line in StringIO(text, newline=None):
         line = line.rstrip("\n")
         if not line.strip():
             continue
@@ -55,9 +65,9 @@ def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
             if offset + address + leading > 0x100000000:
                 raise ValueError("Intel HEX data overflows the 32-bit address range")
             if leading:
-                append_segment(offset + address, payload[:leading])
+                ranges.add(offset + address, payload[:leading])
             if leading < count:
-                append_segment(offset, payload[leading:])
+                ranges.add(offset, payload[leading:])
         elif kind == 1:
             if count != 0 or address != 0:
                 raise ValueError("Invalid Intel HEX end-of-file record")
@@ -77,5 +87,5 @@ def intel_hex(data: bytes) -> list[tuple[int, bytes]]:
             raise ValueError("Unsupported Intel HEX record type")
     if not ended:
         raise ValueError("Intel HEX end-of-file record is missing")
-    compact_segments()
-    return [(address, bytes(payload)) for address, payload in segments]
+    ranges.compact()
+    return [(address, bytes(payload)) for address, payload in ranges.items]

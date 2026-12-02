@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-from suf2.output.blocks import _encode_suf2
+from suf2.output.encoder import encode_package
 
 
 def manifest_fixture(region_count=1):
@@ -24,7 +24,7 @@ class EncoderTests(unittest.TestCase):
         for encrypt, master_key, master_key_id in invalid:
             with self.subTest(encrypt=encrypt, master_key_id=master_key_id), \
                     self.assertRaises(ValueError):
-                _encode_suf2(
+                encode_package(
                     manifest_fixture(), [(0x1000, b"firmware")], family=1,
                     encrypt=encrypt, master_key=master_key, master_key_id=master_key_id,
                 )
@@ -45,7 +45,7 @@ class EncoderTests(unittest.TestCase):
         for manifest, regions in invalid:
             with self.subTest(manifest_length=len(manifest), regions=len(regions)), \
                 self.assertRaises(ValueError):
-                _encode_suf2(manifest, regions, **options)
+                encode_package(manifest, regions, **options)
 
 
 if __name__ == "__main__":

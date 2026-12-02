@@ -2,7 +2,6 @@ import base64
 import os
 from pathlib import Path
 import secrets
-import sys
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -44,11 +43,14 @@ def generate_keys(output: Path, kind: str = "all") -> None:
             created.append(path)
             with os.fdopen(descriptor, "wb") as stream:
                 stream.write(value)
-    except OSError:
+    except OSError as error:
+        failures = []
         for path in created:
             try:
                 path.unlink(missing_ok=True)
             except OSError as cleanup_error:
-                print(f"Error: Cannot remove incomplete key '{path}': {cleanup_error}",
-                      file=sys.stderr)
+                failures.append(f"cannot remove incomplete key '{path}': {cleanup_error}")
+        if failures:
+            reason = error.strerror or type(error).__name__
+            raise OSError(error.errno, "; ".join([reason, *failures])) from error
         raise

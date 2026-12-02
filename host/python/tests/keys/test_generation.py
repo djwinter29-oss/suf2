@@ -32,13 +32,11 @@ class KeyGeneratorTests(unittest.TestCase):
                 self.assertEqual({path.name for path in root.iterdir()},
                                  {"signing-private.pem"} if cleanup_fails else set())
                 if cleanup_fails:
-                    self.assertIn("Cannot remove incomplete key", error.getvalue())
+                    self.assertIn("cannot remove incomplete key", error.getvalue())
                     self.assertIn("cleanup denied", error.getvalue())
                 else:
                     with redirect_stdout(io.StringIO()):
                         self.assertEqual(main(["keygen", "--output", str(root)]), 0)
-
-
 
 if __name__ == "__main__":
     unittest.main()

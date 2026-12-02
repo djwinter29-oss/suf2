@@ -1,3 +1,3 @@
-from .cli import main
+from suf2.cli import main
 
 raise SystemExit(main())

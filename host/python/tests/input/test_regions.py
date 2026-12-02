@@ -1,8 +1,8 @@
 import unittest
 
-from suf2.input.image import assemble, normalize
+from suf2.input.regions import assemble, normalize
 
-class ImageTests(unittest.TestCase):
+class RegionTests(unittest.TestCase):
     def test_sparse_is_preserved_and_filling_requires_explicit_range_and_byte(self):
         segments = [(0x1000, b"ab"), (0x1004, b"c")]
         self.assertEqual(assemble(segments, 0x1000), segments)

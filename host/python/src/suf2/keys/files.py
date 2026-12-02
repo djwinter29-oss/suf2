@@ -1,0 +1,12 @@
+from pathlib import Path
+
+from suf2.limits import MAX_PEM_SIZE
+
+
+def read_pem(path: Path, too_large: str) -> bytes:
+    """Read a small key file, raising ``ValueError(too_large)`` past the PEM size limit."""
+    with path.open("rb") as source:
+        data = source.read(MAX_PEM_SIZE + 1)
+    if len(data) > MAX_PEM_SIZE:
+        raise ValueError(too_large)
+    return data

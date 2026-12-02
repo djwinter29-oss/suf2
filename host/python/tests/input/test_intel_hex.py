@@ -1,6 +1,6 @@
 import unittest
 
-from suf2.input.image import assemble
+from suf2.input.regions import assemble
 from suf2.input.intel_hex import intel_hex
 from support import record
 

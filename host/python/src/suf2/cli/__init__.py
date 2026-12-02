@@ -1,5 +1,5 @@
 """Command-line interface: argument parsing and command orchestration."""
 
-from .runner import main
+from suf2.cli.runner import main
 
 __all__ = ["main"]

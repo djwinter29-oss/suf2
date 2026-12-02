@@ -9,7 +9,7 @@ def uf2(data: bytes) -> list[tuple[int, bytes]]:
         raise ValueError("UF2 input must contain complete 512-byte blocks")
     count = len(data) // BLOCK_SIZE
     seen = bytearray(count)
-    segments = []
+    entries = []
     first = None
     for index in range(count):
         offset = index * BLOCK_SIZE
@@ -39,5 +39,31 @@ def uf2(data: bytes) -> list[tuple[int, bytes]]:
                              "length/address and no address overflow")
         if any(data[offset + 32 + size:offset + 508]):
             raise ValueError(f"{label}: nonzero content padding")
-        segments.append((address, data[offset + 32:offset + 32 + size]))
+        entries.append(address << 35 | (offset + 32) << 9 | size)
+    return _merge(data, entries)
+
+
+def _merge(data: bytes, entries: list[int]) -> list[tuple[int, bytes]]:
+    """Join address-adjacent payloads with one copy per run; overlaps stay separate.
+
+    Entries pack address, file offset (< 64 MiB) and size (<= 476) into one int.
+    """
+    view = memoryview(data)
+    segments = []
+    entries.sort()
+    start = end = entries[0] >> 35
+    chunks, parts = [], []
+    for entry in entries:
+        address, offset, size = entry >> 35, entry >> 9 & 0x3FFFFFF, entry & 0x1FF
+        if address != end:
+            chunks.append(b"".join(parts))
+            segments.append((start, b"".join(chunks)))
+            start, chunks, parts = address, [], []
+        parts.append(view[offset:offset + size])
+        if len(parts) == 1024:
+            chunks.append(b"".join(parts))
+            parts = []
+        end = address + size
+    chunks.append(b"".join(parts))
+    segments.append((start, b"".join(chunks)))
     return segments

@@ -1,48 +1,25 @@
 from dataclasses import dataclass
+from string import digits as DECIMAL_DIGITS, hexdigits as HEX_DIGITS
 
-from ..output.manifest import text_field
+from suf2.validation import (
+    CREATOR_LENGTH, ENCRYPTION_MODES, PRODUCT_LENGTH, UINT32_MAX, UINT64_MAX, text_field,
+)
 
 ADDRESS_LIMIT = 1 << 32
-HEX_DIGITS = "0123456789abcdefABCDEF"
-
-HELP = """\
-SUF2 packer (current draft profile)
-Usage:
-  suf2 [--cli] pack --input firmware.{bin,hex,elf,uf2} --output firmware.suf2
-    --key signing-private.pem --product <name> --key-id <nonzero u32>
-    --family <u32> --base <0x...>
-    [--end <exclusive address>] [--fill <byte>]
-    [--security-version <u32>] [--timestamp <u64>] [--creator <name>]
-    [--encrypt none|firmware|all --master-key <PEM> --master-key-id <nonzero u32>]
-  suf2 [--cli] keygen --output <directory> [--signing-only|--master-only]
-  suf2 [--cli] --help
-
-All addresses are decimal or 0x-prefixed hexadecimal. The base is required.
-Fill is a decimal or 0x-prefixed byte (0..255).
-Sparse regions are preserved. Filling requires BOTH --end and --fill.
-Product names are 0..12 printable ASCII characters; creators are 0..15.
-Signing/master-key IDs are provisioned labels, not hashes; no bytes are rebased.
-Images are limited to 16 MiB. Only unencrypted PKCS#8 P-256 private PEM keys
-are accepted. Output is created exclusively; existing files are never replaced.
-Encryption needs a SUF2 AES-256 MASTER KEY PEM bundle, not a legacy AES key.
-Salts are generated afresh; user-supplied salts and nonces are not supported.
-Keygen creates local test keys: signing-private.pem, signing-public.pem and
-master-key.pem. The master bundle is marked test-only. Never use these in products.
-The output directory is required. Existing keys are never replaced.
-On Unix, new directories use 0700 and files 0600; existing directories must
-not allow group or other access. On Windows, protect the directory with ACLs.
-Use --help to show this text.
-"""
-
-ALLOWED = ("--input", "--output", "--key", "--product", "--key-id", "--family",
-           "--base", "--end", "--fill", "--security-version", "--timestamp",
-           "--creator", "--encrypt", "--master-key", "--master-key-id")
+SYNTAX_ERROR = "Unknown, duplicate or incomplete option; use --help."
+PACK_OPTIONS = (
+    "--input", "--output", "--key", "--product", "--key-id", "--family", "--base", "--end",
+    "--fill", "--security-version", "--timestamp", "--creator", "--encrypt", "--master-key",
+    "--master-key-id",
+)
+# These two may legitimately take a value that begins with "--".
+FREE_TEXT_OPTIONS = ("--product", "--creator")
 
 
 def number(text: str, maximum: int, name: str) -> int:
     hexadecimal = text[:2].lower() == "0x"
     digits = text[2:] if hexadecimal else text
-    valid = "0123456789" if not hexadecimal else HEX_DIGITS
+    valid = HEX_DIGITS if hexadecimal else DECIMAL_DIGITS
     if not digits or any(c not in valid for c in digits):
         raise ValueError(f"Invalid {name} value.")
     digits = digits.lstrip("0") or "0"
@@ -81,14 +58,14 @@ def parse_keygen(args: list[str]) -> tuple[str, str]:
         option = args[i]
         if option == "--output" and output is None:
             if i + 1 == len(args) or args[i + 1].startswith("--"):
-                raise ValueError("Unknown, duplicate or incomplete option; use --help.")
+                raise ValueError(SYNTAX_ERROR)
             output = args[i + 1]
             i += 2
         elif option in ("--signing-only", "--master-only") and option not in flags:
             flags.add(option)
             i += 1
         else:
-            raise ValueError("Unknown, duplicate or incomplete option; use --help.")
+            raise ValueError(SYNTAX_ERROR)
     if not output:
         raise ValueError("Missing --output.")
     if len(flags) > 1:
@@ -100,32 +77,43 @@ def parse_keygen(args: list[str]) -> tuple[str, str]:
 def parse(args: list[str]) -> PackOptions:
     if not args or args[0] != "pack":
         raise ValueError("Expected 'pack' or 'keygen'; use --help for usage.")
-    values: dict[str, str] = {}
-    for i in range(1, len(args), 2):
-        if (args[i] not in ALLOWED or i + 1 == len(args)
-                or (args[i + 1].startswith("--") and args[i] not in ("--product", "--creator"))
-                or args[i] in values):
-            raise ValueError("Unknown, duplicate or incomplete option; use --help.")
-        values[args[i]] = args[i + 1]
+    return _build(_collect(args[1:]))
 
+
+def _collect(args: list[str]) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for i in range(0, len(args), 2):
+        option = args[i]
+        if (option not in PACK_OPTIONS or i + 1 == len(args) or option in values
+                or (args[i + 1].startswith("--") and option not in FREE_TEXT_OPTIONS)):
+            raise ValueError(SYNTAX_ERROR)
+        values[option] = args[i + 1]
+    return values
+
+
+def _build(values: dict[str, str]) -> PackOptions:
     def required(name: str, *, empty: bool = False) -> str:
         if name not in values or (not empty and not values[name]):
             raise ValueError(f"Missing {name}.")
         return values[name]
 
+    def nonzero(value: int, name: str) -> int:
+        if not value:
+            raise ValueError(f"{name} must be nonzero.")
+        return value
+
     product = required("--product", empty=True)
-    text_field(product, 12, "Product name")
-    key_id = number(required("--key-id"), 0xFFFFFFFF, "signing-key ID")
-    if not key_id:
-        raise ValueError("Signing-key ID must be nonzero.")
-    family = number(required("--family"), 0xFFFFFFFF, "family")
-    security_version = number(values.get("--security-version", "0"), 0xFFFFFFFF,
+    text_field(product, PRODUCT_LENGTH, "Product name")
+    key_id = nonzero(number(required("--key-id"), UINT32_MAX, "signing-key ID"),
+                     "Signing-key ID")
+    family = number(required("--family"), UINT32_MAX, "family")
+    security_version = number(values.get("--security-version", "0"), UINT32_MAX,
                               "security version")
-    timestamp = number(values.get("--timestamp", "0"), 0xFFFFFFFFFFFFFFFF, "timestamp")
+    timestamp = number(values.get("--timestamp", "0"), UINT64_MAX, "timestamp")
     creator = values.get("--creator", "")
-    text_field(creator, 16, "Creator", terminated=True)
+    text_field(creator, CREATOR_LENGTH, "Creator", terminated=True)
     encrypt = values.get("--encrypt", "none")
-    if encrypt not in ("none", "firmware", "all"):
+    if encrypt not in ENCRYPTION_MODES:
         raise ValueError("--encrypt must be none, firmware or all.")
     master_key_path = None
     master_key_id = None
@@ -134,10 +122,9 @@ def parse(args: list[str]) -> PackOptions:
             raise ValueError("Master-key options require --encrypt firmware or all.")
     else:
         master_key_path = required("--master-key")
-        master_key_id = number(required("--master-key-id"), 0xFFFFFFFF, "master-key ID")
-        if not master_key_id:
-            raise ValueError("Master-key ID must be nonzero.")
-    base = number(required("--base"), 0xFFFFFFFF, "base")
+        master_key_id = nonzero(
+            number(required("--master-key-id"), UINT32_MAX, "master-key ID"), "Master-key ID")
+    base = number(required("--base"), UINT32_MAX, "base")
     end = number(values["--end"], ADDRESS_LIMIT, "end") if "--end" in values else None
     fill = number(values["--fill"], 255, "fill") if "--fill" in values else None
     if fill is not None and end is None:

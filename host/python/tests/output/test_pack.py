@@ -63,7 +63,7 @@ class PackerTests(unittest.TestCase):
 
     def test_current_manifest_signs_metadata_family_and_exact_region(self):
         image = bytes(range(256)) + b"short"
-        with patch("suf2.output.blocks.os.urandom",
+        with patch("suf2.output.encoder.os.urandom",
                    side_effect=AssertionError("plaintext needs no salt")):
             package = pack([(0x10010000, image)], "Product Name", self.pem,
                            key_id=0xFFFFFFFF, family=0xE48BFF56, security_version=0xFFFFFFFF,
@@ -105,7 +105,7 @@ class PackerTests(unittest.TestCase):
         master = bytes(range(32))
         regions = [(0xFFFFFFFF, b"x")]
         for mode, flags in (("firmware", (10, 9)), ("all", (11, 9))):
-            with self.subTest(mode=mode), patch("suf2.output.blocks.os.urandom",
+            with self.subTest(mode=mode), patch("suf2.output.encoder.os.urandom",
                                               side_effect=[bytes(16), b"\1" * 16]) as random:
                 packages = [pack(regions, "test", self.pem, key_id=1, family=7, encrypt=mode,
                                  master_key=master, master_key_id=0xFFFFFFFF) for _ in range(2)]

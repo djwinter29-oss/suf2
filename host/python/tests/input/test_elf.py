@@ -3,7 +3,7 @@ import tracemalloc
 import unittest
 
 from suf2.input.elf import elf
-from suf2.input.image import assemble
+from suf2.input.regions import assemble
 from suf2.limits import MAX_IMAGE_SIZE
 from support import elf_fixture
 

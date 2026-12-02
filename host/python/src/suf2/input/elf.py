@@ -1,6 +1,6 @@
 import struct
 
-from ..limits import MAX_IMAGE_SIZE
+from suf2.limits import MAX_IMAGE_SIZE
 
 
 def elf(data: bytes) -> list[tuple[int, bytes]]:

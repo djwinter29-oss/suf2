@@ -1,4 +1,4 @@
-from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout
+from contextlib import nullcontext, redirect_stderr, redirect_stdout
 import io
 import os
 from pathlib import Path
@@ -13,51 +13,37 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from suf2.cli import main
-from support import REPO_ROOT, SRC
+from support import REPO_ROOT, SRC, uf2_fixture
 
 class RunnerTests(unittest.TestCase):
-    def test_output_failures_remove_only_new_output_and_report_cleanup_errors(self):
-        for fault, cleanup_fails in (("write", False), ("close", False), ("write", True)):
-            with self.subTest(fault=fault, cleanup_fails=cleanup_fails), tempfile.TemporaryDirectory() as folder:
+    def test_interrupted_output_never_leaves_a_partial_package(self):
+        for cleanup_fails in (False, True):
+            with self.subTest(cleanup_fails=cleanup_fails), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 image, output = root / "image.bin", root / "image.suf2"
                 image.write_bytes(b"firmware")
                 key = REPO_ROOT / "secret/signing-private.pem"
                 args = ["pack", "--input", str(image), "--output", str(output), "--key", str(key),
                         "--product", "test", "--key-id", "1", "--family", "7", "--base", "0x1000"]
-                real_open = Path.open
-
-                @contextmanager
-                def failing_open(path, mode="r", *args, **kwargs):
-                    with real_open(path, mode, *args, **kwargs) as stream:
-                        if path == output and fault == "write":
-                            class PartialWriter:
-                                def write(self, data):
-                                    stream.write(data[:32])
-                                    stream.flush()
-                                    raise OSError("simulated full output device")
-                            yield PartialWriter()
-                        else:
-                            yield stream
-                    if path == output and fault == "close":
-                        raise OSError("simulated output close failure")
-
                 error = io.StringIO()
                 cleanup = (patch.object(Path, "unlink", side_effect=OSError("cleanup denied"))
                            if cleanup_fails else nullcontext())
-                with patch.object(Path, "open", failing_open), cleanup, \
+                with patch("suf2.output.publish.os.fsync",
+                           side_effect=OSError("simulated full output device")), cleanup, \
                         redirect_stderr(error), redirect_stdout(io.StringIO()):
                     self.assertEqual(main(args), 1)
                 self.assertIn("Error:", error.getvalue())
-                self.assertEqual(output.exists(), cleanup_fails)
+                self.assertFalse(output.exists())
+                leftovers = [path.name for path in root.glob(".image.suf2.*.tmp")]
+                self.assertEqual(bool(leftovers), cleanup_fails)
                 if cleanup_fails:
-                    self.assertIn("Cannot remove incomplete output", error.getvalue())
+                    self.assertIn("cannot remove incomplete file", error.getvalue())
                     self.assertIn("cleanup denied", error.getvalue())
-                    self.assertEqual(output.stat().st_size, 32)
                 else:
                     with redirect_stdout(io.StringIO()):
                         self.assertEqual(main(args), 0)
                     self.assertGreater(output.stat().st_size, 32)
+                    self.assertEqual([path.name for path in root.iterdir() if path.name.endswith(".tmp")], [])
 
     def test_pack_and_refuse_overwrite_or_invalid_input(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -87,6 +73,24 @@ class RunnerTests(unittest.TestCase):
             self.assertIn("nonempty", invalid.stderr)
             self.assertFalse(output.exists())
             self.assertNotIn("PRIVATE KEY", invalid.stderr)
+
+    def test_uf2_input_is_packed_and_invalid_uf2_leaves_no_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source, output = root / "firmware.uf2", root / "out.suf2"
+            key = REPO_ROOT / "secret/signing-private.pem"
+            args = ["pack", "--input", str(source), "--output", str(output), "--key", str(key),
+                    "--product", "test", "--key-id", "1", "--family", "7", "--base", "0x1000"]
+            source.write_bytes(uf2_fixture([(0x1000, b"abcd"), (0x1004, b"efgh")]))
+            with redirect_stdout(io.StringIO()) as stdout:
+                self.assertEqual(main(args), 0)
+            self.assertIn("8 image bytes in 1 region(s)", stdout.getvalue())
+            output.unlink()
+            source.write_bytes(uf2_fixture([(0x1000, b"abc")]))
+            with redirect_stderr(io.StringIO()) as stderr:
+                self.assertEqual(main(args), 1)
+            self.assertIn("UF2 block 0", stderr.getvalue())
+            self.assertFalse(output.exists())
 
     def test_io_errors_report_safe_operation_and_reason(self):
         with tempfile.TemporaryDirectory() as folder:

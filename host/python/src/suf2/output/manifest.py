@@ -6,22 +6,10 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
+from suf2.input.regions import Region
+from suf2.validation import CREATOR_LENGTH, PRODUCT_LENGTH, text_field, uint
+
 ORDER = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551
-
-
-def uint(value: object, bits: int, name: str, *, nonzero: bool = False) -> int:
-    if (not isinstance(value, int) or isinstance(value, bool)
-            or not int(nonzero) <= value < 1 << bits):
-        raise ValueError(f"{name} must be {'a nonzero' if nonzero else 'an'} unsigned {bits}-bit integer")
-    return value
-
-
-def text_field(value: str, length: int, name: str, *, terminated: bool = False) -> bytes:
-    limit = length - int(terminated)
-    if (not isinstance(value, str) or len(value) > limit
-            or any(not 0x20 <= ord(character) <= 0x7E for character in value)):
-        raise ValueError(f"{name} must contain at most {limit} printable ASCII characters")
-    return value.encode("ascii").ljust(length, b"\0")
 
 
 @dataclass(frozen=True)
@@ -36,8 +24,8 @@ class ManifestMetadata:
     @classmethod
     def create(cls, product: str, key_id: int, family: int, security_version: int,
                timestamp: int, creator: str) -> "ManifestMetadata":
-        product_field = text_field(product, 12, "Product name")
-        creator_field = text_field(creator, 16, "Creator", terminated=True)
+        product_field = text_field(product, PRODUCT_LENGTH, "Product name")
+        creator_field = text_field(creator, CREATOR_LENGTH, "Creator", terminated=True)
         uint(key_id, 32, "Signing-key ID", nonzero=True)
         uint(family, 32, "Family")
         uint(security_version, 32, "Security version")
@@ -45,7 +33,7 @@ class ManifestMetadata:
         return cls(product_field, key_id, timestamp, creator_field, security_version, family)
 
 
-def build_manifest(regions: list[tuple[int, bytes]], metadata: ManifestMetadata,
+def build_manifest(regions: list[Region], metadata: ManifestMetadata,
                    pem: bytes) -> bytes:
     if not pem.startswith(b"-----BEGIN PRIVATE KEY-----"):
         raise ValueError("Use an unencrypted PKCS#8 PEM private key")

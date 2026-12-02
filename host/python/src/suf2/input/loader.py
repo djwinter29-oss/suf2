@@ -1,0 +1,15 @@
+from pathlib import Path
+
+from suf2.input import read
+from suf2.input.regions import Region, assemble
+from suf2.limits import MAX_IMAGE_SIZE, MAX_UF2_FILE_SIZE
+
+
+def load(path: Path, base: int, end: int | None = None,
+         fill: int | None = None) -> list[Region]:
+    limit = MAX_UF2_FILE_SIZE if path.suffix.lower() == ".uf2" else MAX_IMAGE_SIZE
+    with path.open("rb") as source:
+        data = source.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"Input file exceeds the {limit // (1 << 20)} MiB limit")
+    return assemble(read(path.suffix, data, base), base, end, fill)

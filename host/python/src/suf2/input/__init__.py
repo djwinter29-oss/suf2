@@ -1,8 +1,8 @@
-"""Firmware image input: format readers and image normalization."""
+"""Firmware image input: format readers (here), regions and file loading."""
 
-from .elf import elf
-from .intel_hex import intel_hex
-from .uf2 import uf2
+from suf2.input.elf import elf
+from suf2.input.intel_hex import intel_hex
+from suf2.input.uf2 import uf2
 
 
 def read(extension: str, data: bytes, base: int) -> list[tuple[int, bytes]]:

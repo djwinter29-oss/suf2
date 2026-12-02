@@ -1,6 +1,6 @@
 import unittest
 
-from suf2.cli.arguments import parse
+from suf2.cli.arguments import number, parse, parse_keygen
 
 class ArgumentTests(unittest.TestCase):
     def test_metadata_and_encryption_options_are_validated_before_file_access(self):
@@ -32,6 +32,29 @@ class ArgumentTests(unittest.TestCase):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 parse(["pack", *replaced, *extra])
 
+
+    def test_number_accepts_the_maximum_and_rejects_malformed_text(self):
+        self.assertEqual(number("4294967295", 0xFFFFFFFF, "x"), 0xFFFFFFFF)
+        self.assertEqual(number("0XfF", 255, "x"), 255)
+        for text in ("", "0x", " 1", "1 ", "+1", "1_0", "0x1g", "256"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                number(text, 255, "x")
+
+    def test_end_may_reach_the_top_of_the_address_space_but_not_pass_it(self):
+        base = ["pack", "--input", "a", "--output", "b", "--key", "k", "--product", "",
+                "--key-id", "1", "--family", "0", "--base", "0", "--fill", "0"]
+        self.assertEqual(parse(base + ["--end", "4294967296"]).end, 1 << 32)
+        with self.assertRaises(ValueError):
+            parse(base + ["--end", "4294967297"])
+
+    def test_keygen_arguments(self):
+        self.assertEqual(parse_keygen(["--output", "keys"]), ("keys", "all"))
+        self.assertEqual(parse_keygen(["--master-only", "--output", "keys"]), ("keys", "master"))
+        for args in ([], ["--output"], ["--output", "--signing-only"],
+                     ["--output", "a", "--output", "b"], ["--output", "a", "--signing-only", "--master-only"],
+                     ["--output", "a", "--signing-only", "--signing-only"], ["--output", "a", "extra"]):
+            with self.subTest(args), self.assertRaises(ValueError):
+                parse_keygen(args)
 
 
 if __name__ == "__main__":

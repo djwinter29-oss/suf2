@@ -1,7 +1,7 @@
 import unittest
 
 from suf2.input import read
-from suf2.input.image import assemble
+from suf2.input.regions import assemble
 from support import uf2_block, uf2_fixture
 
 

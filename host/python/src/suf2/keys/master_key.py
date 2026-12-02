@@ -1,12 +1,11 @@
 import base64
 from pathlib import Path
 
+from suf2.keys.files import read_pem
 
-def load_master_key(path: Path) -> tuple[bytes, bool]:
-    with path.open("rb") as source:
-        data = source.read(16385)
-    if len(data) > 16384:
-        raise ValueError("PEM file is too large")
+
+def load_master_key(path: Path) -> bytes:
+    data = read_pem(path, "PEM file is too large")
     try:
         lines = data.decode("ascii").splitlines()
     except UnicodeDecodeError as error:
@@ -32,4 +31,4 @@ def load_master_key(path: Path) -> tuple[bytes, bool]:
         raise ValueError("PEM bundle contains unsupported flags")
     if not any(key):
         raise ValueError("K_master must not be all zero")
-    return key, bool(flags & 1)
+    return key
