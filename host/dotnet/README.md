@@ -5,8 +5,7 @@ Choose how to package firmware:
 - **Desktop app:** run `suf2` without arguments to open the package builder.
 - **Command line:** pass CLI arguments, or use `--cli` as an explicit prefix.
 
-The desktop app uses the Direct Dashboard package builder. The separate .NET
-CLI and desktop app both create signed packages for the current SUF2
+The desktop app uses the Direct Dashboard package builder. The .NET CLI and desktop app both create signed packages for the current SUF2
 profile, with support for sparse regions and optional transit encryption.
 Neither sets device policy or provisions product keys.
 
@@ -17,17 +16,44 @@ inputs, signing and encryption, see the shared
 
 ## Project layout
 
-The desktop app and CLI remain one executable, organized by folder under `suf2/`:
+The desktop app and CLI remain one executable. Reusable implementation code is
+isolated in `suf2.Core/`; the app-specific code is organized under `suf2/`:
 
-- `Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
-- `Input/`: BIN, Intel HEX, ELF and UF2 readers, image normalization and limits.
-- `Output/`: manifest signing, block encoding and the SUF2 package writer.
-- `Keys/`: key generation and signing/master-key file readers.
-- `Desktop/`: the Avalonia app, the local dashboard server and the displayed version.
+- `suf2.Core/Input/`: BIN, Intel HEX, ELF and UF2 readers, image normalization and limits.
+- `suf2.Core/Keys/`: signing/master-key file readers.
+- `suf2.Core/Output/`: manifest signing, block encoding and the SUF2 package writer.
+- `suf2.Core/Format/`: ordinary UF2 and SUF2 block framing constants.
+- `suf2.Core/Api/`: documented public image, key and packing API.
+- `suf2/Cli/`: command routing, help text and `pack`/`keygen` argument parsing.
+- `suf2/Cli/Keygen/`: local development-key generation.
+- `suf2/Desktop/`: the Avalonia app, local dashboard server and displayed version.
 
-`Input/`, `Output/` and `Keys/` take plain parameters and do not depend on `Cli/`.
-`suf2/` itself keeps only the entry point and launch-mode selection.
-Tests mirror these folders under `suf2.Tests/`.
+The core project has no Avalonia dependency. The app references it, while
+`suf2.Tests/` tests core internals and app-specific CLI/desktop behavior.
+`suf2.Api.Tests/` references only the public core project to exercise its
+consumer-facing API boundary.
+`Suf2.Core` exposes an initial typed API for reading images, loading keys,
+packing to a caller-owned stream or returning package bytes, and writing to a
+new exclusive file. The stream API leaves stream ownership and flushing to its
+caller; `WriteExclusive` retains the CLI's no-overwrite behavior.
+
+```csharp
+using Suf2;
+
+using var signingKey = Suf2KeyReader.LoadSigningKey("signing-key.pem");
+var regions = FirmwareImageReader.Load("firmware.bin", baseAddress: 0x08000000);
+var options = new Suf2PackOptions(regions, "product", signingKeyId: 1,
+    familyId: 0x12345678, signingKey: signingKey);
+Suf2Packer.WriteExclusive("firmware.suf2", options);
+```
+
+The caller owns and must dispose the signing key. If supplying a master key,
+the caller is responsible for clearing its source buffer when no longer needed.
+
+The desktop/CLI executable and core library are not currently published to
+NuGet. The public API is being kept small and dependency-light with that
+possible future package in mind, but should be treated as evolving until a
+package and its compatibility policy are intentionally established.
 
 ## Build and run
 

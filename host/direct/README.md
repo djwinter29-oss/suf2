@@ -87,6 +87,17 @@ npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
 
+The source-level input and packing APIs are the ES-module facades
+`web/js/core/input.js` and `web/js/core/packer.js`. Input readers and address
+normalization live under `web/js/core/input/`; key parsing lives under
+`web/js/core/keys/`; package metadata, manifest signing, and block encoding
+live under `web/js/core/output/`. Shared region normalization is in
+`web/js/core/regions.js`, resource bounds are in `web/js/core/limits.js`, and
+UF2 and SUF2 frame constants are grouped under `web/js/core/format/`. UI code
+should use the facades rather than depend on these implementation modules.
+The dashboard is static browser code, not a separately published JavaScript
+package.
+
 These tests check package creation and browser flows. They are not receiver
 conformance or hardware tests. Separate
 [firmware package checks](../../tests/firmware/native/test_package_verification.py)

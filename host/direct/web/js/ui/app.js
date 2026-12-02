@@ -1,7 +1,7 @@
-import { MAX_BYTES, parseAddress, parseFill, parseFirmwareSegments } from "../core/input.js?v=6";
+import { MAX_BYTES, parseAddress, parseFill, parseFirmwareSegments } from "../core/input.js?v=8";
 import {
   hex, packSigned, parseCreator, parseIdentifier, parseMasterKey, parseProductName, validateSigningKeyPem
-} from "../core/packer.js?v=8";
+} from "../core/packer.js?v=10";
 import { DEMO_PRIVATE_KEY_PEM, DEMO_MASTER_KEY_PEM } from "./demo-key.js?v=4";
 
 const element = id => document.getElementById(id);

@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="suf2.Api.Tests/suf2.Api.Tests.csproj" />
+  <Project Path="suf2.Core/suf2.Core.csproj" />
   <Project Path="suf2/suf2.csproj" />
   <Project Path="suf2.Tests/suf2.Tests.csproj" />
 </Solution>

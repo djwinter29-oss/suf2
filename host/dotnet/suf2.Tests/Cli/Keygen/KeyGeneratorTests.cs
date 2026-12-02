@@ -1,7 +1,8 @@
+using Suf2.Cli.Keygen;
 using Suf2.Keys;
 using Xunit;
 
-namespace Suf2.Tests.Keys;
+namespace Suf2.Tests.Cli.Keygen;
 
 public sealed class KeyGeneratorTests
 {

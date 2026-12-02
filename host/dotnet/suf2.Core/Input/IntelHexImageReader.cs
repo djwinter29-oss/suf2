@@ -27,9 +27,9 @@ internal static class IntelHexImageReader
             if (eof)
                 throw new ArgumentException("Intel HEX contains records after EOF.");
             if (line[0] != ':' || line.Length < 11 || line.Length % 2 != 1 ||
-                !line.AsSpan(1).ToString().All(Uri.IsHexDigit))
+                !IsHex(line.AsSpan(1)))
                 throw new ArgumentException("Invalid Intel HEX record.");
-            var record = Convert.FromHexString(line[1..]);
+            var record = Convert.FromHexString(line.AsSpan(1));
             if (record.Length != record[0] + 5 || record.Sum(b => (int)b) % 256 != 0)
                 throw new ArgumentException("Intel HEX length or checksum is invalid.");
             var count = record[0];
@@ -156,5 +156,13 @@ internal static class IntelHexImageReader
             line.Append((char)value);
         }
         return value == -1 && line.Length == 0 ? null : line.ToString();
+    }
+
+    private static bool IsHex(ReadOnlySpan<char> value)
+    {
+        foreach (var character in value)
+            if (character is not (>= '0' and <= '9' or >= 'A' and <= 'F' or >= 'a' and <= 'f'))
+                return false;
+        return true;
     }
 }

@@ -25,6 +25,9 @@ public sealed class Uf2ImageReaderTests
     {
         var segments = Uf2ImageReader.Parse(File(
             Block(0x1004, [99, 100, 101, 102], 1, 2), Block(0x1000, [97, 98, 99, 100], 0, 2)));
+        var parsed = Assert.Single(segments);
+        Assert.Equal(0x1000UL, parsed.Address);
+        Assert.Equal(8, parsed.Data.Length);
         var regions = ImageReader.Normalize(segments);
         var region = Assert.Single(regions);
         Assert.Equal(0x1000UL, region.Address);

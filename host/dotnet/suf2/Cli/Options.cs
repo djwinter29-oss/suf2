@@ -1,13 +1,15 @@
 using System.Globalization;
-using Suf2.Input;
+using Suf2;
 using Suf2.Output;
 
 namespace Suf2.Cli;
 
 internal sealed record Options(string Input, string Output, string Key, string Product,
     uint KeyId, uint Family, uint Base, ulong? End, byte? Fill, uint SecurityVersion,
-    ulong Timestamp, string Creator, EncryptionMode Encrypt, string? MasterKey, uint? MasterKeyId)
+    ulong Timestamp, string Creator, Suf2EncryptionMode Encrypt, string? MasterKey, uint? MasterKeyId)
 {
+    private const ulong AddressLimit = (ulong)uint.MaxValue + 1;
+
     internal static Options Parse(string[] args)
     {
         if (args.Length == 0 || args[0] != "pack")
@@ -44,14 +46,14 @@ internal sealed record Options(string Input, string Output, string Key, string P
         ManifestBuilder.Name(creator, 15, "Creator");
         var encrypt = values.GetValueOrDefault("--encrypt", "none") switch
         {
-            "none" => EncryptionMode.None,
-            "firmware" => EncryptionMode.Firmware,
-            "all" => EncryptionMode.All,
+            "none" => Suf2EncryptionMode.None,
+            "firmware" => Suf2EncryptionMode.Firmware,
+            "all" => Suf2EncryptionMode.All,
             _ => throw new ArgumentException("--encrypt must be none, firmware or all.")
         };
         string? masterKey = null;
         uint? masterKeyId = null;
-        if (encrypt == EncryptionMode.None)
+        if (encrypt == Suf2EncryptionMode.None)
         {
             if (values.ContainsKey("--master-key") || values.ContainsKey("--master-key-id"))
                 throw new ArgumentException("Master-key options require --encrypt firmware or all.");
@@ -65,7 +67,7 @@ internal sealed record Options(string Input, string Output, string Key, string P
         }
         var baseValue = Number(Required("--base"), uint.MaxValue, "base");
         ulong? end = values.TryGetValue("--end", out var endText)
-            ? Number(endText, ImageLimits.AddressLimit, "end") : null;
+            ? Number(endText, AddressLimit, "end") : null;
         byte? fill = values.TryGetValue("--fill", out var fillText)
             ? (byte)Number(fillText, byte.MaxValue, "fill") : null;
         if (fill.HasValue && !end.HasValue)
@@ -77,11 +79,6 @@ internal sealed record Options(string Input, string Output, string Key, string P
         return new Options(input, output, key, product, keyId, family, (uint)baseValue,
             end, fill, securityVersion, timestamp, creator, encrypt, masterKey, masterKeyId);
     }
-
-    internal ManifestMetadata ToMetadata() =>
-        new(Product, Creator, KeyId, Timestamp, SecurityVersion, Family);
-
-    internal PackageSettings ToPackageSettings() => new(Output, Family, Encrypt, MasterKeyId);
 
     private static ulong Number(string text, ulong max, string name)
     {

@@ -1,0 +1,98 @@
+using System.Buffers.Binary;
+using Suf2.Format;
+
+namespace Suf2.Input;
+
+internal static class Uf2ImageReader
+{
+    private readonly record struct Block(
+        uint Address, int Offset, int Size, uint Number, uint Total, (uint Flags, uint Metadata) Kind);
+
+    internal static List<Segment> Read(string path)
+    {
+        using var file = File.OpenRead(path);
+        if (file.Length > 2L * ImageLimits.MaxImageSize)
+            throw new ArgumentException("UF2 input exceeds the 32 MiB limit.");
+        var data = new byte[(int)file.Length];
+        file.ReadExactly(data);
+        if (file.ReadByte() != -1)
+            throw new ArgumentException("UF2 changed while reading.");
+        return Parse(data);
+    }
+
+    private static uint U32(ReadOnlySpan<byte> block, int offset) =>
+        BinaryPrimitives.ReadUInt32LittleEndian(block[offset..]);
+
+    internal static List<Segment> Parse(byte[] data)
+    {
+        if (data.Length is 0 || data.Length % Uf2Format.BlockSize != 0)
+            throw new ArgumentException("UF2 input must contain complete 512-byte blocks.");
+        var count = data.Length / Uf2Format.BlockSize;
+        var seen = new bool[count];
+        var blocks = new List<Block>(count);
+        for (var index = 0; index < count; index++)
+        {
+            var label = $"UF2 block {index}";
+            var block = ReadBlock(data, index);
+            if (blocks.Count > 0 && block.Kind != blocks[0].Kind)
+                throw new ArgumentException($"{label}: inconsistent flags or family/file-size metadata.");
+            if (block.Total != (uint)count || block.Number >= (uint)count)
+                throw new ArgumentException($"{label}: inconsistent block count or out-of-range block number.");
+            if (seen[block.Number])
+                throw new ArgumentException($"{label}: duplicate block number.");
+            seen[block.Number] = true;
+            blocks.Add(block);
+        }
+        return Merge(data, blocks);
+    }
+
+    private static Block ReadBlock(byte[] data, int index)
+    {
+        var offset = index * Uf2Format.BlockSize;
+        var block = data.AsSpan(offset, Uf2Format.BlockSize);
+        var label = $"UF2 block {index}";
+        if (U32(block, 0) != Uf2Format.MagicStart0 || U32(block, 4) != Uf2Format.MagicStart1 ||
+            U32(block, Uf2Format.EndMagicOffset) != Uf2Format.MagicEnd)
+            throw new ArgumentException($"{label}: invalid magic.");
+        var flags = U32(block, 8);
+        var metadata = U32(block, 28);
+        if ((flags & Uf2Format.FamilyIdFlag) != 0 && metadata == Uf2Format.Suf2Family)
+            throw new ArgumentException("SUF2 packages are not firmware input; select the original BIN, HEX, ELF or ordinary UF2.");
+        if (flags is not (0 or Uf2Format.FamilyIdFlag))
+            throw new ArgumentException($"{label}: unsupported flags; only ordinary main-flash UF2 without metadata extensions is supported.");
+        var address = U32(block, 12);
+        var size = U32(block, 16);
+        if (size is 0 or > Uf2Format.MaxPayload || size % 4 != 0 || address % 4 != 0 ||
+            (ulong)address + size > ImageLimits.AddressLimit)
+            throw new ArgumentException($"{label}: payload must be 4 to 476 bytes, with 4-byte-aligned length/address and no address overflow.");
+        if (block[(Uf2Format.PayloadOffset + (int)size)..Uf2Format.EndMagicOffset].IndexOfAnyExcept((byte)0) >= 0)
+            throw new ArgumentException($"{label}: nonzero content padding.");
+        return new Block(address, offset + Uf2Format.PayloadOffset, (int)size, U32(block, 20), U32(block, 24),
+            (flags, metadata));
+    }
+
+    private static List<Segment> Merge(ReadOnlySpan<byte> data, List<Block> blocks)
+    {
+        var sorted = blocks.OrderBy(block => block.Address).ThenBy(block => block.Offset).ToArray();
+        var segments = new List<Segment>();
+        var first = 0;
+        while (first < sorted.Length)
+        {
+            var next = first + 1;
+            var end = (ulong)sorted[first].Address + (uint)sorted[first].Size;
+            while (next < sorted.Length && sorted[next].Address == end)
+                end += (uint)sorted[next++].Size;
+            var content = new byte[(int)(end - sorted[first].Address)];
+            var contentOffset = 0;
+            for (var index = first; index < next; index++)
+            {
+                var block = sorted[index];
+                data.Slice(block.Offset, block.Size).CopyTo(content.AsSpan(contentOffset));
+                contentOffset += block.Size;
+            }
+            segments.Add(new Segment(sorted[first].Address, content));
+            first = next;
+        }
+        return segments;
+    }
+}

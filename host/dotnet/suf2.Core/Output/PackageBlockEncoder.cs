@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
+using Suf2.Format;
 
 namespace Suf2.Output;
 
@@ -13,7 +14,7 @@ internal sealed class PackageBlockEncoder : IDisposable
     private readonly byte[] _salt = new byte[16];
     private readonly byte[]? _packageKey;
     private readonly AesGcm? _aes;
-    private readonly byte[] _block = new byte[512];
+    private readonly byte[] _block = new byte[Uf2Format.BlockSize];
     private readonly byte[] _nonce = new byte[12];
     private readonly byte[] _aad = new byte[68];
 
@@ -35,13 +36,14 @@ internal sealed class PackageBlockEncoder : IDisposable
     {
         Array.Clear(_block);
         var useful = (uint)content.Length;
-        var encrypted = _aes is not null && (_settings.Encrypt == EncryptionMode.All || flags == ImageFlags);
+        var encrypted = _aes is not null &&
+            (_settings.Encrypt == Suf2EncryptionMode.All || flags == ImageFlags);
         var masterId = encrypted ? _settings.MasterKeyId.GetValueOrDefault() : 0;
         if (encrypted)
             flags++;
-        Put(_block, 0, 0x32465553);
-        Put(_block, 4, 0x9E5D5157);
-        Put(_block, 8, 0x2001);
+        Put(_block, 0, Suf2BlockFormat.MagicStart);
+        Put(_block, 4, Uf2Format.MagicStart1);
+        Put(_block, 8, Suf2BlockFormat.OuterFlags);
         Put(_block, 12, target);
         Put(_block, 16, 4 * ((44 + useful + 3) / 4));
         Put(_block, 20, number);
@@ -67,7 +69,7 @@ internal sealed class PackageBlockEncoder : IDisposable
         }
         else
             content.CopyTo(_block.AsSpan(76));
-        Put(_block, 508, 0x0AB16F30);
+        Put(_block, Uf2Format.EndMagicOffset, Uf2Format.MagicEnd);
         return _block;
     }
 

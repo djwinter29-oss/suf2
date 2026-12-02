@@ -21,6 +21,9 @@
     <InternalsVisibleTo Include="suf2.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../suf2.Core/suf2.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="../../../LICENSE">
       <Link>LICENSE</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

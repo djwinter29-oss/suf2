@@ -1,0 +1,65 @@
+import { MAX_REGIONS } from "../limits.js";
+import { parseCreator, parseIdentifier, parseProductName } from "./metadata.js";
+import { encodePackage } from "./encoder.js";
+import { buildManifest } from "./manifest.js";
+import { mergeRegions } from "../regions.js";
+
+function normalizeRegions(input) {
+  if (!Array.isArray(input) || !input.length) throw new Error("Firmware must contain at least one included region.");
+  return mergeRegions(input, {
+    invalidMessage: "Firmware region has an invalid address or byte range.",
+    overlapMessage: "Firmware regions overlap.",
+    maxRegions: MAX_REGIONS,
+    maxRegionsMessage: `This dashboard supports at most ${MAX_REGIONS} regions per package.`
+  });
+}
+
+export async function packSigned({
+  regions, image, base, productName, signingKeyId, familyId, securityVersion = 0,
+  timestamp = 0n, creator = "", privateKeyPem, encryptionMode = "none", masterKeyPem,
+  masterKeyId = 0
+}, crypto = globalThis.crypto) {
+  if (!crypto?.subtle) throw new Error("WebCrypto is unavailable. Use HTTPS or localhost in a supported browser.");
+  if (!["none", "firmware", "all"].includes(encryptionMode)) throw new Error("Choose none, firmware only or all blocks for encryption.");
+  if (encryptionMode !== "none" && typeof crypto.getRandomValues !== "function") {
+    throw new Error("A cryptographically secure random generator is required for encryption.");
+  }
+  if (regions === undefined) {
+    if (!(image instanceof Uint8Array) || !image.length || !Number.isInteger(base)) {
+      throw new Error("Provide firmware regions or a nonempty image and base address.");
+    }
+    regions = [{ address: base, bytes: image }];
+  }
+  if (typeof privateKeyPem !== "string") throw new Error("A signing private key is required.");
+  const product = parseProductName(productName);
+  const keyId = parseIdentifier(String(signingKeyId), "Signing-key ID");
+  if (!Number.isInteger(familyId) || familyId < 0 || familyId > 0xffffffff) throw new Error("Family ID must be a u32 value.");
+  if (!Number.isInteger(securityVersion) || securityVersion < 0 || securityVersion > 0xffffffff) {
+    throw new Error("Security version must be a u32 value.");
+  }
+  if (typeof timestamp === "number") {
+    if (!Number.isSafeInteger(timestamp) || timestamp < 0) throw new Error("Timestamp must be a nonnegative safe integer.");
+    timestamp = BigInt(timestamp);
+  }
+  if (typeof timestamp !== "bigint" || timestamp < 0n || timestamp > 0xffffffffffffffffn) {
+    throw new Error("Timestamp must be an unsigned u64 value.");
+  }
+  const creatorBytes = parseCreator(creator);
+  const normalized = normalizeRegions(regions);
+  const imageRegions = normalized.regions;
+  const regionCount = imageRegions.length;
+  const manifest = await buildManifest({
+    regions: imageRegions, product, signingKeyId: keyId, timestamp, creator: creatorBytes,
+    securityVersion, familyId, privateKeyPem
+  }, crypto);
+  privateKeyPem = null;
+
+  const encoded = await encodePackage({
+    manifest, regions: imageRegions, familyId, encryptionMode, masterKeyPem, masterKeyId
+  }, crypto);
+  masterKeyPem = null;
+  return {
+    ...encoded, manifest, regions: imageRegions, includedBytes: normalized.includedBytes,
+    regionCount, signingKeyId: keyId, familyId, encryptionMode
+  };
+}

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "checks": "node --check web/js/core/input.js && node --check web/js/core/packer.js && node --check web/js/ui/app.js && node --check web/js/ui/demo-key.js && node --check test/dashboard.test.js"
+    "checks": "node --check web/js/core/limits.js && node --check web/js/core/regions.js && node --check web/js/core/input.js && node --check web/js/core/input/index.js && node --check web/js/core/input/shared.js && node --check web/js/core/input/address.js && node --check web/js/core/input/intel-hex.js && node --check web/js/core/input/elf.js && node --check web/js/core/input/regions.js && node --check web/js/core/input/firmware.js && node --check web/js/core/input/uf2.js && node --check web/js/core/format/uf2.js && node --check web/js/core/format/suf2.js && node --check web/js/core/keys/master-key.js && node --check web/js/core/keys/signing-key.js && node --check web/js/core/output/binary.js && node --check web/js/core/output/metadata.js && node --check web/js/core/output/manifest.js && node --check web/js/core/output/encoder.js && node --check web/js/core/output/package.js && node --check web/js/core/packer.js && node --check web/js/ui/app.js && node --check web/js/ui/demo-key.js && node --check test/dashboard.test.js"
   },
   "engines": {
     "node": ">=20"

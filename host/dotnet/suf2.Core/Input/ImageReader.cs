@@ -59,6 +59,12 @@ internal static class ImageReader
             var end = segments[first].Address + (ulong)segments[first].Data.Length;
             while (next < segments.Count && segments[next].Address == end)
                 end += (ulong)segments[next++].Data.Length;
+            if (next == first + 1)
+            {
+                regions.Add(segments[first]);
+                first = next;
+                continue;
+            }
             var content = new byte[(int)(end - segments[first].Address)];
             var offset = 0;
             for (var i = first; i < next; i++)

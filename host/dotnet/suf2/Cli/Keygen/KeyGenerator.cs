@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
 
-namespace Suf2.Keys;
+namespace Suf2.Cli.Keygen;
 
 internal static class KeyGenerator
 {
