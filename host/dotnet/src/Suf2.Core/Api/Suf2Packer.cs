@@ -8,6 +8,13 @@ namespace Suf2;
 /// <summary>Creates authenticated SUF2 packages from address-preserving firmware regions.</summary>
 public static class Suf2Packer
 {
+    /// <summary>Builds a complete signed package in memory for inspection and later saving.</summary>
+    /// <param name="options">Metadata, image, signing key, and optional encryption settings.</param>
+    /// <returns>A completed package independent of the supplied keys' lifetimes.</returns>
+    /// <exception cref="ArgumentException">Package options are invalid.</exception>
+    /// <exception cref="CryptographicException">Signing or encryption fails.</exception>
+    public static Suf2Package Build(Suf2PackOptions options) => new(Pack(options));
+
     /// <summary>Builds a complete package in memory.</summary>
     /// <param name="options">Package metadata, image, signing key, and optional encryption settings.</param>
     /// <returns>The complete package bytes.</returns>

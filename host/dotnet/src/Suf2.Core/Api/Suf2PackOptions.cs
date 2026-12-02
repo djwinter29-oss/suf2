@@ -16,6 +16,7 @@ public sealed class Suf2PackOptions
     /// <param name="regions">Firmware ranges with physical execution addresses.</param>
     /// <param name="metadata">Validated metadata covered by the manifest signature.</param>
     /// <param name="signingKey">P-256 signing key. The caller retains ownership.</param>
+    /// <remarks>Metadata initializers override supplied values and are validated before packing.</remarks>
     public Suf2PackOptions(IReadOnlyList<FirmwareRegion> regions, Suf2PackageMetadata metadata,
         ECDsa signingKey)
         : this(regions, (metadata ?? throw new ArgumentNullException(nameof(metadata))).ProductName,
@@ -61,13 +62,13 @@ public sealed class Suf2PackOptions
     /// <summary>Gets the P-256 signing key. The caller must dispose it.</summary>
     public ECDsa SigningKey { get; }
 
-    /// <summary>Gets or initializes the signed product security version. Defaults to zero.</summary>
+    /// <summary>Gets or initializes the signed security version, using supplied metadata or defaulting to zero.</summary>
     public uint SecurityVersion { get; init; }
 
-    /// <summary>Gets or initializes the signed UTC Unix timestamp in seconds. Defaults to zero.</summary>
+    /// <summary>Gets or initializes signed UTC Unix seconds, using supplied metadata or defaulting to zero.</summary>
     public ulong Timestamp { get; init; }
 
-    /// <summary>Gets or initializes the signed printable ASCII creator label. Defaults to empty.</summary>
+    /// <summary>Gets or initializes the signed ASCII creator, using supplied metadata or defaulting to empty.</summary>
     public string Creator { get; init; } = "";
 
     /// <summary>Gets or initializes the encryption mode. Defaults to <see cref="Suf2EncryptionMode.None"/>.</summary>

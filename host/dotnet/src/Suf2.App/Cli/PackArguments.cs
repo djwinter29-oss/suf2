@@ -4,9 +4,9 @@ using Suf2.App.Building;
 
 namespace Suf2.App.Cli;
 
-internal static class PackArguments
+internal sealed record PackArguments(PackageBuildRequest Request, string OutputPath)
 {
-    internal static PackageBuildRequest Parse(string[] args)
+    internal static PackArguments Parse(string[] args)
     {
         if (args.Length == 0 || args[0] != "pack")
             throw new ArgumentException("Expected 'pack' or 'keygen'; use --help for usage.");
@@ -34,10 +34,13 @@ internal static class PackArguments
             _ => throw new ArgumentException("--encrypt must be none, firmware or all.")
         };
         string? Optional(string name) => values.TryGetValue(name, out var value) ? value : null;
-        return PackageBuildRequest.Parse(new PackageBuildFields
+        var inputPath = Required("--input");
+        var outputPath = Required("--output");
+        if (string.IsNullOrWhiteSpace(outputPath))
+            throw new ArgumentException("Missing --output.");
+        var request = PackageBuildRequest.Parse(new PackageBuildFields
         {
-            InputPath = Required("--input"),
-            OutputPath = Required("--output"),
+            InputPath = inputPath,
             SigningKeyPath = Required("--key"),
             ProductName = Required("--product", empty: true),
             SigningKeyId = Required("--key-id"),
@@ -52,5 +55,6 @@ internal static class PackArguments
             MasterKeyPath = Optional("--master-key"),
             MasterKeyId = Optional("--master-key-id")
         });
+        return new PackArguments(request, outputPath);
     }
 }

@@ -7,51 +7,6 @@
         Icon="/Desktop/Assets/suf2.ico"
         Width="1000" Height="900" MinWidth="800" MinHeight="640"
         Background="{DynamicResource PageBrush}">
-  <Window.Resources>
-    <ResourceDictionary>
-      <ResourceDictionary.ThemeDictionaries>
-        <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="PageBrush" Color="#F3F6FA" />
-          <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="CardBorderBrush" Color="#DFE5ED" />
-          <SolidColorBrush x:Key="MutedBrush" Color="#526176" />
-        </ResourceDictionary>
-        <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="PageBrush" Color="#141B25" />
-          <SolidColorBrush x:Key="CardBrush" Color="#1C2633" />
-          <SolidColorBrush x:Key="CardBorderBrush" Color="#344257" />
-          <SolidColorBrush x:Key="MutedBrush" Color="#B0BED0" />
-        </ResourceDictionary>
-      </ResourceDictionary.ThemeDictionaries>
-    </ResourceDictionary>
-  </Window.Resources>
-  <Window.Styles>
-    <Style Selector="Border.card">
-      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="16" />
-    </Style>
-    <Style Selector="TextBlock.section">
-      <Setter Property="FontSize" Value="17" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-    </Style>
-    <Style Selector="TextBlock.hint">
-      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-    <Style Selector="TextBox">
-      <Setter Property="MinHeight" Value="36" />
-      <Setter Property="VerticalContentAlignment" Value="Center" />
-    </Style>
-    <Style Selector="Button.browse">
-      <Setter Property="MinHeight" Value="36" />
-      <Setter Property="Padding" Value="14,6" />
-    </Style>
-  </Window.Styles>
-
   <Grid RowDefinitions="*,Auto">
     <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
       <StackPanel MaxWidth="960" HorizontalAlignment="Stretch" Margin="28,20" Spacing="12">
@@ -155,23 +110,14 @@
           </Border>
         </Grid>
 
-        <Border Classes="card">
-          <StackPanel Spacing="12">
-            <TextBlock Classes="section" Text="Output package" />
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBox x:Name="OutputPath" PlaceholderText="Choose a new .suf2 file" />
-              <Button Grid.Column="1" Classes="browse" Content="Save as..." Click="BrowseOutput_Click" />
-            </Grid>
-            <TextBlock Classes="hint" Text="Existing files are never overwritten. Original image addresses and gaps are preserved." />
-          </StackPanel>
-        </Border>
+        <TextBlock Classes="hint" Text="Build first, review the package information, then choose Save as. Nothing is written until you save." />
       </StackPanel>
     </ScrollViewer>
 
     <Border Grid.Row="1" Background="{DynamicResource CardBrush}"
             BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="28,16">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20" MaxWidth="904">
-        <TextBlock x:Name="Status" Text="Ready to build. Your keys are never saved by the app."
+        <TextBlock x:Name="Status" Text="Ready to build. Review and save your package in the next window."
                    Classes="hint" VerticalAlignment="Center" />
         <Button Grid.Column="1" x:Name="BuildButton" Classes="accent"
                 Content="Build signed package" Padding="22,12"

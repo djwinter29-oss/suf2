@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-namespace Suf2.Format;
+namespace Suf2.WireFormat;
 
 internal static class BlockLayout
 {
+    internal const uint MagicStart = 0x32465553;
+    internal const uint OuterFlags = 0x2001;
     internal const int OuterFlagsOffset = 8;
     internal const int TargetOffset = 12;
     internal const int SizeOffset = 16;

@@ -11,14 +11,14 @@ namespace Suf2.App.Desktop;
 
 internal sealed partial class FirmwareBuilderWindow : Window
 {
-    private readonly Func<PackageBuildRequest, PackageBuildResult> _build;
+    private readonly Func<PackageBuildRequest, PackagePreview> _build;
     private bool _isBuilding;
 
     public FirmwareBuilderWindow() : this(PackageBuildService.Build)
     {
     }
 
-    internal FirmwareBuilderWindow(Func<PackageBuildRequest, PackageBuildResult> build)
+    internal FirmwareBuilderWindow(Func<PackageBuildRequest, PackagePreview> build)
     {
         ArgumentNullException.ThrowIfNull(build);
         _build = build;
@@ -73,27 +73,6 @@ internal sealed partial class FirmwareBuilderWindow : Window
         await BrowseOpenFileAsync(MasterKeyPath, "Master key files",
             ["*.pem", "*.key", "*.hex", "*.txt"]);
 
-    private async void BrowseOutput_Click(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            using var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
-            {
-                Title = "Choose SUF2 package output",
-                SuggestedFileName = "firmware.suf2",
-                DefaultExtension = "suf2",
-                FileTypeChoices = [new FilePickerFileType("SUF2 packages") { Patterns = ["*.suf2"] }],
-                ShowOverwritePrompt = false
-            });
-            if (file is not null)
-                OutputPath.Text = GetLocalPath(file);
-        }
-        catch (Exception ex) when (IsPickerError(ex))
-        {
-            SetStatus($"Could not choose an output file: {ex.Message}");
-        }
-    }
-
     private async Task BrowseOpenFileAsync(TextBox target, string fileType, string[] patterns)
     {
         try
@@ -110,16 +89,23 @@ internal sealed partial class FirmwareBuilderWindow : Window
             using var file = files[0];
             target.Text = GetLocalPath(file);
         }
-        catch (Exception ex) when (IsPickerError(ex))
+        catch (Exception ex) when (OperationErrors.IsPickerError(ex))
         {
             SetStatus($"Could not choose a file: {ex.Message}");
         }
     }
 
-    private async void BuildPackage_Click(object? sender, RoutedEventArgs e) =>
-        await BuildPackageAsync();
+    private async void BuildPackage_Click(object? sender, RoutedEventArgs e)
+    {
+        var preview = await BuildPackageAsync();
+        if (preview is not null)
+        {
+            await new PackageDetailsWindow(preview).ShowDialog(this);
+            SetStatus("Package details closed. Build again to prepare another package.");
+        }
+    }
 
-    internal async Task BuildPackageAsync()
+    internal async Task<PackagePreview?> BuildPackageAsync()
     {
         if (_isBuilding)
             throw new InvalidOperationException("A package build is already running.");
@@ -130,11 +116,13 @@ internal sealed partial class FirmwareBuilderWindow : Window
         {
             var request = CreateBuildRequest();
             var result = await Task.Run(() => _build(request));
-            SetStatus($"{result.Summary}{Environment.NewLine}Output: {result.OutputPath}");
+            SetStatus("Signed package is ready. Review its information and choose Save as.");
+            return result;
         }
         catch (Exception ex) when (OperationErrors.IsExpected(ex))
         {
             SetStatus($"Package was not created: {OperationErrors.Message(ex)}");
+            return null;
         }
         finally
         {
@@ -156,7 +144,6 @@ internal sealed partial class FirmwareBuilderWindow : Window
         return PackageBuildRequest.Parse(new PackageBuildFields
         {
             InputPath = Text(InputPath),
-            OutputPath = Text(OutputPath),
             SigningKeyPath = Text(SigningKeyPath),
             ProductName = Text(ProductName),
             SigningKeyId = Text(SigningKeyId),
@@ -182,10 +169,6 @@ internal sealed partial class FirmwareBuilderWindow : Window
     private static string GetLocalPath(IStorageItem item) =>
         item.TryGetLocalPath()
         ?? throw new InvalidOperationException("The selected item has no local file-system path.");
-
-    private static bool IsPickerError(Exception exception) =>
-        exception is IOException or UnauthorizedAccessException or InvalidOperationException
-            or NotSupportedException or System.Runtime.InteropServices.COMException;
 
     private void SetStatus(string message) => Status.Text = message;
 }

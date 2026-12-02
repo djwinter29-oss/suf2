@@ -24,7 +24,6 @@ public sealed class PackageBuildServiceTests
             var request = PackageBuildRequest.Parse(new PackageBuildFields
             {
                 InputPath = input,
-                OutputPath = output,
                 SigningKeyPath = keyPath,
                 ProductName = "product",
                 SigningKeyId = "1",
@@ -34,8 +33,12 @@ public sealed class PackageBuildServiceTests
             var result = PackageBuildService.Build(request);
 
             Assert.Equal(2L, result.ImageBytes);
-            Assert.Equal(1, result.RegionCount);
+            Assert.Single(result.Regions);
+            Assert.Equal("firmware.suf2", result.SuggestedFileName);
+            Assert.False(File.Exists(output));
+            result.Package.WriteExclusive(output);
             var package = File.ReadAllBytes(output);
+            Assert.Equal(result.Package.Data.ToArray(), package);
             Assert.Equal(0x1000U, BinaryPrimitives.ReadUInt32LittleEndian(package.AsSpan(512 + 12)));
             Assert.Equal(new byte[] { 7, 8 }, package.AsSpan(512 + 76, 2).ToArray());
         }

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using System.Security.Cryptography;
 using Suf2.App.Building;
 using Suf2.App.Desktop;
 using Xunit;
@@ -28,7 +31,6 @@ public sealed class FirmwareBuilderWindowTests : IDisposable
         window.InputPath.Text = "firmware.bin";
         window.BaseAddress.Text = "0x1000";
         window.SigningKeyPath.Text = "signing.pem";
-        window.OutputPath.Text = "firmware.suf2";
         window.FamilyId.Text = "2";
         return window;
     }
@@ -117,7 +119,7 @@ public sealed class FirmwareBuilderWindowTests : IDisposable
                 throw new TimeoutException("Test build was not released.");
             if (fail)
                 throw new IOException("Test output failure.");
-            return new PackageBuildResult(request.OutputPath, 1, 1, request.Encryption);
+            return Preview();
         }));
         window.Show();
         var pending = window.BuildPackageAsync();
@@ -135,9 +137,121 @@ public sealed class FirmwareBuilderWindowTests : IDisposable
         }
 
         Assert.True(window.BuildButton.IsEnabled);
-        Assert.Contains(fail ? "Package was not created" : "Created signed package", window.Status.Text);
+        Assert.Contains(fail ? "Package was not created" : "Signed package is ready", window.Status.Text);
         window.Close();
         Assert.False(window.IsVisible);
         return true;
     }, CancellationToken.None);
+
+    [Fact]
+    public Task Build_button_opens_package_details_without_an_output_path() => _session.Dispatch(async () =>
+    {
+        var opened = new TaskCompletionSource<PackageDetailsWindow>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var subscription = Window.WindowOpenedEvent.AddClassHandler<PackageDetailsWindow>(
+            (details, _) => opened.TrySetResult(details));
+        var window = FilledWindow(new FirmwareBuilderWindow(_ => Preview()));
+        window.Show();
+        try
+        {
+            Assert.Null(window.FindControl<TextBox>("OutputPath"));
+            window.BuildButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var details = await opened.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            try
+            {
+                Assert.Same(window, details.Owner);
+                Assert.Equal("product", details.ProductValue.Text);
+                Assert.Contains("Not saved yet", details.Status.Text);
+            }
+            finally
+            {
+                details.Close();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+        return true;
+    }, CancellationToken.None);
+
+    [Theory]
+    [InlineData(Suf2EncryptionMode.None)]
+    [InlineData(Suf2EncryptionMode.All)]
+    public Task Details_show_signed_metadata_sizes_and_sparse_addresses(Suf2EncryptionMode encryption) =>
+        _session.Dispatch(() =>
+        {
+            var preview = Preview(encryption);
+            var window = new PackageDetailsWindow(preview);
+            window.Show();
+            try
+            {
+                Assert.Equal("firmware.suf2", window.SuggestedNameValue.Text);
+                Assert.Equal("product", window.ProductValue.Text);
+                Assert.Equal("creator", window.CreatorValue.Text);
+                Assert.Equal("7", window.SigningKeyValue.Text);
+                Assert.Equal("0x00001234", window.FamilyValue.Text);
+                Assert.Equal("3", window.SecurityVersionValue.Text);
+                Assert.Equal("1970-01-01 00:00:42 UTC", window.TimestampValue.Text);
+                Assert.Contains("5 image bytes", window.SizeValue.Text);
+                Assert.Contains("2 region(s)", window.SizeValue.Text);
+                Assert.Contains("0x00001000 - 0x00001001", window.RegionsValue.Text);
+                Assert.Contains("0x00002000 - 0x00002002", window.RegionsValue.Text);
+                Assert.Equal(encryption != Suf2EncryptionMode.None, window.MasterKeyValue.IsVisible);
+                Assert.True(window.SaveButton.IsEnabled);
+            }
+            finally
+            {
+                window.Close();
+            }
+        }, CancellationToken.None);
+
+    [Fact]
+    public Task Save_writes_the_preview_bytes_and_allows_retry_after_overwrite_rejection() =>
+        _session.Dispatch(async () =>
+        {
+            var directory = Directory.CreateTempSubdirectory();
+            try
+            {
+                var preview = Preview(Suf2EncryptionMode.All);
+                var window = new PackageDetailsWindow(preview);
+                var first = Path.Combine(directory.FullName, "first.suf2");
+                var second = Path.Combine(directory.FullName, "second.suf2");
+                Assert.Empty(directory.GetFiles());
+
+                await window.SavePackageAsync(first);
+                Assert.Equal(preview.Package.Data.ToArray(), File.ReadAllBytes(first));
+                Assert.Contains("Saved to", window.Status.Text);
+
+                await window.SavePackageAsync(first);
+                Assert.Contains("Package was not saved", window.Status.Text);
+                Assert.Equal(preview.Package.Data.ToArray(), File.ReadAllBytes(first));
+                Assert.True(window.SaveButton.IsEnabled);
+
+                await window.SavePackageAsync(second);
+                Assert.Equal(File.ReadAllBytes(first), File.ReadAllBytes(second));
+                Assert.Contains("Saved to", window.Status.Text);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+            return true;
+        }, CancellationToken.None);
+
+    private static PackagePreview Preview(Suf2EncryptionMode encryption = Suf2EncryptionMode.None)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var master = new Suf2MasterKey(Enumerable.Range(1, 32).Select(value => (byte)value).ToArray());
+        var metadata = new Suf2PackageMetadata("product", "creator", 7, 42, 3, 0x1234);
+        var options = new Suf2PackOptions(
+            [new FirmwareRegion(0x1000, new byte[] { 1, 2 }), new FirmwareRegion(0x2000, new byte[] { 3, 4, 5 })],
+            metadata, key)
+        {
+            Encryption = encryption,
+            MasterKey = encryption == Suf2EncryptionMode.None ? null : master,
+            MasterKeyId = encryption == Suf2EncryptionMode.None ? null : 8U
+        };
+        return new PackagePreview(Suf2Packer.Build(options), "firmware.suf2", metadata,
+            [new PackageRegion(0x1000, 2), new PackageRegion(0x2000, 3)], encryption, options.MasterKeyId);
+    }
 }

@@ -4,8 +4,8 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
-using Suf2.Format;
 using Suf2.Input.Regions;
+using Suf2.WireFormat;
 
 namespace Suf2.Packaging;
 

@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
 using System.Security.Cryptography;
-using Suf2.Format;
+using Suf2.WireFormat;
 
 namespace Suf2.Packaging;
 
@@ -52,9 +52,9 @@ internal sealed class PackageBlockEncoder : IDisposable
         var masterId = encrypted ? _request.MasterKeyId.GetValueOrDefault() : 0;
         if (encrypted)
             flags++;
-        Put(_block, 0, Suf2Format.MagicStart);
+        Put(_block, 0, BlockLayout.MagicStart);
         Put(_block, 4, Uf2Format.MagicStart1);
-        Put(_block, BlockLayout.OuterFlagsOffset, Suf2Format.OuterFlags);
+        Put(_block, BlockLayout.OuterFlagsOffset, BlockLayout.OuterFlags);
         Put(_block, BlockLayout.TargetOffset, target);
         Put(_block, BlockLayout.SizeOffset, 4 * ((BlockLayout.HeaderLength + useful + 3) / 4));
         Put(_block, BlockLayout.NumberOffset, number);

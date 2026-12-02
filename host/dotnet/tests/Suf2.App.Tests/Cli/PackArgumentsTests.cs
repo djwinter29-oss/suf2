@@ -10,7 +10,7 @@ public sealed class PackArgumentsTests
 {
     private static PackageBuildRequest Parse(params string[] extra) => PackArguments.Parse(
         ["pack", "--input", "image.bin", "--output", "image.suf2", "--key", "key.pem",
-         "--product", "--PRODUCT", "--key-id", "4294967295", "--family", "0", "--base", "0", .. extra]);
+         "--product", "--PRODUCT", "--key-id", "4294967295", "--family", "0", "--base", "0", .. extra]).Request;
 
     [Fact]
     public void Metadata_accepts_full_width_values_without_changing_names()

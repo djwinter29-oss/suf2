@@ -9,6 +9,25 @@ namespace Suf2.Core.Tests.Packaging;
 
 public sealed class Suf2PackageWriterTests
 {
+    [Fact]
+    public void Failed_completed_package_save_removes_its_partial_output()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            Assert.Throws<IOException>(() => Suf2PackageWriter.WriteExclusive(path, output =>
+            {
+                output.WriteByte(1);
+                throw new IOException("Test write failure.");
+            }));
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static PackRequest Request(ECDsa key, Suf2EncryptionMode mode, uint? masterKeyId, byte[]? master,
         byte[]? image = null) => new(
         ImageRegionNormalizer.Normalize([new ImageSegment(0, image ?? [1])]),

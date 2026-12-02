@@ -1,0 +1,65 @@
+<!-- SPDX-License-Identifier: BSD-3-Clause
+     Copyright (c) 2026 Ji Dong -->
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Suf2.App.Desktop.PackageDetailsWindow"
+        Title="SUF2 Package Details" Icon="/Desktop/Assets/suf2.ico"
+        Width="760" Height="740" MinWidth="600" MinHeight="480"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource PageBrush}">
+  <Grid RowDefinitions="*,Auto">
+    <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="24" Spacing="16">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Your signed package is ready" FontSize="24" FontWeight="SemiBold" />
+          <TextBlock Classes="hint" Text="Review the package below, then choose where to save it. Saving keeps these exact bytes without rebuilding or signing again." />
+        </StackPanel>
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Package" />
+            <SelectableTextBlock x:Name="SuggestedNameValue" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock x:Name="SizeValue" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Signed metadata" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="24"
+                  RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+              <TextBlock Text="Product" />
+              <SelectableTextBlock Grid.Column="1" x:Name="ProductValue" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="1" Text="Creator" />
+              <SelectableTextBlock Grid.Row="1" Grid.Column="1" x:Name="CreatorValue" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="2" Text="Signing-key ID" />
+              <SelectableTextBlock Grid.Row="2" Grid.Column="1" x:Name="SigningKeyValue" />
+              <TextBlock Grid.Row="3" Text="UF2 family ID" />
+              <SelectableTextBlock Grid.Row="3" Grid.Column="1" x:Name="FamilyValue" />
+              <TextBlock Grid.Row="4" Text="Security version" />
+              <SelectableTextBlock Grid.Row="4" Grid.Column="1" x:Name="SecurityVersionValue" />
+              <TextBlock Grid.Row="5" Text="Created" />
+              <SelectableTextBlock Grid.Row="5" Grid.Column="1" x:Name="TimestampValue" TextWrapping="Wrap" />
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <TextBlock Classes="section" Text="Encryption and image regions" />
+            <TextBlock x:Name="EncryptionValue" TextWrapping="Wrap" />
+            <TextBlock x:Name="MasterKeyValue" IsVisible="False" />
+            <SelectableTextBlock x:Name="RegionsValue" FontFamily="monospace" TextWrapping="Wrap" />
+            <TextBlock Classes="hint" Text="Original image addresses and gaps are preserved. No private-key or master-key material is included in this information." />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="1" Background="{DynamicResource CardBrush}"
+            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="24,16">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+        <TextBlock x:Name="Status" Classes="hint" Text="Not saved yet. Closing this window discards the in-memory package."
+                   VerticalAlignment="Center" />
+        <Button Grid.Column="1" x:Name="CloseButton" Content="Close" Click="Close_Click" Padding="16,10" />
+        <Button Grid.Column="2" x:Name="SaveButton" Classes="accent" Content="Save as..."
+                Click="SaveAs_Click" Padding="20,10" FontWeight="SemiBold" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

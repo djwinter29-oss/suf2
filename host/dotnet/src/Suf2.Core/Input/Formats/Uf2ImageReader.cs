@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
-using Suf2.Format;
 using Suf2.Input.Regions;
+using Suf2.WireFormat;
 
 namespace Suf2.Input.Formats;
 

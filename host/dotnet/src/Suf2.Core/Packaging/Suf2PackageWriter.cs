@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-using Suf2.Format;
 using Suf2.Input.Regions;
+using Suf2.WireFormat;
 
 namespace Suf2.Packaging;
 
@@ -14,10 +14,15 @@ internal static class Suf2PackageWriter
     {
         var manifest = BuildManifest(request);
         using var encoder = new PackageBlockEncoder(request, BlockCount(request.Image, manifest.Length));
+        WriteExclusive(path, output => WriteBlocks(output, encoder, request.Image, manifest));
+    }
+
+    internal static void WriteExclusive(string path, Action<FileStream> write)
+    {
         var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
-            WriteBlocks(output, encoder, request.Image, manifest);
+            write(output);
             output.Flush(flushToDisk: true);
             output.Dispose();
         }

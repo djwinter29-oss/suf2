@@ -23,6 +23,7 @@ public sealed class Suf2PackerTests
         try
         {
             Assert.Throws<ArgumentException>(() => Suf2Packer.Pack(options));
+            Assert.Throws<ArgumentException>(() => Suf2Packer.Build(options));
             Assert.Throws<ArgumentException>(() => Suf2Packer.WriteTo(output, options));
             Assert.Throws<ArgumentException>(() => Suf2Packer.WriteExclusive(path, options));
             Assert.Equal(0, output.Length);
@@ -165,6 +166,22 @@ public sealed class Suf2PackerTests
             System.Text.Encoding.ASCII.GetString(manifest.Slice(32, 16)).TrimEnd('\0'));
         Assert.Equal(overrideMetadata ? 6U : 3U, BinaryPrimitives.ReadUInt32LittleEndian(manifest[48..]));
         Assert.Equal(0x1234U, BinaryPrimitives.ReadUInt32LittleEndian(manifest[52..]));
+    }
+
+    [Fact]
+    public void Metadata_options_revalidate_legacy_initializer_overrides_before_writing()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var metadata = new Suf2PackageMetadata("product", "creator", 7, 42, 3, 0x1234);
+        var options = new Suf2PackOptions(
+            [new FirmwareRegion(0x1000, new byte[] { 1 })], metadata, key)
+        {
+            Creator = new string('x', 16)
+        };
+        using var output = new MemoryStream();
+
+        Assert.Throws<ArgumentException>(() => Suf2Packer.WriteTo(output, options));
+        Assert.Equal(0, output.Length);
     }
 
     private sealed class UnsupportedCurveKey(string oid) : ECDsa

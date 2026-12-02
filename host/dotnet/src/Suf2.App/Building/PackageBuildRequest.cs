@@ -6,7 +6,6 @@ namespace Suf2.App.Building;
 
 internal sealed record PackageBuildRequest(
     string InputPath,
-    string OutputPath,
     string SigningKeyPath,
     Suf2PackageMetadata Metadata,
     uint? BaseAddress,
@@ -22,7 +21,6 @@ internal sealed record PackageBuildRequest(
     {
         ArgumentNullException.ThrowIfNull(input);
         var inputPath = Required(input.InputPath, "--input");
-        var outputPath = Required(input.OutputPath, "--output");
         var signingKeyPath = Required(input.SigningKeyPath, "--key");
         var product = input.ProductName
             ?? throw new ArgumentException("Missing --product.");
@@ -71,7 +69,7 @@ internal sealed record PackageBuildRequest(
         if (endAddress.HasValue && endAddress.Value <= baseAddress)
             throw new ArgumentException("--end must be greater than --base.");
 
-        return new PackageBuildRequest(inputPath, outputPath, signingKeyPath, metadata,
+        return new PackageBuildRequest(inputPath, signingKeyPath, metadata,
             baseAddress, endAddress, fillByte, input.Encryption, masterKeyPath, masterKeyId);
     }
 

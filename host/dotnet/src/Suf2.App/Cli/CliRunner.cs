@@ -26,7 +26,8 @@ internal static class CliRunner
                 Console.WriteLine("Created local key material. Never use it in production.");
                 return 0;
             }
-            var result = PackageBuildService.Build(PackArguments.Parse(args));
+            var arguments = PackArguments.Parse(args);
+            var result = PackageBuildService.BuildToFile(arguments.Request, arguments.OutputPath);
             Console.WriteLine(result.Summary);
             return 0;
         }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-namespace Suf2.Format;
+namespace Suf2.WireFormat;
 
 internal static class ManifestLayout
 {

@@ -22,25 +22,36 @@ are separate from signing credentials, and encryption key fields appear only whe
 encryption is enabled. The timestamp is set to the current UTC time at build time;
 family ID and security version remain explicit target-specific settings.
 
+Choose **Build signed package** to create the package in memory and open its
+details window. Review its signed metadata, encryption mode, image addresses
+and sizes, then choose **Save as...**. The builder does not ask for an output
+path or write an output file before this step. Saving writes the exact built
+bytes without loading keys, rebuilding or signing again. Existing files are
+never overwritten; choose a different filename to retry. Closing the details
+window discards its in-memory package, but leaves any saved copies intact.
+The builder blocks closing during a build, and the details window blocks
+closing during a save so that completion and failure cleanup can finish.
+
 ## Project layout
 
 The solution separates reusable package processing from the executable's UI,
-CLI and file-oriented build workflow:
+CLI and shared build workflow:
 
 ```text
 src/
   Suf2.App/
     Building/       Shared form fields, typed requests, build service and results
     Cli/            Command parsing, help and development-key generation
-    Desktop/        Native Avalonia application, window and assets
+    Desktop/        Native Avalonia application, builder/details windows and assets
+      Styles/       Shared builder and package-details styles
     Diagnostics/    Shared operation-error handling
     Platform/       Windows console integration
   Suf2.Core/
     Api/            Public image, key, metadata and packing API
-    Format/         Internal wire-layout definitions
     Input/          Format readers and region normalization
     Keys/           Bounded PEM loading and key-specific parsing
     Packaging/      Manifest signing, encryption and package writing
+    WireFormat/     Internal block framing and manifest-layout definitions
 tests/
   Suf2.App.Tests/    Mirrors application features; includes headless UI tests
   Suf2.Core.Tests/   Mirrors core internals
@@ -49,14 +60,20 @@ tests/
 
 The app's assembly and executable remain named `suf2`; its internal namespaces
 use `Suf2.App` to distinguish application workflows from core packaging.
-Within `Desktop/`, `Suf2Application.axaml` owns application-wide styles and
-lifecycle startup; `FirmwareBuilderWindow.axaml` defines the package-builder
-window. Each has a matching `.axaml.cs` code-behind file.
+Within `Desktop/`, `Suf2Application.axaml` owns lifecycle startup and includes
+`Styles/BuilderTheme.axaml`; `FirmwareBuilderWindow.axaml` defines the
+package-builder window, and `PackageDetailsWindow.axaml` owns package inspection
+and saving. Each window has a matching `.axaml.cs` code-behind file and uses
+Avalonia-generated named-control references rather than runtime string lookups.
 The app uses only the core's public API. The core has no Avalonia dependency
 and grants internal access only to its own focused tests.
 `Suf2PackageMetadata` validates signed text fields and the signing-key ID at
-the public boundary. The app parses form/CLI text once into typed build
-requests; packaging validates public API inputs independently of either UI.
+the public boundary. The app passes this metadata directly into packing
+options. The existing scalar constructor and metadata initializers remain
+supported; explicit initializers override supplied metadata and are validated
+again before packing. The app parses form/CLI text once into typed build
+requests; packaging independently checks public API inputs, including the
+named P-256 signing curve, before writing output.
 Key-specific PEM parsers share bounded ASCII loading, but retain their
 different accepted PEM encodings and clear transient key buffers.
 
@@ -68,6 +85,11 @@ dependencies, so the three test projects only declare their distinct references.
 packing to a caller-owned stream or returning package bytes, and writing to a
 new exclusive file. The stream API leaves stream ownership and flushing to its
 caller; `WriteExclusive` retains the CLI's no-overwrite behavior.
+For build-first workflows, `Suf2Packer.Build(options)` returns a completed
+`Suf2Package`. Its `Data` view contains the signed package bytes, and its
+`WriteExclusive(path)` method saves them after the signing and master keys
+have been disposed. The CLI continues streaming directly to its required
+output path.
 `FirmwareImageReader.Load(path)` infers the base address for HEX, ELF and UF2;
 BIN input requires the overload with an explicit base address. Passing a base
 for an addressed image checks that it matches the lowest loaded address.
@@ -83,16 +105,18 @@ using Suf2;
 
 using var signingKey = Suf2KeyReader.LoadSigningKey("signing-key.pem");
 var regions = FirmwareImageReader.Load("firmware.bin", baseAddress: 0x08000000);
-var options = new Suf2PackOptions(regions, "product", signingKeyId: 1,
-    familyId: 0x12345678, signingKey: signingKey);
+var metadata = new Suf2PackageMetadata("product", creator: "", signingKeyId: 1,
+    timestamp: 0, securityVersion: 0, familyId: 0x12345678);
+var options = new Suf2PackOptions(regions, metadata, signingKey);
 Suf2Packer.WriteExclusive("firmware.suf2", options);
 ```
 
 The caller owns and must dispose the signing key. If supplying a master key,
 the caller is responsible for protecting and clearing its source buffer and
-must not mutate it during packing. `FirmwareRegion` copies input bytes; its
-`ReadOnlyMemory<byte>` view should be treated as immutable, though .NET does
-not make the backing array inaccessible to deliberate low-level access.
+must not mutate it during packing. `FirmwareRegion` copies input bytes. Treat
+its `ReadOnlyMemory<byte>` view and the completed package's `Data` view as
+immutable; .NET does not make their backing arrays inaccessible to deliberate
+low-level access.
 
 The desktop/CLI executable and core library are not currently published to
 NuGet. The public API is being kept small and dependency-light with that

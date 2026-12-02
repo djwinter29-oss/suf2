@@ -11,7 +11,6 @@ public sealed class PackageBuildRequestTests
     private static PackageBuildFields Input() => new()
     {
         InputPath = "firmware.bin",
-        OutputPath = "firmware.suf2",
         SigningKeyPath = "signing.pem",
         ProductName = "product",
         SigningKeyId = "1",

@@ -4,7 +4,23 @@ namespace Suf2.App.Building;
 
 internal static class PackageBuildService
 {
-    internal static PackageBuildResult Build(PackageBuildRequest request)
+    internal static PackagePreview Build(PackageBuildRequest request) =>
+        Build(request, (options, image) => new PackagePreview(Suf2Packer.Build(options),
+            Path.GetFileNameWithoutExtension(request.InputPath) + ".suf2",
+            request.Metadata,
+            Array.AsReadOnly(image.Select(region => new PackageRegion(region.Address, region.Data.Length)).ToArray()),
+            request.Encryption, request.MasterKeyId));
+
+    internal static PackageBuildResult BuildToFile(PackageBuildRequest request, string outputPath) =>
+        Build(request, (options, image) =>
+        {
+            Suf2Packer.WriteExclusive(outputPath, options);
+            return new PackageBuildResult(outputPath,
+                image.Sum(region => (long)region.Data.Length), image.Count, request.Encryption);
+        });
+
+    private static T Build<T>(PackageBuildRequest request,
+        Func<Suf2PackOptions, IReadOnlyList<FirmwareRegion>, T> build)
     {
         ArgumentNullException.ThrowIfNull(request);
         var image = request.BaseAddress is { } baseAddress
@@ -19,8 +35,6 @@ internal static class PackageBuildService
             MasterKey = masterKey,
             MasterKeyId = request.MasterKeyId
         };
-        Suf2Packer.WriteExclusive(request.OutputPath, options);
-        return new PackageBuildResult(request.OutputPath,
-            image.Sum(region => (long)region.Data.Length), image.Count, request.Encryption);
+        return build(options, image);
     }
 }

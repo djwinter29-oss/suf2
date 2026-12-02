@@ -5,7 +5,6 @@ namespace Suf2.App.Building;
 internal sealed record PackageBuildFields
 {
     internal required string InputPath { get; init; }
-    internal required string OutputPath { get; init; }
     internal required string SigningKeyPath { get; init; }
     internal required string ProductName { get; init; }
     internal required string SigningKeyId { get; init; }
