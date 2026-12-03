@@ -6,11 +6,11 @@ internal sealed record FirmwareBuilderFormValues(
     string InputPath,
     string SigningKeyPath,
     string ProductName,
-    int? SigningKeyId,
+    string SigningKeyId,
     string FamilyId,
     string BaseAddress,
     string SecurityVersion,
     string Creator,
     string MasterKeyPath,
-    int? MasterKeyId,
-    int EncryptionModeIndex);
+    string MasterKeyId,
+    Suf2EncryptionMode? EncryptionMode);

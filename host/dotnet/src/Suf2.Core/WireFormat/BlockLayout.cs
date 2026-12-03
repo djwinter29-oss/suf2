@@ -14,6 +14,7 @@ internal static class BlockLayout
     internal const int FamilyOffset = 28;
     internal const int UsefulOffset = 32;
     internal const int FlagsOffset = 36;
+    internal const uint EncryptedFlag = 1;
     internal const int MasterKeyIdOffset = 40;
     internal const int SaltOffset = 44;
     internal const int SaltLength = 16;

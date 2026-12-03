@@ -10,13 +10,8 @@ internal static class FirmwareBuilderInputMapper
     internal static PackageBuildRequest CreateRequest(FirmwareBuilderFormValues values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var encryption = values.EncryptionModeIndex switch
-        {
-            0 => Suf2EncryptionMode.None,
-            1 => Suf2EncryptionMode.Firmware,
-            2 => Suf2EncryptionMode.All,
-            _ => throw new ArgumentException("Choose a valid encryption mode.")
-        };
+        if (values.EncryptionMode is not { } encryption || !Enum.IsDefined(encryption))
+            throw new ArgumentException("Choose a valid encryption mode.");
         var includeMasterKey = encryption != Suf2EncryptionMode.None;
         var input = new PackageBuildInput
         {
@@ -39,10 +34,10 @@ internal static class FirmwareBuilderInputMapper
     internal static bool IsBinaryInput(string path) =>
         string.Equals(Path.GetExtension(path), ".bin", StringComparison.OrdinalIgnoreCase);
 
-    private static string KeyId(int? value, string name) =>
-        value is >= 1 and <= 10
-            ? value.Value.ToString(CultureInfo.InvariantCulture)
-            : throw new ArgumentException($"Choose a {name} between 1 and 10.");
+    private static string KeyId(string value, string name) =>
+        string.IsNullOrWhiteSpace(value)
+            ? throw new ArgumentException($"Choose a {name}.")
+            : value;
 
     private static string? Optional(string value) => value.Length == 0 ? null : value;
 }

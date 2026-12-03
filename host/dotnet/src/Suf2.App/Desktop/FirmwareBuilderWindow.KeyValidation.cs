@@ -12,9 +12,14 @@ internal sealed partial class FirmwareBuilderWindow
 
     private void UpdateEncryptionFields()
     {
-        MasterKeyFields.IsVisible = EncryptionMode.SelectedIndex is 1 or 2;
+        MasterKeyFields.IsVisible =
+            SelectedEncryptionMode is Suf2EncryptionMode.Firmware or Suf2EncryptionMode.All;
         _presenter.SetMasterKeyEnabled(MasterKeyFields.IsVisible);
     }
+
+    private Suf2EncryptionMode? SelectedEncryptionMode =>
+        EncryptionMode.SelectedItem is ComboBoxItem { Tag: Suf2EncryptionMode mode }
+            ? mode : null;
 
     private void WatchKeyInput(TextBox field, KeyPurpose purpose)
     {

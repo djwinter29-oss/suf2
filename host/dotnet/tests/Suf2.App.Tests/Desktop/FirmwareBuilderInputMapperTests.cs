@@ -15,7 +15,7 @@ public sealed class FirmwareBuilderInputMapperTests
             InputPath = "firmware.hex",
             BaseAddress = "not an address",
             MasterKeyPath = "stale.pem",
-            MasterKeyId = 99
+            MasterKeyId = "not-an-id"
         };
 
         var request = FirmwareBuilderInputMapper.CreateRequest(values);
@@ -33,8 +33,9 @@ public sealed class FirmwareBuilderInputMapperTests
         {
             BaseAddress = "0x2000",
             MasterKeyPath = "master.pem",
-            MasterKeyId = 3,
-            EncryptionModeIndex = 2
+            MasterKeyId = "0xFFFFFFFF",
+            SigningKeyId = "4294967295",
+            EncryptionMode = Suf2EncryptionMode.All
         };
 
         var request = FirmwareBuilderInputMapper.CreateRequest(values);
@@ -42,13 +43,24 @@ public sealed class FirmwareBuilderInputMapperTests
         Assert.Equal(0x2000U, request.BaseAddress);
         Assert.Equal(Suf2EncryptionMode.All, request.Encryption);
         Assert.Equal("master.pem", request.MasterKeyPath);
-        Assert.Equal(3U, request.MasterKeyId);
+        Assert.Equal(uint.MaxValue, request.Metadata.SigningKeyId);
+        Assert.Equal(uint.MaxValue, request.MasterKeyId);
     }
 
     [Fact]
     public void Unsupported_encryption_selection_is_rejected()
     {
-        var values = Values() with { EncryptionModeIndex = -1 };
+        var values = Values() with { EncryptionMode = (Suf2EncryptionMode)99 };
+
+        var error = Assert.Throws<ArgumentException>(() => FirmwareBuilderInputMapper.CreateRequest(values));
+
+        Assert.Contains("encryption mode", error.Message);
+    }
+
+    [Fact]
+    public void Missing_encryption_selection_is_rejected()
+    {
+        var values = Values() with { EncryptionMode = null };
 
         var error = Assert.Throws<ArgumentException>(() => FirmwareBuilderInputMapper.CreateRequest(values));
 
@@ -56,6 +68,6 @@ public sealed class FirmwareBuilderInputMapperTests
     }
 
     private static FirmwareBuilderFormValues Values() =>
-        new("firmware.bin", "signing.pem", "product", 1, "2", "0x1000",
-            "0", "", "", 1, 0);
+        new("firmware.bin", "signing.pem", "product", "1", "2", "0x1000",
+            "0", "", "", "1", Suf2EncryptionMode.None);
 }

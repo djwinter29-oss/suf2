@@ -2,6 +2,7 @@
      Copyright (c) 2026 Ji Dong -->
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:suf2="using:Suf2"
         x:Class="Suf2.App.Desktop.FirmwareBuilderWindow"
         Title="SUF2 Firmware Builder"
         Icon="/Desktop/Assets/suf2.ico"
@@ -74,11 +75,12 @@
             <StackPanel Spacing="12">
               <TextBlock Classes="section" Text="Signing" />
               <TextBlock Classes="hint" Text="Authenticate with a receiver-trusted signing key." />
-              <Grid ColumnDefinitions="80,*" ColumnSpacing="10">
+              <Grid ColumnDefinitions="140,*" ColumnSpacing="10">
                 <StackPanel Spacing="6">
-                  <TextBlock Text="Key ID" />
-                  <ComboBox x:Name="SigningKeyId" HorizontalAlignment="Stretch" MinHeight="36"
-                            AutomationProperties.Name="Signing-key ID" />
+                  <TextBlock Text="Signing-key ID (nonzero u32)" />
+                  <TextBox x:Name="SigningKeyId" Text="1" PlaceholderText="Decimal or 0x-prefixed hex"
+                           HorizontalAlignment="Stretch" MinHeight="36"
+                           AutomationProperties.Name="Signing-key ID" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Spacing="6">
                   <TextBlock x:Name="SigningKeyLabel" Text="Signing private key" />
@@ -104,17 +106,21 @@
               <ComboBox x:Name="EncryptionMode" SelectedIndex="0" HorizontalAlignment="Stretch"
                         AutomationProperties.LabeledBy="{Binding #EncryptionModeLabel}"
                         MinHeight="36">
-                <ComboBoxItem Content="No encryption" />
-                <ComboBoxItem Content="Encrypt firmware" />
-                <ComboBoxItem Content="Encrypt firmware and manifest" />
+                <ComboBoxItem Content="No encryption"
+                              Tag="{x:Static suf2:Suf2EncryptionMode.None}" />
+                <ComboBoxItem Content="Encrypt firmware"
+                              Tag="{x:Static suf2:Suf2EncryptionMode.Firmware}" />
+                <ComboBoxItem Content="Encrypt firmware and manifest"
+                              Tag="{x:Static suf2:Suf2EncryptionMode.All}" />
               </ComboBox>
               <Border x:Name="MasterKeyFields" IsVisible="False">
                 <StackPanel Spacing="12">
-                  <Grid ColumnDefinitions="80,*" ColumnSpacing="10">
+                  <Grid ColumnDefinitions="140,*" ColumnSpacing="10">
                     <StackPanel Spacing="6">
-                      <TextBlock Text="Key ID" />
-                      <ComboBox x:Name="MasterKeyId" HorizontalAlignment="Stretch" MinHeight="36"
-                                AutomationProperties.Name="Encryption master-key ID" />
+                      <TextBlock Text="Master-key ID (nonzero u32)" />
+                      <TextBox x:Name="MasterKeyId" Text="1" PlaceholderText="Decimal or 0x-prefixed hex"
+                               HorizontalAlignment="Stretch" MinHeight="36"
+                               AutomationProperties.Name="Encryption master-key ID" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="6">
                       <TextBlock x:Name="MasterKeyLabel" Text="Encryption master key" />

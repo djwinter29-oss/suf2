@@ -22,11 +22,6 @@ internal sealed partial class FirmwareBuilderWindow : Window
         _presenter = new FirmwareBuilderPresenter(build, validateKey);
         _presenter.StateChanged += UpdateFromPresenter;
         InitializeComponent();
-        var keyIds = Enumerable.Range(1, 10).ToArray();
-        SigningKeyId.ItemsSource = keyIds;
-        MasterKeyId.ItemsSource = keyIds;
-        SigningKeyId.SelectedIndex = 0;
-        MasterKeyId.SelectedIndex = 0;
         Title = $"SUF2 Firmware Builder {AppVersion.Display}";
         WatchKeyInput(SigningKeyPath, KeyPurpose.Signing);
         WatchKeyInput(MasterKeyPath, KeyPurpose.Master);

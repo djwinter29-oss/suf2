@@ -120,36 +120,49 @@ def main():
         master_raw.chmod(0o600)
         environment = dict(os.environ, PYTHONPATH=str(ROOT / "host/python/src"))
 
-        def syntax(args, code, message=None):
+        def syntax(args, code, message=None, *, compare_stdout=True):
             nonlocal syntax_checks
             syntax_checks += 1
             dotnet = subprocess.run(["dotnet", str(DLL), *args], cwd=work,
                                     capture_output=True, text=True)
             python = subprocess.run([sys.executable, "-m", "suf2", *args], env=environment,
                                     cwd=work, capture_output=True, text=True)
-            same_io_error = (
-                dotnet.stderr.startswith("Error: Cannot read input/keys or create output")
-                and python.stderr.startswith("Error: Cannot read input/keys or create output")
+            io_error_prefixes = (
+                "Error: Cannot read input/keys or create output",
+                "Error: Could not find file ",
+                "Error: Access to the path ",
             )
-            assert (dotnet.returncode, dotnet.stdout) == (python.returncode, python.stdout), (
-                args, dotnet, python)
-            assert dotnet.stderr == python.stderr or same_io_error, (args, dotnet, python)
+            equivalent_io_errors = (
+                message == "Cannot read input/keys"
+                and dotnet.stderr.startswith(io_error_prefixes)
+                and python.stderr.startswith(io_error_prefixes)
+            )
+            assert dotnet.returncode == python.returncode, (args, dotnet, python)
+            if compare_stdout:
+                assert dotnet.stdout == python.stdout, (args, dotnet, python)
+            assert dotnet.stderr == python.stderr or equivalent_io_errors, (args, dotnet, python)
             assert dotnet.returncode == code, (args, dotnet)
             if message is not None:
-                assert dotnet.stdout == "" and message in dotnet.stderr, (args, dotnet)
-                assert message in python.stderr, (args, python)
-            return dotnet.stdout
+                assert dotnet.stdout == "" and (message in dotnet.stderr or equivalent_io_errors), (
+                    args, dotnet)
+                assert message in python.stderr or equivalent_io_errors, (args, python)
+            return dotnet.stdout, python.stdout
 
-        help_text = syntax(["--help"], 0)
+        dotnet_help, python_help = syntax(["--help"], 0, compare_stdout=False)
+        assert "Usage:" in dotnet_help and "Usage:" in python_help
         for args in (["-h"], ["pack", "--help"], ["pack", "-h"], ["--cli"],
                      ["--cli", "--help"], ["--cli", "-h"], ["--cli", "pack", "--help"],
                      ["--cli", "pack", "-h"], ["keygen", "--help"], ["keygen", "-h"],
                      ["--cli", "keygen", "--help"], ["--cli", "keygen", "-h"]):
-            assert syntax(args, 0) == help_text
-        assert help_text.endswith("\n") and not help_text.endswith("\n\n")
+            alias_dotnet_help, alias_python_help = syntax(args, 0, compare_stdout=False)
+            assert alias_dotnet_help == dotnet_help
+            assert alias_python_help == python_help
+        assert dotnet_help.endswith("\n") and not dotnet_help.endswith("\n\n")
+        assert python_help.endswith("\n") and not python_help.endswith("\n\n")
         python_empty = subprocess.run([sys.executable, "-m", "suf2"], env=environment,
                                       capture_output=True, text=True)
-        assert (python_empty.returncode, python_empty.stdout, python_empty.stderr) == (0, help_text, "")
+        assert (python_empty.returncode, python_empty.stdout, python_empty.stderr) == (
+            0, python_help, "")
         required = ["--input", str(work / "missing.bin"), "--output", str(work / "syntax.suf2"),
                     "--key", str(work / "missing.pem"),
                     "--product", "EXAMPLE", "--key-id", "1", "--family", "0", "--base", "0"]

@@ -12,6 +12,15 @@ internal static class Program
     private const int DefaultImageSizeMiB = 1;
     private const int MaximumImageSizeMiB = 16;
     private const int HexRecordSize = 128;
+    private const int Uf2BlockSize = 512;
+    private const int Uf2PayloadOffset = 32;
+    private const int Uf2PayloadSize = 476;
+    private const int Uf2EndMagicOffset = 508;
+    private const uint Uf2MagicStart0 = 0x0A324655;
+    private const uint Uf2MagicStart1 = 0x9E5D5157;
+    private const uint Uf2FamilyFlag = 0x2000;
+    private const uint Uf2FamilyId = 0xE48BFF56;
+    private const uint Uf2MagicEnd = 0x0AB16F30;
     private const uint BaseAddress = 0x10000000;
 
     private static int Main(string[] args)
@@ -35,8 +44,10 @@ internal static class Program
         new Random(0x5F2).NextBytes(image);
         var binaryPath = Path.Combine(directory, "image.bin");
         var hexPath = Path.Combine(directory, "image.hex");
+        var uf2Path = Path.Combine(directory, "image.uf2");
         File.WriteAllBytes(binaryPath, image);
         WriteIntelHex(hexPath, image);
+        WriteUf2(uf2Path, image);
 
         using var signingKey = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var metadata = new Suf2PackageMetadata("benchmark", "local", 1, 0, 0, 1);
@@ -59,6 +70,8 @@ internal static class Program
             () => FirmwareImageReader.Load(binaryPath, BaseAddress));
         Measure("Intel HEX import (128-byte records)", imageSize, iterations,
             () => FirmwareImageReader.Load(hexPath));
+        Measure("UF2 import", imageSize, iterations,
+            () => FirmwareImageReader.Load(uf2Path));
         Measure("Signed WriteTo(Stream.Null)", imageSize, iterations,
             () => Suf2Packer.WriteTo(Stream.Null, signed));
         Measure("Encrypted WriteTo(Stream.Null)", imageSize, iterations,
@@ -149,6 +162,33 @@ internal static class Program
             WriteRecord(writer, 0, (ushort)offset, image.Slice(offset, count));
         }
         WriteRecord(writer, 1, 0, ReadOnlySpan<byte>.Empty);
+    }
+
+    private static void WriteUf2(string path, ReadOnlySpan<byte> image)
+    {
+        var blockCount = checked((uint)((image.Length + Uf2PayloadSize - 1) / Uf2PayloadSize));
+        Span<byte> block = stackalloc byte[Uf2BlockSize];
+        using var output = File.Create(path);
+        for (uint number = 0; number < blockCount; number++)
+        {
+            var offset = checked((int)number * Uf2PayloadSize);
+            var size = Math.Min(Uf2PayloadSize, image.Length - offset);
+            if (size % 4 != 0)
+                throw new InvalidOperationException("Benchmark image size must produce aligned UF2 payloads.");
+
+            block.Clear();
+            BinaryPrimitives.WriteUInt32LittleEndian(block, Uf2MagicStart0);
+            BinaryPrimitives.WriteUInt32LittleEndian(block[4..], Uf2MagicStart1);
+            BinaryPrimitives.WriteUInt32LittleEndian(block[8..], Uf2FamilyFlag);
+            BinaryPrimitives.WriteUInt32LittleEndian(block[12..], checked(BaseAddress + (uint)offset));
+            BinaryPrimitives.WriteUInt32LittleEndian(block[16..], (uint)size);
+            BinaryPrimitives.WriteUInt32LittleEndian(block[20..], number);
+            BinaryPrimitives.WriteUInt32LittleEndian(block[24..], blockCount);
+            BinaryPrimitives.WriteUInt32LittleEndian(block[28..], Uf2FamilyId);
+            image.Slice(offset, size).CopyTo(block[Uf2PayloadOffset..]);
+            BinaryPrimitives.WriteUInt32LittleEndian(block[Uf2EndMagicOffset..], Uf2MagicEnd);
+            output.Write(block);
+        }
     }
 
     private static void WriteRecord(StreamWriter writer, byte type, ushort address, ReadOnlySpan<byte> data)

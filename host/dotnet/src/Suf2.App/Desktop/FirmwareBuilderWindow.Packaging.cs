@@ -27,14 +27,14 @@ internal sealed partial class FirmwareBuilderWindow
             InputPath: Text(InputPath),
             SigningKeyPath: Text(SigningKeyPath),
             ProductName: Text(ProductName),
-            SigningKeyId: SigningKeyId.SelectedItem is int signingKeyId ? signingKeyId : null,
+            SigningKeyId: Text(SigningKeyId),
             FamilyId: Text(FamilyId),
             BaseAddress: Text(BaseAddress),
             SecurityVersion: Text(SecurityVersion),
             Creator: Text(Creator),
             MasterKeyPath: Text(MasterKeyPath),
-            MasterKeyId: MasterKeyId.SelectedItem is int masterKeyId ? masterKeyId : null,
-            EncryptionModeIndex: EncryptionMode.SelectedIndex));
+            MasterKeyId: Text(MasterKeyId),
+            EncryptionMode: SelectedEncryptionMode));
     }
 
     private static string Text(TextBox field) => field.Text ?? "";

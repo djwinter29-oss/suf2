@@ -249,14 +249,14 @@ public sealed partial class FirmwareBuilderWindowTests : IDisposable
         }
 
         window.MasterKeyPath.Text = "master.pem";
-        window.MasterKeyId.SelectedItem = 3;
+        window.MasterKeyId.Text = "3";
         var encrypted = window.CreateBuildRequest();
         Assert.Equal(Suf2EncryptionMode.All, encrypted.Encryption);
         Assert.Equal("master.pem", encrypted.MasterKeyPath);
         Assert.Equal(3U, encrypted.MasterKeyId);
 
         mode.SelectedIndex = 0;
-        window.MasterKeyId.SelectedIndex = -1;
+        window.MasterKeyId.Text = "not-an-id";
         Assert.False(fields.IsVisible);
         var signedOnly = window.CreateBuildRequest();
         Assert.Equal(Suf2EncryptionMode.None, signedOnly.Encryption);
@@ -265,22 +265,22 @@ public sealed partial class FirmwareBuilderWindowTests : IDisposable
     }, CancellationToken.None);
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(5)]
-    [InlineData(10)]
-    public Task Key_dropdown_selections_are_paired_with_the_chosen_key_files(int id) => _session.Dispatch(() =>
+    [InlineData("1", 1U)]
+    [InlineData("5", 5U)]
+    [InlineData("0xFFFFFFFF", uint.MaxValue)]
+    public Task Key_ids_are_paired_with_the_chosen_key_files(string id, uint expected) => _session.Dispatch(() =>
     {
         var window = FilledWindow();
-        window.SigningKeyId.SelectedItem = id;
+        window.SigningKeyId.Text = id;
         window.EncryptionMode.SelectedIndex = 1;
-        window.MasterKeyId.SelectedItem = id;
+        window.MasterKeyId.Text = id;
         window.MasterKeyPath.Text = "master.pem";
 
         var request = window.CreateBuildRequest();
 
-        Assert.Equal((uint)id, request.Metadata.SigningKeyId);
+        Assert.Equal(expected, request.Metadata.SigningKeyId);
         Assert.Equal("signing.pem", request.SigningKeyPath);
-        Assert.Equal((uint)id, request.MasterKeyId);
+        Assert.Equal(expected, request.MasterKeyId);
         Assert.Equal("master.pem", request.MasterKeyPath);
     }, CancellationToken.None);
 
@@ -292,7 +292,7 @@ public sealed partial class FirmwareBuilderWindowTests : IDisposable
         var window = FilledWindow();
         window.EncryptionMode.SelectedIndex = 1;
         window.MasterKeyPath.Text = "master.pem";
-        (masterKey ? window.MasterKeyId : window.SigningKeyId).SelectedIndex = -1;
+        (masterKey ? window.MasterKeyId : window.SigningKeyId).Text = "";
 
         var error = Assert.Throws<ArgumentException>(() => window.CreateBuildRequest());
 
