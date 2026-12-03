@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from suf2.bounds import KEY_KINDS, MASTER_KEY_SIZE, KeyKind
 from suf2.errors import SUF2Error
-from suf2.fsutil import remove_incomplete
+from suf2.keys.cleanup import remove_incomplete
 from suf2.keys.master_key import encode_master_key
 
 

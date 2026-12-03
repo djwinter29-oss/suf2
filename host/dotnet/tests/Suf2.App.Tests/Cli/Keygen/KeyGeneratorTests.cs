@@ -82,6 +82,7 @@ public sealed class KeyGeneratorTests
             };
             var directorySecurity = new DirectoryInfo(directory).GetAccessControl();
             Assert.True(directorySecurity.AreAccessRulesProtected);
+            Assert.Equal(currentUser, directorySecurity.GetOwner(typeof(SecurityIdentifier)));
             AssertTrustedAccessRules(directorySecurity, trustedUsers);
             foreach (var name in new[] { "signing-private.pem", "master-key.pem" })
                 AssertTrustedAccessRules(new FileInfo(Path.Combine(directory, name)).GetAccessControl(),
@@ -91,6 +92,51 @@ public sealed class KeyGeneratorTests
         {
             if (Directory.Exists(directory))
                 Directory.Delete(directory, true);
+        }
+    }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void Windows_key_generation_rejects_untrusted_directory_owners()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var currentUser = WindowsIdentity.GetCurrent().User!;
+        var trustedUsers = new HashSet<SecurityIdentifier>
+        {
+            currentUser,
+            new(WellKnownSidType.LocalSystemSid, null),
+            new(WellKnownSidType.BuiltinAdministratorsSid, null)
+        };
+        KeyOutputDirectorySecurity.EnsureTrustedWindowsOwner(currentUser, trustedUsers);
+        Assert.Throws<ArgumentException>(() => KeyOutputDirectorySecurity.EnsureTrustedWindowsOwner(
+            new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null), trustedUsers));
+    }
+
+    [Fact]
+    public void Existing_windows_output_directory_rejects_unprotected_acl()
+    {
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var directoryInfo = new DirectoryInfo(directory);
+            var security = directoryInfo.GetAccessControl();
+            security.SetAccessRuleProtection(isProtected: false, preserveInheritance: true);
+            directoryInfo.SetAccessControl(security);
+            Assert.False(directoryInfo.GetAccessControl().AreAccessRulesProtected);
+
+            Assert.Throws<ArgumentException>(() =>
+                KeyGenerator.Run(directory, KeyGenerationMode.SigningOnly));
+            Assert.Empty(Directory.GetFiles(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
         }
     }
 

@@ -39,6 +39,11 @@ Generate local **test** keys. Never use them in products:
 suf2 keygen --output ./test-keys
 ```
 
+**Windows permissions:** Python key generation does not set or verify directory
+ACLs. Create or secure the output directory before running this command or
+calling `generate_keys()`; see the [key-generation security notes](../command-line-guide.md#generate-local-test-keys).
+On POSIX, the command creates private directories and key files.
+
 Package a raw binary. Use your own product name, key ID, family ID and load address:
 
 ```sh
@@ -67,7 +72,7 @@ matches what the CLI prints. File errors raise `OSError`.
 | `read_pem(path)` | Read a bounded PEM file as bytes. |
 | `load_signing_key(pem)` | Parse an unencrypted PKCS#8 P-256 PEM into a `cryptography` private key. |
 | `load_master_key(path)` | Read a SUF2 master-key bundle as 32 bytes. |
-| `generate_keys(directory, kind="all")` | Create local **test** keys; never use them in products. |
+| `generate_keys(directory, kind="all")` | Create local **test** keys; never use them in products. On Windows, secure the directory ACL first. |
 | `pack(regions, product, pem, *, key_id, family, ...)` | Sign and encode regions into package bytes. Optional arguments: `security_version`, `timestamp`, `creator`, `encrypt` (`"none"`, `"firmware"` or `"all"`), `master_key` and `master_key_id`. |
 | `pack_to(path, regions, product, pem, *, key_id, family, ...)` | Sign and publish directly to a file without holding the complete package in memory. Uses the same optional arguments as `pack`. |
 | `publish_exclusive(path, data)` | Publish existing package bytes atomically; an existing file is never replaced. |
@@ -132,16 +137,19 @@ PYTHONPATH=host/python/src python3 host/python/benchmarks/benchmark_pack.py \
   --size-mib 16 --iterations 3 --warmups 1 --encrypt none
 ```
 
-It reports wall time and incremental `tracemalloc` peak separately. Input image
-allocation is excluded from that peak; it is not a measurement of total process RSS.
+It alternates the method order and runs each sample in an isolated subprocess. It reports
+wall time, incremental `tracemalloc` peak and process peak RSS separately. Input image
+allocation is excluded from the traced peak but included in RSS. RSS is unavailable on
+platforms without a supported standard-library measurement.
 
 ### Package structure
 
 The source package is organized by role under `src/suf2/`:
 
 - `cli/`: argument parsing (`arguments.py`), help text (`help.py`) and command orchestration (`runner.py`).
-- `input/`: format detection (`detect.py`), BIN, Intel HEX, ELF and UF2 readers, region
-  normalization and fill (`regions.py`), and file loading with size limits (`loader.py`).
+- `input/`: extension dispatch and size limits (`dispatch.py`), BIN, Intel HEX, ELF and UF2
+  readers, region normalization and fill (`regions.py`), and file loading with size limits
+  and streamed HEX parsing (`loader.py`).
 - `output/`: manifest building and signing (`manifest.py`), SUF2 block encoding (`encoder.py`) and
   the `pack()` and `pack_to()` entry points (`package.py`). `publish.py` stages output in a private
   same-directory file, syncs it, and links it into place without replacing an existing file;
@@ -149,12 +157,12 @@ The source package is organized by role under `src/suf2/`:
   destination. A process crash can leave a hidden staging file, but cannot expose a partial package
   at the final path.
 - `keys/`: test-key generation (`generation.py`), master-key bundle encoding and parsing
-  (`master_key.py`), signing-key loading (`signing_key.py`) and bounded PEM reading (`pem.py`).
+  (`master_key.py`), signing-key loading (`signing_key.py`), bounded PEM reading (`pem.py`) and
+  incomplete key-file cleanup (`cleanup.py`).
 - `errors.py`: the `SUF2Error` type.
 - `bounds.py`: field validators, option types and implementation limits shared by the CLI,
   input, manifest and encoder.
 - `uf2_format.py`: UF2 container constants shared by the reader and encoder.
-- `fsutil.py`: cleanup of incomplete key-generation outputs.
 
 `input/` does not depend on `output/`. Tests live under `tests/` in the same `cli/`, `input/`,
 `output/` and `keys/` folders, with shared helpers in `tests/fixtures.py`.

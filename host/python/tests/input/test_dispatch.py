@@ -3,10 +3,11 @@
 import unittest
 from unittest.mock import patch
 
-from suf2.input.detect import read
+from suf2.input import dispatch
+from suf2.input.dispatch import read
 
 
-class DetectTests(unittest.TestCase):
+class DispatchTests(unittest.TestCase):
     def test_bin_uses_the_base_address_and_ignores_case(self):
         self.assertEqual(read(".BIN", b"abcd", 0x1000), [(0x1000, b"abcd")])
 
@@ -19,15 +20,14 @@ class DetectTests(unittest.TestCase):
                 read(extension, b"x", 0)
 
     def test_read_enforces_the_format_input_size_limit(self):
-        limits = {
-            ".bin": (3, "Input file exceeds the 16 MiB limit."),
-            ".hex": (3, "Intel HEX input file exceeds 64 MiB."),
-            ".elf": (3, "ELF input file exceeds 64 MiB."),
-            ".uf2": (3, "UF2 input exceeds the 32 MiB limit."),
+        formats = {
+            extension: input_format._replace(limit=3)
+            for extension, input_format in dispatch._INPUT_FORMATS.items()
         }
-        with patch("suf2.input.detect._INPUT_LIMITS", limits):
-            for extension, (_, error) in limits.items():
-                with self.subTest(extension=extension), self.assertRaisesRegex(ValueError, error):
+        with patch("suf2.input.dispatch._INPUT_FORMATS", formats):
+            for extension, input_format in formats.items():
+                with self.subTest(extension=extension), self.assertRaisesRegex(
+                        ValueError, input_format.limit_error):
                     read(extension, b"four", 0)
 
 

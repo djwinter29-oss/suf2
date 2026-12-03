@@ -40,12 +40,15 @@ desktop or browser dependency.
 Run the dependency-free benchmark utility from the repository root:
 
 ```sh
-dotnet run -c Release --project host/dotnet/benchmarks/Suf2.Performance -- --iterations 21
+dotnet run -c Release --project host/dotnet/benchmarks/Suf2.Performance -- --iterations 21 --size-mib 1
+# Maximum supported image size, including exclusive file writes:
+dotnet run -c Release --project host/dotnet/benchmarks/Suf2.Performance -- --iterations 5 --size-mib 16
 ```
 
-It reports warm-cache import and package-build medians, payload throughput, and
-managed allocations. Results are exploratory and machine-specific; they are
-not CI thresholds or hardware qualification.
+It reports warm-cache import, package-build, and exclusive file-write medians,
+payload throughput, and managed allocations. Exclusive file-write timings
+include flushing the package to disk. Results are exploratory and
+machine-specific; they are not CI thresholds or hardware qualification.
 
 ## Use the library
 

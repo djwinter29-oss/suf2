@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from suf2.fsutil import remove_incomplete
+from suf2.keys.cleanup import remove_incomplete
 
 
 class RemoveIncompleteTests(unittest.TestCase):

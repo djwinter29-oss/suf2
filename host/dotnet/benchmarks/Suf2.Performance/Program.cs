@@ -9,17 +9,18 @@ using Suf2;
 
 internal static class Program
 {
-    private const int ImageSize = 1024 * 1024;
+    private const int DefaultImageSizeMiB = 1;
+    private const int MaximumImageSizeMiB = 16;
     private const int HexRecordSize = 128;
     private const uint BaseAddress = 0x10000000;
 
     private static int Main(string[] args)
     {
-        var iterations = ParseIterations(args);
+        var options = ParseOptions(args);
         var directory = Directory.CreateTempSubdirectory("suf2-dotnet-performance-");
         try
         {
-            Run(directory.FullName, iterations);
+            Run(directory.FullName, options.Iterations, options.ImageSizeBytes);
             return 0;
         }
         finally
@@ -28,9 +29,9 @@ internal static class Program
         }
     }
 
-    private static void Run(string directory, int iterations)
+    private static void Run(string directory, int iterations, int imageSize)
     {
-        var image = new byte[ImageSize];
+        var image = new byte[imageSize];
         new Random(0x5F2).NextBytes(image);
         var binaryPath = Path.Combine(directory, "image.bin");
         var hexPath = Path.Combine(directory, "image.hex");
@@ -53,25 +54,34 @@ internal static class Program
         };
 
         Console.WriteLine($"Runtime: {Environment.Version}; OS: {Environment.OSVersion}; architecture: {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
-        Console.WriteLine($"Payload: {ImageSize:N0} bytes; samples: {iterations}; input files are warm-cache after warmup.");
-        Measure("BIN import", ImageSize, iterations,
+        Console.WriteLine($"Payload: {imageSize:N0} bytes; samples: {iterations}; input files are warm-cache after warmup.");
+        Measure("BIN import", imageSize, iterations,
             () => FirmwareImageReader.Load(binaryPath, BaseAddress));
-        Measure("Intel HEX import (128-byte records)", ImageSize, iterations,
+        Measure("Intel HEX import (128-byte records)", imageSize, iterations,
             () => FirmwareImageReader.Load(hexPath));
-        Measure("Signed WriteTo(Stream.Null)", ImageSize, iterations,
+        Measure("Signed WriteTo(Stream.Null)", imageSize, iterations,
             () => Suf2Packer.WriteTo(Stream.Null, signed));
-        Measure("Encrypted WriteTo(Stream.Null)", ImageSize, iterations,
+        Measure("Encrypted WriteTo(Stream.Null)", imageSize, iterations,
             () => Suf2Packer.WriteTo(Stream.Null, encrypted));
-        Measure("Signed Build (in-memory)", ImageSize, iterations,
+        Measure("Signed Build (in-memory)", imageSize, iterations,
             () => Suf2Packer.Build(signed));
-        Measure("Encrypted Build (in-memory)", ImageSize, iterations,
+        Measure("Encrypted Build (in-memory)", imageSize, iterations,
             () => Suf2Packer.Build(encrypted));
+
+        var packagePath = Path.Combine(directory, "package.suf2");
+        Measure("Signed WriteExclusive (file)", imageSize, iterations,
+            () => Suf2Packer.WriteExclusive(packagePath, signed),
+            prepare: () => File.Delete(packagePath), cleanup: () => File.Delete(packagePath));
+        Measure("Encrypted WriteExclusive (file)", imageSize, iterations,
+            () => Suf2Packer.WriteExclusive(packagePath, encrypted),
+            prepare: () => File.Delete(packagePath), cleanup: () => File.Delete(packagePath));
     }
 
-    private static void Measure(string name, int payloadBytes, int iterations, Action operation)
+    private static void Measure(string name, int payloadBytes, int iterations, Action operation,
+        Action? prepare = null, Action? cleanup = null)
     {
         for (var i = 0; i < 3; i++)
-            operation();
+            RunOnce(operation, prepare, cleanup);
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -81,11 +91,19 @@ internal static class Program
         long allocatedBytes = 0;
         for (var i = 0; i < iterations; i++)
         {
+            prepare?.Invoke();
             var before = GC.GetAllocatedBytesForCurrentThread();
             var start = Stopwatch.GetTimestamp();
-            operation();
-            samples[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
-            allocatedBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            try
+            {
+                operation();
+                samples[i] = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+                allocatedBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+            finally
+            {
+                cleanup?.Invoke();
+            }
         }
 
         Array.Sort(samples);
@@ -97,6 +115,19 @@ internal static class Program
         Console.WriteLine(
             $"{name}: median {medianMilliseconds:F2} ms (range {samples[0]:F2}-{samples[^1]:F2}), " +
             $"{mebibytesPerSecond:F1} MiB/s, {averageAllocated:N0} allocated bytes/op");
+    }
+
+    private static void RunOnce(Action operation, Action? prepare, Action? cleanup)
+    {
+        prepare?.Invoke();
+        try
+        {
+            operation();
+        }
+        finally
+        {
+            cleanup?.Invoke();
+        }
     }
 
     private static void WriteIntelHex(string path, ReadOnlySpan<byte> image)
@@ -136,14 +167,37 @@ internal static class Program
         writer.Write('\n');
     }
 
-    private static int ParseIterations(string[] args)
+    private static BenchmarkOptions ParseOptions(string[] args)
     {
-        if (args.Length == 0)
-            return 15;
-        if (args.Length == 2 && args[0] == "--iterations" &&
-            int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out var iterations) &&
-            iterations is >= 5 and <= 101)
-            return iterations;
-        throw new ArgumentException("Usage: Suf2.Performance [--iterations 5..101]");
+        var iterations = 15;
+        var imageSizeMiB = DefaultImageSizeMiB;
+        var seenIterations = false;
+        var seenImageSize = false;
+        for (var index = 0; index < args.Length; index += 2)
+        {
+            if (index + 1 == args.Length ||
+                !int.TryParse(args[index + 1], NumberStyles.None, CultureInfo.InvariantCulture,
+                    out var value))
+                throw new ArgumentException(Usage);
+            switch (args[index])
+            {
+                case "--iterations" when !seenIterations && value is >= 5 and <= 101:
+                    iterations = value;
+                    seenIterations = true;
+                    break;
+                case "--size-mib" when !seenImageSize && value is >= 1 and <= MaximumImageSizeMiB:
+                    imageSizeMiB = value;
+                    seenImageSize = true;
+                    break;
+                default:
+                    throw new ArgumentException(Usage);
+            }
+        }
+        return new BenchmarkOptions(iterations, checked(imageSizeMiB * 1024 * 1024));
     }
+
+    private const string Usage =
+        "Usage: Suf2.Performance [--iterations 5..101] [--size-mib 1..16]";
+
+    private readonly record struct BenchmarkOptions(int Iterations, int ImageSizeBytes);
 }

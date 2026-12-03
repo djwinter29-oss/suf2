@@ -116,10 +116,11 @@ def encode_package_to(stream: BinaryIO, manifest: bytes, regions: list[Region], 
     package = _Package(family, count, encrypt, key_id,
                        _Sealer.create(master_key) if master_key is not None else None)
     block = bytearray(BLOCK_SIZE)
+    block_view = memoryview(block)
     for number, (flags, target, content) in enumerate(_chunks(manifest, regions)):
         block[:] = _EMPTY_BLOCK
-        _write_block(memoryview(block), package, number, flags, target, content)
-        write_all(stream, bytes(block))
+        _write_block(block_view, package, number, flags, target, content)
+        write_all(stream, block_view)
 
 
 def _manifest_region_count(manifest: bytes) -> int:

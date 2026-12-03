@@ -121,6 +121,43 @@ class DashboardStagingTests(unittest.TestCase):
             self.assertNotIn("Traceback", result.stderr)
             self.assertEqual(sentinel.read_text(), "unrelated content")
 
+    def test_verify_rejects_invalid_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "site"
+            site.build(output, "1.2.3")
+
+            with self.assertRaisesRegex(ValueError, "Invalid dashboard version"):
+                site.verify(output, "not-a-version")
+
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "host/direct/dashboard_site.py"), "verify",
+                 "--output", str(output), "--version", "not-a-version"],
+                capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Invalid dashboard version", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
+    def test_version_validation_enforces_semver_identifiers(self):
+        for version in ("1.2.3-rc.1+build.7", "0.0.0", "1.2.3-alpha-1"):
+            with self.subTest(version=version):
+                site.validate_version(version)
+
+        for version in ("1.2.3-..", "1.2.3-01", "1.2.3+build..7", "01.2.3"):
+            with self.subTest(version=version), self.assertRaisesRegex(
+                    ValueError, "Invalid dashboard version"):
+                site.validate_version(version)
+
+    def test_verify_rejects_noncanonical_version_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "site"
+            site.build(output, "1.2.3")
+
+            for content in (" 1.2.3\n", "1.2.3\n\n"):
+                with self.subTest(content=content):
+                    (output / "version.txt").write_text(content, encoding="utf-8")
+                    with self.assertRaisesRegex(SystemExit, "version.txt does not match"):
+                        site.verify(output, "1.2.3")
+
     def test_build_refuses_a_file_or_symlink_even_when_the_target_is_empty(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -3,9 +3,12 @@
 """Non-gating comparison of in-memory packing and streaming package publication."""
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import json
+import multiprocessing
 import platform
 import statistics
+import sys
 import tempfile
 import time
 import tracemalloc
@@ -51,8 +54,17 @@ def _run(method: str, path: Path, regions: list[tuple[int, bytes]], pem: bytes,
         suf2.pack_to(path, regions, "bench", pem, **options)
 
 
-def _measure(method: str, root: Path, regions: list[tuple[int, bytes]], pem: bytes,
-             encrypt: str, iterations: int, warmups: int) -> dict[str, object]:
+def _measure_sample(method: str, size_mib: int, encrypt: str,
+                    warmups: int) -> tuple[float, float, float | None]:
+    image = bytes(range(256)) * (size_mib * 4096)
+    regions = [(0x10010000, image)]
+    signing_key = ec.generate_private_key(ec.SECP256R1())
+    pem = signing_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+
     run_number = 0
 
     def run() -> None:
@@ -64,52 +76,71 @@ def _measure(method: str, root: Path, regions: list[tuple[int, bytes]], pem: byt
         finally:
             path.unlink(missing_ok=True)
 
-    for _ in range(warmups):
-        run()
+    with tempfile.TemporaryDirectory(prefix="suf2-python-bench-") as folder:
+        root = Path(folder)
+        for _ in range(warmups):
+            run()
 
-    elapsed: list[float] = []
-    for _ in range(iterations):
         started = time.perf_counter()
         run()
-        elapsed.append(time.perf_counter() - started)
+        elapsed = time.perf_counter() - started
+        peak_rss = _peak_process_rss_mib()
 
-    peaks: list[float] = []
-    for _ in range(iterations):
         tracemalloc.start()
         try:
             run()
             _, peak = tracemalloc.get_traced_memory()
-            peaks.append(peak / MIB)
         finally:
             tracemalloc.stop()
 
+    return elapsed, peak / MIB, peak_rss
+
+
+def _peak_process_rss_mib() -> float | None:
+    try:
+        import resource
+    except ImportError:
+        return None
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    if sys.platform == "darwin":
+        return peak / MIB
+    if sys.platform.startswith("linux"):
+        return peak / 1024
+    return None
+
+
+def _measure_isolated(method: str, size_mib: int, encrypt: str,
+                      warmups: int) -> tuple[float, float, float | None]:
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=1, mp_context=context) as executor:
+        return executor.submit(_measure_sample, method, size_mib, encrypt, warmups).result()
+
+
+def _summarize(samples: list[tuple[float, float, float | None]]) -> dict[str, object]:
+    elapsed = [sample[0] for sample in samples]
+    traced_peaks = [sample[1] for sample in samples]
+    rss_peaks = [sample[2] for sample in samples if sample[2] is not None]
     return {
         "median_seconds": statistics.median(elapsed),
         "range_seconds": [min(elapsed), max(elapsed)],
-        "median_incremental_traced_peak_mib": statistics.median(peaks),
-        "range_incremental_traced_peak_mib": [min(peaks), max(peaks)],
+        "median_incremental_traced_peak_mib": statistics.median(traced_peaks),
+        "range_incremental_traced_peak_mib": [min(traced_peaks), max(traced_peaks)],
+        "median_peak_process_rss_mib": statistics.median(rss_peaks) if rss_peaks else None,
+        "range_peak_process_rss_mib": [min(rss_peaks), max(rss_peaks)] if rss_peaks else None,
     }
 
 
 def main() -> int:
     arguments = _arguments()
-    image = bytes(range(256)) * (arguments.size_mib * 4096)
-    regions = [(0x10010000, image)]
-    signing_key = ec.generate_private_key(ec.SECP256R1())
-    pem = signing_key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    )
-
-    with tempfile.TemporaryDirectory(prefix="suf2-python-bench-") as folder:
-        results = {
-            method: _measure(
-                method, Path(folder), regions, pem, arguments.encrypt,
-                arguments.iterations, arguments.warmups,
-            )
-            for method in ("pack_and_publish", "pack_to")
-        }
+    methods = ("pack_and_publish", "pack_to")
+    samples = {method: [] for method in methods}
+    for iteration in range(arguments.iterations):
+        order = methods if iteration % 2 == 0 else tuple(reversed(methods))
+        for method in order:
+            samples[method].append(_measure_isolated(
+                method, arguments.size_mib, arguments.encrypt, arguments.warmups
+            ))
+    results = {method: _summarize(samples[method]) for method in methods}
 
     print(json.dumps({
         "python": platform.python_version(),
@@ -119,6 +150,8 @@ def main() -> int:
         "iterations": arguments.iterations,
         "warmups": arguments.warmups,
         "input_preloaded_before_tracemalloc": True,
+        "sample_order_alternates": True,
+        "rss_isolated_per_method": True,
         "results": results,
     }, indent=2, sort_keys=True))
     return 0

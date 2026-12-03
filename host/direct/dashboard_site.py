@@ -8,8 +8,8 @@ CLIs and user keys never leave the repository. The intentionally public
 development signing and master keys are the only permitted key fixtures in the
 site.
 
-  dashboard_site.py build  --output DIR --version VERSION
-  dashboard_site.py verify --output DIR --version VERSION
+  dashboard_site.py build  --output DIR --version SEMVER
+  dashboard_site.py verify --output DIR --version SEMVER
   dashboard_site.py serve  [--port PORT]
 """
 
@@ -61,9 +61,11 @@ PUBLIC_FILES = (
     "ui/styles.css",
 )
 GENERATED = ("version.txt",)
+_PRERELEASE_IDENTIFIER = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 VERSION = re.compile(
-    r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
-    r"(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+    r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+    rf"(?:-{_PRERELEASE_IDENTIFIER}(?:\.{_PRERELEASE_IDENTIFIER})*)?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 )
 TAG_DESCRIPTION = re.compile(r"v(\d+)\.(\d+)\.(\d+)-(\d+)-g([0-9a-f]+)")
 VERSION_MARKER = '<small class="app-version">App v0.0.0-debug</small>'
@@ -145,9 +147,13 @@ def identity(root: Path = ROOT) -> tuple[str, str, bool]:
     return f"{version}+g{commit[:12]}" + (".dirty" if dirty else ""), commit, dirty
 
 
-def build(output: Path, version: str) -> None:
+def validate_version(version: str) -> None:
     if VERSION.fullmatch(version) is None:
         raise ValueError(f"Invalid dashboard version: {version}")
+
+
+def build(output: Path, version: str) -> None:
+    validate_version(version)
     if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
         raise ValueError(f"Output must be a new or empty directory, not a symlink: {output}")
     sources = {name: public_source(name) for name in PUBLIC_FILES}
@@ -166,6 +172,7 @@ def build(output: Path, version: str) -> None:
 
 
 def verify(output: Path, version: str) -> None:
+    validate_version(version)
     paths = list(output.rglob("*"))
     if output.is_symlink() or any(path.is_symlink() for path in paths):
         raise SystemExit("site contains symbolic links")
@@ -202,7 +209,7 @@ def verify(output: Path, version: str) -> None:
             target = ((output / name).parent / urlsplit(reference).path).resolve()
             if not target.is_relative_to(output.resolve()) or not target.is_file():
                 raise SystemExit(f"{name} refers to missing or non-public {reference}")
-    if (output / "version.txt").read_text(encoding="utf-8").strip() != version:
+    if (output / "version.txt").read_text(encoding="utf-8") != f"{version}\n":
         raise SystemExit("version.txt does not match the release version")
     print(f"verified {len(files)} files, version {version}")
 
@@ -243,7 +250,10 @@ def main() -> int:
         except (OSError, ValueError) as error:
             parser.error(str(error))
     elif arguments.command == "verify":
-        verify(arguments.output, arguments.version)
+        try:
+            verify(arguments.output, arguments.version)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     else:
         if not 1 <= arguments.port <= 65535:
             parser.error("port must be from 1 to 65535")

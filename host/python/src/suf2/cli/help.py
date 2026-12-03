@@ -27,6 +27,7 @@ Keygen creates local test keys: signing-private.pem, signing-public.pem and
 master-key.pem. The master bundle is marked test-only. Never use these in products.
 The output directory is required. Existing keys are never replaced.
 On Unix, new directories use 0700 and files 0600; existing directories must
-not allow group or other access. On Windows, protect the directory with ACLs.
+not allow group or other access. Python keygen does not set or check Windows
+ACLs; secure the output directory before running it.
 Use --help to show this text.
 """
