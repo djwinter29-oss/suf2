@@ -56,7 +56,9 @@ to SUF2BOOT.
 
 1. Copy your chip's `blink.suf2` to **SUF2BOOT**, not the ROM drive.
 2. After authentication and installation succeed, the board reboots into blink.
-3. On the default Pico/Pico 2 boards, the onboard LED blinks. Type `u` on
+3. On the default Pico/Pico 2 boards, the onboard LED blinks in the
+   application; it stays off while SUF2BOOT is idle. The loader still uses
+   LED signals while receiving a package or reporting a failure. Type `u` on
    blink's USB serial port or hold BOOTSEL for one second while blink is
    running to request SUF2BOOT. Release BOOTSEL when prompted; holding it
    through reset enters the chip's ROM downloader instead.

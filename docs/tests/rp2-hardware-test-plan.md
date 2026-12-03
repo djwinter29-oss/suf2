@@ -16,14 +16,16 @@ trust or confidentiality.
 
 ## Target and USB setup
 
-| Target | ROM loader drive | Application/recovery LED | Button behavior |
+| Target | ROM loader drive | LED behavior | Button behavior |
 | --- | --- | --- | --- |
-| Pico / RP2040 | `RPI-RP2` | Onboard LED | Hold BOOTSEL for one second while blink runs; release when prompted. Holding it through reset or connection enters ROM BOOTSEL. |
-| Pico 2 / RP2350 | `RP2350` | Onboard LED | Same as Pico: hold for one second, then release when prompted. |
+| Pico / RP2040 | `RPI-RP2` | Onboard LED blinks in blink; off in idle SUF2BOOT. Loader signals receiving/failure. | Hold BOOTSEL for one second while blink runs; release when prompted. Holding it through reset or connection enters ROM BOOTSEL. |
+| Pico 2 / RP2350 | `RP2350` | Onboard LED blinks in blink; off in idle SUF2BOOT. Loader signals receiving/failure. | Same as Pico: hold for one second, then release when prompted. |
 
-Use the board's USB connector for BOOTSEL provisioning, application USB
-serial, and SUF2BOOT in their respective modes. Record the board revision,
-USB IDs, drive label and mount state.
+One data-capable USB cable from the board to the host is sufficient; it also
+powers the board. Use that same connector for BOOTSEL provisioning, application
+USB serial, and SUF2BOOT in their respective modes. No separate UART or
+debugger connection is required. You will need physical access to BOOTSEL.
+Record the board revision, USB IDs, drive label and mount state.
 
 ## Build matching local test images
 
