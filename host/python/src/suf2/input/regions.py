@@ -16,6 +16,12 @@ class Region(NamedTuple):
 Segment = tuple[int, bytes]
 
 
+def check_base(base: int) -> None:
+    if (not isinstance(base, int) or isinstance(base, bool)
+            or not 0 <= base <= UINT32_MAX):
+        raise SUF2Error("Execution base must be an unsigned 32-bit address")
+
+
 def check_segments(segments: Sequence[Segment]) -> None:
     if not segments:
         raise SUF2Error("Firmware image must be nonempty")
@@ -79,9 +85,7 @@ def assemble(segments: Sequence[Segment], base: int,
 
     The CLI validates these options first; the checks here protect direct callers.
     """
-    if (not isinstance(base, int) or isinstance(base, bool)
-            or not 0 <= base <= UINT32_MAX):
-        raise SUF2Error("Execution base must be an unsigned 32-bit address")
+    check_base(base)
     if (end is None) != (fill is None):
         raise SUF2Error("Gap filling requires both --end and --fill")
     if end is not None and (

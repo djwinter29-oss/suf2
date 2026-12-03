@@ -68,7 +68,7 @@ matches what the CLI prints. File errors raise `OSError`.
 | Function | Purpose |
 |---|---|
 | `load(path, base, end=None, fill=None)` | Read a `.bin`, `.hex`, `.elf` or `.uf2` file (limits apply) into ordered, non-overlapping regions; `base` must equal the lowest loaded address. |
-| `read(extension, data, base)` | Convert already-loaded bytes into address segments. |
+| `read(extension, data, base)` | Convert already-loaded bytes into address segments. `base` is the BIN load address; HEX, ELF and UF2 retain their embedded addresses. |
 | `read_pem(path)` | Read a bounded PEM file as bytes. |
 | `load_signing_key(pem)` | Parse an unencrypted PKCS#8 P-256 PEM into a `cryptography` private key. |
 | `load_master_key(path)` | Read a SUF2 master-key bundle as 32 bytes. |

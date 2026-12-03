@@ -14,6 +14,16 @@ class DispatchTests(unittest.TestCase):
     def test_empty_bin_has_no_segments(self):
         self.assertEqual(read(".bin", b"", 0x1000), [])
 
+    def test_bin_rejects_invalid_base(self):
+        for base in (-1, 0x1_0000_0000, True):
+            with self.subTest(base=base), self.assertRaisesRegex(ValueError, "Execution base"):
+                read(".bin", b"x", base)
+
+    def test_bin_rejects_address_overflow_and_accepts_last_byte(self):
+        self.assertEqual(read(".bin", b"x", 0xFFFFFFFF), [(0xFFFFFFFF, b"x")])
+        with self.assertRaisesRegex(ValueError, "address range exceeds 32 bits"):
+            read(".bin", b"xx", 0xFFFFFFFF)
+
     def test_unknown_extension_is_rejected(self):
         for extension in (".txt", "", ".bin.bak"):
             with self.subTest(extension), self.assertRaisesRegex(ValueError, "must be a .bin"):

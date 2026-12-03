@@ -165,7 +165,7 @@ def _write_block(block: memoryview, package: _Package, number: int, flags: int,
     key_field = 0
     sealer = package.sealer
     if sealer is not None and (package.encrypt == "all" or flags == IMAGE_FLAGS):
-        flags += ENCRYPTED_FLAG
+        flags |= ENCRYPTED_FLAG
         key_field = package.key_id
         aad = AAD_PREFIX + struct.pack(
             "<7I", package.family, flags, key_field, package.count, number, target, useful

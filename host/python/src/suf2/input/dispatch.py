@@ -12,7 +12,7 @@ from suf2.bounds import (
 from suf2.errors import SUF2Error
 from suf2.input.elf import read_elf
 from suf2.input.intel_hex import read_intel_hex
-from suf2.input.regions import Segment
+from suf2.input.regions import Segment, check_base, check_segments
 from suf2.input.uf2 import read_uf2
 
 
@@ -23,6 +23,9 @@ class _InputFormat(NamedTuple):
 
 
 def _read_bin(data: bytes, base: int) -> list[Segment]:
+    check_base(base)
+    if data:
+        check_segments([(base, data)])
     return [(base, data)] if data else []
 
 

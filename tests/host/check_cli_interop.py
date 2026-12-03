@@ -525,9 +525,13 @@ def main():
                     assert directory.stat().st_mode & 0o777 == 0o700
                     assert all((directory / name).stat().st_mode & 0o777 == 0o600 for name in names)
                 if kind != "master":
+                    # DER comparison ignores platform-specific PEM line endings.
                     derived = command("openssl", "pkey", "-in", str(directory / "signing-private.pem"),
-                                      "-pubout").stdout
-                    assert derived == original["signing-public.pem"]
+                                      "-pubout", "-outform", "DER").stdout
+                    public_der = command("openssl", "pkey", "-pubin",
+                                         "-in", str(directory / "signing-public.pem"),
+                                         "-pubout", "-outform", "DER").stdout
+                    assert derived == public_der
                 if kind != "signing":
                     bundle = original["master-key.pem"].decode("ascii").splitlines()
                     assert bundle[0] == "-----BEGIN SUF2 AES-256 MASTER KEY-----"
