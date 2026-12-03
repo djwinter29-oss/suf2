@@ -138,5 +138,7 @@ unsigned installation.
   product configuration; also covers
   [writing your own application](../../README.md#writing-your-own-application)
   and the [manual hardware validation checklist](../../README.md#manual-bootloader-validation).
+- [Pico/Pico 2 hardware test plan](../../../docs/tests/rp2-hardware-test-plan.md):
+  repeat signed-only and encrypted recovery checks on both boards.
 - [Board configuration template](suf2_board_config.h.in): generated settings
   shared by the loader and application.

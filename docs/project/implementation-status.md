@@ -21,7 +21,7 @@ records partial coverage, not full conformance results.
 | Implementations | Runnable host tools, a portable C library and board-porting demos |
 | Full conformance | Not established; the catalogue contains intended cases and explicitly partial assertion mappings |
 | Independent security review | Not performed |
-| Hardware validation | Not performed for RP2040, RP2350, Black Pill or ESP32-S3; STM32H753 partly exercised on one board: boot verification, pending-commit recovery, application handoff and update request; installation through SUF2BOOT untested |
+| Hardware validation | ESP32-S3: one local run on one N16R8 board confirmed signed-only and fully encrypted installation, LED activity, USB-drive disappearance and BOOT recovery; broader validation remains incomplete. Not performed for RP2040, RP2350 or Black Pill. STM32H753 partly exercised on one board: boot verification, pending-commit recovery, application handoff and update request; installation through SUF2BOOT untested |
 | Product readiness | Not production-ready; demos are starting points for porting and testing |
 
 Documentation checks, cryptographic models, host tests and cross-builds are
@@ -45,7 +45,7 @@ need to match before integrating packaging into a build or CI pipeline.
 | [RP2040/RP2350 demo](../../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
 | [STM32H753 demo](../../firmware/boards/stm32h7/README.md) | Register-level port reusing the RP2 receiver and USB glue; streams through a one-sector RAM cache into a single application slot, verifies, then journals and commits; every boot authenticates and hashes afresh |
 | [Black Pill demo](../../firmware/boards/blackpill/README.md) | Experimental STM32F411CEU6 port using the shared STM32 boot flow; streams into a single application slot with lazy sector erase and bounded word programming; cross-build and package verification only, no hardware validation |
-| [ESP32-S3 demo](../../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance |
+| [ESP32-S3 demo](../../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance; one limited signed-only/encrypted install-and-BOOT-recovery run is recorded |
 
 All producers preserve sparse address regions and offer explicit gap filling.
 Authentication is mandatory. Python output is checked by the portable receiver;

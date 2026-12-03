@@ -98,6 +98,9 @@ Copying the signed `blink.suf2` through SUF2BOOT, USB enumeration, physical
 button behavior, flash interruption and application handoff have not been
 tested on hardware. BOOT0 remains available for the chip's ROM recovery. Do
 not mistake a cross-build, package check or dry run for hardware validation.
+Use the [STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md)
+to exercise signed-only and locally encrypted packages before claiming these
+behaviors have been verified.
 
 ## Known limitations
 

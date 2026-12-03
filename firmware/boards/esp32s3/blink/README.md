@@ -7,9 +7,10 @@ carrier board's LED data pin. In menuconfig, select the single-color GPIO
 option to use a plain external LED instead; do not choose pins used for USB,
 flash or board peripherals.
 
-Type `u` on UART or hold BOOT for one second while blink is running to set the
-one-shot RTC request and restart into SUF2 recovery. Holding BOOT through reset
-still selects the ESP32-S3 ROM downloader before the SUF2 loader can run. The
+Type `u` on UART or hold BOOT for at least one second while blink is running.
+Release BOOT when prompted; the app waits for release before setting the
+one-shot RTC request and restarting into SUF2 recovery. Holding BOOT through
+reset selects the ESP32-S3 ROM downloader before the SUF2 loader can run. The
 shared [recovery-request helper](../suf2-boot/src/boot/update_request.h) uses
 IDF's reserved eight-byte custom RTC FAST region on CPU0; keep the shared
 reservation and CRC-exclusion settings.

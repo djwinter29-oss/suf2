@@ -96,6 +96,10 @@ void app_main(void)
                 boot_pressed_at = now;
                 boot_hold_active = true;
             } else if (now - boot_pressed_at >= pdMS_TO_TICKS(BOOT_HOLD_MS)) {
+                ESP_LOGI(TAG, "BOOT held; release to enter SUF2 recovery");
+                while (gpio_get_level(GPIO_NUM_0) == 0) {
+                    vTaskDelay(pdMS_TO_TICKS(20));
+                }
                 request_recovery();
             }
         } else {
