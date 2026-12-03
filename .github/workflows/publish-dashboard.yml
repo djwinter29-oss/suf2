@@ -65,10 +65,22 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install dashboard browser test dependencies
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: host/direct
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
       - name: Check and test dashboard
         run: |
           npm --prefix host/direct run checks
           npm --prefix host/direct test
+
+      - name: Run browser smoke test for manually selected source
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          npm --prefix host/direct run test:browser
 
       - name: Stage and verify site
         env:

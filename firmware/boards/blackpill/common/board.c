@@ -34,11 +34,7 @@ static bool wait_for(volatile uint32_t *reg, uint32_t mask, uint32_t expected)
 
 static bool clock_init(void)
 {
-    RCC->APB1ENR |= RCC_APB1ENR_PWREN;
-    (void)RCC->APB1ENR;
-    PWR->CR = (PWR->CR & ~PWR_CR_VOS) | PWR_CR_VOS_1;
-    if (!wait_for(&PWR->CSR, PWR_CSR_VOSRDY, PWR_CSR_VOSRDY)) return false;
-
+    /* F411 reset voltage scale 2 supports the 84 MHz target clock. */
     RCC->CR |= RCC_CR_HSEON;
     if (!wait_for(&RCC->CR, RCC_CR_HSERDY, RCC_CR_HSERDY)) return false;
 

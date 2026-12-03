@@ -33,9 +33,27 @@ class LoaderTests(unittest.TestCase):
     def test_unknown_extension_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "image.txt"
-            path.write_bytes(b"x")
+            with path.open("wb") as output:
+                output.truncate(MAX_IMAGE_SIZE + 1)
             with self.assertRaisesRegex(ValueError, "must be a .bin"):
                 load(path, 0)
+
+    def test_hex_loader_handles_universal_line_endings_incrementally(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for newline in (b"\n", b"\r", b"\r\n"):
+                path = Path(folder) / "image.hex"
+                path.write_bytes(
+                    (record(0, 0, b"x") + "\n" + record(0, 1) + "\n")
+                    .encode().replace(b"\n", newline)
+                )
+                with self.subTest(newline=newline):
+                    self.assertEqual(load(path, 0), [(0, b"x")])
+
+            path = Path(folder) / "chunk-boundary.hex"
+            prefix = (b" " * 1_000 + b"\r\n") * 4 + b" " * 87 + b"\r\n"
+            path.write_bytes(prefix + (record(0, 0, b"x") + "\r\n" +
+                                       record(0, 1) + "\r\n").encode())
+            self.assertEqual(load(path, 0), [(0, b"x")])
 
     def test_hex_and_elf_containers_can_exceed_the_loaded_image_limit(self):
         with tempfile.TemporaryDirectory() as folder:

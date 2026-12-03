@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Ji Dong
 namespace Suf2.App.Cli.Keygen;
 
-internal sealed record KeygenOptions(string Output, bool SigningOnly, bool MasterOnly)
+internal sealed record KeygenOptions(string Output, KeyGenerationMode Mode)
 {
     internal static KeygenOptions Parse(string[] args)
     {
         string? output = null;
-        var flags = new HashSet<string>(StringComparer.Ordinal);
+        KeyGenerationMode? selectedMode = null;
         for (var i = 0; i < args.Length;)
         {
             var option = args[i];
@@ -18,15 +18,23 @@ internal sealed record KeygenOptions(string Output, bool SigningOnly, bool Maste
                 output = args[i + 1];
                 i += 2;
             }
-            else if ((option is "--signing-only" or "--master-only") && flags.Add(option))
+            else if (option is "--signing-only" or "--master-only")
+            {
+                var requestedMode = option == "--signing-only"
+                    ? KeyGenerationMode.SigningOnly
+                    : KeyGenerationMode.MasterOnly;
+                if (selectedMode is { } existingMode)
+                    throw new ArgumentException(existingMode == requestedMode
+                        ? "Unknown, duplicate or incomplete option; use --help."
+                        : "Use only one of --signing-only and --master-only.");
+                selectedMode = requestedMode;
                 i++;
+            }
             else
                 throw new ArgumentException("Unknown, duplicate or incomplete option; use --help.");
         }
         if (string.IsNullOrWhiteSpace(output))
             throw new ArgumentException("Missing --output.");
-        if (flags.Count > 1)
-            throw new ArgumentException("Use only one of --signing-only and --master-only.");
-        return new KeygenOptions(output, flags.Contains("--signing-only"), flags.Contains("--master-only"));
+        return new KeygenOptions(output, selectedMode ?? KeyGenerationMode.All);
     }
 }

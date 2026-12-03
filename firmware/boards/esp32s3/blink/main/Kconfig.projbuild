@@ -1,6 +1,18 @@
 menu "SUF2 blink example"
+    choice SUF2_BLINK_LED_TYPE
+        prompt "Blink LED type"
+        default SUF2_BLINK_LED_WS2812
+
+        config SUF2_BLINK_LED_WS2812
+            bool "WS2812 addressable RGB LED"
+
+        config SUF2_BLINK_LED_GPIO
+            bool "Single-color GPIO LED"
+    endchoice
+
     config SUF2_BLINK_GPIO
-        int "GPIO for an external LED"
+        int "GPIO for LED data/output"
         range 0 48
-        default 2
+        default 48 if SUF2_BLINK_LED_WS2812
+        default 2 if SUF2_BLINK_LED_GPIO
 endmenu

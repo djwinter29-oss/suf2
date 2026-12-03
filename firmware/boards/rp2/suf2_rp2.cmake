@@ -204,7 +204,7 @@ function(suf2_rp2_add_app TARGET)
         if (SUF2_PRODUCTION)
             message(FATAL_ERROR "Do not pack with SUF2_SIGNING_KEY in a production build; sign releases offline")
         endif()
-        file(GLOB packer_sources CONFIGURE_DEPENDS "${SUF2_REPO_DIR}/host/python/src/suf2/*.py")
+        file(GLOB_RECURSE packer_sources CONFIGURE_DEPENDS "${SUF2_REPO_DIR}/host/python/src/suf2/*.py")
         set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${SUF2_SIGNING_KEY}" ${packer_sources})
         add_custom_command(TARGET ${TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E rm -f "${out}"

@@ -135,8 +135,10 @@ enumerates as SUF2BOOT. Blink's image and an uncommitted journal taken from
 Typing `u` returned to SUF2BOOT, and a following plain reset booted blink
 again. Copying a package through SUF2BOOT, the blue-button entry and package
 rejection have not yet been exercised on hardware.
-Use the [manual checklist](../../README.md#manual-bootloader-validation)
-before relying on this demo.
+Use the [STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md)
+to test package copying and button entry, and the broader
+[manual checklist](../../README.md#manual-bootloader-validation) before relying
+on this demo.
 
 ## Custom builds and source guide
 

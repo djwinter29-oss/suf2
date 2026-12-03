@@ -4,7 +4,7 @@ using System.Globalization;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
-using Suf2.App.Building;
+using Suf2.App.Workflows.Packaging;
 using Suf2.App.Diagnostics;
 
 namespace Suf2.App.Desktop;

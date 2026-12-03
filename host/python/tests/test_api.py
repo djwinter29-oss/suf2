@@ -13,7 +13,7 @@ class PublicApiTests(unittest.TestCase):
     def test_exported_names_are_the_documented_api(self):
         self.assertEqual(sorted(suf2.__all__), sorted([
             "SUF2Error", "__version__", "generate_keys", "load", "load_master_key",
-            "load_signing_key", "pack", "publish_exclusive", "read", "read_pem"]))
+            "load_signing_key", "pack", "pack_to", "publish_exclusive", "read", "read_pem"]))
 
     def test_round_trip_uses_only_the_top_level_package(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -25,6 +25,9 @@ class PublicApiTests(unittest.TestCase):
             self.assertEqual((root / "firmware.suf2").read_bytes(), package)
             with self.assertRaises(FileExistsError):
                 suf2.publish_exclusive(root / "firmware.suf2", package)
+            streamed = root / "streamed.suf2"
+            suf2.pack_to(streamed, regions, "test", signing_pem(), key_id=1, family=7)
+            self.assertTrue(streamed.is_file())
 
     def test_failures_use_suf2_error_which_is_a_value_error(self):
         with self.assertRaises(suf2.SUF2Error):

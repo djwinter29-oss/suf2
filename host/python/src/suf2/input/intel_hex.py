@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-from io import StringIO
+from collections.abc import Iterable
 from string import hexdigits
+from typing import BinaryIO
 
 from suf2.bounds import ADDRESS_SPACE, MAX_HEX_SEGMENTS, MAX_IMAGE_SIZE, MAX_REGIONS
 from suf2.errors import SUF2Error
 from suf2.input.regions import Segment
+
+MAX_HEX_LINE_LENGTH = 1024
 
 
 class _Ranges:
@@ -51,10 +54,15 @@ def _parse_record(line: str) -> tuple[int, int, int, bytes]:
 
 
 def read_intel_hex(data: bytes) -> list[Segment]:
-    try:
-        text = data.decode("ascii")
-    except UnicodeDecodeError:
-        raise SUF2Error("Intel HEX input must be ASCII text") from None
+    return _read_lines(_iter_byte_lines(data))
+
+
+def read_intel_hex_stream(source: BinaryIO, maximum_bytes: int) -> list[Segment]:
+    """Parse an ASCII Intel HEX file incrementally, enforcing its byte limit."""
+    return _read_lines(_iter_stream_lines(source, maximum_bytes))
+
+
+def _read_lines(lines: Iterable[str]) -> list[Segment]:
     ranges = _Ranges()
     offset = 0
     segmented = False
@@ -62,8 +70,7 @@ def read_intel_hex(data: bytes) -> list[Segment]:
     start_types = set()
     loaded = 0
 
-    for line in StringIO(text, newline=None):
-        line = line.rstrip("\n")
+    for line in lines:
         if not line.strip():
             continue
         if ended:
@@ -101,3 +108,54 @@ def read_intel_hex(data: bytes) -> list[Segment]:
         raise SUF2Error("Intel HEX end-of-file record is missing")
     ranges.compact()
     return [(address, bytes(payload)) for address, payload in ranges.items]
+
+
+def _iter_byte_lines(data: bytes) -> Iterable[str]:
+    offset = 0
+    while offset < len(data):
+        start = offset
+        while offset < len(data) and data[offset] not in (10, 13):
+            offset += 1
+            if offset - start > MAX_HEX_LINE_LENGTH:
+                raise SUF2Error("Intel HEX line is too long")
+        yield _decode_line(data[start:offset])
+        if offset < len(data):
+            newline = data[offset]
+            offset += 1
+            if newline == 13 and offset < len(data) and data[offset] == 10:
+                offset += 1
+
+
+def _iter_stream_lines(source: BinaryIO, maximum_bytes: int) -> Iterable[str]:
+    line = bytearray()
+    total = 0
+    skip_line_feed = False
+    while True:
+        chunk = source.read(min(4096, maximum_bytes - total + 1))
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > maximum_bytes:
+            raise SUF2Error("Intel HEX input file exceeds 64 MiB.")
+        for value in chunk:
+            if skip_line_feed:
+                skip_line_feed = False
+                if value == 10:
+                    continue
+            if value in (10, 13):
+                yield _decode_line(line)
+                line.clear()
+                skip_line_feed = value == 13
+            else:
+                line.append(value)
+                if len(line) > MAX_HEX_LINE_LENGTH:
+                    raise SUF2Error("Intel HEX line is too long")
+    if line:
+        yield _decode_line(line)
+
+
+def _decode_line(line: bytes | bytearray) -> str:
+    try:
+        return line.decode("ascii")
+    except UnicodeDecodeError:
+        raise SUF2Error("Intel HEX input must be ASCII text") from None

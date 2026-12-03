@@ -73,3 +73,40 @@ test("packer includes manifest blocks when accepting the exact block budget", as
   assert.deepEqual(result.regions[0].bytes, image);
   assert.ok(progressUpdates <= 22, "Even a maximum-sized package must use coarse progress updates.");
 });
+
+test("packer snapshots caller-owned regions before asynchronous signing and encoding", async () => {
+  const image = new Uint8Array([1, 2, 3]);
+  let signalDigestStarted;
+  const digestStarted = new Promise(resolve => { signalDigestStarted = resolve; });
+  let releaseDigest;
+  const digestGate = new Promise(resolve => { releaseDigest = resolve; });
+  const crypto = {
+    subtle: {
+      importKey(...args) {
+        return webcrypto.subtle.importKey(...args);
+      },
+      async digest(...args) {
+        const digest = await webcrypto.subtle.digest(...args);
+        signalDigestStarted();
+        await digestGate;
+        return digest;
+      },
+      sign(...args) {
+        return webcrypto.subtle.sign(...args);
+      }
+    }
+  };
+  const pending = packSigned({
+    regions: [{ address: 0x1000, bytes: image }],
+    productName: "TEST", signingKeyId: 1, familyId: FAMILY,
+    privateKeyPem: DEMO_PRIVATE_KEY_PEM
+  }, crypto);
+
+  await digestStarted;
+  image[0] = 0xff;
+  releaseDigest();
+  const result = await pending;
+  assert.deepEqual(result.regions[0].bytes, new Uint8Array([1, 2, 3]));
+  const imageOffset = result.fragmentCount * 512 + 76;
+  assert.deepEqual(result.bytes.subarray(imageOffset, imageOffset + 3), new Uint8Array([1, 2, 3]));
+});

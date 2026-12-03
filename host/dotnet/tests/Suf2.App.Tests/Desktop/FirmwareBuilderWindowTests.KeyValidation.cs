@@ -21,7 +21,7 @@ public sealed partial class FirmwareBuilderWindowTests
     public Task Browse_key_validates_the_selected_path_and_releases_the_item(bool signing, bool valid) =>
         _session.Dispatch(() =>
         {
-            (string Path, bool Signing)? validated = null;
+            (string Path, KeyPurpose Purpose)? validated = null;
             var window = FilledWindow(new FirmwareBuilderWindow(_ => Preview(), (path, selectedSigning) =>
             {
                 validated = (path, selectedSigning);
@@ -39,7 +39,7 @@ public sealed partial class FirmwareBuilderWindowTests
 
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-                Assert.Equal((path, signing), validated);
+                Assert.Equal((path, signing ? KeyPurpose.Signing : KeyPurpose.Master), validated);
                 Assert.Equal(path, (signing ? window.SigningKeyPath : window.MasterKeyPath).Text);
                 Assert.Equal(!valid, DataValidationErrors.GetHasErrors(
                     signing ? window.SigningKeyPath : window.MasterKeyPath));
@@ -79,7 +79,7 @@ public sealed partial class FirmwareBuilderWindowTests
             var window = FilledWindow();
             window.SigningKeyPath.Text = path;
 
-            Assert.False(await window.ValidateKeyAsync(signing: true));
+            Assert.False(await window.ValidateKeyAsync(KeyPurpose.Signing));
             Assert.True(DataValidationErrors.GetHasErrors(window.SigningKeyPath));
             Assert.True(window.SigningKeyError.IsVisible);
             Assert.Contains("Signing key rejected", window.SigningKeyError.Text);
@@ -89,7 +89,7 @@ public sealed partial class FirmwareBuilderWindowTests
 
             window.SigningKeyPath.Text = SigningKeyFile;
             Assert.False(window.SigningKeyError.IsVisible);
-            Assert.True(await window.ValidateKeyAsync(signing: true));
+            Assert.True(await window.ValidateKeyAsync(KeyPurpose.Signing));
             Assert.False(DataValidationErrors.GetHasErrors(window.SigningKeyPath));
             Assert.True(window.BuildButton.IsEnabled);
             return true;
@@ -119,13 +119,13 @@ public sealed partial class FirmwareBuilderWindowTests
             window.EncryptionMode.SelectedIndex = 1;
             window.MasterKeyPath.Text = path;
 
-            Assert.False(await window.ValidateKeyAsync(signing: false));
+            Assert.False(await window.ValidateKeyAsync(KeyPurpose.Master));
             Assert.True(DataValidationErrors.GetHasErrors(window.MasterKeyPath));
             Assert.Contains("Encryption master key rejected", window.MasterKeyError.Text);
             Assert.False(window.BuildButton.IsEnabled);
 
             window.MasterKeyPath.Text = MasterKeyFile;
-            Assert.True(await window.ValidateKeyAsync(signing: false));
+            Assert.True(await window.ValidateKeyAsync(KeyPurpose.Master));
             Assert.False(DataValidationErrors.GetHasErrors(window.MasterKeyPath));
             Assert.False(window.MasterKeyError.IsVisible);
             Assert.True(window.BuildButton.IsEnabled);
@@ -154,7 +154,7 @@ public sealed partial class FirmwareBuilderWindowTests
             window.MasterKeyPath.Text = path;
         }
         if (previouslyValid)
-            Assert.True(await window.ValidateKeyAsync(signing));
+            Assert.True(await window.ValidateKeyAsync(Purpose(signing)));
         File.WriteAllText(path, File.ReadAllText(signing ? MasterKeyFile : SigningKeyFile));
 
         Assert.Null(await window.BuildPackageAsync());
@@ -173,7 +173,7 @@ public sealed partial class FirmwareBuilderWindowTests
         window.SigningKeyPath.Text = SigningKeyFile;
         window.EncryptionMode.SelectedIndex = 1;
         window.MasterKeyPath.Text = SigningKeyFile;
-        Assert.False(await window.ValidateKeyAsync(signing: false));
+        Assert.False(await window.ValidateKeyAsync(KeyPurpose.Master));
 
         window.EncryptionMode.SelectedIndex = 0;
 
@@ -215,10 +215,10 @@ public sealed partial class FirmwareBuilderWindowTests
             window.EncryptionMode.SelectedIndex = 1;
             window.SigningKeyPath.Text = validSigningKey ? SigningKeyFile : MasterKeyFile;
             window.MasterKeyPath.Text = validSigningKey ? SigningKeyFile : MasterKeyFile;
-            Assert.False(await window.ValidateKeyAsync(signing: !validSigningKey));
+            Assert.False(await window.ValidateKeyAsync(Purpose(!validSigningKey)));
             var blockedStatus = window.Status.Text;
 
-            Assert.True(await window.ValidateKeyAsync(signing: validSigningKey));
+            Assert.True(await window.ValidateKeyAsync(Purpose(validSigningKey)));
 
             Assert.Equal(blockedStatus, window.Status.Text);
             Assert.Contains("Correct the rejected key", window.Status.Text);
@@ -286,7 +286,7 @@ public sealed partial class FirmwareBuilderWindowTests
         var failure = window.Status.Text;
         Assert.Contains("Package was not created", failure);
 
-        Assert.True(await window.ValidateKeyAsync(signing: true));
+        Assert.True(await window.ValidateKeyAsync(KeyPurpose.Signing));
 
         Assert.Equal(failure, window.Status.Text);
         return true;
@@ -305,21 +305,21 @@ public sealed partial class FirmwareBuilderWindowTests
             window.Show();
             try
             {
-                Assert.False(await window.ValidateKeyAsync(signing));
+                Assert.False(await window.ValidateKeyAsync(Purpose(signing)));
                 var browse = signing ? window.BrowseSigningKeyButton : window.BrowseMasterKeyButton;
 
                 browse.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
                 var failure = window.Status.Text;
                 Assert.Contains("Could not choose a file: Test file picker failure.", failure);
-                Assert.True(await window.ValidateKeyAsync(!signing));
+                Assert.True(await window.ValidateKeyAsync(Purpose(!signing)));
                 Assert.Equal(failure, window.Status.Text);
                 Assert.True((signing ? window.SigningKeyError : window.MasterKeyError).IsVisible);
                 Assert.False(window.BuildButton.IsEnabled);
 
                 (signing ? window.SigningKeyPath : window.MasterKeyPath).Text =
                     signing ? SigningKeyFile : MasterKeyFile;
-                Assert.True(await window.ValidateKeyAsync(signing));
+                Assert.True(await window.ValidateKeyAsync(Purpose(signing)));
                 Assert.StartsWith("Ready to build", window.Status.Text);
                 Assert.True(window.BuildButton.IsEnabled);
             }
@@ -379,13 +379,13 @@ public sealed partial class FirmwareBuilderWindowTests
             var field = signing ? window.SigningKeyPath : window.MasterKeyPath;
             var feedback = signing ? window.SigningKeyError : window.MasterKeyError;
             field.Text = "old.pem";
-            var pending = window.ValidateKeyAsync(signing);
+            var pending = window.ValidateKeyAsync(Purpose(signing));
             try
             {
                 if (change == "path")
                 {
                     field.Text = "current.pem";
-                    Assert.Equal(oldError, await window.ValidateKeyAsync(signing));
+                    Assert.Equal(oldError, await window.ValidateKeyAsync(Purpose(signing)));
                 }
                 else if (change == "closed")
                 {
@@ -411,4 +411,7 @@ public sealed partial class FirmwareBuilderWindowTests
             Assert.Equal(change == "path" && !oldError, feedback.IsVisible);
             return true;
         }, CancellationToken.None);
+
+    private static KeyPurpose Purpose(bool signing) =>
+        signing ? KeyPurpose.Signing : KeyPurpose.Master;
 }

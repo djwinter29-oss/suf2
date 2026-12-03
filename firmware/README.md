@@ -594,7 +594,9 @@ evidence, and ASan execution remains a separate environment/CI gate.
 
 Test installation and boot behavior only on explicitly authorized development
 hardware with a known trusted recovery method. No host simulation substitutes
-for these checks, and this repository does not report them as completed.
+for these checks. The full checklist below remains incomplete; the
+[ESP32-S3 hardware record](../docs/tests/records/2026-12-03-esp32s3-usb-update-hardware.md)
+documents a limited signed-only/encrypted install and BOOT-recovery run.
 Record the board/chip, SDK/compiler, build configuration, provisioning
 assumptions and observed results against the
 [platform conformance cases](../docs/spec/conformance.md#6-platform-integration-and-assurance).

@@ -6,6 +6,7 @@ import unittest
 
 from fixtures import elf_fixture
 
+from suf2 import read
 from suf2.bounds import MAX_IMAGE_SIZE
 from suf2.input.elf import read_elf as elf
 from suf2.input.regions import assemble
@@ -31,6 +32,18 @@ class ElfTests(unittest.TestCase):
         struct.pack_into("<H", value, 16, 3)
         with self.assertRaisesRegex(ValueError, "executable"):
             elf(value)
+
+    def test_public_reader_rejects_elf_physical_address_overflow(self):
+        cases = (
+            (True, b"x", 1 << 32, "<Q", 64 + 24),
+            (False, b"ab", 0xFFFFFFFF, "<I", 52 + 12),
+        )
+        for wide, payload, address, address_format, address_offset in cases:
+            with self.subTest(wide=wide):
+                data = bytearray(elf_fixture(payload=payload, wide=wide))
+                struct.pack_into(address_format, data, address_offset, address)
+                with self.assertRaisesRegex(ValueError, "address range exceeds 32 bits"):
+                    read(".elf", bytes(data), 0)
 
     def test_elf_rejects_oversized_aggregate_before_copying_segments(self):
         count, size = 257, MAX_IMAGE_SIZE // 256

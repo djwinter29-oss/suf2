@@ -21,7 +21,7 @@ records partial coverage, not full conformance results.
 | Implementations | Runnable host tools, a portable C library and board-porting demos |
 | Full conformance | Not established; the catalogue contains intended cases and explicitly partial assertion mappings |
 | Independent security review | Not performed |
-| Hardware validation | Not performed for RP2040, RP2350, Black Pill or ESP32-S3; STM32H753 partly exercised on one board: boot verification, pending-commit recovery, application handoff and update request; installation through SUF2BOOT untested |
+| Hardware validation | ESP32-S3: one local run on one N16R8 board confirmed signed-only and fully encrypted installation, LED activity, USB-drive disappearance and BOOT recovery; broader validation remains incomplete. Not performed for RP2040, RP2350 or Black Pill. STM32H753 partly exercised on one board: boot verification, pending-commit recovery, application handoff and update request; installation through SUF2BOOT untested |
 | Product readiness | Not production-ready; demos are starting points for porting and testing |
 
 Documentation checks, cryptographic models, host tests and cross-builds are
@@ -37,7 +37,7 @@ need to match before integrating packaging into a build or CI pipeline.
 | Component | What it does today |
 | --- | --- |
 | [Browser dashboard](../../host/direct/README.md) | Produces packages under the current SUF2 profile with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
-| [.NET desktop UI](../../host/dotnet/README.md) | Native Avalonia builder using the same C# build service and packer as the CLI; independent of the browser dashboard |
+| [.NET desktop UI](../../host/dotnet/README.md) | Native Avalonia builder using the same C# packaging workflow and packer as the CLI; independent of the browser dashboard |
 | [Python CLI](../../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption; also used by firmware builds and native package tests |
 | [.NET CLI](../../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption |
 | [Portable C library](../../firmware/README.md#the-library) | Processes blocks, authenticates assembled manifests with borrowed views, hashes exact-length plaintext regions and supports per-package decryption through integration-supplied crypto/key ports |
@@ -45,7 +45,7 @@ need to match before integrating packaging into a build or CI pipeline.
 | [RP2040/RP2350 demo](../../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
 | [STM32H753 demo](../../firmware/boards/stm32h7/README.md) | Register-level port reusing the RP2 receiver and USB glue; streams through a one-sector RAM cache into a single application slot, verifies, then journals and commits; every boot authenticates and hashes afresh |
 | [Black Pill demo](../../firmware/boards/blackpill/README.md) | Experimental STM32F411CEU6 port using the shared STM32 boot flow; streams into a single application slot with lazy sector erase and bounded word programming; cross-build and package verification only, no hardware validation |
-| [ESP32-S3 demo](../../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance |
+| [ESP32-S3 demo](../../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance; one limited signed-only/encrypted install-and-BOOT-recovery run is recorded |
 
 All producers preserve sparse address regions and offer explicit gap filling.
 Authentication is mandatory. Python output is checked by the portable receiver;
@@ -95,12 +95,16 @@ a SUF2-aware receiver; ordinary UF2 loaders do not accept SUF2 packages.
 ## Validation evidence and limits
 
 Recorded local host checks were refreshed on 2026-12-02. See the
-[dated host test record](../tests/2026-12-02-host-functional-tests-notes.md)
+[dated host test record](../tests/records/2026-12-02-host-functional-tests.md)
 for commands, runtime versions, source identities and per-producer results.
+The Python suite was rerun on 2026-12-03 for a focused API validation
+follow-up; this does not replace the shared host-functional run.
+A second 2026-12-03 interoperability rerun checked the cross-platform
+key-generation assertion; see the
+[Windows portability follow-up](../tests/records/2026-12-03-windows-keygen-interop.md).
 
 | Check | Result and scope |
 | --- | --- |
-| [Python tests](../../host/python/tests/) | 74 tests passed, including CLI routing, strict argument validation, image conversion, UF2 input, packaging, ELF resource bounds and cleanup after output failures |
 | [Dashboard checks and tests](../../host/direct/test/) | JavaScript syntax checks passed; 56 reported Node checks passed, including two fixture-module loads |
 | [.NET tests](../../host/dotnet/tests/Suf2.Core.Tests/), [app tests](../../host/dotnet/tests/Suf2.App.Tests/) and [public API tests](../../host/dotnet/tests/Suf2.Api.Tests/) | 214 tests passed in Release configuration: 54 core, 115 app and 45 public API |
 | [Shared host interoperability check](../../tests/host/check_cli_interop.py) | 101 package cases passed for Python and .NET; the dashboard core passed 96, with five documented CLI-only N/A cases. Independent fields, decryption, OpenSSL signatures, both CLIs' output overwrite protection, 121 CLI syntax comparisons and key generation passed |

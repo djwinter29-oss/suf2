@@ -2,12 +2,16 @@
 
 This experimental port targets the WeAct STM32F411CEU6 Black Pill V2. It
 builds an authenticated-update loader and a blink application; the KEY button
-can request SUF2 update mode. The port has not been validated on hardware and
-is not a production-ready bootloader or a security-reviewed product.
+can request SUF2 update mode. Limited manual signed-only and fully encrypted
+(`all`) update-path tests have been completed on one board; this is not product
+qualification, security review, or broad hardware validation. See the
+[hardware test report](../../../docs/tests/records/2026-12-03-stm32-update-hardware.md).
 
 The loader uses the chip's 25 MHz HSE for an 84 MHz system clock and the
 48 MHz USB clock. It uses CMSIS register definitions, not STM32Cube HAL, and
-reuses the STM32-common boot flow, RP2 receiver/USB glue and example Mbed TLS
+keeps its boot flow in this board's `suf2-boot/src/main.c`. That entry point is
+intentionally separate from the STM32H7 copy so the board demos can evolve
+independently. The loader reuses the RP2 receiver/USB glue and example Mbed TLS
 crypto/key ports.
 
 ## Build
@@ -38,7 +42,7 @@ signed, unencrypted blink application.
 | Signal | Pin | Behavior |
 | --- | --- | --- |
 | KEY user button | PA0 | Active-low; held for 30 ms at reset enters SUF2 update mode |
-| User LED | PC13 | Active-low; indicates loader state and blinks in the example app |
+| User LED | PC13 | Active-low; off in loader update mode, blinks in the example app, and lights solid on fatal startup errors |
 | USART2 console TX/RX | PA2 / PA3 | 115200 baud; type `u` in blink to request update mode |
 | USB OTG FS D− / D+ | PA11 / PA12 | USB mass-storage update drive |
 | USB VBUS sense | Not routed to PA9 | The controller uses no-sense mode; connector VBUS supplies board power |
@@ -92,10 +96,15 @@ After provisioning, enter update mode by holding KEY through reset, or use:
 tools/firmware/flash.sh blackpill --blink
 ```
 
-Copying the signed `blink.suf2` through SUF2BOOT, USB enumeration, physical
-button behavior, flash interruption and application handoff have not been
-tested on hardware. BOOT0 remains available for the chip's ROM recovery. Do
-not mistake a cross-build, package check or dry run for hardware validation.
+The dated report records signed-only and fully encrypted package cases,
+including USB enumeration, application handoff and KEY recovery on one board.
+The encrypted test used a local development loader and public test keys; it
+does not apply to released loaders, which exclude AES master keys. Flash
+interruption and broader board/revision coverage remain untested. BOOT0 remains
+available for the chip's ROM recovery. Do not mistake a cross-build, package
+check or dry run for hardware validation. Use the
+[STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md)
+for further testing.
 
 ## Known limitations
 

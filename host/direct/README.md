@@ -60,8 +60,8 @@ directly as a `file:` URL is not supported.
 Build controls stay disabled while a package is being prepared. During block
 encoding, the status shows completed blocks and a percentage; this does not
 include the earlier parsing, hashing and signing stages. Navigating away clears
-key inputs and discards any unfinished build's result. Re-enter custom keys
-before building again after returning.
+key inputs, drops the cached preview image and discards any unfinished build's
+result. Re-enter custom keys before building again after returning.
 
 The dashboard accepts input files up to 16 MiB and includes at most 16 MiB of
 image data, 1,024 regions and 65,536 blocks. These are dashboard limits, not
@@ -85,30 +85,62 @@ reviewed offline copy or another trusted workflow for sensitive signing.
 
 The dashboard does not upload or save your keys. However, the browser cannot
 reliably erase key data from memory; clearing a field is not proof that the
-key has been erased. Using a private key in the hosted page means trusting the
-code served to your browser.
+key has been erased. To avoid parsing unchanged firmware twice, the dashboard
+temporarily retains its parsed image after preview. It consumes that cache when
+a build starts and drops it when the selection changes, the form resets or the
+page is hidden. Browser memory cannot be reliably erased. Using a private key
+in the hosted page means trusting the code served to your browser.
+
+The dashboard refuses to initialize when embedded in a frame. The hosted
+static-pages service does not provide repository-controlled response headers,
+so this runtime check is not equivalent to a `frame-ancestors` response-header
+policy.
 
 ## Tests
 
-If you are working on the dashboard, run its checks with Node.js 20 or newer
-from the repository root. No npm install is needed:
+If you are working on the dashboard, run its dependency-free checks and unit
+tests with Node.js 20 or newer from the repository root:
 
 ```sh
 npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
 
+For a real-browser smoke test in Chromium, install the dashboard's development
+dependencies and browser once, then run:
+
+```sh
+cd host/direct
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
+CI installs Chromium with its system dependencies before running these smoke
+tests. On Linux, install system dependencies with
+`npx playwright install-deps chromium`. The tests serve a temporary local
+dashboard and cover BIN, Intel HEX gap filling, custom-key encryption,
+downloads, frame refusal and same-origin-only requests. They do not validate
+receiver conformance or hardware behavior.
+
 Tests mirror the browser source paths and module names:
 `web/core/input/intel-hex.js` maps to
 `test/core/input/intel-hex.test.js`, `web/ui/app.js` maps to
+`test/ui/app-bootstrap.test.js`, `web/ui/dashboard-app.js` maps to
 `test/ui/app.test.js`, and `web/index.html` maps to `test/index.test.js`.
+The UI behavior in `dashboard-app.js`, `firmware-preview.js` and `key-entry.js`
+is exercised together by `test/ui/app.test.js`.
 Shared fixtures stay in `test/fixtures.js` or beside the tests that use them.
 Constants, barrel exports and small internal helpers are exercised through
 their consumers rather than receiving placeholder test files.
+The real-browser smoke tests live separately in `e2e/`; they use the public
+demo key and an ephemeral test signing key, never a user key.
 
 Browser sources mirror the Python library layout. `web/index.html` is the
-entry point, and everything UI-related (`app.js`, styles, favicon and the
-public demo keys) lives in `web/ui/`. The UI-free library is under `web/core/`:
+entry point, `app.js` blocks framed execution before loading `dashboard-app.js`,
+and UI code (`dashboard-app.js`, `firmware-preview.js`, `key-entry.js`,
+styles, favicon and public demo keys) lives in `web/ui/`. The UI-free library
+is under `web/core/`:
 
 - `input/`: file input only, one reader per format (`bin.js`, `intel-hex.js`,
   `elf.js`, `uf2.js`), plus `detect.js` (extension to format), `loader.js`,

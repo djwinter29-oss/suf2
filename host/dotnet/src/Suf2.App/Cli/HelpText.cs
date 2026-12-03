@@ -32,6 +32,7 @@ internal static class HelpText
         The output directory is required. Existing keys are never replaced.
         On Unix, new directories use 0700 and files 0600; existing directories must
         not allow group or other access. On Windows, protect the directory with ACLs.
+        Existing Windows directories must have a protected ACL and a trusted owner.
         Use --help to show this text.
         """;
 }

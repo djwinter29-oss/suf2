@@ -10,11 +10,15 @@ release details.
 | If you want to… | Read |
 | --- | --- |
 | Understand the purpose and trade-offs | [Why SUF2?](project/rationale.md) |
+| Walk through a physical board test with Copilot | [Manual hardware test skill](../.github/skills/manual-hardware-test/SKILL.md) and the matching board test plan below |
 | Package firmware from the command line | [CLI user guide](../host/command-line-guide.md), then the [Python](../host/python/README.md) or [.NET](../host/dotnet/README.md) setup guide |
 | Build and try a firmware demo | [Developer build guide](implementers/building-demos.md), then the matching board guide in [firmware/boards](../firmware/boards/) |
+| Validate ESP32-S3 USB update and recovery on hardware | [ESP32-S3 hardware test plan](tests/esp32s3-hardware-test-plan.md) and [dated test records](tests/records/) |
+| Test Pico/Pico 2 update and recovery on hardware | [RP2 hardware test plan](tests/rp2-hardware-test-plan.md) and [dated test records](tests/records/) |
+| Test Black Pill/NUCLEO update and recovery on hardware | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Design or integrate a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [design guidelines](implementers/design-guidelines.md) and [platform integration notes](implementers/platform-integration.md) |
 | Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [implementation status](project/implementation-status.md) |
-| Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/) |
+| Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
 | Understand current support and evidence | [Implementation status](project/implementation-status.md) |
 | Prepare or publish a release | [Release guide](deployment/releasing.md) |
 
@@ -29,7 +33,10 @@ guides should link to it rather than copy detailed requirements.
 | General firmware-update threats and secure-boot trust chain | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md) and [secure-boot lifecycle](reference/secure-boot-lifecycle.md) |
 | Exact package format, cryptography and receiver requirements | [Specification](spec/suf2-specification.md) |
 | Test fixtures, cases and expected results | [Conformance catalogue](spec/conformance.md) |
-| Host functional execution procedure and dated run records | [Host functional test plan](tests/host-functional-test-plan.md) and [test records](tests/) |
+| Host functional execution procedure and dated run records | [Host functional test plan](tests/host-functional-test-plan.md) and [test records](tests/records/) |
+| ESP32-S3 USB update/recovery hardware procedure and dated results | [ESP32-S3 hardware test plan](tests/esp32s3-hardware-test-plan.md) and [test records](tests/records/) |
+| RP2 button-update hardware procedure and dated results | [Pico/Pico 2 hardware test plan](tests/rp2-hardware-test-plan.md) and [test records](tests/records/) |
+| STM32 button-update hardware procedure and dated results | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [test records](tests/records/) |
 | SUF2-specific security rationale and limits | [Security design](security/security-design.md) |
 | Receiver design and board integration | [Design guidelines](implementers/design-guidelines.md) and [platform integration](implementers/platform-integration.md) |
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |

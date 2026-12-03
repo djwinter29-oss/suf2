@@ -51,7 +51,7 @@ internal sealed class PackageBlockEncoder : IDisposable
             (_request.Encryption == Suf2EncryptionMode.All || flags == ImageFlags);
         var masterId = encrypted ? _request.MasterKeyId.GetValueOrDefault() : 0;
         if (encrypted)
-            flags++;
+            flags |= BlockLayout.EncryptedFlag;
         Put(_block, 0, BlockLayout.MagicStart);
         Put(_block, 4, Uf2Format.MagicStart1);
         Put(_block, BlockLayout.OuterFlagsOffset, BlockLayout.OuterFlags);

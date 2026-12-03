@@ -74,12 +74,14 @@ failures report the incomplete paths.
 On Unix, new output directories use mode `0700` and key files use `0600`.
 An existing output directory must not allow group or other access; the command
 does not change its permissions. On Windows, protect the directory's ACL
-before running the Python CLI. The .NET CLI creates new output directories
+before using the Python CLI or `generate_keys()` API; Python does not set or
+verify Windows ACLs. The .NET CLI creates new output directories
 with a protected ACL for the current user, SYSTEM and Administrators, and
-rejects existing directories that grant access to other accounts. Choose a
-protected parent directory on either platform. Keys are written locally, never
-printed or uploaded. Custom output directories may not be Git-ignored; never
-commit private or master keys.
+rejects existing directories unless their ACL is protected from inheritance,
+their owner is the current user, SYSTEM or Administrators, and access is
+limited to those accounts. Choose a protected parent directory on either
+platform. Keys are written locally, never printed or uploaded. Custom output
+directories may not be Git-ignored; never commit private or master keys.
 
 Key generation does not provision devices or assign key IDs. Configure matching
 nonzero signing/master-key IDs separately when packing and provisioning.

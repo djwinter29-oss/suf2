@@ -20,24 +20,11 @@ function lowSSignature(signature) {
   return result;
 }
 
-async function signManifest(manifest, keyPem, signingKeyId, crypto) {
+async function signManifest(manifest, keyPem, crypto) {
   let der;
-  let temporaryKey;
   let signingKey;
   try {
     der = decodePrivateKeyPem(keyPem);
-    temporaryKey = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
-    const jwk = await crypto.subtle.exportKey("jwk", temporaryKey);
-    delete jwk.d;
-    temporaryKey = null;
-    const coordinate = value => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/") + "="), character => character.charCodeAt(0));
-    const x = coordinate(jwk.x);
-    const y = coordinate(jwk.y);
-    if (x.length !== 32 || y.length !== 32) throw new Error("Signing key did not yield P-256 coordinates.");
-    const publicPoint = new Uint8Array(65);
-    publicPoint[0] = 4;
-    publicPoint.set(x, 1);
-    publicPoint.set(y, 33);
     signingKey = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
     der.fill(0);
     const signatureOffset = manifest.length - 64;
@@ -49,16 +36,11 @@ async function signManifest(manifest, keyPem, signingKeyId, crypto) {
     )));
     signingKey = null;
     manifest.set(signature, signatureOffset);
-    const verifier = await crypto.subtle.importKey("raw", publicPoint, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-    if (!await crypto.subtle.verify(
-      { name: "ECDSA", hash: "SHA-256" }, verifier, signature, message
-    )) throw new Error(`Signing key does not match configured signing-key ID ${signingKeyId}.`);
   } catch (error) {
-    if (error instanceof Error && /does not match|P-256|64-byte|signature integers/.test(error.message)) throw error;
+    if (error instanceof Error && /P-256|64-byte|signature integers/.test(error.message)) throw error;
     throw new Error("Unable to sign with this key. Supply a valid unencrypted PKCS#8 ECDSA P-256 private key.", { cause: error });
   } finally {
     der?.fill(0);
-    temporaryKey = null;
     signingKey = null;
     keyPem = null;
   }
@@ -90,7 +72,7 @@ export async function buildManifest({
     writeU32(view, entry + 4, region.bytes.length);
     manifest.set(new Uint8Array(await crypto.subtle.digest("SHA-256", region.bytes)), entry + 8);
   }
-  await signManifest(manifest, privateKeyPem, signingKeyId, crypto);
+  await signManifest(manifest, privateKeyPem, crypto);
   privateKeyPem = null;
   return manifest;
 }

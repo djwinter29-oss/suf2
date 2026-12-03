@@ -28,6 +28,11 @@ Follow the [documentation index](../docs/README.md) for reading paths and
 document ownership.
 Do not duplicate wire-format details in other documents.
 
+Keep test plans in `docs/tests/` and dated execution records in
+`docs/tests/records/`. Name records `YYYY-MM-DD-<purpose>[-<note>].md`, where
+the optional note is descriptive context needed in the filename, not a literal
+`-notes` suffix. Omit the note and its hyphen when no extra context is needed.
+
 Keep READMEs, rationale and integration guides free of copied wire tables,
 numeric format summaries and exhaustive lists of fields not yet
 implemented. Link to the owning section instead. These documents may explain

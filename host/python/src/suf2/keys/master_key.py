@@ -10,7 +10,8 @@ from suf2.keys.pem import read_pem
 BEGIN = "-----BEGIN SUF2 AES-256 MASTER KEY-----"
 END = "-----END SUF2 AES-256 MASTER KEY-----"
 BUNDLE_MAGIC = b"SUF2KMR1"
-SUPPORTED_FLAGS = 1
+TEST_ONLY_FLAG = 1
+SUPPORTED_FLAGS = TEST_ONLY_FLAG
 BUNDLE_SIZE = len(BUNDLE_MAGIC) + 1 + MASTER_KEY_SIZE
 LINE_WIDTH = 64
 
@@ -24,7 +25,13 @@ def encode_master_key(key: bytes) -> bytes:
 
 
 def load_master_key(path: Path) -> bytes:
-    data = read_pem(path, "PEM file is too large")
+    key, _ = _load_master_key_with_status(path)
+    return key
+
+
+def _load_master_key_with_status(path: Path) -> tuple[bytes, bool]:
+    """Return a master key and its bundle's test-only status for firmware build tooling."""
+    data = read_pem(path)
     return _parse_bundle(_decode_pem_body(data))
 
 
@@ -50,7 +57,7 @@ def _decode_pem_body(data: bytes) -> bytes:
     return payload
 
 
-def _parse_bundle(payload: bytes) -> bytes:
+def _parse_bundle(payload: bytes) -> tuple[bytes, bool]:
     if len(payload) != BUNDLE_SIZE or not payload.startswith(BUNDLE_MAGIC):
         raise SUF2Error(
             f"PEM payload must contain a {BUNDLE_SIZE}-byte SUF2KMR1 master-key bundle")
@@ -59,4 +66,4 @@ def _parse_bundle(payload: bytes) -> bytes:
         raise SUF2Error("PEM bundle contains unsupported flags")
     if not any(key):
         raise SUF2Error("K_master must not be all zero")
-    return key
+    return key, bool(flags & TEST_ONLY_FLAG)

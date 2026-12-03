@@ -8,14 +8,15 @@ CLIs and user keys never leave the repository. The intentionally public
 development signing and master keys are the only permitted key fixtures in the
 site.
 
-  dashboard_site.py build  --output DIR --version VERSION
-  dashboard_site.py verify --output DIR --version VERSION
+  dashboard_site.py build  --output DIR --version SEMVER
+  dashboard_site.py verify --output DIR --version SEMVER
   dashboard_site.py serve  [--port PORT]
 """
 
 from __future__ import annotations
 
 import argparse
+import errno
 from functools import partial
 import html
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -28,14 +29,45 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "host/direct/web"
-PUBLIC = (
+PUBLIC_FILES = (
     "LICENSE",
-    *sorted(str(path.relative_to(SOURCE)) for path in SOURCE.rglob("*") if path.is_file()),
+    "core/format/limits.js",
+    "core/format/suf2.js",
+    "core/format/uf2.js",
+    "core/input/address.js",
+    "core/input/bin.js",
+    "core/input/detect.js",
+    "core/input/elf.js",
+    "core/input/index.js",
+    "core/input/intel-hex.js",
+    "core/input/loader.js",
+    "core/input/regions.js",
+    "core/input/shared.js",
+    "core/input/uf2.js",
+    "core/keys/index.js",
+    "core/keys/master-key.js",
+    "core/keys/signing-key.js",
+    "core/output/binary.js",
+    "core/output/encoder.js",
+    "core/output/index.js",
+    "core/output/manifest.js",
+    "core/output/metadata.js",
+    "core/output/package.js",
+    "index.html",
+    "ui/app.js",
+    "ui/dashboard-app.js",
+    "ui/demo-key.js",
+    "ui/favicon.svg",
+    "ui/firmware-preview.js",
+    "ui/key-entry.js",
+    "ui/styles.css",
 )
 GENERATED = ("version.txt",)
+_PRERELEASE_IDENTIFIER = r"(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
 VERSION = re.compile(
-    r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
-    r"(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?"
+    r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
+    rf"(?:-{_PRERELEASE_IDENTIFIER}(?:\.{_PRERELEASE_IDENTIFIER})*)?"
+    r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?"
 )
 TAG_DESCRIPTION = re.compile(r"v(\d+)\.(\d+)\.(\d+)-(\d+)-g([0-9a-f]+)")
 VERSION_MARKER = '<small class="app-version">App v0.0.0-debug</small>'
@@ -43,6 +75,21 @@ PEM_KEY = re.compile(
     r"-----BEGIN (?:[A-Z ]*PRIVATE KEY|SUF2 AES-256 (?:MASTER )?KEY)-----\s*\n[A-Za-z0-9+/]{40,}"
 )
 REFERENCE = re.compile(r'(?:src|href)="(\.{1,2}/[^"]+)"|from "(\.{1,2}/[^"]+)"')
+
+
+def public_source(name: str) -> Path:
+    source = ROOT / name if name == "LICENSE" else SOURCE / name
+    candidates = [source] if name == "LICENSE" else [SOURCE]
+    if name != "LICENSE":
+        current = SOURCE
+        for part in Path(name).parts:
+            current /= part
+            candidates.append(current)
+    if any(path.is_symlink() for path in candidates):
+        raise ValueError(f"Public site source must not be a symlink: {source}")
+    if not source.is_file():
+        raise ValueError(f"Public site source is missing or not a file: {source}")
+    return source
 
 
 def rendered_index(version: str) -> str:
@@ -102,32 +149,98 @@ def identity(root: Path = ROOT) -> tuple[str, str, bool]:
     return f"{version}+g{commit[:12]}" + (".dirty" if dirty else ""), commit, dirty
 
 
-def build(output: Path, version: str) -> None:
+def validate_version(version: str) -> None:
     if VERSION.fullmatch(version) is None:
         raise ValueError(f"Invalid dashboard version: {version}")
+
+
+def build(output: Path, version: str) -> None:
+    validate_version(version)
     if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
         raise ValueError(f"Output must be a new or empty directory, not a symlink: {output}")
-    output.mkdir(parents=True, exist_ok=True)
-    for name in PUBLIC:
-        destination = output / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        source = ROOT / name if name == "LICENSE" else SOURCE / name
-        content = (rendered_index(version).encode("utf-8") if name == "index.html"
-                   else source.read_bytes())
-        with destination.open("xb") as target:
-            target.write(content)
-    with (output / "version.txt").open("x", encoding="utf-8") as target:
-        target.write(f"{version}\n")
-    print(f"staged {len(PUBLIC) + len(GENERATED)} files in {output}")
+    sources = {name: public_source(name) for name in PUBLIC_FILES}
+    created_files: list[Path] = []
+    created_directories: list[Path] = []
+    try:
+        _create_parent_directories(output.parent, created_directories)
+        if not output.exists():
+            output.mkdir()
+            created_directories.append(output)
+        for name in PUBLIC_FILES:
+            destination = output / name
+            parent = output
+            for part in Path(name).parent.parts:
+                parent /= part
+                if not parent.exists():
+                    parent.mkdir()
+                    created_directories.append(parent)
+            source = sources[name]
+            content = (rendered_index(version).encode("utf-8") if name == "index.html"
+                       else source.read_bytes())
+            with destination.open("xb") as target:
+                created_files.append(destination)
+                target.write(content)
+        version_file = output / "version.txt"
+        with version_file.open("x", encoding="utf-8") as target:
+            created_files.append(version_file)
+            target.write(f"{version}\n")
+    except BaseException as cause:
+        _cleanup_partial_build(created_files, created_directories, cause)
+        raise
+    print(f"staged {len(PUBLIC_FILES) + len(GENERATED)} files in {output}")
+
+
+def _create_parent_directories(path: Path, created: list[Path]) -> None:
+    missing = []
+    current = path
+    while not current.exists():
+        missing.append(current)
+        if current.parent == current:
+            break
+        current = current.parent
+    for directory in reversed(missing):
+        try:
+            directory.mkdir()
+        except FileExistsError:
+            if not directory.is_dir():
+                raise
+        else:
+            created.append(directory)
+
+
+def _cleanup_partial_build(files: list[Path], directories: list[Path],
+                           cause: BaseException) -> None:
+    failures = []
+    for path in reversed(files):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as error:
+            failures.append(f"cannot remove partial file '{path}': {error}")
+    for path in reversed(directories):
+        try:
+            path.rmdir()
+        except OSError as error:
+            if error.errno not in (errno.ENOTEMPTY, errno.EEXIST):
+                failures.append(f"cannot remove partial directory '{path}': {error}")
+    if failures:
+        raise OSError(f"{cause}; dashboard cleanup failed: {'; '.join(failures)}") from cause
 
 
 def verify(output: Path, version: str) -> None:
-    files = sorted(str(path.relative_to(output)) for path in output.rglob("*") if path.is_file())
-    expected = sorted(PUBLIC + GENERATED)
+    validate_version(version)
+    paths = list(output.rglob("*"))
+    if output.is_symlink() or any(path.is_symlink() for path in paths):
+        raise SystemExit("site contains symbolic links")
+    files = sorted(str(path.relative_to(output)) for path in paths if path.is_file())
+    expected = sorted(PUBLIC_FILES + GENERATED)
     if files != expected:
         raise SystemExit(f"unexpected site contents: {files}, expected {expected}")
-    for name in PUBLIC:
-        source = ROOT / name if name == "LICENSE" else SOURCE / name
+    try:
+        sources = {name: public_source(name) for name in PUBLIC_FILES}
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    for name in PUBLIC_FILES:
+        source = sources[name]
         expected_content = (rendered_index(version).encode("utf-8") if name == "index.html"
                             else source.read_bytes())
         if (output / name).read_bytes() != expected_content:
@@ -151,7 +264,7 @@ def verify(output: Path, version: str) -> None:
             target = ((output / name).parent / urlsplit(reference).path).resolve()
             if not target.is_relative_to(output.resolve()) or not target.is_file():
                 raise SystemExit(f"{name} refers to missing or non-public {reference}")
-    if (output / "version.txt").read_text(encoding="utf-8").strip() != version:
+    if (output / "version.txt").read_text(encoding="utf-8") != f"{version}\n":
         raise SystemExit("version.txt does not match the release version")
     print(f"verified {len(files)} files, version {version}")
 
@@ -192,7 +305,10 @@ def main() -> int:
         except (OSError, ValueError) as error:
             parser.error(str(error))
     elif arguments.command == "verify":
-        verify(arguments.output, arguments.version)
+        try:
+            verify(arguments.output, arguments.version)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     else:
         if not 1 <= arguments.port <= 65535:
             parser.error("port must be from 1 to 65535")

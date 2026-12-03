@@ -8,6 +8,26 @@ import { hex } from "../../../web/core/output/metadata.js";
 import { encoder, FAMILY, SIGNING_ID, zero, createKey } from "../../fixtures.js";
 
 const P256_ORDER = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n;
+const signingCrypto = {
+  subtle: {
+    importKey(...args) {
+      if (args[0] === "pkcs8") assert.equal(args[3], false);
+      return webcrypto.subtle.importKey(...args);
+    },
+    exportKey() {
+      assert.fail("manifest signing must not export private-key material");
+    },
+    digest(...args) {
+      return webcrypto.subtle.digest(...args);
+    },
+    sign(...args) {
+      return webcrypto.subtle.sign(...args);
+    },
+    verify() {
+      assert.fail("manifest signing must not self-verify against a derived key");
+    }
+  }
+};
 
 test("signed sparse package has canonical manifest, region digests and SUF2 block layout", async () => {
   const key = await createKey();
@@ -19,7 +39,7 @@ test("signed sparse package has canonical manifest, region digests and SUF2 bloc
     regions, productName: "SENSOR-A", signingKeyId: SIGNING_ID,
     familyId: FAMILY, securityVersion: 0x10203040, timestamp: 0x010203040506n,
     creator: "build", privateKeyPem: key.pem
-  }, webcrypto);
+  }, signingCrypto);
   assert.equal(result.manifest.length, 200);
   assert.equal(result.totalBlocks, 3);
   assert.equal(result.bytes.length, 3 * 512);

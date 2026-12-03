@@ -44,6 +44,16 @@ class RegionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 assemble(segments, base, end, 0 if end else None)
 
+    def test_direct_range_arguments_reject_booleans(self):
+        cases = (
+            ([(1, b"x")], True),
+            ([(0, b"x")], 0, True, 1),
+            ([(0, b"x")], 0, 2, True),
+        )
+        for arguments in cases:
+            with self.subTest(arguments=arguments), self.assertRaises(ValueError):
+                assemble(*arguments)
+
     def test_normalize_rejects_non_bytes_payloads_with_suf2_error(self):
         for payload in ("text", bytearray(b"a"), None):
             with self.subTest(payload=payload), self.assertRaisesRegex(SUF2Error, "byte strings"):

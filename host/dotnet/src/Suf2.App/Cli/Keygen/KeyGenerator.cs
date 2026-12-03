@@ -1,32 +1,37 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-using System.Runtime.Versioning;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 
 namespace Suf2.App.Cli.Keygen;
 
 internal static class KeyGenerator
 {
-    internal static void Run(string output, bool signingOnly, bool masterOnly)
+    internal static void Run(string output, KeyGenerationMode mode)
     {
+        var plan = mode switch
+        {
+            KeyGenerationMode.All => (Signing: true, Master: true),
+            KeyGenerationMode.SigningOnly => (Signing: true, Master: false),
+            KeyGenerationMode.MasterOnly => (Signing: false, Master: true),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
+
         var names = new List<string>();
-        if (!masterOnly)
+        if (plan.Signing)
             names.AddRange(["signing-private.pem", "signing-public.pem"]);
-        if (!signingOnly)
+        if (plan.Master)
             names.Add("master-key.pem");
         if (names.Any(name => Path.Exists(Path.Combine(output, name))))
             throw new ArgumentException("Output files already exist; refusing to overwrite keys.");
 
-        PrepareOutputDirectory(output);
+        KeyOutputDirectorySecurity.Prepare(output);
         var material = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var created = new List<string>();
         try
         {
-            if (!masterOnly)
+            if (plan.Signing)
                 AddSigningKeys(material);
-            if (!signingOnly)
+            if (plan.Master)
                 AddMasterKey(material);
             WriteExclusive(output, names, material, created);
         }
@@ -39,58 +44,6 @@ internal static class KeyGenerator
         {
             foreach (var value in material.Values)
                 CryptographicOperations.ZeroMemory(value);
-        }
-    }
-
-    private static void PrepareOutputDirectory(string output)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            PrepareWindowsOutputDirectory(output);
-            return;
-        }
-        Directory.CreateDirectory(output,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var shared = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
-            | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
-        if ((File.GetUnixFileMode(output) & shared) != 0)
-            throw new ArgumentException("Output directory must not allow group or other access.");
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static void PrepareWindowsOutputDirectory(string output)
-    {
-        var currentUser = WindowsIdentity.GetCurrent().User
-            ?? throw new UnauthorizedAccessException("Could not determine the current Windows user.");
-        var trustedUsers = new[]
-        {
-            currentUser,
-            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
-            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)
-        };
-        var trustedSet = new HashSet<SecurityIdentifier>(trustedUsers);
-        var security = new DirectorySecurity();
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.SetOwner(currentUser);
-        foreach (var user in trustedUsers)
-        {
-            security.AddAccessRule(new FileSystemAccessRule(user, FileSystemRights.FullControl,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit,
-                PropagationFlags.None, AccessControlType.Allow));
-        }
-
-        var directory = security.CreateDirectory(output);
-        var access = directory.GetAccessControl(AccessControlSections.Access);
-        foreach (FileSystemAccessRule rule in access.GetAccessRules(
-                     includeExplicit: true, includeInherited: true, targetType: typeof(SecurityIdentifier)))
-        {
-            if (rule.AccessControlType == AccessControlType.Allow &&
-                rule.FileSystemRights != 0 &&
-                (rule.IdentityReference is not SecurityIdentifier sid || !trustedSet.Contains(sid)))
-            {
-                throw new ArgumentException(
-                    "Output directory must not allow access to accounts other than the current user, SYSTEM, or Administrators.");
-            }
         }
     }
 

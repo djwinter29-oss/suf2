@@ -210,6 +210,7 @@ static void led_init(void)
 #ifdef PICO_DEFAULT_LED_PIN
     gpio_init(PICO_DEFAULT_LED_PIN);
     gpio_set_dir(PICO_DEFAULT_LED_PIN, GPIO_OUT);
+    gpio_put(PICO_DEFAULT_LED_PIN, false);
 #endif
 }
 
@@ -220,7 +221,7 @@ static void led_update(uint32_t t)
     switch (phase) {
     case PHASE_RECEIVING: on = (t / 64u) & 1u; break;
     case PHASE_FAILED: on = (t / 128u) % 8u < 2u; break; /* short double flash */
-    default: on = (t / 512u) & 1u; break;
+    default: on = false; break;
     }
     gpio_put(PICO_DEFAULT_LED_PIN, on);
 #else

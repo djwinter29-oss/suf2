@@ -3,11 +3,12 @@
 Build a boot/recovery image, provision it through the ROM serial downloader,
 then drag a signed blink application onto **SUF2BOOT**.
 
-**Experimental, not hardware-validated; no encrypted conformance is claimed.**
-This is a development demo, not a production-ready secure-boot solution. It does
-not enable hardware secure boot or flash encryption, disable ROM download/debug
-access, or burn eFuses. Package authentication does not protect a replaceable
-loader or its trusted keys. See the
+**Experimental; one limited single-board update/recovery run is recorded, but
+this is not general hardware validation and no encrypted conformance is
+claimed.** This is a development demo, not a production-ready secure-boot
+solution. It does not enable hardware secure boot or flash encryption, disable
+ROM download/debug access, or burn eFuses. Package authentication does not
+protect a replaceable loader or its trusted keys. See the
 [security limits](../../README.md#before-using-this-in-a-product).
 
 ## 1. Build the two images
@@ -31,19 +32,35 @@ tools/firmware/build.sh esp32s3
 ```
 
 The runner exports ESP-IDF for its process and builds both projects. It uses
-the pinned SDK unless `IDF_PATH` selects another installation. The default
-PSRAM configuration is quad mode; octal-PSRAM modules need matching ESP-IDF
-settings before trying the firmware. See [custom builds](#custom-builds-and-source-guide).
+the pinned SDK unless `IDF_PATH` selects another installation. The tracked
+defaults select octal PSRAM for modules such as N16R8. For quad-PSRAM modules,
+change the PSRAM mode in `config/sdkconfig.defaults` and clean-build both
+projects so their generated configurations are refreshed.
+
+The setting is stored in each ESP-IDF build cache; pass it again after `--clean`.
+See [custom builds](#custom-builds-and-source-guide).
 
 | Image | Output | Install through |
 | --- | --- | --- |
 | SUF2 bootloader and USB recovery | `build/esp32s3/esp32s3.bin` | ROM serial downloader at flash offset `0x0` |
 | Signed blink application | `build/esp32s3/blink.suf2` | `SUF2BOOT` |
 
+The recovery USB descriptors identify the manufacturer as `djdwinter` and the
+product as `SUF2BOOT`. The USB IDs remain the shared `1209:0001` test ID; tools
+such as `lsusb` may show their local database name, “Generic pid.codes Test PID,”
+instead of the device's string descriptors.
+
 The default build trusts and signs with intentionally public development test
 keys. They demonstrate the workflow only; never use them for a product.
 Intermediate BIN/ELF files, generated headers and `sdkconfig` stay under
 `build/esp32s3/suf2-boot/` and `build/esp32s3/blink/`.
+
+The released demo loader is built with `SUF2_PRODUCTION=ON` and empty
+`SUF2_DECRYPTION_KEYS`, so it contains no AES master key and accepts only
+signed, unencrypted packages. The encrypted-package test described in the
+[hardware test plan](../../../docs/tests/esp32s3-hardware-test-plan.md) uses a
+local development loader rebuilt with the matching test master key; it does
+not apply to the released demo image.
 
 ## 2. Install the bootloader and recovery app
 
@@ -73,12 +90,14 @@ not an update-mode request.
 1. Connect the native USB OTG interface and wait for **SUF2BOOT**.
 2. Copy `build/esp32s3/blink.suf2` to that drive.
 3. After successful authentication and installation, the board reboots into blink.
-4. Type `u` on blink's **UART console**, not a USB CDC port, to reboot into
-   SUF2 recovery for another update.
+4. Type `u` on blink's **UART console**, not a USB CDC port, or hold BOOT for
+   at least one second while blink is running. Release BOOT when the UART
+   prompt appears; blink then restarts into SUF2 recovery.
 
-Blink toggles an external LED with a suitable resistor on **GPIO2** by default;
-it does not drive the DevKit's addressable RGB LED. Change
-`CONFIG_SUF2_BLINK_GPIO` for another suitable pin.
+Blink uses a WS2812-compatible RGB LED on **GPIO48** by default, blinking
+reduced-brightness white/off. Change `CONFIG_SUF2_BLINK_GPIO` for the carrier
+board's LED data pin, or select the single-color GPIO option in menuconfig for
+an external LED.
 
 On supported hosts, the flash helper can also copy the package to an already
 mounted SUF2BOOT drive:
@@ -150,8 +169,13 @@ rehashes the image on every boot before authorizing it for IDF boot selection.
 - **SUF2BOOT does not appear:** use the native USB OTG connector, not just
   USB-UART. Check UART logs for PSRAM/configuration errors. If blink is running,
   type `u` on UART to request recovery.
-- **BOOT does not open SUF2BOOT:** holding GPIO0/BOOT at reset selects the ROM
-  downloader, not SUF2 recovery. Blink's `u` command uses a one-shot RTC request.
+- **BOOT does not open SUF2BOOT:** holding GPIO0/BOOT through reset selects the
+  ROM downloader, not SUF2 recovery. While blink is running, hold BOOT for at
+  least one second and release it at the UART prompt; the app waits for release
+  before using the one-shot RTC recovery request. The `u` UART command is an
+  alternative. Follow the
+  [ESP32-S3 hardware test plan](../../../docs/tests/esp32s3-hardware-test-plan.md)
+  to record the USB update/recovery observations.
 - **A package is rejected:** read `STATUS.TXT` and UART logs. `INFO_SUF2.TXT`
   shows the configured product and limits. Eject the drive before retrying a
   complete copy with matching product, family and signing key.
@@ -197,10 +221,10 @@ Production builds require a non-default product name, provisioned public keys
 outside the example-key folders and `--no-sign`; sign releases offline.
 `SUF2_PRODUCTION=ON` is a build guard, not hardware security provisioning.
 
-Shared [sdkconfig defaults](config/sdkconfig.defaults) enable PSRAM and an
-8 KiB recovery main-task stack. Use ESP-IDF configuration for board-specific
-PSRAM settings and blink GPIO selection; existing `sdkconfig` files retain
-their settings rather than automatically taking changed defaults.
+Shared [sdkconfig defaults](config/sdkconfig.defaults) enable octal PSRAM and
+an 8 KiB recovery main-task stack. Use ESP-IDF configuration for board-specific
+blink GPIO selection. Existing `sdkconfig` files retain their settings rather
+than automatically taking changed defaults.
 Keep both projects' eight-byte custom RTC reservation, CRC exclusion and CPU0
 main-task affinity consistent so the one-shot recovery request works.
 
@@ -211,10 +235,13 @@ installed plaintext without AES access. Do not publish recovery binaries
 containing AES secrets. See [key provisioning](../../README.md#keys-product-name-and-family).
 
 Automated checks cover cross-builds, image/partition bounds, merged-loader
-components, key consistency and authentication of the complete blink BIN.
-USB enumeration, UART recovery, physical writes, resets and power-cut recovery
-on ESP32-S3 hardware remain **unverified**. The ROM SHA/micro-ecc bootloader port
-is cross-built, not exercised by the host Mbed TLS harness. Follow the
+components, key consistency and authentication of the complete blink BIN. A
+single local run confirmed signed-only and fully encrypted package installation,
+LED activity, mass-storage disappearance and BOOT recovery on one ESP32-S3
+N16R8 board; see the
+[hardware test record](../../../docs/tests/records/2026-12-03-esp32s3-usb-update-hardware.md).
+Other hardware behavior, including power-loss recovery and the ROM
+SHA/micro-ecc bootloader port, remains unverified. Follow the
 [manual validation checklist](../../README.md#manual-bootloader-validation).
 Installed firmware is plaintext, and no anti-rollback is configured: an older,
 correctly signed application remains acceptable.

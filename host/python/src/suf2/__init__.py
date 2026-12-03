@@ -8,7 +8,7 @@ from suf2.errors import SUF2Error
 from suf2.input import read
 from suf2.input.loader import load
 from suf2.keys import generate_keys, load_master_key, load_signing_key, read_pem
-from suf2.output import pack
+from suf2.output import pack, pack_to
 from suf2.output.publish import publish_exclusive
 
 try:
@@ -19,5 +19,5 @@ except _metadata.PackageNotFoundError:
 
 __all__ = [
     "SUF2Error", "__version__", "generate_keys", "load", "load_master_key", "load_signing_key",
-    "pack", "publish_exclusive", "read", "read_pem",
+    "pack", "pack_to", "publish_exclusive", "read", "read_pem",
 ]
