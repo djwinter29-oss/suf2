@@ -75,7 +75,7 @@ async function createDashboard(t, crypto = webcrypto) {
   Object.defineProperty(globalThis, "URL", {
     configurable: true, value: { createObjectURL: blob => { lastBlob = blob; return "blob:test"; }, revokeObjectURL() {} }
   });
-  await import(`../../web/ui/app.js?dom-test=${dashboardInstance++}`);
+  await import(`../../web/ui/dashboard-app.js?dom-test=${dashboardInstance++}`);
   element("signing-key-source-file").checked = true;
   element("master-key-source-file").checked = true;
   Object.defineProperty(form, "elements", { get: () => [...controls.values()] });

@@ -105,7 +105,6 @@ key-generation assertion; see the
 
 | Check | Result and scope |
 | --- | --- |
-| [Python tests](../../host/python/tests/) | 85 tests passed in the [2026-12-03 Python follow-up](../tests/records/2026-12-03-python-api-followup.md); the prior shared host run recorded 74 |
 | [Dashboard checks and tests](../../host/direct/test/) | JavaScript syntax checks passed; 56 reported Node checks passed, including two fixture-module loads |
 | [.NET tests](../../host/dotnet/tests/Suf2.Core.Tests/), [app tests](../../host/dotnet/tests/Suf2.App.Tests/) and [public API tests](../../host/dotnet/tests/Suf2.Api.Tests/) | 214 tests passed in Release configuration: 54 core, 115 app and 45 public API |
 | [Shared host interoperability check](../../tests/host/check_cli_interop.py) | 101 package cases passed for Python and .NET; the dashboard core passed 96, with five documented CLI-only N/A cases. Independent fields, decryption, OpenSSL signatures, both CLIs' output overwrite protection, 121 CLI syntax comparisons and key generation passed |

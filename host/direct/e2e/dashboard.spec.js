@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 import { expect, test } from "@playwright/test";
-import { createKey } from "../test/fixtures.js";
+import { createKey, eof, ihex, record } from "../test/fixtures.js";
 
 function monitorPage(page, baseURL) {
   const externalRequests = [];
@@ -62,6 +62,37 @@ test("builds and downloads a signed package locally in Chromium", async ({ page,
   expectLocalBrowserBehavior(diagnostics);
 });
 
+test("disabled build button keeps its disabled appearance on hover", async ({ page }) => {
+  await page.goto("/");
+  const buildButton = page.locator("#pack");
+  await expect(buildButton).toBeDisabled();
+  await buildButton.hover();
+  await expect(buildButton).toHaveCSS("background-color", "rgb(183, 194, 191)");
+});
+
+test("fills an Intel HEX gap and downloads the reviewed package in Chromium", async ({ page, baseURL }) => {
+  const diagnostics = monitorPage(page, baseURL);
+  const response = await page.goto("/");
+  expect(response?.ok()).toBe(true);
+  await page.locator("#firmware").setInputFiles({
+    name: "sparse.hex",
+    mimeType: "text/plain",
+    buffer: Buffer.from(ihex(record(0, 0x1000, [1]), record(0, 0x1002, [2]), eof))
+  });
+  await page.locator("#fill-gaps").check();
+  await page.locator("#gap-fill").fill("0xA5");
+  await page.locator("#gap-fill").press("Tab");
+  await expect(page.locator("#base-info")).toContainText("Filled gaps with 0xA5");
+  await expect(page.locator("#pack")).toBeEnabled();
+  await page.locator("#pack").click();
+
+  await expect(page.locator("#result")).toBeVisible();
+  await expect(page.locator("#image-size")).toHaveText("3 bytes");
+  await expect(page.locator("#result-help")).toContainText("Gap bytes were added using 0xA5.");
+  await downloadPackage(page, "sparse.suf2");
+  expectLocalBrowserBehavior(diagnostics);
+});
+
 test("validates a custom signing key and builds encrypted firmware in Chromium", async ({ page, baseURL }) => {
   const diagnostics = monitorPage(page, baseURL);
   await selectBin(page);
@@ -83,5 +114,25 @@ test("validates a custom signing key and builds encrypted firmware in Chromium",
   await expect(page.locator("#result-help")).toContainText("selected demo/test key");
   await downloadPackage(page, "firmware.suf2");
   await expect(page.locator("#key-pem")).toHaveValue("");
+  expectLocalBrowserBehavior(diagnostics);
+});
+
+test("does not initialize the dashboard when embedded in a frame", async ({ page, baseURL }) => {
+  const diagnostics = monitorPage(page, baseURL);
+  await page.route("**/frame-parent", route => route.fulfill({
+    contentType: "text/html",
+    body: "<!doctype html><html><body></body></html>"
+  }));
+  await page.goto("/frame-parent");
+  await page.evaluate(url => {
+    const frame = document.createElement("iframe");
+    frame.src = url;
+    document.body.append(frame);
+  }, baseURL);
+
+  const embedded = page.frameLocator("iframe");
+  await expect(embedded.locator("body"))
+    .toContainText("This dashboard cannot be embedded. Open it in a separate tab.");
+  await expect(embedded.locator("#pack-form")).toHaveCount(0);
   expectLocalBrowserBehavior(diagnostics);
 });

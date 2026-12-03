@@ -55,6 +55,7 @@ PUBLIC_FILES = (
     "core/output/package.js",
     "index.html",
     "ui/app.js",
+    "ui/dashboard-app.js",
     "ui/demo-key.js",
     "ui/favicon.svg",
     "ui/firmware-preview.js",
