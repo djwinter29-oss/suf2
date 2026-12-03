@@ -24,7 +24,7 @@ def encode_master_key(key: bytes) -> bytes:
 
 
 def load_master_key(path: Path) -> bytes:
-    data = read_pem(path, "PEM file is too large")
+    data = read_pem(path)
     return _parse_bundle(_decode_pem_body(data))
 
 

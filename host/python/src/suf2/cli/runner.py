@@ -9,8 +9,7 @@ from suf2.cli.arguments import parse, parse_keygen
 from suf2.cli.help import HELP
 from suf2.input.loader import load
 from suf2.keys import generate_keys, load_master_key, read_pem
-from suf2.output import pack
-from suf2.output.publish import publish_exclusive
+from suf2.output import pack_to
 
 HELP_FLAGS = ("--help", "-h")
 
@@ -25,7 +24,7 @@ def _step(operation: str) -> Iterator[None]:
     try:
         yield
     except OSError as error:
-        reason = error.strerror or type(error).__name__
+        reason = error.strerror or str(error) or type(error).__name__
         raise _CommandError(
             "Cannot read input/keys or create output (existing outputs are not overwritten): "
             f"{operation}: {reason}."
@@ -50,21 +49,19 @@ def _run_keygen(args: list[str]) -> None:
 def _run_pack(args: list[str]) -> None:
     options = parse(args)
     with _step("signing key"):
-        pem = read_pem(Path(options.key), "Signing key PEM is too large.")
+        pem = read_pem(Path(options.key))
     with _step("firmware input"):
         image = load(Path(options.input), options.base, options.end, options.fill)
     with _step("master key"):
         master_key = (load_master_key(Path(options.master_key_path))
                       if options.master_key_path is not None else None)
-    with _step("package construction"):
-        result = pack(image, options.product, pem, key_id=options.key_id,
-                      family=options.family, security_version=options.security_version,
-                      timestamp=options.timestamp, creator=options.creator,
-                      encrypt=options.encrypt, master_key=master_key,
-                      master_key_id=options.master_key_id)
-    with _step("output package"):
-        publish_exclusive(Path(options.output), result)
     length = sum(len(region.data) for region in image)
+    with _step("output package"):
+        pack_to(Path(options.output), image, options.product, pem, key_id=options.key_id,
+                family=options.family, security_version=options.security_version,
+                timestamp=options.timestamp, creator=options.creator,
+                encrypt=options.encrypt, master_key=master_key,
+                master_key_id=options.master_key_id)
     print(f"Created signed package: {length} image bytes in {len(image)} region(s); "
           f"encryption: {options.encrypt}.")
 

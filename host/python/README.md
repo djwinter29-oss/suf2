@@ -9,8 +9,8 @@ This tool only creates packages. A receiver on the target must verify them, and 
 security such as secure boot is separate. SUF2 has not had an independent security review
 and has not been validated on production hardware.
 
-The SUF2 wire format is stable; the Python API remains experimental while the package is
-`0.x`.
+The current SUF2 wire format is stable; the Python API remains experimental while the
+package is `0.x`.
 
 ## Install
 
@@ -64,12 +64,13 @@ matches what the CLI prints. File errors raise `OSError`.
 |---|---|
 | `load(path, base, end=None, fill=None)` | Read a `.bin`, `.hex`, `.elf` or `.uf2` file (limits apply) into ordered, non-overlapping regions; `base` must equal the lowest loaded address. |
 | `read(extension, data, base)` | Convert already-loaded bytes into address segments. |
-| `read_pem(path, too_large)` | Read a bounded PEM file as bytes; `too_large` is the error text for an oversized file. |
+| `read_pem(path)` | Read a bounded PEM file as bytes. |
 | `load_signing_key(pem)` | Parse an unencrypted PKCS#8 P-256 PEM into a `cryptography` private key. |
 | `load_master_key(path)` | Read a SUF2 master-key bundle as 32 bytes. |
 | `generate_keys(directory, kind="all")` | Create local **test** keys; never use them in products. |
 | `pack(regions, product, pem, *, key_id, family, ...)` | Sign and encode regions into package bytes. Optional arguments: `security_version`, `timestamp`, `creator`, `encrypt` (`"none"`, `"firmware"` or `"all"`), `master_key` and `master_key_id`. |
-| `publish_exclusive(path, data)` | Write a package all-or-nothing; an existing file is never replaced. |
+| `pack_to(path, regions, product, pem, *, key_id, family, ...)` | Sign and publish directly to a file without holding the complete package in memory. Uses the same optional arguments as `pack`. |
+| `publish_exclusive(path, data)` | Publish existing package bytes atomically; an existing file is never replaced. |
 
 ```python
 from pathlib import Path
@@ -81,6 +82,12 @@ package = suf2.pack(regions, "myproduct", Path("signing-private.pem").read_bytes
                     key_id=1, family=0xE48BFF56)
 suf2.publish_exclusive(Path("firmware.suf2"), package)
 ```
+
+For larger images, `suf2.pack_to(...)` streams blocks to a private staging file and atomically
+publishes the completed package. On POSIX, the resulting file is owner-readable/writable only.
+Publication requires hard-link support; it fails rather than writing directly to the destination.
+If directory syncing fails after publication, the complete output may exist even though the call
+reports an error.
 
 The library does not store or log keys; protecting them is the caller's responsibility.
 The API is versioned with the package (`suf2.__version__`).
@@ -126,9 +133,11 @@ The source package is organized by role under `src/suf2/`:
 - `input/`: format detection (`detect.py`), BIN, Intel HEX, ELF and UF2 readers, region
   normalization and fill (`regions.py`), and file loading with size limits (`loader.py`).
 - `output/`: manifest building and signing (`manifest.py`), SUF2 block encoding (`encoder.py`) and
-  the `pack()` entry point (`package.py`). `publish.py` writes the package to a temporary
-  file in the output directory and links it into place, so an interrupted run never
-  leaves a partial package and an existing file is never replaced.
+  the `pack()` and `pack_to()` entry points (`package.py`). `publish.py` stages output in a private
+  same-directory file, syncs it, and links it into place without replacing an existing file;
+  `stream.py` ensures complete writes. Publication does not fall back to writing directly to the
+  destination. A process crash can leave a hidden staging file, but cannot expose a partial package
+  at the final path.
 - `keys/`: test-key generation (`generation.py`), master-key bundle encoding and parsing
   (`master_key.py`), signing-key loading (`signing_key.py`) and bounded PEM reading (`pem.py`).
 - `errors.py`: the `SUF2Error` type.

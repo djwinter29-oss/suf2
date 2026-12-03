@@ -2,7 +2,9 @@
 # Copyright (c) 2026 Ji Dong
 import hashlib
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from cryptography.exceptions import InvalidSignature
@@ -12,7 +14,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from fixtures import signing_pem
 
-from suf2.output import pack
+from suf2.output import pack, pack_to
 from suf2.output.manifest import P256_ORDER
 
 
@@ -86,6 +88,19 @@ class PackerTests(unittest.TestCase):
             changed[offset] ^= 1
             with self.subTest(offset=offset), self.assertRaises(InvalidSignature):
                 self.verify_signature(changed)
+
+    def test_pack_to_streams_and_publishes_a_valid_package_without_overwrite(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "firmware.suf2"
+            regions = [(0x10010000, b"firmware")]
+            pack_to(path, regions, "Product", self.pem, key_id=1, family=7)
+            manifest, chunks = self.decode(path.read_bytes())
+            self.verify_signature(manifest)
+            self.assertEqual(chunks, regions)
+            original = path.read_bytes()
+            with self.assertRaises(FileExistsError):
+                pack_to(path, regions, "Product", self.pem, key_id=1, family=7)
+            self.assertEqual(path.read_bytes(), original)
 
     def test_sparse_regions_and_fragmented_manifest_preserve_all_addresses(self):
         regions = [(0x1000 + index * 0x1000, bytes([index]) * 257) for index in range(8)]

@@ -27,24 +27,23 @@ class PublishTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"old")
             self.assertEqual([path.name for path in Path(folder).iterdir()], ["out.suf2"])
 
-    def test_falls_back_when_the_file_system_has_no_hard_links(self):
+    def test_refuses_publication_when_hard_links_are_unavailable(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "out.suf2"
             with patch("suf2.output.publish.os.link", side_effect=OSError(errno.EPERM, "no links")):
-                publish_exclusive(target, b"package")
-            self.assertEqual(target.read_bytes(), b"package")
-            self.assertEqual([path.name for path in Path(folder).iterdir()], ["out.suf2"])
+                with self.assertRaisesRegex(OSError, "hard links are required"):
+                    publish_exclusive(target, b"package")
+            self.assertFalse(target.exists())
+            self.assertEqual(list(Path(folder).iterdir()), [])
 
     @unittest.skipUnless(os.name == "posix", "POSIX permission bits")
-    def test_uses_the_process_umask_for_permissions(self):
+    def test_uses_private_permissions_without_changing_the_process_umask(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "out.suf2"
-            previous = os.umask(0o027)
-            try:
+            with patch("suf2.output.publish.os.umask",
+                       side_effect=AssertionError("publisher must not change process umask")):
                 publish_exclusive(target, b"package")
-            finally:
-                os.umask(previous)
-            self.assertEqual(target.stat().st_mode & 0o777, 0o640)
+            self.assertEqual(target.stat().st_mode & 0o777, 0o600)
 
     @unittest.skipUnless(os.name == "posix", "directory sync is POSIX-only")
     def test_syncs_the_directory_after_publishing(self):
@@ -53,6 +52,17 @@ class PublishTests(unittest.TestCase):
             with patch("suf2.output.publish.os.fsync", wraps=os.fsync) as fsync:
                 publish_exclusive(target, b"package")
             self.assertEqual(fsync.call_count, 2)
+
+    @unittest.skipUnless(os.name == "posix", "directory sync is POSIX-only")
+    def test_reports_when_directory_sync_fails_after_publication(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "out.suf2"
+            with patch("suf2.output.publish.os.fsync",
+                       side_effect=[None, OSError(errno.EIO, "directory sync failed")]):
+                with self.assertRaisesRegex(OSError, "Output was published"):
+                    publish_exclusive(target, b"package")
+            self.assertEqual(target.read_bytes(), b"package")
+            self.assertEqual([path.name for path in Path(folder).iterdir()], ["out.suf2"])
 
 
 if __name__ == "__main__":

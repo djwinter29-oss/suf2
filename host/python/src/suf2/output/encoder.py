@@ -4,6 +4,8 @@ import os
 import struct
 from collections.abc import Iterator
 from dataclasses import dataclass
+from io import BytesIO
+from typing import BinaryIO
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -18,6 +20,7 @@ from suf2.output.manifest import (
     MANIFEST_REGION_COUNT_OFFSET,
     MANIFEST_REGION_SIZE,
 )
+from suf2.output.stream import write_all
 from suf2.uf2_format import (
     BLOCK_SIZE,
     END_MAGIC_OFFSET,
@@ -43,6 +46,7 @@ PAYLOAD_OFFSET = TAG_OFFSET + TAG_SIZE
 
 AEAD_INFO = b"SUF2-PACKAGE-AEAD-v1"
 AAD_PREFIX = b"SUF2-PACKAGE-BLOCK-AEAD\0"
+_EMPTY_BLOCK = bytes(BLOCK_SIZE)
 
 
 def validate_encryption(encrypt: EncryptionMode, master_key: bytes | None,
@@ -69,9 +73,9 @@ class _Sealer:
         package_key = HKDF(hashes.SHA256(), 32, salt, AEAD_INFO).derive(master_key)
         return cls(AESGCM(package_key), salt)
 
-    def seal(self, number: int, content: bytes, aad: bytes) -> tuple[bytes, bytes]:
+    def seal(self, number: int, content: memoryview, aad: bytes) -> tuple[bytes, bytes]:
         # Nonce: little-endian block number plus 8 zero bytes; the key is unique per package.
-        sealed = self.aead.encrypt(struct.pack("<I", number) + bytes(8), content, aad)
+        sealed = self.aead.encrypt(struct.pack("<I", number) + bytes(8), bytes(content), aad)
         return sealed[:-TAG_SIZE], sealed[-TAG_SIZE:]
 
 
@@ -91,6 +95,18 @@ def encode_package(manifest: bytes, regions: list[Region], *, family: int,
 
     Callers pass regions from ``normalize``; the checks here are defensive.
     """
+    result = BytesIO()
+    encode_package_to(
+        result, manifest, regions, family=family, encrypt=encrypt,
+        master_key=master_key, master_key_id=master_key_id,
+    )
+    return result.getvalue()
+
+
+def encode_package_to(stream: BinaryIO, manifest: bytes, regions: list[Region], *, family: int,
+                      encrypt: EncryptionMode, master_key: bytes | None,
+                      master_key_id: int | None) -> None:
+    """Encode blocks directly to a binary stream without allocating the complete package."""
     if not regions or len(regions) != _manifest_region_count(manifest):
         raise SUF2Error("Manifest region count does not match the firmware image")
     check_regions(regions)
@@ -99,11 +115,11 @@ def encode_package(manifest: bytes, regions: list[Region], *, family: int,
     count = _block_count(manifest, regions)
     package = _Package(family, count, encrypt, key_id,
                        _Sealer.create(master_key) if master_key is not None else None)
-    result = bytearray(count * BLOCK_SIZE)
+    block = bytearray(BLOCK_SIZE)
     for number, (flags, target, content) in enumerate(_chunks(manifest, regions)):
-        _write_block(memoryview(result)[number * BLOCK_SIZE:(number + 1) * BLOCK_SIZE],
-                     package, number, flags, target, content)
-    return bytes(result)
+        block[:] = _EMPTY_BLOCK
+        _write_block(memoryview(block), package, number, flags, target, content)
+        write_all(stream, bytes(block))
 
 
 def _manifest_region_count(manifest: bytes) -> int:
@@ -130,17 +146,19 @@ def _block_count(manifest: bytes, regions: list[Region]) -> int:
     return count
 
 
-def _chunks(manifest: bytes, regions: list[Region]) -> Iterator[tuple[int, int, bytes]]:
+def _chunks(manifest: bytes, regions: list[Region]) -> Iterator[tuple[int, int, memoryview]]:
+    manifest_view = memoryview(manifest)
     for offset in range(0, len(manifest), MANIFEST_CHUNK):
-        yield MANIFEST_FLAGS, offset, manifest[offset:offset + MANIFEST_CHUNK]
+        yield MANIFEST_FLAGS, offset, manifest_view[offset:offset + MANIFEST_CHUNK]
     for region in regions:
+        data = memoryview(region.data)
         for offset in range(0, len(region.data), IMAGE_CHUNK):
             yield (IMAGE_FLAGS, region.address + offset,
-                   region.data[offset:offset + IMAGE_CHUNK])
+                   data[offset:offset + IMAGE_CHUNK])
 
 
 def _write_block(block: memoryview, package: _Package, number: int, flags: int,
-                 target: int, content: bytes) -> None:
+                 target: int, content: memoryview) -> None:
     useful = len(content)
     key_field = 0
     sealer = package.sealer

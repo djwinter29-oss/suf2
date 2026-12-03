@@ -23,9 +23,9 @@ class MasterKeyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "big.pem"
             path.write_bytes(bytes(16 * 1024 + 1))
-            with self.assertRaisesRegex(ValueError, "too large"):
-                read_pem(path, "too large")
-            with self.assertRaisesRegex(ValueError, "too large"):
+            with self.assertRaisesRegex(ValueError, "16 KiB limit"):
+                read_pem(path)
+            with self.assertRaisesRegex(ValueError, "16 KiB limit"):
                 load_master_key(path)
 
     def test_master_bundle_rejects_malformed_legacy_and_zero_keys(self):

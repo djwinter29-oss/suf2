@@ -126,6 +126,21 @@ class RunnerTests(unittest.TestCase):
             self.assertIn(os.strerror(2), error.getvalue())
             self.assertNotIn(str(missing_input), error.getvalue())
 
+    def test_io_errors_keep_messages_without_errno(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            image, output, key = root / "image.bin", root / "out.suf2", root / "key.pem"
+            image.write_bytes(b"firmware")
+            key.write_bytes(signing_pem())
+            args = ["pack", "--input", str(image), "--output", str(output), "--key", str(key),
+                    "--product", "test", "--key-id", "1", "--family", "7", "--base", "0x1000"]
+            error = io.StringIO()
+            with patch("suf2.output.package.publish_exclusive_from",
+                       side_effect=OSError("simulated stream write failure")), \
+                    redirect_stderr(error), redirect_stdout(io.StringIO()):
+                self.assertEqual(main(args), 1)
+            self.assertIn("simulated stream write failure", error.getvalue())
+
     def test_cli_rejects_legacy_options_and_keeps_strict_syntax(self):
         env = dict(os.environ, PYTHONPATH=str(SRC))
 

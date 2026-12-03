@@ -2,12 +2,13 @@
 # Copyright (c) 2026 Ji Dong
 import struct
 import unittest
+from io import BytesIO
 
 from cryptography.hazmat.primitives import serialization
 from fixtures import signing_pem
 
 from suf2.input.regions import Region
-from suf2.output.encoder import encode_package
+from suf2.output.encoder import encode_package, encode_package_to
 from suf2.output.manifest import (
     MANIFEST_FIXED_SIZE,
     MANIFEST_REGION_SIZE,
@@ -23,6 +24,32 @@ def manifest_fixture(region_count=1):
 
 
 class EncoderTests(unittest.TestCase):
+    def test_streaming_encoder_matches_bytes_encoder(self):
+        manifest = manifest_fixture()
+        regions = [Region(0x1000, b"firmware")]
+        options = dict(family=1, encrypt="none", master_key=None, master_key_id=None)
+        stream = BytesIO()
+        encode_package_to(stream, manifest, regions, **options)
+        self.assertEqual(
+            stream.getvalue(),
+            encode_package(manifest, regions, **options),
+        )
+
+    def test_streaming_encoder_retries_short_writes(self):
+        class ShortWriter(BytesIO):
+            def write(self, data):
+                return super().write(data[:17])
+
+        manifest = manifest_fixture()
+        regions = [Region(0x1000, b"firmware")]
+        options = dict(family=1, encrypt="none", master_key=None, master_key_id=None)
+        stream = ShortWriter()
+        encode_package_to(stream, manifest, regions, **options)
+        self.assertEqual(
+            stream.getvalue(),
+            encode_package(manifest, regions, **options),
+        )
+
     def test_built_manifest_matches_the_layout_the_encoder_parses(self):
         key = serialization.load_pem_private_key(signing_pem(), None)
         regions = [Region(0x1000, b"abcd"), Region(0x2000, b"efgh")]
