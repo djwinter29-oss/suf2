@@ -17,6 +17,22 @@ SPEC.loader.exec_module(site)
 
 
 class DashboardStagingTests(unittest.TestCase):
+    def test_build_publishes_only_explicitly_listed_assets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            shutil.copytree(site.SOURCE, source)
+            (source / "unexpected.txt").write_text("must not be published")
+            output = root / "site"
+
+            with patch.object(site, "SOURCE", source):
+                site.build(output, "1.2.3")
+                site.verify(output, "1.2.3")
+
+            self.assertFalse((output / "unexpected.txt").exists())
+            files = sorted(str(path.relative_to(output)) for path in output.rglob("*") if path.is_file())
+            self.assertEqual(files, sorted(site.PUBLIC_FILES + site.GENERATED))
+
     def test_verify_rejects_altered_demo_fixtures_or_extra_code_even_when_matching_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -28,9 +28,35 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "host/direct/web"
-PUBLIC = (
+PUBLIC_FILES = (
     "LICENSE",
-    *sorted(str(path.relative_to(SOURCE)) for path in SOURCE.rglob("*") if path.is_file()),
+    "core/format/limits.js",
+    "core/format/suf2.js",
+    "core/format/uf2.js",
+    "core/input/address.js",
+    "core/input/bin.js",
+    "core/input/detect.js",
+    "core/input/elf.js",
+    "core/input/index.js",
+    "core/input/intel-hex.js",
+    "core/input/loader.js",
+    "core/input/regions.js",
+    "core/input/shared.js",
+    "core/input/uf2.js",
+    "core/keys/index.js",
+    "core/keys/master-key.js",
+    "core/keys/signing-key.js",
+    "core/output/binary.js",
+    "core/output/encoder.js",
+    "core/output/index.js",
+    "core/output/manifest.js",
+    "core/output/metadata.js",
+    "core/output/package.js",
+    "index.html",
+    "ui/app.js",
+    "ui/demo-key.js",
+    "ui/favicon.svg",
+    "ui/styles.css",
 )
 GENERATED = ("version.txt",)
 VERSION = re.compile(
@@ -108,7 +134,7 @@ def build(output: Path, version: str) -> None:
     if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
         raise ValueError(f"Output must be a new or empty directory, not a symlink: {output}")
     output.mkdir(parents=True, exist_ok=True)
-    for name in PUBLIC:
+    for name in PUBLIC_FILES:
         destination = output / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         source = ROOT / name if name == "LICENSE" else SOURCE / name
@@ -118,15 +144,15 @@ def build(output: Path, version: str) -> None:
             target.write(content)
     with (output / "version.txt").open("x", encoding="utf-8") as target:
         target.write(f"{version}\n")
-    print(f"staged {len(PUBLIC) + len(GENERATED)} files in {output}")
+    print(f"staged {len(PUBLIC_FILES) + len(GENERATED)} files in {output}")
 
 
 def verify(output: Path, version: str) -> None:
     files = sorted(str(path.relative_to(output)) for path in output.rglob("*") if path.is_file())
-    expected = sorted(PUBLIC + GENERATED)
+    expected = sorted(PUBLIC_FILES + GENERATED)
     if files != expected:
         raise SystemExit(f"unexpected site contents: {files}, expected {expected}")
-    for name in PUBLIC:
+    for name in PUBLIC_FILES:
         source = ROOT / name if name == "LICENSE" else SOURCE / name
         expected_content = (rendered_index(version).encode("utf-8") if name == "index.html"
                             else source.read_bytes())

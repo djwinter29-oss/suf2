@@ -125,6 +125,16 @@ The package is type-checked with `mypy --strict` (`python -m mypy` from this dir
 linted with Ruff (`python -m ruff check .`); both are configured in `pyproject.toml`.
 Mypy checks `src/`; tests are run but are not included in the strict type check.
 
+The non-gating packaging benchmark compares `pack()` plus publication with `pack_to()`:
+
+```sh
+PYTHONPATH=host/python/src python3 host/python/benchmarks/benchmark_pack.py \
+  --size-mib 16 --iterations 3 --warmups 1 --encrypt none
+```
+
+It reports wall time and incremental `tracemalloc` peak separately. Input image
+allocation is excluded from that peak; it is not a measurement of total process RSS.
+
 ### Package structure
 
 The source package is organized by role under `src/suf2/`:
@@ -144,7 +154,7 @@ The source package is organized by role under `src/suf2/`:
 - `bounds.py`: field validators, option types and implementation limits shared by the CLI,
   input, manifest and encoder.
 - `uf2_format.py`: UF2 container constants shared by the reader and encoder.
-- `fsutil.py`: cleanup of incomplete files, shared by output publishing and key generation.
+- `fsutil.py`: cleanup of incomplete key-generation outputs.
 
 `input/` does not depend on `output/`. Tests live under `tests/` in the same `cli/`, `input/`,
 `output/` and `keys/` folders, with shared helpers in `tests/fixtures.py`.

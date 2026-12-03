@@ -160,6 +160,7 @@ def _chunks(manifest: bytes, regions: list[Region]) -> Iterator[tuple[int, int, 
 def _write_block(block: memoryview, package: _Package, number: int, flags: int,
                  target: int, content: memoryview) -> None:
     useful = len(content)
+    payload: bytes | memoryview = content
     key_field = 0
     sealer = package.sealer
     if sealer is not None and (package.encrypt == "all" or flags == IMAGE_FLAGS):
@@ -168,7 +169,7 @@ def _write_block(block: memoryview, package: _Package, number: int, flags: int,
         aad = AAD_PREFIX + struct.pack(
             "<7I", package.family, flags, key_field, package.count, number, target, useful
         ) + sealer.salt
-        content, tag = sealer.seal(number, content, aad)
+        payload, tag = sealer.seal(number, content, aad)
         block[SALT_OFFSET:SALT_OFFSET + SALT_SIZE] = sealer.salt
         block[TAG_OFFSET:TAG_OFFSET + TAG_SIZE] = tag
     struct.pack_into(
@@ -176,5 +177,5 @@ def _write_block(block: memoryview, package: _Package, number: int, flags: int,
         target, 4 * ((HEADER_SIZE + useful + 3) // 4), number, package.count, package.family,
         useful, flags, key_field,
     )
-    block[PAYLOAD_OFFSET:PAYLOAD_OFFSET + useful] = content
+    block[PAYLOAD_OFFSET:PAYLOAD_OFFSET + useful] = payload
     struct.pack_into("<I", block, END_MAGIC_OFFSET, MAGIC_END)
