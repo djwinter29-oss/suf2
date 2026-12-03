@@ -16,6 +16,7 @@ site.
 from __future__ import annotations
 
 import argparse
+import errno
 from functools import partial
 import html
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -157,18 +158,71 @@ def build(output: Path, version: str) -> None:
     if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
         raise ValueError(f"Output must be a new or empty directory, not a symlink: {output}")
     sources = {name: public_source(name) for name in PUBLIC_FILES}
-    output.mkdir(parents=True, exist_ok=True)
-    for name in PUBLIC_FILES:
-        destination = output / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        source = sources[name]
-        content = (rendered_index(version).encode("utf-8") if name == "index.html"
-                   else source.read_bytes())
-        with destination.open("xb") as target:
-            target.write(content)
-    with (output / "version.txt").open("x", encoding="utf-8") as target:
-        target.write(f"{version}\n")
+    created_files: list[Path] = []
+    created_directories: list[Path] = []
+    try:
+        _create_parent_directories(output.parent, created_directories)
+        if not output.exists():
+            output.mkdir()
+            created_directories.append(output)
+        for name in PUBLIC_FILES:
+            destination = output / name
+            parent = output
+            for part in Path(name).parent.parts:
+                parent /= part
+                if not parent.exists():
+                    parent.mkdir()
+                    created_directories.append(parent)
+            source = sources[name]
+            content = (rendered_index(version).encode("utf-8") if name == "index.html"
+                       else source.read_bytes())
+            with destination.open("xb") as target:
+                created_files.append(destination)
+                target.write(content)
+        version_file = output / "version.txt"
+        with version_file.open("x", encoding="utf-8") as target:
+            created_files.append(version_file)
+            target.write(f"{version}\n")
+    except BaseException as cause:
+        _cleanup_partial_build(created_files, created_directories, cause)
+        raise
     print(f"staged {len(PUBLIC_FILES) + len(GENERATED)} files in {output}")
+
+
+def _create_parent_directories(path: Path, created: list[Path]) -> None:
+    missing = []
+    current = path
+    while not current.exists():
+        missing.append(current)
+        if current.parent == current:
+            break
+        current = current.parent
+    for directory in reversed(missing):
+        try:
+            directory.mkdir()
+        except FileExistsError:
+            if not directory.is_dir():
+                raise
+        else:
+            created.append(directory)
+
+
+def _cleanup_partial_build(files: list[Path], directories: list[Path],
+                           cause: BaseException) -> None:
+    failures = []
+    for path in reversed(files):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as error:
+            failures.append(f"cannot remove partial file '{path}': {error}")
+    for path in reversed(directories):
+        try:
+            path.rmdir()
+        except OSError as error:
+            if error.errno not in (errno.ENOTEMPTY, errno.EEXIST):
+                failures.append(f"cannot remove partial directory '{path}': {error}")
+    if failures:
+        raise OSError(f"{cause}; dashboard cleanup failed: {'; '.join(failures)}") from cause
 
 
 def verify(output: Path, version: str) -> None:

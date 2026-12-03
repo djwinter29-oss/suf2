@@ -107,7 +107,7 @@ export function createFirmwarePreview({
       }
       if (!isCurrent()) return;
       showSummary(parsed, options, format);
-      firmwarePreview = selection;
+      firmwarePreview = { ...selection, format, parsed };
       updateBuildAvailability();
     } catch (error) {
       if (!isCurrent()) return;
@@ -164,6 +164,12 @@ export function createFirmwarePreview({
   return {
     matches,
     options: firmwareOptions,
+    parsedFor(format) {
+      if (!matches() || firmwarePreview.format !== format) return undefined;
+      const parsed = firmwarePreview.parsed;
+      firmwarePreview.parsed = undefined;
+      return parsed;
+    },
     showSummary,
     reset() {
       selectionVersion++;
@@ -172,6 +178,7 @@ export function createFirmwarePreview({
     },
     invalidate() {
       selectionVersion++;
+      if (firmwarePreview) firmwarePreview.parsed = undefined;
     }
   };
 }

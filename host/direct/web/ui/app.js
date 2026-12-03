@@ -237,9 +237,12 @@ form.addEventListener("submit", async event => {
       }
     }
     const options = firmware.options(format);
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (version !== buildVersion) return;
-    const parsed = parseFirmwareSegments(bytes, options);
+    let parsed = firmware.parsedFor(format);
+    if (!parsed) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (version !== buildVersion) return;
+      parsed = parseFirmwareSegments(bytes, options);
+    }
     firmware.showSummary(parsed, options, format);
     if (keyFile) {
       privateKeyPem = await keyFile.text();

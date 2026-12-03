@@ -89,6 +89,35 @@ class DashboardStagingTests(unittest.TestCase):
                 with self.assertRaises(FileExistsError):
                     site.build(output, "1.2.3")
             self.assertEqual((output / "index.html").read_text(), "concurrent content")
+            self.assertEqual(list(output.iterdir()), [output / "index.html"])
+
+    def test_build_cleans_partial_output_after_a_source_read_error(self):
+        original_read_bytes = Path.read_bytes
+
+        def fail_on_second_asset(path):
+            if path == site.SOURCE / "core/format/limits.js":
+                raise OSError("injected read failure")
+            return original_read_bytes(path)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for existing in (False, True):
+                if existing:
+                    output = root / "existing-parent" / "site"
+                    output.parent.mkdir()
+                    output.mkdir()
+                else:
+                    output = root / "new-parent" / "nested" / "site"
+                with self.subTest(existing=existing), patch.object(
+                        Path, "read_bytes", new=fail_on_second_asset):
+                    with self.assertRaisesRegex(OSError, "injected read failure"):
+                        site.build(output, "1.2.3")
+                if existing:
+                    self.assertEqual(list(output.iterdir()), [])
+                else:
+                    self.assertFalse(output.exists())
+                    self.assertFalse(output.parent.exists())
+                    self.assertFalse(output.parent.parent.exists())
 
     def test_build_verifies_new_and_empty_outputs_without_deleting_existing_contents(self):
         with tempfile.TemporaryDirectory() as directory:

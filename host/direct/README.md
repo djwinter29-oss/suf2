@@ -60,8 +60,8 @@ directly as a `file:` URL is not supported.
 Build controls stay disabled while a package is being prepared. During block
 encoding, the status shows completed blocks and a percentage; this does not
 include the earlier parsing, hashing and signing stages. Navigating away clears
-key inputs and discards any unfinished build's result. Re-enter custom keys
-before building again after returning.
+key inputs, drops the cached preview image and discards any unfinished build's
+result. Re-enter custom keys before building again after returning.
 
 The dashboard accepts input files up to 16 MiB and includes at most 16 MiB of
 image data, 1,024 regions and 65,536 blocks. These are dashboard limits, not
@@ -85,18 +85,39 @@ reviewed offline copy or another trusted workflow for sensitive signing.
 
 The dashboard does not upload or save your keys. However, the browser cannot
 reliably erase key data from memory; clearing a field is not proof that the
-key has been erased. Using a private key in the hosted page means trusting the
-code served to your browser.
+key has been erased. To avoid parsing unchanged firmware twice, the dashboard
+temporarily retains its parsed image after preview. It consumes that cache when
+a build starts and drops it when the selection changes, the form resets or the
+page is hidden. Browser memory cannot be reliably erased. Using a private key
+in the hosted page means trusting the code served to your browser.
 
 ## Tests
 
-If you are working on the dashboard, run its checks with Node.js 20 or newer
-from the repository root. No npm install is needed:
+If you are working on the dashboard, run its dependency-free checks and unit
+tests with Node.js 20 or newer from the repository root:
 
 ```sh
 npm --prefix host/direct run checks
 npm --prefix host/direct test
 ```
+
+For a real-browser smoke test in Chromium, install the dashboard's development
+dependencies and browser once, then run:
+
+```sh
+cd host/direct
+npm ci
+npx playwright install chromium
+npm run test:browser
+```
+
+CI installs Chromium with its system dependencies before running this smoke
+test. On Linux, install its system dependencies with
+`npx playwright install-deps chromium`. The test serves a temporary local
+dashboard, builds packages with both the public demo key and a generated
+ephemeral signing key, exercises firmware encryption, and verifies downloads
+and same-origin-only requests. It does not validate receiver conformance or
+hardware behavior.
 
 Tests mirror the browser source paths and module names:
 `web/core/input/intel-hex.js` maps to
@@ -107,6 +128,8 @@ exercised together by `test/ui/app.test.js`.
 Shared fixtures stay in `test/fixtures.js` or beside the tests that use them.
 Constants, barrel exports and small internal helpers are exercised through
 their consumers rather than receiving placeholder test files.
+The real-browser smoke tests live separately in `e2e/`; they use the public
+demo key and an ephemeral test signing key, never a user key.
 
 Browser sources mirror the Python library layout. `web/index.html` is the
 entry point, and UI code (`app.js`, `firmware-preview.js`, `key-entry.js`,

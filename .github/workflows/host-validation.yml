@@ -21,10 +21,17 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Install dashboard browser test dependencies
+        working-directory: host/direct
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
       - name: Check and test dashboard
         run: |
           npm --prefix host/direct run checks
           npm --prefix host/direct test
+          npm --prefix host/direct run test:browser
 
   host-apps:
     name: Python + .NET (${{ matrix.os }})
