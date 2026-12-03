@@ -2,9 +2,9 @@
 
 This experimental port targets the WeAct STM32F411CEU6 Black Pill V2. It
 builds an authenticated-update loader and a blink application; the KEY button
-can request SUF2 update mode. A limited manual signed-only update-path test has
-been completed on one board; this is not product qualification, security
-review, or broad hardware validation. See the
+can request SUF2 update mode. Limited manual signed-only and fully encrypted
+(`all`) update-path tests have been completed on one board; this is not product
+qualification, security review, or broad hardware validation. See the
 [hardware test report](../../../docs/tests/records/2026-12-03-stm32-update-hardware.md).
 
 The loader uses the chip's 25 MHz HSE for an 84 MHz system clock and the
@@ -96,14 +96,15 @@ After provisioning, enter update mode by holding KEY through reset, or use:
 tools/firmware/flash.sh blackpill --blink
 ```
 
-The dated report records the signed-only copy, USB enumeration, application
-handoff and KEY recovery on one board. Encrypted-package handling, flash
-interruption and broader board/revision coverage remain untested. BOOT0
-remains available for the chip's ROM recovery. Do not mistake a cross-build,
-package check or dry run for hardware validation. Use the
+The dated report records signed-only and fully encrypted package cases,
+including USB enumeration, application handoff and KEY recovery on one board.
+The encrypted test used a local development loader and public test keys; it
+does not apply to released loaders, which exclude AES master keys. Flash
+interruption and broader board/revision coverage remain untested. BOOT0 remains
+available for the chip's ROM recovery. Do not mistake a cross-build, package
+check or dry run for hardware validation. Use the
 [STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md)
-for further testing; a successful signed-only run does not establish encrypted
-package behavior.
+for further testing.
 
 ## Known limitations
 
