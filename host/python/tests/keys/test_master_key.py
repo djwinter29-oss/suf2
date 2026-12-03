@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from suf2.keys import encode_master_key, load_master_key, read_pem
+from suf2.keys.master_key import _load_master_key_with_status
 
 
 class MasterKeyTests(unittest.TestCase):
@@ -18,6 +19,21 @@ class MasterKeyTests(unittest.TestCase):
         for bad in (bytes(32), bytes(31), bytes(33)):
             with self.subTest(length=len(bad)), self.assertRaises(ValueError):
                 encode_master_key(bad)
+
+    def test_master_key_status_preserves_the_test_only_bundle_flag(self):
+        key = bytes(range(1, 33))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "key.pem"
+            for flags, test_only in ((0, False), (1, True)):
+                payload = b"SUF2KMR1" + bytes([flags]) + key
+                encoded = base64.b64encode(payload).decode("ascii")
+                path.write_text(
+                    "-----BEGIN SUF2 AES-256 MASTER KEY-----\n"
+                    f"{encoded}\n"
+                    "-----END SUF2 AES-256 MASTER KEY-----\n"
+                )
+                self.assertEqual(_load_master_key_with_status(path), (key, test_only))
+                self.assertEqual(load_master_key(path), key)
 
     def test_key_files_over_the_pem_limit_are_rejected(self):
         with tempfile.TemporaryDirectory() as folder:

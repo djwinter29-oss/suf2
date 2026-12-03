@@ -56,8 +56,10 @@ to SUF2BOOT.
 
 1. Copy your chip's `blink.suf2` to **SUF2BOOT**, not the ROM drive.
 2. After authentication and installation succeed, the board reboots into blink.
-3. On the default Pico/Pico 2 boards, the onboard LED blinks. Open blink's USB
-   serial port and type `u` to reboot back into SUF2BOOT for another update.
+3. On the default Pico/Pico 2 boards, the onboard LED blinks. Type `u` on
+   blink's USB serial port or hold BOOTSEL for one second while blink is
+   running to request SUF2BOOT. Release BOOTSEL when prompted; holding it
+   through reset enters the chip's ROM downloader instead.
 
 SUF2BOOT is a virtual update drive, not general-purpose file storage. The
 `.suf2` file is a signed package: the loader extracts the application bytes,
@@ -97,8 +99,10 @@ enter SUF2BOOT and copy the signed package again.
 ## If something goes wrong
 
 - **Only the ROM drive appears:** install the correct loader UF2 for your chip.
-- **Blink runs but SUF2BOOT is absent:** type `u` on blink's USB serial port.
-  BOOTSEL opens the chip's ROM downloader, not SUF2 update mode.
+- **Blink runs but SUF2BOOT is absent:** type `u` on blink's USB serial port or
+  hold BOOTSEL for one second while blink is running, then release it when
+  prompted. Holding BOOTSEL through reset or connection enters the chip's ROM
+  downloader, not SUF2 update mode.
 - **A package is rejected:** read `STATUS.TXT` for the last error and
   `INFO_SUF2.TXT` for the loader's product, family, application base and limits.
   Use the package from the matching chip build and signing configuration.

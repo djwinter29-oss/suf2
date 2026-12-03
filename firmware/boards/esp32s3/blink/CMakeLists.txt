@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 include(../suf2_esp32s3.cmake)
+list(APPEND EXTRA_COMPONENT_DIRS
+    "${SUF2_REPO_DIR}/firmware/lib/tinyusb/hw/bsp/espressif/components/led_strip")
 include(../esp_idf_import.cmake)
 idf_build_set_property(MINIMAL_BUILD ON)
 project(blink)

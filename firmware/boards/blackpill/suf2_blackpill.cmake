@@ -4,7 +4,6 @@ include_guard(GLOBAL)
 set(SUF2_BLACKPILL_DIR ${CMAKE_CURRENT_LIST_DIR})
 get_filename_component(SUF2_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/../../.." REALPATH)
 set(SUF2_SHARED_LOADER_SRC "${SUF2_REPO_DIR}/firmware/boards/rp2/suf2-boot/src")
-set(SUF2_STM32_COMMON_MAIN "${SUF2_REPO_DIR}/firmware/boards/stm32-common/suf2-boot/main.c")
 set(SUF2_LOADER_VERSION "0.1.0")
 
 set(SUF2_FLASH_BASE 0x08000000)
@@ -179,7 +178,7 @@ function(suf2_blackpill_add_loader TARGET)
     set(shared "${SUF2_SHARED_LOADER_SRC}")
     set(tusb "${SUF2_REPO_DIR}/firmware/lib/tinyusb/src")
     add_executable(${TARGET}
-        ${SUF2_STM32_COMMON_MAIN} ${src}/boot/app_handoff.c
+        ${src}/main.c ${src}/boot/app_handoff.c
         ${src}/storage/flash_store.c ${src}/usb/descriptors.c
         ${shared}/update/receiver.c ${shared}/update/image_verify.c ${shared}/usb/msc.c
         ${shared}/port/suf2_disk_port.c ${shared}/port/suf2_key_port.c
@@ -210,7 +209,7 @@ function(suf2_blackpill_add_app TARGET)
         if (SUF2_PRODUCTION)
             message(FATAL_ERROR "Do not pack with SUF2_SIGNING_KEY in production builds; sign offline")
         endif()
-        file(GLOB packer_sources CONFIGURE_DEPENDS "${SUF2_REPO_DIR}/host/python/src/suf2/*.py")
+        file(GLOB_RECURSE packer_sources CONFIGURE_DEPENDS "${SUF2_REPO_DIR}/host/python/src/suf2/*.py")
         set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${SUF2_SIGNING_KEY}" ${packer_sources})
         add_custom_command(TARGET ${TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E rm -f "${out}"

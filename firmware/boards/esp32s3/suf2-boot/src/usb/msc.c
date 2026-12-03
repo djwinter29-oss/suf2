@@ -32,7 +32,7 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid)
 {
     (void)langid;
     static uint16_t descriptor[32];
-    const char *strings[] = {"", "SUF2 project", "SUF2 ESP32-S3 loader", serial};
+    const char *strings[] = {"", "djdwinter", "SUF2BOOT", serial};
     if (index >= sizeof strings / sizeof strings[0]) return NULL;
     size_t len;
     if (index == 0) {
@@ -50,7 +50,7 @@ const uint16_t *tud_descriptor_string_cb(uint8_t index, uint16_t langid)
 void tud_msc_inquiry_cb(uint8_t lun, uint8_t vendor[8], uint8_t product[16], uint8_t revision[4])
 {
     (void)lun;
-    memcpy(vendor, "SUF2    ", 8); memcpy(product, "ESP32-S3 Loader ", 16); memcpy(revision, "1.0 ", 4);
+    memcpy(vendor, "DJDWINTR", 8); memcpy(product, "SUF2BOOT        ", 16); memcpy(revision, "1.0 ", 4);
 }
 bool tud_msc_test_unit_ready_cb(uint8_t lun) { (void)lun; return true; }
 void tud_msc_capacity_cb(uint8_t lun, uint32_t *count, uint16_t *size)

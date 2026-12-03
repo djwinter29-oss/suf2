@@ -7,7 +7,9 @@ is not a production-ready bootloader or a security-reviewed product.
 
 The loader uses the chip's 25 MHz HSE for an 84 MHz system clock and the
 48 MHz USB clock. It uses CMSIS register definitions, not STM32Cube HAL, and
-reuses the STM32-common boot flow, RP2 receiver/USB glue and example Mbed TLS
+keeps its boot flow in this board's `suf2-boot/src/main.c`. That entry point is
+intentionally separate from the STM32H7 copy so the board demos can evolve
+independently. The loader reuses the RP2 receiver/USB glue and example Mbed TLS
 crypto/key ports.
 
 ## Build

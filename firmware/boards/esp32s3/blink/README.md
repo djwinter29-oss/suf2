@@ -1,14 +1,18 @@
 # ESP32-S3 signed blink example
 
 Build with `tools/firmware/build.sh esp32s3`; see the [board guide](../README.md).
-The app toggles an external LED on GPIO2 every 500 ms. Change
-`CONFIG_SUF2_BLINK_GPIO` in the blink project's ESP-IDF configuration for another
-suitable GPIO. Do not choose pins used for USB, flash or board peripherals.
+By default the app blinks one WS2812-compatible RGB LED white/off every 500 ms
+on GPIO48 at reduced brightness. Change `CONFIG_SUF2_BLINK_GPIO` for the
+carrier board's LED data pin. In menuconfig, select the single-color GPIO
+option to use a plain external LED instead; do not choose pins used for USB,
+flash or board peripherals.
 
-Type `u` on UART to set the one-shot RTC request and restart into SUF2 recovery.
-The shared [recovery-request helper](../suf2-boot/src/boot/update_request.h)
-uses IDF's reserved eight-byte custom RTC FAST region on CPU0;
-keep the shared reservation and CRC-exclusion settings.
+Type `u` on UART or hold BOOT for one second while blink is running to set the
+one-shot RTC request and restart into SUF2 recovery. Holding BOOT through reset
+still selects the ESP32-S3 ROM downloader before the SUF2 loader can run. The
+shared [recovery-request helper](../suf2-boot/src/boot/update_request.h) uses
+IDF's reserved eight-byte custom RTC FAST region on CPU0; keep the shared
+reservation and CRC-exclusion settings.
 
 Install **`blink.suf2` through SUF2BOOT**. The native `blink.bin` is the signing
 input, not a loader-provisioning file. Never flash this project's generated

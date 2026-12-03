@@ -17,7 +17,7 @@ from suf2_keys_header import is_under
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "host/python/src"))
-from suf2.keys import load_master_key as load_key
+from suf2.keys.master_key import _load_master_key_with_status
 
 
 def main():
@@ -34,7 +34,7 @@ def main():
             parser.error(f"{spec}: expected ID:PATH with a nonzero 32-bit decimal ID")
         key_id, path = int(match.group(1)), Path(match.group(2))
         try:
-            key, test_only = load_key(path)
+            key, test_only = _load_master_key_with_status(path)
         except (OSError, ValueError) as error:
             parser.error(f"{path}: {error}")
         if args.production and (test_only or any(is_under(path, folder) for folder in args.forbid_dir)):

@@ -1,7 +1,9 @@
 # Blink example
 
 An application linked for the SUF2 application slot. It blinks the board LED;
-typing `u` on its USB serial port requests reboot into update mode.
+typing `u` on its USB serial port or holding BOOTSEL for one second while blink
+is running requests a reboot into SUF2 update mode. After a button request, let
+go of BOOTSEL when prompted so the chip ROM does not take over the reset.
 
 Configure through the [RP2 project](../README.md), then build the app:
 
@@ -12,6 +14,8 @@ cmake --build build/rp2040 --target blink
 The deployable image is `build/<board>/blink.suf2`. Copy it to **SUF2BOOT**,
 not the ROM BOOTSEL drive. After verification and installation, the loader
 reboots into blink. The ELF and BIN remain under `build/<board>/blink/`.
+Holding BOOTSEL while resetting or connecting the board still enters the chip's
+ROM downloader instead of SUF2 update mode.
 
 The [build script](../../../../tools/firmware/build.sh) selects the chip and
 both direct CMake and scripted development builds sign the example with the

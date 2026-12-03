@@ -3,7 +3,7 @@
 import struct
 from typing import NamedTuple
 
-from suf2.bounds import MAX_IMAGE_SIZE
+from suf2.bounds import ADDRESS_SPACE, MAX_IMAGE_SIZE
 from suf2.errors import SUF2Error
 from suf2.input.regions import Segment
 
@@ -35,6 +35,8 @@ def read_elf(data: bytes) -> list[Segment]:
             continue
         if size > memory or start + size > len(data):
             raise SUF2Error("Invalid ELF load segment")
+        if size and address + size > ADDRESS_SPACE:
+            raise SUF2Error("ELF load segment address range exceeds 32 bits")
         if size > MAX_IMAGE_SIZE - total_size:
             raise SUF2Error("ELF loadable image exceeds 16 MiB")
         total_size += size

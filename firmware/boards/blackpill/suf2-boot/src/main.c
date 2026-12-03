@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 /*
- * Shared SUF2 loader entry point for the STM32H7 and STM32F4 demo ports.
+ * SUF2 loader entry point for the Black Pill demo port.
  *
  * Blocks are authenticated and programmed into the application slot as they
  * arrive. When the package is complete the loader verifies the whole image,

@@ -21,7 +21,6 @@ set(SUF2_STM32H7_DIR ${CMAKE_CURRENT_LIST_DIR})
 get_filename_component(SUF2_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/../../.." REALPATH)
 # The update receiver, image checks, ports and USB drive glue are shared with RP2.
 set(SUF2_SHARED_LOADER_SRC "${SUF2_REPO_DIR}/firmware/boards/rp2/suf2-boot/src")
-set(SUF2_STM32_COMMON_MAIN "${SUF2_REPO_DIR}/firmware/boards/stm32-common/suf2-boot/main.c")
 set(SUF2_LOADER_VERSION "0.1.0")
 
 # ---- Options ---------------------------------------------------------------
@@ -214,7 +213,7 @@ function(suf2_stm32h7_add_loader TARGET)
         message(FATAL_ERROR "TinyUSB not found. Run: git submodule update --init firmware/lib/tinyusb")
     endif()
     add_executable(${TARGET}
-        ${SUF2_STM32_COMMON_MAIN} ${src}/boot/app_handoff.c
+        ${src}/main.c ${src}/boot/app_handoff.c
         ${src}/storage/flash_store.c ${src}/usb/descriptors.c
         ${shared}/update/receiver.c ${shared}/update/image_verify.c ${shared}/usb/msc.c
         ${shared}/port/suf2_disk_port.c ${shared}/port/suf2_key_port.c
@@ -248,7 +247,7 @@ function(suf2_stm32h7_add_app TARGET)
         if (SUF2_PRODUCTION)
             message(FATAL_ERROR "Do not pack with SUF2_SIGNING_KEY in a production build; sign releases offline")
         endif()
-        file(GLOB packer_sources CONFIGURE_DEPENDS "${SUF2_REPO_DIR}/host/python/src/suf2/*.py")
+        file(GLOB_RECURSE packer_sources CONFIGURE_DEPENDS "${SUF2_REPO_DIR}/host/python/src/suf2/*.py")
         set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${SUF2_SIGNING_KEY}" ${packer_sources})
         add_custom_command(TARGET ${TARGET} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E rm -f "${out}"
