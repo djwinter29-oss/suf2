@@ -14,9 +14,14 @@ function monitorPage(page, baseURL) {
   return { externalRequests, pageErrors };
 }
 
-async function selectBin(page) {
+async function openDashboard(page) {
   const response = await page.goto("/");
   expect(response?.ok()).toBe(true);
+  await expect(page.locator("#pack-form")).toHaveAttribute("data-suf2-dashboard-ready", "true");
+}
+
+async function selectBin(page) {
+  await openDashboard(page);
   await expect(page.getByRole("heading", { name: "Build a signed SUF2 package" })).toBeVisible();
   await page.locator("#firmware").setInputFiles({
     name: "firmware.bin",
@@ -63,7 +68,7 @@ test("builds and downloads a signed package locally in Chromium", async ({ page,
 });
 
 test("disabled build button keeps its disabled appearance on hover", async ({ page }) => {
-  await page.goto("/");
+  await openDashboard(page);
   const buildButton = page.locator("#pack");
   await expect(buildButton).toBeDisabled();
   await buildButton.hover();
@@ -72,8 +77,7 @@ test("disabled build button keeps its disabled appearance on hover", async ({ pa
 
 test("fills an Intel HEX gap and downloads the reviewed package in Chromium", async ({ page, baseURL }) => {
   const diagnostics = monitorPage(page, baseURL);
-  const response = await page.goto("/");
-  expect(response?.ok()).toBe(true);
+  await openDashboard(page);
   await page.locator("#firmware").setInputFiles({
     name: "sparse.hex",
     mimeType: "text/plain",

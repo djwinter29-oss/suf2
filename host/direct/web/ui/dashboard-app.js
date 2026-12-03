@@ -342,3 +342,5 @@ if (!globalThis.crypto?.subtle) {
   reportError("WebCrypto is unavailable. Serve this dashboard over HTTPS or localhost in a supported browser.");
   element("pack").disabled = true;
 }
+
+form.setAttribute("data-suf2-dashboard-ready", "true");

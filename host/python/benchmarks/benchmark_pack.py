@@ -3,7 +3,6 @@
 """Non-gating comparison of in-memory packing and streaming package publication."""
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 import multiprocessing
 import platform
@@ -12,6 +11,7 @@ import sys
 import tempfile
 import time
 import tracemalloc
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
