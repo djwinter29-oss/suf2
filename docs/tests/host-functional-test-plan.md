@@ -143,7 +143,11 @@ including on assertion failures.
 
 ## Recording a run
 
-Create `YYYY-MM-DD-<purpose>-notes.md` in this directory. Include:
+Create records in [records/](records/) using `YYYY-MM-DD-<purpose>.md`.
+Add `-<note>` before `.md` only when descriptive context is needed in the
+filename, for example `YYYY-MM-DD-host-functional-tests-linux-arm64.md`.
+The optional note is not a literal `-notes` suffix; omit it when unnecessary.
+Include:
 
 - UTC execution date, tested revision/worktree state and relevant file hashes.
 - OS/runtime versions and exact commands.
@@ -158,5 +162,5 @@ The report is marked Pass only after its package, CLI and key-generation
 checks complete. Never describe a CLI-only or skipped-tool run as full
 three-producer coverage.
 
-See the [2026-12-02 execution record](2026-12-02-host-functional-tests-notes.md)
+See the [2026-12-02 execution record](records/2026-12-02-host-functional-tests.md)
 for the first shared three-producer run and its complete status matrix.

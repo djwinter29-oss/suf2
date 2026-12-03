@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using Suf2;
-using Suf2.App.Building;
+using Suf2.App.Workflows.Packaging;
 using Xunit;
 
-namespace Suf2.App.Tests.Building;
+namespace Suf2.App.Tests.Packaging;
 
 public sealed class PackageBuildRequestTests
 {
-    private static PackageBuildFields Input() => new()
+    private static PackageBuildInput Input() => new()
     {
         InputPath = "firmware.bin",
         SigningKeyPath = "signing.pem",

@@ -20,7 +20,8 @@ public sealed partial class FirmwareBuilderWindowTests : IDisposable
         HeadlessUnitTestSession.StartNew(typeof(DesktopTestApplication));
     private readonly DirectoryInfo _keys = Directory.CreateTempSubdirectory();
 
-    public FirmwareBuilderWindowTests() => KeyGenerator.Run(_keys.FullName, false, false);
+    public FirmwareBuilderWindowTests() =>
+        KeyGenerator.Run(_keys.FullName, KeyGenerationMode.All);
 
     private string SigningKeyFile => Path.Combine(_keys.FullName, "signing-private.pem");
     private string MasterKeyFile => Path.Combine(_keys.FullName, "master-key.pem");

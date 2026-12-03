@@ -37,7 +37,7 @@ need to match before integrating packaging into a build or CI pipeline.
 | Component | What it does today |
 | --- | --- |
 | [Browser dashboard](../../host/direct/README.md) | Produces packages under the current SUF2 profile with mandatory signing and optional transit encryption; firmware and selected keys stay local to the browser |
-| [.NET desktop UI](../../host/dotnet/README.md) | Native Avalonia builder using the same C# build service and packer as the CLI; independent of the browser dashboard |
+| [.NET desktop UI](../../host/dotnet/README.md) | Native Avalonia builder using the same C# packaging workflow and packer as the CLI; independent of the browser dashboard |
 | [Python CLI](../../host/python/README.md) | Produces current-profile packages with sparse regions, provisioned numeric key IDs, signed creation/security metadata and optional transit encryption; also used by firmware builds and native package tests |
 | [.NET CLI](../../host/dotnet/README.md) | Produces current-profile packages with the Python CLI's options, sparse regions, signed metadata and optional transit encryption |
 | [Portable C library](../../firmware/README.md#the-library) | Processes blocks, authenticates assembled manifests with borrowed views, hashes exact-length plaintext regions and supports per-package decryption through integration-supplied crypto/key ports |
@@ -95,7 +95,7 @@ a SUF2-aware receiver; ordinary UF2 loaders do not accept SUF2 packages.
 ## Validation evidence and limits
 
 Recorded local host checks were refreshed on 2026-12-02. See the
-[dated host test record](../tests/2026-12-02-host-functional-tests-notes.md)
+[dated host test record](../tests/records/2026-12-02-host-functional-tests.md)
 for commands, runtime versions, source identities and per-producer results.
 
 | Check | Result and scope |

@@ -10,7 +10,7 @@ public sealed class KeygenOptionsTests
     [Fact]
     public void Keygen_options_reject_missing_duplicate_and_conflicting_arguments()
     {
-        Assert.Equal(new KeygenOptions("out", true, false),
+        Assert.Equal(new KeygenOptions("out", KeyGenerationMode.SigningOnly),
             KeygenOptions.Parse(["--output", "out", "--signing-only"]));
         Assert.Throws<ArgumentException>(() => KeygenOptions.Parse([]));
         Assert.Equal("Missing --output.", Assert.Throws<ArgumentException>(() =>
@@ -19,5 +19,18 @@ public sealed class KeygenOptionsTests
         Assert.Throws<ArgumentException>(() => KeygenOptions.Parse(["--output", "--master-only"]));
         Assert.Throws<ArgumentException>(() =>
             KeygenOptions.Parse(["--output", "a", "--signing-only", "--master-only"]));
+    }
+
+    [Theory]
+    [InlineData("--signing-only", "SigningOnly")]
+    [InlineData("--master-only", "MasterOnly")]
+    [InlineData(null, "All")]
+    public void Keygen_options_resolve_one_explicit_generation_mode(string? option, string expected)
+    {
+        var args = option is null
+            ? new[] { "--output", "out" }
+            : new[] { "--output", "out", option };
+
+        Assert.Equal(Enum.Parse<KeyGenerationMode>(expected), KeygenOptions.Parse(args).Mode);
     }
 }

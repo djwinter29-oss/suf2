@@ -2,12 +2,12 @@
 // Copyright (c) 2026 Ji Dong
 using System.Buffers.Binary;
 using System.Security.Cryptography;
-using Suf2.App.Building;
+using Suf2.App.Workflows.Packaging;
 using Xunit;
 
-namespace Suf2.App.Tests.Building;
+namespace Suf2.App.Tests.Packaging;
 
-public sealed class PackageBuildServiceTests
+public sealed class PackageBuildWorkflowTests
 {
     [Fact]
     public void Build_preserves_embedded_image_address_without_an_explicit_base()
@@ -21,7 +21,7 @@ public sealed class PackageBuildServiceTests
             File.WriteAllText(input, ":021000000708DF\n:00000001FF\n");
             using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
             File.WriteAllText(keyPath, key.ExportPkcs8PrivateKeyPem());
-            var request = PackageBuildRequest.Parse(new PackageBuildFields
+            var request = PackageBuildRequest.Parse(new PackageBuildInput
             {
                 InputPath = input,
                 SigningKeyPath = keyPath,
@@ -30,7 +30,7 @@ public sealed class PackageBuildServiceTests
                 FamilyId = "2"
             });
 
-            var result = PackageBuildService.Build(request);
+            var result = PackageBuildWorkflow.Build(request);
 
             Assert.Equal(2L, result.ImageBytes);
             Assert.Single(result.Regions);

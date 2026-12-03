@@ -12,24 +12,54 @@ namespace Suf2.App.Tests.Cli.Keygen;
 public sealed class KeyGeneratorTests
 {
     [Fact]
+    public void Invalid_key_generation_mode_is_rejected_before_creating_the_directory()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                KeyGenerator.Run(directory, (KeyGenerationMode)int.MaxValue));
+            Assert.False(Directory.Exists(directory));
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Generated_keys_round_trip_and_are_never_overwritten()
     {
         var directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            KeyGenerator.Run(directory, false, false);
+            KeyGenerator.Run(directory, KeyGenerationMode.All);
             using var signing = Suf2KeyReader.LoadSigningKey(Path.Combine(directory, "signing-private.pem"));
             using var master = Suf2KeyReader.LoadMasterKey(Path.Combine(directory, "master-key.pem"));
             if (!OperatingSystem.IsWindows())
                 Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite,
                     File.GetUnixFileMode(Path.Combine(directory, "master-key.pem")));
-            Assert.Throws<ArgumentException>(() => KeyGenerator.Run(directory, false, false));
+            Assert.Throws<ArgumentException>(() => KeyGenerator.Run(directory, KeyGenerationMode.All));
         }
         finally
         {
             if (Directory.Exists(directory))
                 Directory.Delete(directory, true);
         }
+    }
+
+    [Fact]
+    public void Signing_only_generation_writes_only_the_signing_pair()
+    {
+        AssertGeneratedFiles(KeyGenerationMode.SigningOnly,
+            "signing-private.pem", "signing-public.pem");
+    }
+
+    [Fact]
+    public void Master_only_generation_writes_only_the_master_bundle()
+    {
+        AssertGeneratedFiles(KeyGenerationMode.MasterOnly, "master-key.pem");
     }
 
     [Fact]
@@ -41,7 +71,7 @@ public sealed class KeyGeneratorTests
         var directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         try
         {
-            KeyGenerator.Run(directory, false, false);
+            KeyGenerator.Run(directory, KeyGenerationMode.All);
 
             var currentUser = WindowsIdentity.GetCurrent().User!;
             var trustedUsers = new HashSet<SecurityIdentifier>
@@ -84,7 +114,8 @@ public sealed class KeyGeneratorTests
                 AccessControlType.Allow));
             directoryInfo.SetAccessControl(security);
 
-            Assert.Throws<ArgumentException>(() => KeyGenerator.Run(directory, true, false));
+            Assert.Throws<ArgumentException>(() =>
+                KeyGenerator.Run(directory, KeyGenerationMode.SigningOnly));
             Assert.Empty(Directory.GetFiles(directory));
         }
         finally
@@ -106,6 +137,26 @@ public sealed class KeyGeneratorTests
         {
             if (rule.AccessControlType == AccessControlType.Allow && rule.FileSystemRights != 0)
                 Assert.Contains((SecurityIdentifier)rule.IdentityReference, trustedUsers);
+        }
+    }
+
+    private static void AssertGeneratedFiles(KeyGenerationMode mode, params string[] expectedNames)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            KeyGenerator.Run(directory, mode);
+
+            var actualNames = Directory.GetFiles(directory)
+                .Select(path => Path.GetFileName(path)!)
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+            Assert.Equal(expectedNames.OrderBy(name => name, StringComparer.Ordinal), actualNames);
+        }
+        finally
+        {
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
         }
     }
 }

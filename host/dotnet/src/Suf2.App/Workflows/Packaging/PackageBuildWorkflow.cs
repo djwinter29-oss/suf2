@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-namespace Suf2.App.Building;
+namespace Suf2.App.Workflows.Packaging;
 
-internal static class PackageBuildService
+internal static class PackageBuildWorkflow
 {
     internal static PackagePreview Build(PackageBuildRequest request) =>
         Build(request, (options, image) => new PackagePreview(Suf2Packer.Build(options),

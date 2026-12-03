@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 using System.Globalization;
 
-namespace Suf2.App.Building;
+namespace Suf2.App.Workflows.Packaging;
 
 internal sealed record PackageBuildRequest(
     string InputPath,
@@ -17,7 +17,7 @@ internal sealed record PackageBuildRequest(
 {
     private const ulong AddressLimit = (ulong)uint.MaxValue + 1;
 
-    internal static PackageBuildRequest Parse(PackageBuildFields input)
+    internal static PackageBuildRequest Parse(PackageBuildInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
         var inputPath = Required(input.InputPath, "--input");

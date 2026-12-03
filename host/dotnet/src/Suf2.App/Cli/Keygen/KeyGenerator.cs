@@ -9,12 +9,15 @@ namespace Suf2.App.Cli.Keygen;
 
 internal static class KeyGenerator
 {
-    internal static void Run(string output, bool signingOnly, bool masterOnly)
+    internal static void Run(string output, KeyGenerationMode mode)
     {
+        if (!Enum.IsDefined(mode))
+            throw new ArgumentOutOfRangeException(nameof(mode));
+
         var names = new List<string>();
-        if (!masterOnly)
+        if (mode is KeyGenerationMode.All or KeyGenerationMode.SigningOnly)
             names.AddRange(["signing-private.pem", "signing-public.pem"]);
-        if (!signingOnly)
+        if (mode is KeyGenerationMode.All or KeyGenerationMode.MasterOnly)
             names.Add("master-key.pem");
         if (names.Any(name => Path.Exists(Path.Combine(output, name))))
             throw new ArgumentException("Output files already exist; refusing to overwrite keys.");
@@ -24,9 +27,9 @@ internal static class KeyGenerator
         var created = new List<string>();
         try
         {
-            if (!masterOnly)
+            if (mode is KeyGenerationMode.All or KeyGenerationMode.SigningOnly)
                 AddSigningKeys(material);
-            if (!signingOnly)
+            if (mode is KeyGenerationMode.All or KeyGenerationMode.MasterOnly)
                 AddMasterKey(material);
             WriteExclusive(output, names, material, created);
         }

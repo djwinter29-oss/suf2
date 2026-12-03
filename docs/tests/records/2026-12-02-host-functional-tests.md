@@ -13,7 +13,7 @@ hardware validation.
 - Platform: Linux `6.18.60+rpt-rpi-v8`, ARM64, glibc 2.41.
 - Python: `3.13.5`; .NET SDK: `10.0.404`; Node: `v24.22.3`.
 - OpenSSL: `3.5.9`, library `3.5.9`.
-- Procedure and scope: [host functional test plan](host-functional-test-plan.md).
+- Procedure and scope: [host functional test plan](../host-functional-test-plan.md).
 
 SHA-256 identities for the tested implementation and generated report:
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using System.Security.Cryptography;
-using Suf2.App.Building;
+using Suf2.App.Workflows.Packaging;
 
 namespace Suf2.App.Tests.Desktop;
 

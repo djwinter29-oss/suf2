@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using Suf2.App.Cli.Keygen;
-using Suf2.App.Building;
+using Suf2.App.Workflows.Packaging;
 using Suf2.App.Diagnostics;
 
 namespace Suf2.App.Cli;
@@ -22,24 +22,27 @@ internal static class CliRunner
             if (args[0] == "keygen")
             {
                 var keygen = KeygenOptions.Parse(args[1..]);
-                KeyGenerator.Run(keygen.Output, keygen.SigningOnly, keygen.MasterOnly);
+                KeyGenerator.Run(keygen.Output, keygen.Mode);
                 Console.WriteLine("Created local key material. Never use it in production.");
                 return 0;
             }
-            var arguments = PackArguments.Parse(args);
-            var result = PackageBuildService.BuildToFile(arguments.Request, arguments.OutputPath);
+            var arguments = PackCommandArguments.Parse(args);
+            var result = PackageBuildWorkflow.BuildToFile(arguments.Request, arguments.OutputPath);
             Console.WriteLine(result.Summary);
             return 0;
         }
         catch (Exception ex) when (OperationErrors.IsExpected(ex))
         {
-            var message = ex is IOException { InnerException: AggregateException }
-                    ? ex.Message
-                : ex is IOException or UnauthorizedAccessException
-                    ? "Cannot read input/keys or create output (existing outputs are not overwritten)."
-                    : OperationErrors.Message(ex);
-            Console.Error.WriteLine($"Error: {message}");
+            Console.Error.WriteLine($"Error: {FormatError(ex)}");
             return 1;
         }
+    }
+
+    internal static string FormatError(Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return error is IOException { InnerException: AggregateException }
+            ? error.Message
+            : OperationErrors.Message(error);
     }
 }

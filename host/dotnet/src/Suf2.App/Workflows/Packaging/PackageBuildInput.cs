@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-namespace Suf2.App.Building;
+namespace Suf2.App.Workflows.Packaging;
 
-internal sealed record PackageBuildFields
+internal sealed record PackageBuildInput
 {
     internal required string InputPath { get; init; }
     internal required string SigningKeyPath { get; init; }

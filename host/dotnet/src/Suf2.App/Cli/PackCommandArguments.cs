@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
-using Suf2.App.Building;
+using Suf2.App.Workflows.Packaging;
 
 namespace Suf2.App.Cli;
 
-internal sealed record PackArguments(PackageBuildRequest Request, string OutputPath)
+internal sealed record PackCommandArguments(PackageBuildRequest Request, string OutputPath)
 {
-    internal static PackArguments Parse(string[] args)
+    internal static PackCommandArguments Parse(string[] args)
     {
         if (args.Length == 0 || args[0] != "pack")
             throw new ArgumentException("Expected 'pack' or 'keygen'; use --help for usage.");
@@ -37,7 +37,7 @@ internal sealed record PackArguments(PackageBuildRequest Request, string OutputP
         string? Optional(string name) => values.TryGetValue(name, out var value) ? value : null;
         var inputPath = Required("--input");
         var outputPath = Required("--output");
-        var request = PackageBuildRequest.Parse(new PackageBuildFields
+        var request = PackageBuildRequest.Parse(new PackageBuildInput
         {
             InputPath = inputPath,
             SigningKeyPath = Required("--key"),
@@ -54,6 +54,6 @@ internal sealed record PackArguments(PackageBuildRequest Request, string OutputP
             MasterKeyPath = Optional("--master-key"),
             MasterKeyId = Optional("--master-key-id")
         });
-        return new PackArguments(request, outputPath);
+        return new PackCommandArguments(request, outputPath);
     }
 }

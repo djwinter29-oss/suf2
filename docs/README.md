@@ -14,7 +14,7 @@ release details.
 | Build and try a firmware demo | [Developer build guide](implementers/building-demos.md), then the matching board guide in [firmware/boards](../firmware/boards/) |
 | Design or integrate a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [design guidelines](implementers/design-guidelines.md) and [platform integration notes](implementers/platform-integration.md) |
 | Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [implementation status](project/implementation-status.md) |
-| Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/) |
+| Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
 | Understand current support and evidence | [Implementation status](project/implementation-status.md) |
 | Prepare or publish a release | [Release guide](deployment/releasing.md) |
 
@@ -29,7 +29,7 @@ guides should link to it rather than copy detailed requirements.
 | General firmware-update threats and secure-boot trust chain | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md) and [secure-boot lifecycle](reference/secure-boot-lifecycle.md) |
 | Exact package format, cryptography and receiver requirements | [Specification](spec/suf2-specification.md) |
 | Test fixtures, cases and expected results | [Conformance catalogue](spec/conformance.md) |
-| Host functional execution procedure and dated run records | [Host functional test plan](tests/host-functional-test-plan.md) and [test records](tests/) |
+| Host functional execution procedure and dated run records | [Host functional test plan](tests/host-functional-test-plan.md) and [test records](tests/records/) |
 | SUF2-specific security rationale and limits | [Security design](security/security-design.md) |
 | Receiver design and board integration | [Design guidelines](implementers/design-guidelines.md) and [platform integration](implementers/platform-integration.md) |
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |

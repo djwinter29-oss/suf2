@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 using Suf2.App.Cli;
-using Suf2.App.Building;
+using Suf2.App.Workflows.Packaging;
 using Xunit;
 
 namespace Suf2.App.Tests.Cli;
 
-public sealed class PackArgumentsTests
+public sealed class PackCommandArgumentsTests
 {
-    private static PackageBuildRequest Parse(params string[] extra) => PackArguments.Parse(
+    private static PackageBuildRequest Parse(params string[] extra) => PackCommandArguments.Parse(
         ["pack", "--input", "image.bin", "--output", "image.suf2", "--key", "key.pem",
          "--product", "--PRODUCT", "--key-id", "4294967295", "--family", "0", "--base", "0", .. extra]).Request;
 
@@ -58,6 +58,6 @@ public sealed class PackArgumentsTests
         var args = new[] { "pack", "--input", "a", "--output", "b", "--key", "k",
             "--product", "", "--key-id", "1", "--family", "0", "--base", "0" };
         args[Array.IndexOf(args, name) + 1] = value;
-        Assert.Throws<ArgumentException>(() => PackArguments.Parse(args));
+        Assert.Throws<ArgumentException>(() => PackCommandArguments.Parse(args));
     }
 }
