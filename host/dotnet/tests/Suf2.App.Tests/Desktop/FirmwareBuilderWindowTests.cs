@@ -18,10 +18,14 @@ public sealed partial class FirmwareBuilderWindowTests : IDisposable
 {
     private readonly HeadlessUnitTestSession _session =
         HeadlessUnitTestSession.StartNew(typeof(DesktopTestApplication));
-    private readonly DirectoryInfo _keys = Directory.CreateTempSubdirectory();
+    private readonly DirectoryInfo _tempRoot = Directory.CreateTempSubdirectory();
+    private readonly DirectoryInfo _keys;
 
-    public FirmwareBuilderWindowTests() =>
+    public FirmwareBuilderWindowTests()
+    {
+        _keys = new DirectoryInfo(Path.Combine(_tempRoot.FullName, "keys"));
         KeyGenerator.Run(_keys.FullName, KeyGenerationMode.All);
+    }
 
     private string SigningKeyFile => Path.Combine(_keys.FullName, "signing-private.pem");
     private string MasterKeyFile => Path.Combine(_keys.FullName, "master-key.pem");
@@ -29,7 +33,7 @@ public sealed partial class FirmwareBuilderWindowTests : IDisposable
     public void Dispose()
     {
         try { _session.Dispose(); }
-        finally { _keys.Delete(recursive: true); }
+        finally { _tempRoot.Delete(recursive: true); }
     }
 
     private static FirmwareBuilderWindow FilledWindow(FirmwareBuilderWindow? window = null)

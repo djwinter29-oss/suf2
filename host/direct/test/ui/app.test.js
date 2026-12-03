@@ -232,16 +232,29 @@ test("dashboard discards obsolete builds without disturbing newer work after pag
         const pending = new Promise((resolve, reject) => {
           settle = () => failure ? reject(new Error("Old build failed")) : resolve();
         });
+        let settleNewSigning;
+        const newSigningPending = new Promise(resolve => { settleNewSigning = resolve; });
         let entered;
         const signing = new Promise(resolve => { entered = resolve; });
+        let enteredNewSigning;
+        const newSigning = new Promise(resolve => { enteredNewSigning = resolve; });
+        let signCalls = 0;
         const crypto = {
           subtle: new Proxy(webcrypto.subtle, {
             get(target, name) {
-              if (name === "sign" && stage === "signing") return async (...args) => {
-                entered();
-                await pending;
-                return target.sign(...args);
-              };
+              if (name === "sign" && stage === "signing") {
+                const call = ++signCalls;
+                return async (...args) => {
+                  if (call === 1) {
+                    entered();
+                    await pending;
+                  } else {
+                    enteredNewSigning();
+                    await newSigningPending;
+                  }
+                  return target.sign(...args);
+                };
+              }
               return target[name].bind(target);
             }
           })
@@ -263,13 +276,13 @@ test("dashboard discards obsolete builds without disturbing newer work after pag
         const hiddenBuildDisabled = element("pack").disabled;
         const hiddenBuild = submit();
         pageEvents.get("pageshow")?.();
-        Object.defineProperty(globalThis, "crypto", { configurable: true, value: webcrypto });
         element("firmware").files = [{
           name: "new.bin", size: bytes.length,
           arrayBuffer: () => Promise.resolve(bytes.buffer)
         }];
         await element("firmware").events.get("change")();
         const newBuild = submit();
+        if (stage === "signing") await newSigning;
         settle();
         await Promise.all([oldBuild, hiddenBuild]);
         const state = {
@@ -280,6 +293,7 @@ test("dashboard discards obsolete builds without disturbing newer work after pag
           download: element("download").getAttribute("href"),
           blob: dashboard.lastBlob
         };
+        if (stage === "signing") settleNewSigning();
         await newBuild;
         assert.equal(hiddenBuildDisabled, true);
         assert.deepEqual(state, {

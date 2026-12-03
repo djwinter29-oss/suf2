@@ -146,6 +146,12 @@ add_library(stm32f4_startup OBJECT
     "${SUF2_CMSIS_DEVICE_DIR}/Source/Templates/gcc/${SUF2_DEVICE_STARTUP}"
     "${SUF2_CMSIS_DEVICE_DIR}/Source/Templates/system_stm32f4xx.c")
 target_link_libraries(stm32f4_startup PRIVATE stm32f4_device)
+add_library(stm32f4_app_startup OBJECT
+    "${SUF2_CMSIS_DEVICE_DIR}/Source/Templates/gcc/${SUF2_DEVICE_STARTUP}"
+    "${SUF2_CMSIS_DEVICE_DIR}/Source/Templates/system_stm32f4xx.c")
+target_link_libraries(stm32f4_app_startup PRIVATE stm32f4_device)
+target_compile_definitions(stm32f4_app_startup PRIVATE
+    USER_VECT_TAB_ADDRESS VECT_TAB_OFFSET=${SUF2_APP_OFFSET})
 
 add_library(blackpill_board STATIC "${SUF2_BLACKPILL_DIR}/common/board.c")
 target_include_directories(blackpill_board PUBLIC
@@ -157,12 +163,12 @@ add_subdirectory("${SUF2_REPO_DIR}/firmware/suf2" "${CMAKE_BINARY_DIR}/suf2")
 add_subdirectory("${SUF2_SHARED_LOADER_SRC}/port" "${CMAKE_BINARY_DIR}/suf2-port")
 target_link_libraries(suf2_core PUBLIC suf2_crypto_mbedtls)
 
-function(suf2_blackpill_link TARGET ORIGIN LENGTH)
+function(suf2_blackpill_link TARGET ORIGIN LENGTH STARTUP_TARGET)
     set(FLASH_ORIGIN ${ORIGIN})
     set(FLASH_LENGTH ${LENGTH})
     set(ld "${CMAKE_CURRENT_BINARY_DIR}/${TARGET}.ld")
     configure_file("${SUF2_BLACKPILL_DIR}/stm32f4.ld.in" "${ld}" @ONLY)
-    target_sources(${TARGET} PRIVATE $<TARGET_OBJECTS:stm32f4_startup>)
+    target_sources(${TARGET} PRIVATE $<TARGET_OBJECTS:${STARTUP_TARGET}>)
     target_link_libraries(${TARGET} PRIVATE blackpill_board)
     target_link_options(${TARGET} PRIVATE "-T${ld}" "-Wl,-Map=$<TARGET_FILE_DIR:${TARGET}>/${TARGET}.map")
     set_property(TARGET ${TARGET} APPEND PROPERTY LINK_DEPENDS "${ld}")
@@ -194,7 +200,7 @@ function(suf2_blackpill_add_loader TARGET)
     target_compile_options(${TARGET} PRIVATE -Wall -Wextra)
     set_source_files_properties(${tusb}/portable/synopsys/dwc2/dcd_dwc2.c ${tusb}/device/usbd.c
         PROPERTIES COMPILE_OPTIONS "-Wno-unused-parameter")
-    suf2_blackpill_link(${TARGET} ${SUF2_FLASH_BASE} ${SUF2_LOADER_SIZE})
+    suf2_blackpill_link(${TARGET} ${SUF2_FLASH_BASE} ${SUF2_LOADER_SIZE} stm32f4_startup)
     add_custom_command(TARGET ${TARGET} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE_DIR:${TARGET}>/${SUF2_BOARD_NAME}.bin"
                 "$<TARGET_FILE:${TARGET}>" "${CMAKE_BINARY_DIR}/"
@@ -203,7 +209,7 @@ endfunction()
 
 function(suf2_blackpill_add_app TARGET)
     target_include_directories(${TARGET} PRIVATE "${SUF2_GENERATED_DIR}")
-    suf2_blackpill_link(${TARGET} ${SUF2_APP_BASE} ${SUF2_SLOT_SIZE})
+    suf2_blackpill_link(${TARGET} ${SUF2_APP_BASE} ${SUF2_SLOT_SIZE} stm32f4_app_startup)
     set(out "${CMAKE_BINARY_DIR}/${TARGET}.suf2")
     if (SUF2_SIGNING_KEY)
         if (SUF2_PRODUCTION)

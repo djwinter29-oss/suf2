@@ -2,8 +2,10 @@
 
 This experimental port targets the WeAct STM32F411CEU6 Black Pill V2. It
 builds an authenticated-update loader and a blink application; the KEY button
-can request SUF2 update mode. The port has not been validated on hardware and
-is not a production-ready bootloader or a security-reviewed product.
+can request SUF2 update mode. A limited manual signed-only update-path test has
+been completed on one board; this is not product qualification, security
+review, or broad hardware validation. See the
+[hardware test report](../../../docs/tests/records/2026-12-03-stm32-update-hardware.md).
 
 The loader uses the chip's 25 MHz HSE for an 84 MHz system clock and the
 48 MHz USB clock. It uses CMSIS register definitions, not STM32Cube HAL, and
@@ -94,13 +96,14 @@ After provisioning, enter update mode by holding KEY through reset, or use:
 tools/firmware/flash.sh blackpill --blink
 ```
 
-Copying the signed `blink.suf2` through SUF2BOOT, USB enumeration, physical
-button behavior, flash interruption and application handoff have not been
-tested on hardware. BOOT0 remains available for the chip's ROM recovery. Do
-not mistake a cross-build, package check or dry run for hardware validation.
-Use the [STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md)
-to exercise signed-only and locally encrypted packages before claiming these
-behaviors have been verified.
+The dated report records the signed-only copy, USB enumeration, application
+handoff and KEY recovery on one board. Encrypted-package handling, flash
+interruption and broader board/revision coverage remain untested. BOOT0
+remains available for the chip's ROM recovery. Do not mistake a cross-build,
+package check or dry run for hardware validation. Use the
+[STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md)
+for further testing; a successful signed-only run does not establish encrypted
+package behavior.
 
 ## Known limitations
 
