@@ -102,13 +102,16 @@ Tests mirror the browser source paths and module names:
 `web/core/input/intel-hex.js` maps to
 `test/core/input/intel-hex.test.js`, `web/ui/app.js` maps to
 `test/ui/app.test.js`, and `web/index.html` maps to `test/index.test.js`.
+The UI behavior in `app.js`, `firmware-preview.js` and `key-entry.js` is
+exercised together by `test/ui/app.test.js`.
 Shared fixtures stay in `test/fixtures.js` or beside the tests that use them.
 Constants, barrel exports and small internal helpers are exercised through
 their consumers rather than receiving placeholder test files.
 
 Browser sources mirror the Python library layout. `web/index.html` is the
-entry point, and everything UI-related (`app.js`, styles, favicon and the
-public demo keys) lives in `web/ui/`. The UI-free library is under `web/core/`:
+entry point, and UI code (`app.js`, `firmware-preview.js`, `key-entry.js`,
+styles, favicon and public demo keys) lives in `web/ui/`. The UI-free library
+is under `web/core/`:
 
 - `input/`: file input only, one reader per format (`bin.js`, `intel-hex.js`,
   `elf.js`, `uf2.js`), plus `detect.js` (extension to format), `loader.js`,

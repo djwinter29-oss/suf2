@@ -33,6 +33,29 @@ class DashboardStagingTests(unittest.TestCase):
             files = sorted(str(path.relative_to(output)) for path in output.rglob("*") if path.is_file())
             self.assertEqual(files, sorted(site.PUBLIC_FILES + site.GENERATED))
 
+    def test_build_and_verify_reject_symlinked_assets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source"
+            shutil.copytree(site.SOURCE, source)
+            target = root / "unexpected.txt"
+            target.write_text("must not be published")
+            (source / "ui/favicon.svg").unlink()
+            (source / "ui/favicon.svg").symlink_to(target)
+            output = root / "source-link"
+
+            with patch.object(site, "SOURCE", source):
+                with self.assertRaisesRegex(ValueError, "must not be a symlink"):
+                    site.build(output, "1.2.3")
+            self.assertFalse(output.exists())
+
+            output = root / "output-link"
+            site.build(output, "1.2.3")
+            (output / "ui/favicon.svg").unlink()
+            (output / "ui/favicon.svg").symlink_to(target)
+            with self.assertRaisesRegex(SystemExit, "contains symbolic links"):
+                site.verify(output, "1.2.3")
+
     def test_verify_rejects_altered_demo_fixtures_or_extra_code_even_when_matching_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

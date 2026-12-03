@@ -452,6 +452,16 @@ test("dashboard validates, cancels and clears custom signing keys and permits re
   element("key-mode").value = "demo";
   element("key-mode").events.get("change")();
   assert.equal(element("open-signing-key").hidden, true);
+
+  element("key-mode").value = "custom";
+  element("key-mode").events.get("change")();
+  element("signing-key-source-file").checked = false;
+  element("signing-key-source-paste").checked = true;
+  await element("signing-key-source-paste").events.get("change")();
+  await element("clear").events.get("click")();
+  assert.equal(element("signing-key-source-file").checked, true);
+  assert.equal(element("signing-key-file-field").hidden, false);
+  assert.equal(element("signing-key-pem-field").hidden, true);
 });
 
 test("dashboard validates encryption options and reviews encrypted results", async t => {

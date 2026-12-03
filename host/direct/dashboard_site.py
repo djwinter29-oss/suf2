@@ -56,6 +56,8 @@ PUBLIC_FILES = (
     "ui/app.js",
     "ui/demo-key.js",
     "ui/favicon.svg",
+    "ui/firmware-preview.js",
+    "ui/key-entry.js",
     "ui/styles.css",
 )
 GENERATED = ("version.txt",)
@@ -69,6 +71,21 @@ PEM_KEY = re.compile(
     r"-----BEGIN (?:[A-Z ]*PRIVATE KEY|SUF2 AES-256 (?:MASTER )?KEY)-----\s*\n[A-Za-z0-9+/]{40,}"
 )
 REFERENCE = re.compile(r'(?:src|href)="(\.{1,2}/[^"]+)"|from "(\.{1,2}/[^"]+)"')
+
+
+def public_source(name: str) -> Path:
+    source = ROOT / name if name == "LICENSE" else SOURCE / name
+    candidates = [source] if name == "LICENSE" else [SOURCE]
+    if name != "LICENSE":
+        current = SOURCE
+        for part in Path(name).parts:
+            current /= part
+            candidates.append(current)
+    if any(path.is_symlink() for path in candidates):
+        raise ValueError(f"Public site source must not be a symlink: {source}")
+    if not source.is_file():
+        raise ValueError(f"Public site source is missing or not a file: {source}")
+    return source
 
 
 def rendered_index(version: str) -> str:
@@ -133,11 +150,12 @@ def build(output: Path, version: str) -> None:
         raise ValueError(f"Invalid dashboard version: {version}")
     if output.is_symlink() or (output.exists() and (not output.is_dir() or any(output.iterdir()))):
         raise ValueError(f"Output must be a new or empty directory, not a symlink: {output}")
+    sources = {name: public_source(name) for name in PUBLIC_FILES}
     output.mkdir(parents=True, exist_ok=True)
     for name in PUBLIC_FILES:
         destination = output / name
         destination.parent.mkdir(parents=True, exist_ok=True)
-        source = ROOT / name if name == "LICENSE" else SOURCE / name
+        source = sources[name]
         content = (rendered_index(version).encode("utf-8") if name == "index.html"
                    else source.read_bytes())
         with destination.open("xb") as target:
@@ -148,12 +166,19 @@ def build(output: Path, version: str) -> None:
 
 
 def verify(output: Path, version: str) -> None:
-    files = sorted(str(path.relative_to(output)) for path in output.rglob("*") if path.is_file())
+    paths = list(output.rglob("*"))
+    if output.is_symlink() or any(path.is_symlink() for path in paths):
+        raise SystemExit("site contains symbolic links")
+    files = sorted(str(path.relative_to(output)) for path in paths if path.is_file())
     expected = sorted(PUBLIC_FILES + GENERATED)
     if files != expected:
         raise SystemExit(f"unexpected site contents: {files}, expected {expected}")
+    try:
+        sources = {name: public_source(name) for name in PUBLIC_FILES}
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
     for name in PUBLIC_FILES:
-        source = ROOT / name if name == "LICENSE" else SOURCE / name
+        source = sources[name]
         expected_content = (rendered_index(version).encode("utf-8") if name == "index.html"
                             else source.read_bytes())
         if (output / name).read_bytes() != expected_content:
