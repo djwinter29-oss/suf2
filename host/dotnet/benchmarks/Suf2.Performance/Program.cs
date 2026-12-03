@@ -60,6 +60,8 @@ internal static class Program
             () => FirmwareImageReader.Load(hexPath));
         Measure("Signed WriteTo(Stream.Null)", ImageSize, iterations,
             () => Suf2Packer.WriteTo(Stream.Null, signed));
+        Measure("Encrypted WriteTo(Stream.Null)", ImageSize, iterations,
+            () => Suf2Packer.WriteTo(Stream.Null, encrypted));
         Measure("Signed Build (in-memory)", ImageSize, iterations,
             () => Suf2Packer.Build(signed));
         Measure("Encrypted Build (in-memory)", ImageSize, iterations,

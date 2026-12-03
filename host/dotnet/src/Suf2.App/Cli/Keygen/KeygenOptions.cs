@@ -7,8 +7,7 @@ internal sealed record KeygenOptions(string Output, KeyGenerationMode Mode)
     internal static KeygenOptions Parse(string[] args)
     {
         string? output = null;
-        string? selectedMode = null;
-        var mode = KeyGenerationMode.All;
+        KeyGenerationMode? selectedMode = null;
         for (var i = 0; i < args.Length;)
         {
             var option = args[i];
@@ -21,14 +20,14 @@ internal sealed record KeygenOptions(string Output, KeyGenerationMode Mode)
             }
             else if (option is "--signing-only" or "--master-only")
             {
-                if (selectedMode is not null)
-                    throw new ArgumentException(selectedMode == option
-                        ? "Unknown, duplicate or incomplete option; use --help."
-                        : "Use only one of --signing-only and --master-only.");
-                selectedMode = option;
-                mode = option == "--signing-only"
+                var requestedMode = option == "--signing-only"
                     ? KeyGenerationMode.SigningOnly
                     : KeyGenerationMode.MasterOnly;
+                if (selectedMode is { } existingMode)
+                    throw new ArgumentException(existingMode == requestedMode
+                        ? "Unknown, duplicate or incomplete option; use --help."
+                        : "Use only one of --signing-only and --master-only.");
+                selectedMode = requestedMode;
                 i++;
             }
             else
@@ -36,6 +35,6 @@ internal sealed record KeygenOptions(string Output, KeyGenerationMode Mode)
         }
         if (string.IsNullOrWhiteSpace(output))
             throw new ArgumentException("Missing --output.");
-        return new KeygenOptions(output, mode);
+        return new KeygenOptions(output, selectedMode ?? KeyGenerationMode.All);
     }
 }

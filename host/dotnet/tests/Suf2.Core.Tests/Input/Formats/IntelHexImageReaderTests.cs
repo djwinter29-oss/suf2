@@ -144,6 +144,24 @@ public sealed class IntelHexImageReaderTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Rejects_non_hex_characters_in_record_data()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var record = HexRecord(0, 0x1000, 7, 8)
+                .Replace("0708", "G708", StringComparison.Ordinal);
+            File.WriteAllText(path, record + HexRecord(1, 0));
+
+            Assert.Throws<ArgumentException>(() => IntelHexImageReader.Read(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public void Handles_CRLF_split_across_the_line_reader_buffer()
     {
         var path = Path.GetTempFileName();

@@ -36,8 +36,7 @@ internal static class IntelHexImageReader
                 continue;
             if (eof)
                 throw new ArgumentException("Intel HEX contains records after EOF.");
-            if (line[0] != ':' || line.Length < 11 || line.Length % 2 != 1 ||
-                !IsHex(line[1..]))
+            if (line[0] != ':' || line.Length < 11 || line.Length % 2 != 1)
                 throw new ArgumentException("Invalid Intel HEX record.");
             if ((line.Length - 1) / 2 > recordBuffer.Length)
                 throw new ArgumentException("Intel HEX length or checksum is invalid.");
@@ -201,13 +200,5 @@ internal static class IntelHexImageReader
                 }
             }
         }
-    }
-
-    private static bool IsHex(ReadOnlySpan<char> value)
-    {
-        foreach (var character in value)
-            if (character is not (>= '0' and <= '9' or >= 'A' and <= 'F' or >= 'a' and <= 'f'))
-                return false;
-        return true;
     }
 }

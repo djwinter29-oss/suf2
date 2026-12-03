@@ -11,13 +11,18 @@ internal static class KeyGenerator
 {
     internal static void Run(string output, KeyGenerationMode mode)
     {
-        if (!Enum.IsDefined(mode))
-            throw new ArgumentOutOfRangeException(nameof(mode));
+        var plan = mode switch
+        {
+            KeyGenerationMode.All => (Signing: true, Master: true),
+            KeyGenerationMode.SigningOnly => (Signing: true, Master: false),
+            KeyGenerationMode.MasterOnly => (Signing: false, Master: true),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode))
+        };
 
         var names = new List<string>();
-        if (mode is KeyGenerationMode.All or KeyGenerationMode.SigningOnly)
+        if (plan.Signing)
             names.AddRange(["signing-private.pem", "signing-public.pem"]);
-        if (mode is KeyGenerationMode.All or KeyGenerationMode.MasterOnly)
+        if (plan.Master)
             names.Add("master-key.pem");
         if (names.Any(name => Path.Exists(Path.Combine(output, name))))
             throw new ArgumentException("Output files already exist; refusing to overwrite keys.");
@@ -27,9 +32,9 @@ internal static class KeyGenerator
         var created = new List<string>();
         try
         {
-            if (mode is KeyGenerationMode.All or KeyGenerationMode.SigningOnly)
+            if (plan.Signing)
                 AddSigningKeys(material);
-            if (mode is KeyGenerationMode.All or KeyGenerationMode.MasterOnly)
+            if (plan.Master)
                 AddMasterKey(material);
             WriteExclusive(output, names, material, created);
         }

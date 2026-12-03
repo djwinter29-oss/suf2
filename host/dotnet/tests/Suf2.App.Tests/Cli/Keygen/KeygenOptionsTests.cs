@@ -18,6 +18,8 @@ public sealed class KeygenOptionsTests
         Assert.Throws<ArgumentException>(() => KeygenOptions.Parse(["--output", "a", "--output", "b"]));
         Assert.Throws<ArgumentException>(() => KeygenOptions.Parse(["--output", "--master-only"]));
         Assert.Throws<ArgumentException>(() =>
+            KeygenOptions.Parse(["--output", "a", "--signing-only", "--signing-only"]));
+        Assert.Throws<ArgumentException>(() =>
             KeygenOptions.Parse(["--output", "a", "--signing-only", "--master-only"]));
     }
 
