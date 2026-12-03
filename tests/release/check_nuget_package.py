@@ -54,7 +54,10 @@ def validate_package(path: Path, version: str, commit: str | None = None) -> Non
             raise ValueError("NuGet package does not identify the expected source commit")
         if metadata.findall(".//{*}dependency"):
             raise ValueError("Core must not acquire NuGet runtime dependencies")
-        for name, source in (("LICENSE", ROOT / "LICENSE"), ("README.md", ROOT / "host/dotnet/README.md")):
+        for name, source in (
+            ("LICENSE", ROOT / "LICENSE"),
+            ("README.md", ROOT / "host/dotnet/src/Suf2.Core/README.md"),
+        ):
             if archive.read(name) != source.read_bytes():
                 raise ValueError(f"Packaged {name} differs from its owning source")
 

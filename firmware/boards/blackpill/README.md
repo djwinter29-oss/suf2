@@ -40,7 +40,7 @@ signed, unencrypted blink application.
 | Signal | Pin | Behavior |
 | --- | --- | --- |
 | KEY user button | PA0 | Active-low; held for 30 ms at reset enters SUF2 update mode |
-| User LED | PC13 | Active-low; indicates loader state and blinks in the example app |
+| User LED | PC13 | Active-low; off in loader update mode, blinks in the example app, and lights solid on fatal startup errors |
 | USART2 console TX/RX | PA2 / PA3 | 115200 baud; type `u` in blink to request update mode |
 | USB OTG FS D− / D+ | PA11 / PA12 | USB mass-storage update drive |
 | USB VBUS sense | Not routed to PA9 | The controller uses no-sense mode; connector VBUS supplies board power |

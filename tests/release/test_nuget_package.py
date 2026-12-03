@@ -40,7 +40,8 @@ class NuGetPackageTests(unittest.TestCase):
             "lib/net10.0/Suf2.Core.dll": b"assembly fixture",
             "lib/net10.0/Suf2.Core.xml": b"documentation fixture",
             "LICENSE": (ROOT / "LICENSE").read_bytes(),
-            "README.md": (ROOT / "host/dotnet/README.md").read_bytes() if readme is None else readme,
+            "README.md": (ROOT / "host/dotnet/src/Suf2.Core/README.md").read_bytes()
+            if readme is None else readme,
         }
         files.update(extra or {})
         with ZipFile(path, "w") as archive:

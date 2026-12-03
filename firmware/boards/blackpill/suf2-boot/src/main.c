@@ -228,15 +228,6 @@ size_t loader_status_text(char *buf, size_t size)
     return capacity - 1;
 }
 
-/* Green: slow blink waiting, fast blink receiving. Red: one short flash per second after a failure. */
-static void led_update(uint32_t t)
-{
-    bool failed = phase == PHASE_FAILED;
-    bool green = phase == PHASE_RECEIVING ? (t / 64u) & 1u : (t / 512u) & 1u;
-    board_led(BOARD_LED_GREEN, !failed && green);
-    board_led(BOARD_LED_RED, failed && (t / 128u) % 8u < 2u);
-}
-
 /* After a failure, wait for the host to go quiet, then present a fresh drive. */
 static void reenumerate(void)
 {
@@ -270,7 +261,6 @@ static void update_mode(void)
     for (;;) {
         tud_task();
         uint32_t t = now_ms();
-        led_update(t);
 
         if (session.state == BOOT_STATE_COMPLETE && phase != PHASE_FAILED) {
             tud_task(); /* let the host see the last write complete */
