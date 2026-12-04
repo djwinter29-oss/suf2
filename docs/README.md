@@ -26,7 +26,9 @@ release details.
 | Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [support and validation](project/support-and-validation.md) |
 | Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
 | Understand current support and evidence | [Support and validation](project/support-and-validation.md) |
-| Prepare or publish a release | [Release guide](deployment/releasing.md) |
+| Prepare a tagged release | [Release guide](deployment/releasing.md) |
+| Publish the Core library to NuGet | [Core NuGet publishing](deployment/publishing-core-nuget.md) |
+| Review signed demo firmware releases | [Signed demo firmware](deployment/signed-demo-firmware.md) |
 
 ## Document ownership
 
@@ -51,7 +53,9 @@ guides should link to it rather than copy detailed requirements.
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |
 | Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](../host/command-line-guide.md) |
 | Implementation support, validation evidence and known limits | [Support and validation](project/support-and-validation.md) |
-| Release gates, packaging and publishing setup | [Release guide](deployment/releasing.md) |
+| Tagged release gates, host packages and repository publishing setup | [Release guide](deployment/releasing.md) |
+| Core NuGet publishing | [Core NuGet publishing guide](deployment/publishing-core-nuget.md) |
+| Signed demo firmware packaging and limitations | [Signed demo firmware guide](deployment/signed-demo-firmware.md) |
 
 The threat model, trust chain and lifecycle are reusable, platform-independent
 references. The specification defines SUF2 requirements; the security design

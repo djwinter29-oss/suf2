@@ -108,12 +108,14 @@ and linked board plans for further execution.
 - **Hardware behavior:** exercise invalid-input rejection, excluded-byte and
   short-region preservation, interrupted programming, journal/commit writes,
   recovery and boot enforcement on real boards.
-- **Integration and resources:** qualify the ESP32-S3 ROM cryptographic
-  integration and measure target stack high-water marks, provider allocation
-  peaks and reception limits.
-- **Independent review and releases:** obtain independent review of the format
-  and implementation, and record revision-specific qualification under the
-  [release gates](../deployment/releasing.md#cutting-a-release).
+- **Platform integration and resources:** the ESP32-S3 ROM cryptographic path
+  belongs to that demo's platform integration; the project has no separate
+  crypto-qualification claim. Target stack high-water marks, provider
+  allocation peaks and reception limits remain unmeasured.
+- **Independent review and release records:** no independent review of the
+  format or implementation has been performed. Any future assessment should
+  record its scope and findings; keep release claims tied to revision-specific
+  evidence under the [release guide](../deployment/releasing.md#cutting-a-release).
 
 Future execution records should identify the tested commit, working-tree
 state, commands and relevant tool versions. Keep detailed results in
@@ -154,4 +156,7 @@ provisioning and signed blink images, a public verification key, licenses and
 instructions. It uses the protected release signing key and excludes AES
 master keys; PR builds use public development fixtures. These are not generic
 product bootloaders. See the [release guide](../deployment/releasing.md) for
-packaging, publication and qualification requirements.
+tagged release steps and the
+[signed demo firmware guide](../deployment/signed-demo-firmware.md) for archive
+contents and limitations. Product-specific security evidence belongs in the
+[platform security considerations](../security/platform-security-considerations.md).
