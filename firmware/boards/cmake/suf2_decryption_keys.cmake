@@ -13,14 +13,14 @@ if (SUF2_PRODUCTION)
         --forbid-dir "${SUF2_REPO_DIR}/host/shared")
 endif()
 execute_process(
-    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_LIST_DIR}/suf2_master_keys_header.py"
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_LIST_DIR}/suf2_keys_header.py"
+        --key-type master
         --output "${SUF2_GENERATED_DIR}/suf2_master_keys.h" ${_aes_args} ${SUF2_DECRYPTION_KEYS}
     RESULT_VARIABLE _aes_result ERROR_VARIABLE _aes_error)
 if (NOT _aes_result EQUAL 0)
     message(FATAL_ERROR "Could not generate master keys:\n${_aes_error}")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    "${CMAKE_CURRENT_LIST_DIR}/suf2_master_keys_header.py"
     "${CMAKE_CURRENT_LIST_DIR}/suf2_keys_header.py")
 foreach (_key ${SUF2_DECRYPTION_KEYS})
     string(REGEX REPLACE "^[0-9]+:" "" _key_path "${_key}")

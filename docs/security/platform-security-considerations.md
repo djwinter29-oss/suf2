@@ -303,10 +303,10 @@ behavior alone does not establish how a production configuration behaves.
 A secure element is useful when it performs a defined secret-key operation.
 Non-exportability does not prevent the MCU from misusing a permitted operation.
 
-The SUF2 v0.1.0 crypto-port interfaces constrain hardware choices. The
-[suf2_get_encryption_key API (v0.1.0)](https://github.com/djwinter29-oss/suf2/blob/v0.1.0/firmware/suf2/include/port/suf2_key_port.h#L70)
+The SUF2 crypto-port interfaces constrain hardware choices. The
+[suf2_get_encryption_key API](../../firmware/suf2/include/port/suf2_key_port.h#L70)
 writes the derived package key to a byte buffer, and
-[suf2_gcm_start (v0.1.0)](https://github.com/djwinter29-oss/suf2/blob/v0.1.0/firmware/suf2/include/port/suf2_crypto_port.h#L125)
+[suf2_gcm_start](../../firmware/suf2/include/port/suf2_crypto_port.h#L125)
 accepts key bytes; neither API provides an opaque hardware-key handle.
 Verification and derivation follow the
 [specified cryptographic construction](../spec/suf2-specification.md#7-cryptographic-construction).
@@ -336,7 +336,7 @@ Throughput is another security design factor. Deriving once per encrypted
 package may be inexpensive, while sending every encrypted block across a slow
 bus for GCM can bottleneck updates. Keeping the derived key out of MCU RAM
 requires a compatible hardware key-handle and data path for both derivation
-and GCM. The v0.1.0 port interfaces do not provide that path, so it would
+and GCM. The port interfaces do not provide that path, so it would
 require an API change. End-to-end update time, bus contention, reset and timeout
 behavior depend on the production parts.
 

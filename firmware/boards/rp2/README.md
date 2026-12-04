@@ -156,9 +156,9 @@ if a certificate says "TEST ONLY", if the product name is the default, or if
 `SUF2_SIGNING_KEY` is set. Sign releases offline with the host tools.
 
 CMake invokes the internal helpers in [boards/cmake/](../cmake/):
-`suf2_keys_header.py` turns public keys into the loader's C table, and
-`suf2_master_keys_header.py` builds a separate owner-only master-key header.
-Signing private keys are never compiled into the loader. The RP2 loader reserves
+`suf2_keys_header.py` generates the signing-key table or a separate owner-only
+master-key header according to the requested key type. Signing private keys are
+never compiled into the loader. The RP2 loader reserves
 4 KiB of stack for the verification/decryption paths and retains its 64 KiB flash region.
 RP2 rejects multi-key configurations during configure. Example app packaging
 uses the configured signing-key ID, not a separate hardcoded selection.
