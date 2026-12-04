@@ -37,9 +37,9 @@ alternate boot paths and irreversible provisioning belong in the
 
 ### STM32H753 and Black Pill
 
-Both demos reuse the RP2 receiver and boot flow, verify candidates before
-commit and reverify installed images during boot. Their platform protections
-differ:
+Both demos reuse the RP2 receiver but have board-specific boot flows. They
+verify candidates before commit and reverify installed images during boot.
+Their platform protections differ:
 
 - **STM32H753:** The demo does not configure readout protection (RDP), write
   protection, secure access mode or other option bytes; the ST-LINK debug port
