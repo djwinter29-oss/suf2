@@ -14,29 +14,33 @@ firmware validation. Its jobs use the `firmware-release` environment.
 
 PR validation builds with public development fixtures and retains its
 `suf2-dev-*` artifacts for 14 days. It does not access the release environment
-or signing secret. Release rehearsals build protected-key archives as workflow
-artifacts without publishing; pushed release tags attach them to the GitHub
-Release permanently.
+or signing secret. Release rehearsals create archives signed with the
+protected release key and keep them as workflow artifacts without publishing.
+Pushed release tags attach those archives to the GitHub Release permanently.
 
 ## Signing key handling
 
-The `SUF2_RELEASE_SIGNING_KEY_PEM` environment secret must contain an
-unencrypted P-256 private PEM key distinct from the published development key.
-A missing, invalid or published development key fails packaging; there is no
-fallback. Because the workflow is reusable, the
-[release workflow](../../.github/workflows/release.yml) must pass this secret
-by name even though it exists only in the environment. An unpassed environment
-secret resolves to an empty string.
+The release key signs the demo artifacts. Compilation receives only the
+public key and demo build settings.
 
-Only public-key derivation and the separate blink signing step receive the
-secret. OpenSSL derives the public key without writing the private key to disk.
-The host CLI reads the private key from an owner-only temporary file created
-for the signing step; temporary-directory cleanup removes it on success or
-failure. The secret is removed from the environment before launching the CLI.
-Compilation receives only its public key, signing-key ID `1` and product name
-`SUF2RELDEMO`, with `SUF2_PRODUCTION=ON` and empty `SUF2_DECRYPTION_KEYS`.
-The production option enforces build-time key/product guards; it does not
-establish product readiness or provision hardware security.
+- **Required secret:** `SUF2_RELEASE_SIGNING_KEY_PEM` must contain an
+  unencrypted P-256 private PEM key distinct from the published development
+  key. A missing, invalid or published development key fails packaging; there
+  is no fallback.
+- **Workflow handoff:** Because the workflow is reusable, the
+  [release workflow](../../.github/workflows/release.yml) must pass this secret
+  by name even though it exists only in the environment. An unpassed
+  environment secret resolves to an empty string.
+- **Signing steps:** OpenSSL derives the public key without writing the private
+  key to disk. The host CLI reads the private key from an owner-only temporary
+  file created for signing; temporary-directory cleanup removes it on success
+  or failure. The secret is removed from the environment before launching the
+  CLI.
+- **Compilation:** The build receives the public key, signing-key ID `1` and
+  product name `SUF2RELDEMO`, with `SUF2_PRODUCTION=ON` and empty
+  `SUF2_DECRYPTION_KEYS`. The production option enforces build-time key/product
+  guards; it does not establish product readiness or provision hardware
+  security.
 
 ## Package process
 
@@ -78,7 +82,8 @@ accept that key.
 
 ## Build a product loader
 
-Each product must still build its own loader from the release tag:
+Each product must still build its own loader from the release tag. For example,
+an RP2350 product can use:
 
 ```sh
 tools/firmware/build.sh --no-sign rp2350 -- \
