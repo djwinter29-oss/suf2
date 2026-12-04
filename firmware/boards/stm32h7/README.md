@@ -125,7 +125,7 @@ cache. There is no A/B slot or rollback to the previous image.
 ## Hardware status
 
 Test evidence and its limits are in
-[implementation status](../../../docs/project/implementation-status.md#hardware-evidence).
+[support and validation](../../../docs/project/support-and-validation.md#hardware-evidence).
 Repeat or extend it with the
 [STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md) and
 the [manual checklist](../../README.md#manual-bootloader-validation) before

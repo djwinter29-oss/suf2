@@ -102,7 +102,7 @@ outputs belong in ignored `build/`.
 - Authentication is mandatory: do not introduce unsigned packaging, install,
   or boot bypasses. Use established cryptographic libraries, not custom crypto.
 - Use the [specification's cryptographic construction](../docs/spec/suf2-specification.md#7-cryptographic-construction)
-  and [implementation status](../docs/project/implementation-status.md)
+  and [support and validation](../docs/project/support-and-validation.md)
   rather than copying an algorithm or capability summary here.
   Do not claim encrypted conformance without evidence. For the older direct-key,
   random-nonce prototype, a per-process/local counter does not replace its

@@ -3,7 +3,7 @@
 This experimental port targets the WeAct STM32F411CEU6 Black Pill V2. It
 builds an authenticated-update loader and a blink application; the KEY button
 can request SUF2 update mode. For test evidence and its limits, see
-[Hardware evidence](../../../docs/project/implementation-status.md#hardware-evidence).
+[Hardware evidence](../../../docs/project/support-and-validation.md#hardware-evidence).
 
 The loader uses the chip's 25 MHz HSE for an 84 MHz system clock and the
 48 MHz USB clock. It uses CMSIS register definitions, not STM32Cube HAL, and
@@ -108,4 +108,4 @@ builds, package checks and dry runs are not hardware validation.
 - Flash operations, USB retries, timing and reset behavior require validation
   on the exact board revision before product use.
 - The SUF2 format is stable, but this demo is not product-qualified. See the [security design](../../../docs/security/security-design.md)
-  and [implementation status](../../../docs/project/implementation-status.md) for broader assurance limits.
+  and [support and validation](../../../docs/project/support-and-validation.md) for broader assurance limits.

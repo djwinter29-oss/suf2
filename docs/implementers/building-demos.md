@@ -68,7 +68,7 @@ The build downloads TinyUSB and the CMSIS sources on first use.
 
 The [Black Pill guide](../../firmware/boards/blackpill/README.md) documents
 the V2 pin mapping, flash layout and ST-LINK programming. See
-[hardware evidence](../project/implementation-status.md#hardware-evidence).
+[hardware evidence](../project/support-and-validation.md#hardware-evidence).
 
 ### ESP32-S3
 

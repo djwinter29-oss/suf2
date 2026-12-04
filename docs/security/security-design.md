@@ -25,7 +25,7 @@ The tables below map the [threat model](../reference/threat-model.md) to the [sp
   these tables are references, not a checklist to read top-to-bottom.
 - **Compare assurance claims:** See [Outcomes by platform class](#outcomes-by-platform-class).
 - **Check actual evidence:** The listed cases are intended checks, not results.
-  [Implementation status](../project/implementation-status.md) records what
+  [Support and validation](../project/support-and-validation.md) records what
   has been exercised; full conformance is not established.
 
 ## What SUF2 covers
@@ -101,7 +101,7 @@ public test fixtures, not product credentials. Anyone can use them to sign or
 decrypt matching development packages. Key identifiers select trust provisioned
 locally; package metadata cannot establish that trust. A certificate container
 does not, by itself, provide a certificate-authority trust model. See the
-[host tools](../../host/README.md) and [implementation status](../project/implementation-status.md)
+[host tools](../../host/README.md) and [support and validation](../project/support-and-validation.md)
 for current tool behavior and qualification evidence.
 
 ## Update lifecycle for SUF2
@@ -122,7 +122,7 @@ the [trust-chain requirements](../reference/trust-chain.md#2-requirements-for-a-
 define what a verified-boot claim must establish. The table assigns the work
 needed for those claims. "Required" is relative to the attacker's stated
 capabilities, not a promise that the SUF2 library or current implementations already
-provide the control. See [implementation status](../project/implementation-status.md) for what has
+provide the control. See [support and validation](../project/support-and-validation.md) for what has
 actually been built and tested.
 
 | Claim | Responsibility | Accountable owner | Boundary |
@@ -163,7 +163,7 @@ How SUF2 addresses the [security objectives](../reference/threat-model.md#securi
 | O6 Confidentiality in transit | **Optional:** selected image content and manifest bytes; UF2 and transport metadata stays visible |
 | O7 Confidentiality at rest | **Not provided by SUF2:** a platform may supply encrypted storage independently |
 | O8 Safe installation | **Designed:** no incomplete/unverified candidate boots; old-image preservation depends on storage policy, with independent recovery when it can be lost |
-| O9 Robustness | **Designed:** fixed layout and bounded state; bounded crypto and structural fuzz campaigns run in CI, but do not establish exhaustive or board-level robustness (see [implementation status](../project/implementation-status.md)) |
+| O9 Robustness | **Designed:** fixed layout and bounded state; bounded crypto and structural fuzz campaigns run in CI, but do not establish exhaustive or board-level robustness (see [support and validation](../project/support-and-validation.md)) |
 | O10 Root-of-trust protection | **Platform** responsibility |
 | O11 Runtime containment | **Not provided** |
 | O12 Availability | **Partial:** independent trusted recovery permits replacement without relying on the application. Availability still depends on power, functioning hardware and access to recovery; update-interface access can be used to deny service |
@@ -180,7 +180,7 @@ Treatment values:
 - **Accepted:** known and not addressed by SUF2.
 - **External:** belongs to systems outside the bootloader, such as the signing pipeline or delivery service.
 
-References are sections of [suf2-specification.md](../spec/suf2-specification.md), [design-guidelines.md](../implementers/design-guidelines.md) (DG) or the generic [trust-chain requirements](../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim) (TC), and cases in [conformance.md](../spec/conformance.md). Use these tables as a lookup, not as prose to read straight through. Threat IDs are grouped by the headings below: U for update input, H for distribution and host, K for signing and keys, X for application and bootloader, and P for storage and physical access. The final column names intended cases, not test results; see [implementation status](../project/implementation-status.md) for executed evidence.
+References are sections of [suf2-specification.md](../spec/suf2-specification.md), [design-guidelines.md](../implementers/design-guidelines.md) (DG) or the generic [trust-chain requirements](../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim) (TC), and cases in [conformance.md](../spec/conformance.md). Use these tables as a lookup, not as prose to read straight through. Threat IDs are grouped by the headings below: U for update input, H for distribution and host, K for signing and keys, X for application and bootloader, and P for storage and physical access. The final column names intended cases, not test results; see [support and validation](../project/support-and-validation.md) for executed evidence.
 
 ### Update input
 
@@ -298,7 +298,7 @@ requirements.
 | Device security policy cannot be changed through package or recovery input | Test B12 and platform review |
 | Recovery paths do not bypass authorization or protected-state checks | Test B13 and platform walkthrough |
 | Normal update-mode requests do not grant privileges beyond selecting the update path | Test B14 |
-| The portable parser and block-processing code handle hostile input safely | Bounded seeded crypto and structural fuzz campaigns run in CI; they are not exhaustive and do not test board storage or boot flows. Relevant cases among T1–T35 are intended catalogue checks, not pass results; see [implementation status](../project/implementation-status.md) for executed evidence |
+| The portable parser and block-processing code handle hostile input safely | Bounded seeded crypto and structural fuzz campaigns run in CI; they are not exhaustive and do not test board storage or boot flows. Relevant cases among T1–T35 are intended catalogue checks, not pass results; see [support and validation](../project/support-and-validation.md) for executed evidence |
 | Hardware boot protection gives the integrity described above | Each platform's documentation and a hardware walkthrough |
 | Per-boot verification of large images is fast enough | Measurement on each target |
 | Device secrets resist physical extraction and secret-dependent timing | Platform and cryptographic-library review |

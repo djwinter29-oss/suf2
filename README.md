@@ -54,10 +54,12 @@ cannot install it. Provision a SUF2-aware loader first, then copy updates to its
 | If you want to… | Start here |
 | --- | --- |
 | Package firmware in a browser | [Browser dashboard](#browser-dashboard) |
-| Use the desktop app or command line | [Desktop app](#desktop-app) · [Command line](#command-line) |
+| Use the desktop app or command line | [Desktop app](#desktop-app) · [Pack your first image](host/command-line-guide.md#pack-your-first-image) |
 | Install Python tools | [Python setup guide](host/python/README.md) |
-| Try a board demo | [Download and build demos](#try-the-bootloader-demos) |
-| Integrate SUF2 into a receiver | [Portable library and design guidance](#what-you-can-reuse) |
+| Try a board demo | [Downloads and board guides](#try-the-bootloader-demos) · [Build with your own keys](docs/implementers/building-demos.md) |
+| Use the portable C library | [APIs and integration](firmware/suf2/README.md#apis-and-integration) |
+| Run library tests | [Test commands and scope](firmware/suf2/README.md#testing) |
+| Design a receiver | [Design guidelines](docs/implementers/design-guidelines.md) · [Platform integration](docs/implementers/platform-integration.md) |
 | Contribute from a checkout | [Source-tree instructions](host/README.md#running-from-the-source-tree) |
 
 ### Why build around USB file copying?
@@ -80,7 +82,7 @@ For your first package, follow the
 For custom layouts, all three tools support separate address regions and
 optional transit encryption. Match the product, key, family, and address
 settings to your receiver; defaults differ across boards. See
-[implementation status](docs/project/implementation-status.md) for compatibility details.
+[support and validation](docs/project/support-and-validation.md) for compatibility details.
 
 All three options process firmware and keys locally without uploading them.
 The browser and desktop dashboards do not persist selected keys, but their
@@ -124,7 +126,7 @@ options.
 Contributors can use the
 [source-tree instructions](host/README.md#running-from-the-source-tree).
 Publication status is tracked in
-[implementation status](docs/project/implementation-status.md#distribution-and-automation).
+[support and validation](docs/project/support-and-validation.md#distribution-and-automation).
 
 ## Try the bootloader demos
 
@@ -181,7 +183,7 @@ The project has three parts:
 3. **Board demos:** small starting points for quickly porting and testing a
    SUF2-aware bootloader as part of your own secure-boot integration.
 
-The [portable C library](firmware/README.md#the-library) provides block
+The [portable C library](firmware/suf2/README.md#apis-and-integration) provides block
 processing, manifest authentication, image hashing in chunks and optional
 virtual FAT16 drive reads. It stays independent of board code and cryptographic
 libraries; integrations supply the crypto, key and disk-write ports.

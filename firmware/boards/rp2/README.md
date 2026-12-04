@@ -9,7 +9,7 @@ does not enable hardware secure boot or provision OTP. Protecting the loader
 and its trusted keys is a separate platform responsibility. See the
 [security limits](../../../README.md#building-on-this-for-a-product).
 
-Test evidence and its limits: [implementation status](../../../docs/project/implementation-status.md#hardware-evidence).
+Test evidence and its limits: [support and validation](../../../docs/project/support-and-validation.md#hardware-evidence).
 
 ## 1. Build the two images
 

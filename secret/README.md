@@ -17,7 +17,7 @@ The [specification](../docs/spec/suf2-specification.md#61-identifiers) owns the
 draft's key-selection and provisioning requirements. All three packers and
 the development firmware use numeric signing and master-key IDs (the
 development ID is 1) with the same master-key bundle. Follow
-[prototype support](../docs/project/implementation-status.md) when
+[prototype support](../docs/project/support-and-validation.md) when
 planning matching producer and device provisioning changes.
 
 These values are public because they are committed here. Anyone can inspect the

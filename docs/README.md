@@ -11,15 +11,19 @@ release details.
 | --- | --- |
 | Understand the purpose and trade-offs | [Why SUF2?](project/rationale.md) |
 | Walk through a physical board test with Copilot | [Manual hardware test skill](../.github/skills/manual-hardware-test/SKILL.md) and the matching board test plan below |
-| Package firmware from the command line | [CLI user guide](../host/command-line-guide.md), then the [Python](../host/python/README.md) or [.NET](../host/dotnet/README.md) setup guide |
-| Build and try a firmware demo | [Developer build guide](implementers/building-demos.md), then the matching board guide in [firmware/boards](../firmware/boards/) |
+| Package firmware from the command line | [Pack your first image](../host/command-line-guide.md#pack-your-first-image); installation: [Python](../host/python/README.md) or [.NET](../host/dotnet/README.md#use-the-standalone-application) |
+| Build a firmware demo with your own keys | [Developer build walkthrough](implementers/building-demos.md) |
+| Install or adapt a board demo | [RP2](../firmware/boards/rp2/README.md), [STM32H7](../firmware/boards/stm32h7/README.md), [Black Pill](../firmware/boards/blackpill/README.md) or [ESP32-S3](../firmware/boards/esp32s3/README.md) |
+| Use the portable C library | [APIs and integration](../firmware/suf2/README.md#apis-and-integration) and [build configuration](../firmware/suf2/README.md#build-configuration-and-compatibility) |
+| Run library tests | [Test commands and scope](../firmware/suf2/README.md#testing): mocked unit tests, real-crypto native checks and independent consumers |
+| Qualify a crypto backend or measure resources | [Provider checks](../firmware/suf2/README.md#qualifying-a-crypto-provider) and [resource guidance](../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates) |
 | Validate ESP32-S3 USB update and recovery on hardware | [ESP32-S3 hardware test plan](tests/esp32s3-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Test Pico/Pico 2 update and recovery on hardware | [RP2 hardware test plan](tests/rp2-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Test Black Pill/NUCLEO update and recovery on hardware | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Design or integrate a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [design guidelines](implementers/design-guidelines.md) and [platform integration notes](implementers/platform-integration.md) |
-| Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [implementation status](project/implementation-status.md) |
+| Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [support and validation](project/support-and-validation.md) |
 | Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
-| Understand current support and evidence | [Implementation status](project/implementation-status.md) |
+| Understand current support and evidence | [Support and validation](project/support-and-validation.md) |
 | Prepare or publish a release | [Release guide](deployment/releasing.md) |
 
 ## Document ownership
@@ -39,9 +43,10 @@ guides should link to it rather than copy detailed requirements.
 | STM32 button-update hardware procedure and dated results | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [test records](tests/records/) |
 | SUF2-specific security rationale and limits | [Security design](security/security-design.md) |
 | Receiver design and board integration | [Design guidelines](implementers/design-guidelines.md) and [platform integration](implementers/platform-integration.md) |
+| Portable C library integration, build configuration and automated checks | [Library guide](../firmware/suf2/README.md); individual API contracts remain in the [headers](../firmware/suf2/include/) |
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |
 | Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](../host/command-line-guide.md) |
-| Implementation compatibility, evidence and release availability | [Implementation status](project/implementation-status.md) |
+| Implementation support, validation evidence and known limits | [Support and validation](project/support-and-validation.md) |
 | Release gates, packaging and publishing setup | [Release guide](deployment/releasing.md) |
 
 The threat model, trust chain and lifecycle are reusable, platform-independent

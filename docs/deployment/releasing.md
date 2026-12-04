@@ -23,7 +23,7 @@ reusable workflows.
   native requested-allocation samples. These do not replace target stack/heap
   measurements or establish a whole-system RAM bound. The native default
   profile enforces per-core-frame and disk-layout regression ceilings; see
-  [resource evidence](../../firmware/README.md#resource-evidence-and-remaining-platform-gates).
+  [resource evidence](../../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates).
 - Builds the RP2040 and RP2350 loaders with the published development test keys.
 - Cross-builds the ESP32-S3 custom bootloader, USB recovery app and signed native
   blink example with the pinned ESP-IDF/TinyUSB libraries. Checks flash arguments,
@@ -93,7 +93,7 @@ complete this checklist.
 For the first publication of a format, record its frozen contract, including
 the per-block discriminator, and identify the matching producer and receiver
 implementations. Keep the implementation inventory in
-[implementation status](../project/implementation-status.md); release notes must distinguish format
+[support and validation](../project/support-and-validation.md); release notes must distinguish format
 compatibility from implementation support.
 
 1. Merge everything into `main` and wait for PR Check to pass on that commit.
@@ -379,7 +379,7 @@ BIN is separate from the signed application package.
 
 Release demos are signing-only, not production-ready or independently
 security-reviewed, and are not fully hardware-validated; see
-[Hardware evidence](../project/implementation-status.md#hardware-evidence). The
+[Hardware evidence](../project/support-and-validation.md#hardware-evidence). The
 STM32H753 archive provides `stm32h753.bin` for manual ST-LINK/SWD
 provisioning at `0x08000000`; the debug port remains open and option-byte
 protections are not configured. The Black Pill archive provides `blackpill.bin` for manual ST-LINK/SWD
@@ -406,7 +406,8 @@ tools/firmware/build.sh --no-sign rp2350 -- \
   -DSUF2_PRODUCT_NAME=<up to 12 characters>
 ```
 
-See [firmware/README.md](../../firmware/README.md) for all the build options.
+See the [library build configuration](../../firmware/suf2/README.md#build-configuration-and-compatibility)
+and [board guides](../../firmware/README.md#board-demos) for build options.
 
 ## One-time repository setup
 

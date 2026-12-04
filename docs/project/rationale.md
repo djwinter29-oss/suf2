@@ -12,7 +12,7 @@ If a project already uses a secure-update system that meets its needs, changing 
 
 At a high level, a signed manifest describes the firmware, its target and the image regions. The receiver checks the package against local policy and verifies the image before making the update eligible. The bootloader checks the installed image and saved manifest before each boot. Signing is mandatory; optional encryption protects selected package content in transit.
 
-See the [specification](../spec/suf2-specification.md) for exact format and receiver requirements, and [implementation status](../project/implementation-status.md) for current prototype support.
+See the [specification](../spec/suf2-specification.md) for exact format and receiver requirements, and [support and validation](../project/support-and-validation.md) for current prototype support.
 
 ## What your bootloader chooses
 
@@ -54,4 +54,4 @@ SUF2 uses its own signed manifest instead of wrapping a bootloader-specific imag
 - Encryption, storage confidentiality and platform responsibilities have further limits described in the [security design](../security/security-design.md).
 
 For current implementation compatibility, evidence and release availability,
-see [implementation status](./implementation-status.md).
+see [support and validation](./support-and-validation.md).

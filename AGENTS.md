@@ -13,7 +13,7 @@ Before making a change:
   design or implementation guide for the area you are changing.
 - For format or receiver work, consult the
   [specification](docs/spec/suf2-specification.md) and
-  [implementation status](docs/project/implementation-status.md).
+  [support and validation](docs/project/support-and-validation.md).
 
 Preserve mandatory authentication and established cryptographic libraries.
 Never commit private or production keys, use the public test keys in `secret/`

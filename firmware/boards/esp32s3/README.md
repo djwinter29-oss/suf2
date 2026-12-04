@@ -8,7 +8,7 @@ solution. It does not enable hardware secure boot or flash encryption, disable
 ROM download/debug access, or burn eFuses. Package authentication does not
 protect a replaceable loader or its trusted keys. See the
 [security limits](../../../README.md#building-on-this-for-a-product) and
-[hardware evidence](../../../docs/project/implementation-status.md#hardware-evidence).
+[hardware evidence](../../../docs/project/support-and-validation.md#hardware-evidence).
 
 ## 1. Build the two images
 

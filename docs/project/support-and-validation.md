@@ -1,0 +1,146 @@
+# SUF2 support and validation
+
+Last checked: 2026-12-04.
+
+This page summarizes supported implementations, available evidence and known
+limits. The [specification](../spec/suf2-specification.md) owns the format and
+receiver requirements. Implemented features are not proof of conformance,
+hardware reliability or product readiness.
+
+## Assurance summary
+
+| Area | Status |
+| --- | --- |
+| Implementations | Runnable host tools, a portable C library and board-porting demos |
+| Full conformance | Not established; existing assertion mappings provide partial coverage |
+| Independent security review | Not performed; SUF2 is not an independently reviewed standard |
+| Hardware validation | Limited manual runs on one board per demo target; see [hardware evidence](#hardware-evidence) |
+| Product readiness | Not production-ready; demos are starting points for integration and testing |
+
+## Supported implementations
+
+Python, .NET and the browser dashboard target the current SUF2 profile, with
+mandatory signing and optional transit encryption. Producers preserve sparse
+image regions and support explicit gap filling. Product, provisioned key IDs,
+family, image regions and receiver limits must match the receiving integration.
+Earlier experimental profiles are incompatible.
+
+| Component | Support and boundary | Usage |
+| --- | --- | --- |
+| Browser dashboard | Local browser packaging; firmware and selected keys are not uploaded | [Dashboard guide](../../host/direct/README.md) |
+| Python CLI and .NET desktop/CLI | Current-profile packaging; .NET opens its desktop builder without arguments, while Python shows help | [CLI guide](../../host/command-line-guide.md), [Python setup](../../host/python/README.md), [.NET guide](../../host/dotnet/README.md) |
+| Portable C library | Block processing, manifest authentication, exact-length region hashing and optional FAT16 reads; crypto and key providers are integration-supplied | [Library integration](../../firmware/suf2/README.md#apis-and-integration) |
+| RP2040/RP2350 demos | Stream candidate bytes into the application slot, then verify before commit; recovery and every boot reverify | [RP2 guide](../../firmware/boards/rp2/README.md) |
+| STM32H753 and Black Pill demos | Reuse the RP2 receiver with board-specific flash stores and a shared STM32 boot flow; Black Pill remains experimental | [STM32H7 guide](../../firmware/boards/stm32h7/README.md), [Black Pill guide](../../firmware/boards/blackpill/README.md) |
+| ESP32-S3 demo | Verifies a PSRAM-buffered candidate before copying, then verifies installed bytes; experimental native-container profile for a complete ESP-IDF application BIN, not flat-image conformance | [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md) |
+
+Collection, destination authorization, complete coverage, storage access,
+installation, journals and boot decisions belong to the integration, not the
+portable library. Board guides own provisioning, output paths and recovery
+instructions.
+
+## Automated checks
+
+| Evidence | What it covers | Limits and details |
+| --- | --- | --- |
+| Host functional run | Python, .NET and dashboard suites; conversion, signed metadata, encryption and interoperability checks | [2026-12-02 record](../tests/records/2026-12-02-host-functional-tests.md); local working-tree results, not release qualification or a same-revision CI result |
+| Portable unit tests | API contracts, policy rejection, error propagation, output preservation and cleanup with mocked crypto | [Unit-test guide](../../firmware/suf2/README.md#unit-tests-with-ceedling); mocks do not verify cryptographic algorithms |
+| Native package and provider checks | Real-crypto package verification, frozen vectors, selected mutations, fragmentation and arrival orders; example Mbed TLS adapter checks | [Native tests](../../firmware/suf2/README.md#native-crypto-tests) and [provider qualification](../../firmware/suf2/README.md#qualifying-a-crypto-provider); no installation, boot or ESP32-S3 ROM-provider validation |
+| Consumer, sanitizer, fuzz and resource checks | C/C++ integration, configured layouts, bounded robustness campaigns and partial resource measurements | [Testing](../../firmware/suf2/README.md#testing) and [resource guidance](../../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates); not exhaustive coverage or MCU RAM budgets |
+| Board builds and artifact checks | Loader/partition bounds, signed-package bytes and ESP32-S3 provisioning-image consistency | [Build guidance](../implementers/building-demos.md); builds do not execute installation or boot |
+
+The host record owns commands, versions, source identities and per-suite
+results. It did not exercise real browser/native desktop interaction, the
+optional C verifier or hardware. A focused Python API rerun on 2026-12-03 does
+not replace that shared run. Consult [workflow runs](https://github.com/djwinter29-oss/suf2/actions)
+for CI evidence on a particular revision.
+
+Local fuzz campaigns used UBSan because ASan failed during allocator
+initialization on the AArch64 development host. Default CI campaigns retain
+ASan+UBSan; local UBSan results are not ASan evidence.
+
+For case-level relationships, use the
+[native assertion map](../../tests/firmware/native/report_conformance.py),
+[portable unit tests](../../firmware/suf2/tests/) and
+[conformance reporting guidance](../spec/conformance.md#reporting-results).
+Generated reports mark successful related assertions **Partial**, not a
+full-case **Pass**; cases without complete evidence remain **Not run**.
+A successful report still sets `full_catalogue_pass` to false.
+
+## Hardware evidence
+
+These are limited manual runs on locally built loaders with published
+development keys. Each run covered signed-only and fully encrypted packages:
+installation through SUF2BOOT, application start (LED), absence of SUF2BOOT
+while the application ran, and button/BOOT recovery to a mountable SUF2BOOT.
+All recorded cases passed; the records describe provenance and capture gaps.
+
+| Board | Record | Limitations or follow-up |
+| --- | --- | --- |
+| Raspberry Pi Pico (RP2040) and Pico 2 (RP2350) | [2026-12-03](../tests/records/2026-12-03-rp2-update-hardware.md) | Console logs not captured |
+| NUCLEO-H753ZI (STM32H753) | [2026-12-02](../tests/records/2026-12-02-stm32-update-hardware.md) | Tester-reported; hashes, versions and USB IDs not recorded |
+| WeAct Black Pill V2 (STM32F411CEU6) | [2026-12-03](../tests/records/2026-12-03-stm32-update-hardware.md) | First attempt failed on the application vector table; fixed and retested with SWD observation |
+| ESP32-S3 N16R8 | [2026-12-03](../tests/records/2026-12-03-esp32s3-usb-update-hardware.md) | Carrier-board model and UART transcript not captured |
+
+These runs do not establish power-loss recovery, rejection of invalid packages
+on hardware, other board revisions, ESP32-S3 ROM crypto-port qualification or
+full conformance. Encrypted runs used local test master keys; release loaders
+contain no AES master key. Follow the
+[manual validation checklist](../../firmware/README.md#manual-bootloader-validation)
+and linked board plans for further execution.
+
+## Remaining validation gaps
+
+- **Conformance and producer qualification:** complete the catalogue cases and
+  their required variations. PR7 and B39-B41 still lack executed integration
+  evidence. Expand independent encrypted-producer checks for fresh salts,
+  unique block invocations and changed-run rebuilds, plus negative vectors.
+- **Hardware behavior:** exercise invalid-input rejection, excluded-byte and
+  short-region preservation, interrupted programming, journal/commit writes,
+  recovery and boot enforcement on real boards.
+- **Provider and resources:** qualify the ESP32-S3 ROM crypto port and measure
+  target stack high-water marks, provider allocation peaks and reception limits.
+- **Independent review and releases:** obtain independent review of the format
+  and implementation, and record revision-specific qualification under the
+  [release gates](../deployment/releasing.md#cutting-a-release).
+
+Future execution records should identify the tested commit, working-tree
+state, commands and relevant tool versions. Keep detailed results in
+[dated test records](../tests/records/), not this overview.
+
+## Product integration responsibilities
+
+These are deployment obligations, not missing portable-library features:
+
+- Provision protected product keys, authorized key-ID mappings and local
+  product/family/address policy. Published development keys are public
+  fixtures: anyone can sign for a loader trusting them, and the public AES
+  key provides no confidentiality.
+- Adapt storage and recovery to the product layout, validate sparse mappings
+  and interruption-safe commit, and authorize special configuration regions
+  separately.
+- Protect the loader, recovery paths, trust anchors and policy. RP2040 lacks
+  hardware secure boot; the other demos do not provision hardware secure boot,
+  readout protection or irreversible OTP/eFuse/option-byte settings.
+- Assess deployment-specific encryption usage and salt-collision risk.
+  Transit decryption is not encryption at rest: installed demo firmware is
+  plaintext. Anti-rollback enforcement is outside the v0.1 design scope.
+
+See the [platform integration requirements](../implementers/platform-integration.md)
+and [security design](../security/security-design.md). Package authentication
+alone does not establish a protected platform trust chain.
+
+## Distribution and automation
+
+Use [GitHub Releases](https://github.com/djwinter29-oss/suf2/releases) for
+published host tools, dashboard downloads and board demo assets,
+[PyPI](https://pypi.org/project/suf2/) for the Python package, or the
+[hosted dashboard](https://djwinter29-oss.github.io/suf2/). Release pages own
+current versions and asset availability; this page is not a live release list.
+
+Release automation produces signing-only demo archives with matched
+provisioning and signed blink images, a public verification key, licenses and
+instructions. It uses the protected release signing key and excludes AES
+master keys; PR builds use public development fixtures. These are not generic
+product bootloaders. See the [release guide](../deployment/releasing.md) for
+packaging, publication and qualification requirements.

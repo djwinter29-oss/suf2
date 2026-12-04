@@ -16,7 +16,7 @@ The requirements and limitations below are specific to SUF2.
   [specification](docs/spec/suf2-specification.md), the relevant
   [conformance cases](docs/spec/conformance.md), and the
   [security design](docs/security/security-design.md).
-- Check the [implementation status](docs/project/implementation-status.md)
+- Check the [support and validation page](docs/project/support-and-validation.md)
   before relying on a feature or making a compatibility claim.
 - For a substantial format, security, API or integration change, open an issue
   first to agree on the problem and scope. Small fixes and documentation

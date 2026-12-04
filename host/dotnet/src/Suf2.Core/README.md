@@ -216,7 +216,7 @@ for commands, conversion rules and local test-key generation.
 ## Documentation and support
 
 - [SUF2 specification](https://github.com/djwinter29-oss/suf2/blob/main/docs/spec/suf2-specification.md)
-- [Implementation status and assurance limits](https://github.com/djwinter29-oss/suf2/blob/main/docs/project/implementation-status.md)
+- [Support and validation](https://github.com/djwinter29-oss/suf2/blob/main/docs/project/support-and-validation.md)
 - [Source code and project documentation](https://github.com/djwinter29-oss/suf2)
 - [Report an issue](https://github.com/djwinter29-oss/suf2/issues)
 

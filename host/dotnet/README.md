@@ -57,7 +57,7 @@ Install the NuGet package with `dotnet add package Suf2.Core`. The
 input formats, limits, and package-writing workflows.
 
 For current implementation status and assurance limits, see
-[Implementation status](../../docs/project/implementation-status.md). A
+[Support and validation](../../docs/project/support-and-validation.md). A
 successful package build does not prove that a particular receiver will
 accept or safely install the package.
 
