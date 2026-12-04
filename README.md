@@ -4,7 +4,7 @@
 [![Release workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/badge.svg)](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-**Quick links:** [Package firmware](#try-it) · [PyPI](https://pypi.org/project/suf2/) · [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Download demo firmware](#try-the-bootloader-demos) · [Integrate a receiver](#what-you-can-reuse) · [Specification](docs/spec/suf2-specification.md) · [Implementation status](docs/project/implementation-status.md)
+**Quick links:** [Releases](https://github.com/djwinter29-oss/suf2/releases) · [PyPI](https://pypi.org/project/suf2/) · [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Dashboard](https://djwinter29-oss.github.io/suf2/) · [Threat model](docs/security/security-design.md#how-each-threat-is-treated) · [Specification](docs/spec/suf2-specification.md)
 
 **Keep the UF2 update experience. Add mandatory firmware authentication.**
 
@@ -85,7 +85,7 @@ settings to your receiver; defaults differ across boards. See
 All three options process firmware and keys locally without uploading them.
 The browser and desktop dashboards do not persist selected keys, but their
 page code can read them: trust the tool and its environment. See the
-[host signing boundary](docs/security/security-design.md#host-packer-boundary).
+[host signing boundary](docs/security/security-design.md#host-side-signing-boundary).
 
 | Option | Use |
 | --- | --- |

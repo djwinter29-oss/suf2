@@ -49,7 +49,7 @@ packaging examples, encryption and build/CI behavior.
 Both CLIs also provide [local test-key generation](command-line-guide.md#generate-local-test-keys)
 with `suf2 keygen --output DIRECTORY`.
 Runtime installation details remain in the [Python](python/README.md) and
-[.NET](dotnet/README.md#desktop-and-command-line-tools)
+[.NET](dotnet/README.md#use-the-standalone-application)
 READMEs.
 
 ## Image conversion

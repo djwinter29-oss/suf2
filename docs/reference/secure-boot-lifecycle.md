@@ -6,7 +6,7 @@ This document covers two connected operations for a microcontroller running one 
 
 Storage may hold an active image, a candidate or multiple slots. The model is independent of package format, transport and flash layout. Staging, inactive slots and streaming installation can all fit, but they make different promises about preserving the old application.
 
-The [threat model](threat-model.md) describes the attacks and failures to consider. The [trust chain](trust-chain.md) defines the protection needed for a verified-boot claim. Sections 1–4 describe the update path and shared rules; [section 5](#5-the-boot-lifecycle) follows the boot decision from reset to handoff. SUF2's choices are mapped in [security-design.md](../security/security-design.md#update-lifecycle-in-suf2-v01); this generic model does not require SUF2 or its cryptographic suites.
+The [threat model](threat-model.md) describes the attacks and failures to consider. The [trust chain](trust-chain.md) defines the protection needed for a verified-boot claim. Sections 1–4 describe the update path and shared rules; [section 5](#5-the-boot-lifecycle) follows the boot decision from reset to handoff. SUF2's choices are mapped in [security-design.md](../security/security-design.md#update-lifecycle-for-suf2); this generic model does not require SUF2 or its cryptographic suites.
 
 ## 1. Update decisions and terms
 

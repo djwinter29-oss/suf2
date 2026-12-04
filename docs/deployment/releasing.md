@@ -378,17 +378,14 @@ files. ESP32-S3 signs at execution base `0x42000000`; its merged provisioning
 BIN is separate from the signed application package.
 
 Release demos are signing-only, not production-ready or independently
-security-reviewed, and are not fully hardware-validated. The STM32H753 demo
-has partial board evidence; copying an update through SUF2BOOT remains
-untested. Its archive provides `stm32h753.bin` for manual ST-LINK/SWD
+security-reviewed, and are not fully hardware-validated; see
+[Hardware evidence](../project/implementation-status.md#hardware-evidence). The
+STM32H753 archive provides `stm32h753.bin` for manual ST-LINK/SWD
 provisioning at `0x08000000`; the debug port remains open and option-byte
-protections are not configured. The Black Pill port has cross-build and
-package-verification evidence only; its hardware behavior is untested. Its
-archive provides `blackpill.bin` for manual ST-LINK/SWD provisioning at
-`0x08000000`, with BOOT0 available for ROM recovery. See the
+protections are not configured. The Black Pill archive provides `blackpill.bin` for manual ST-LINK/SWD
+provisioning at `0x08000000`, with BOOT0 available for ROM recovery. See the
 [STM32H7 guide](../../firmware/boards/stm32h7/README.md) and
-[Black Pill guide](../../firmware/boards/blackpill/README.md) for limitations
-and board-specific evidence. These demos do not trust the dashboard's public
+[Black Pill guide](../../firmware/boards/blackpill/README.md) for limitations. These demos do not trust the dashboard's public
 development signing key. Users can copy the supplied blink update, but must
 rebuild with their own public key to package and install their own firmware.
 Rotating the release signing secret changes trust for newly built loaders;

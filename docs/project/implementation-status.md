@@ -1,6 +1,6 @@
 # SUF2 implementation status
 
-Last checked: 2026-12-01.
+Last checked: 2026-12-04.
 
 This file records implementation compatibility, available evidence and open
 work. The [specification](../spec/suf2-specification.md) owns the format and
@@ -21,7 +21,7 @@ records partial coverage, not full conformance results.
 | Implementations | Runnable host tools, a portable C library and board-porting demos |
 | Full conformance | Not established; the catalogue contains intended cases and explicitly partial assertion mappings |
 | Independent security review | Not performed |
-| Hardware validation | ESP32-S3: one local run on one N16R8 board confirmed signed-only and fully encrypted installation, LED activity, USB-drive disappearance and BOOT recovery; broader validation remains incomplete. Not performed for RP2040, RP2350 or Black Pill. STM32H753 partly exercised on one board: boot verification, pending-commit recovery, application handoff and update request; installation through SUF2BOOT untested |
+| Hardware validation | Limited manual runs on one board per demo target; see [Hardware evidence](#hardware-evidence) |
 | Product readiness | Not production-ready; demos are starting points for porting and testing |
 
 Documentation checks, cryptographic models, host tests and cross-builds are
@@ -44,8 +44,8 @@ need to match before integrating packaging into a build or CI pipeline.
 | [Virtual FAT16 drive](../../firmware/suf2/include/suf2/suf2_disk.h) | Generates reads for the index, information and status files; `SUF2_DISK_INFO_TEXT` optionally replaces the information callback with compile-time text; host writes remain an integration port |
 | [RP2040/RP2350 demo](../../firmware/boards/rp2/README.md) | Streams image blocks into one application slot, invalidates old boot eligibility on the first image write, verifies coverage and candidate/installed digests, then journals and commits; pending recovery and every boot authenticate and hash afresh |
 | [STM32H753 demo](../../firmware/boards/stm32h7/README.md) | Register-level port reusing the RP2 receiver and USB glue; streams through a one-sector RAM cache into a single application slot, verifies, then journals and commits; every boot authenticates and hashes afresh |
-| [Black Pill demo](../../firmware/boards/blackpill/README.md) | Experimental STM32F411CEU6 port using the shared STM32 boot flow; streams into a single application slot with lazy sector erase and bounded word programming; cross-build and package verification only, no hardware validation |
-| [ESP32-S3 demo](../../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance; one limited signed-only/encrypted install-and-BOOT-recovery run is recorded |
+| [Black Pill demo](../../firmware/boards/blackpill/README.md) | Experimental STM32F411CEU6 port using the shared STM32 boot flow; streams into a single application slot with lazy sector erase and bounded word programming |
+| [ESP32-S3 demo](../../firmware/boards/esp32s3/README.md) | Buffers the plaintext candidate in PSRAM, authenticates and checks it before copying, then verifies installed bytes before journaling and commit; recovery and every boot authenticate afresh; accepts one complete ESP-IDF application BIN under an experimental native-container profile, not flat-image conformance |
 
 All producers preserve sparse address regions and offer explicit gap filling.
 Authentication is mandatory. Python output is checked by the portable receiver;
@@ -84,9 +84,8 @@ provisioning, flash segments, signed blink updates and recovery commands.
 Builds and artifact checks cover loader/partition bounds, package authentication
 and preservation of the complete blink BIN. ESP32-S3 checks also cover the
 merged provisioning image and agreement of generated public-key tables.
-These checks do not execute installation or boot on hardware. The Black Pill
-cross-build and signed-package checks do not establish its clock, USB, button,
-flash-programming or reset behavior on a physical board.
+These checks do not execute installation or boot on hardware; the manual
+runs summarized under [Hardware evidence](#hardware-evidence) do.
 
 The purpose is quick bring-up and testing of a SUF2-aware bootloader, not a
 generic product bootloader release. A familiar UF2-style copy workflow requires
@@ -99,15 +98,11 @@ Recorded local host checks were refreshed on 2026-12-02. See the
 for commands, runtime versions, source identities and per-producer results.
 The Python suite was rerun on 2026-12-03 for a focused API validation
 follow-up; this does not replace the shared host-functional run.
-A second 2026-12-03 interoperability rerun checked the cross-platform
-key-generation assertion; see the
-[Windows portability follow-up](../tests/records/2026-12-03-windows-keygen-interop.md).
 
-| Check | Result and scope |
-| --- | --- |
-| [Dashboard checks and tests](../../host/direct/test/) | JavaScript syntax checks passed; 56 reported Node checks passed, including two fixture-module loads |
-| [.NET tests](../../host/dotnet/tests/Suf2.Core.Tests/), [app tests](../../host/dotnet/tests/Suf2.App.Tests/) and [public API tests](../../host/dotnet/tests/Suf2.Api.Tests/) | 214 tests passed in Release configuration: 54 core, 115 app and 45 public API |
-| [Shared host interoperability check](../../tests/host/check_cli_interop.py) | 101 package cases passed for Python and .NET; the dashboard core passed 96, with five documented CLI-only N/A cases. Independent fields, decryption, OpenSSL signatures, both CLIs' output overwrite protection, 121 CLI syntax comparisons and key generation passed |
+The record owns the test counts and per-suite results: dashboard checks, .NET
+core/app/public-API tests, and the shared Python/.NET/dashboard interoperability
+check (package cases, independent fields, decryption, OpenSSL signatures,
+overwrite protection, CLI syntax comparisons and key generation).
 
 These are local working-tree results, not a published release or a claim that
 CI passed on the same revision. The record identifies the base commit and
@@ -116,6 +111,28 @@ The checks compare signed metadata and image content rather than requiring
 randomized packages to be byte-identical. Real browser and native desktop
 interaction, the optional C verifier and hardware checks were not run as part
 of this host record.
+
+### Hardware evidence
+
+Each row is one limited manual run on one board, using a locally built loader
+and the published development keys. Each run covered a signed-only and a fully
+encrypted (`--encrypt all`) package: install through SUF2BOOT, application
+start (LED), SUF2BOOT absent while the application runs, and button/BOOT
+recovery to a mountable SUF2BOOT. All recorded cases passed. The procedures
+are in the board test plans; the records note what each run did not capture.
+
+| Board | Record | Notes |
+| --- | --- | --- |
+| Raspberry Pi Pico (RP2040) and Pico 2 (RP2350) | [2026-12-03](../tests/records/2026-12-03-rp2-update-hardware.md) | BOOTSEL recovery; console logs not captured |
+| NUCLEO-H753ZI (STM32H753) | [2026-12-02](../tests/records/2026-12-02-stm32-update-hardware.md) | Tester-reported; hashes, versions and USB IDs not recorded |
+| WeAct Black Pill V2 (STM32F411CEU6) | [2026-12-03](../tests/records/2026-12-03-stm32-update-hardware.md) | KEY recovery with SWD observation; the first attempt failed on the application vector table, was fixed and retested |
+| ESP32-S3 N16R8 | [2026-12-03](../tests/records/2026-12-03-esp32s3-usb-update-hardware.md) | BOOT recovery; carrier-board model and UART transcript not captured |
+
+Encrypted cases apply only to local development loaders with a test master
+key; released loaders contain no AES master key. These runs do not establish
+interrupted-flash or power-loss recovery, rejection of invalid packages on
+hardware, other board revisions, ESP32-S3 ROM crypto-port behavior,
+conformance, security assurance or product readiness.
 
 ### Host and packaging checks
 
@@ -309,7 +326,7 @@ Exact acceptance rules belong to the
 | Conformance coverage | Implement the catalogue cases and report results for each supported processing strategy |
 | Test vectors | Frozen dashboard/WebCrypto vectors now include the interleaved image-zero case in signed-only and fully encrypted modes, all 24 arrival orders, and tag/nonce/AAD negative packages. Extend changed-region attacks and additional count/mode combinations; do not infer complete vector coverage |
 | Resource measurements | Compiler/layout and sample native-allocation reports exist. Measure task/interrupt high-water marks, provider allocation peaks, reception limits, flash alignment and short-region overhead on real boards |
-| Product storage integrations | Adapt the demo storage to product layouts and validate sparse mappings, excluded-byte preservation and interruption-safe commit on hardware. Authorize any special configuration regions separately |
+| Product storage integrations | Adapt the demo storage to product layouts and validate sparse mappings, excluded-byte preservation and interruption-safe commit on hardware; the demos' interruption and power-loss recovery is not yet hardware-tested. Authorize any special configuration regions separately |
 | Independent review | Commission a security review of the format and of the first implementation before making assurance claims |
 | Release qualification | Published demo releases exist; this work is to freeze the release contract and matching implementations, record qualification evidence and follow the [release gates](../deployment/releasing.md#cutting-a-release) |
 | Evidence provenance | For future local results, record the tested commit, working-tree state, commands and relevant tool versions |

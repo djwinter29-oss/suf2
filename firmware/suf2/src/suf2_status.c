@@ -3,15 +3,14 @@
 
 /**
  * @file suf2_status.c
- * @brief Stable text names for shared SUF2 status codes.
+ * @brief Map shared SUF2 status codes to stable names.
  */
 #include "suf2/suf2_types.h"
 
 /**
- * @brief Return the stable text name for a SUF2 status value.
+ * @brief Get the stable name for a SUF2 status value.
  * @param status Status code to name.
- * @return Static, NUL-terminated status-name string; unrecognized values map
- *         to `"UNKNOWN"`.
+ * @return Static NUL-terminated name, or @c UNKNOWN for an undefined value.
  */
 const char *suf2_status_name(suf2_status_t status)
 {

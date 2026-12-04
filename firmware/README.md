@@ -1,8 +1,9 @@
 # SUF2 firmware
 
 > **Status: prototype.** The portable library is tested on the host; demo
-> bootloaders cross-build but have not been tried on real boards. Do not ship
-> them in products.
+> bootloaders are development demos. Hardware evidence and its limits are in
+> [implementation status](../docs/project/implementation-status.md#hardware-evidence).
+> Do not ship them in products.
 
 The [specification](../docs/spec/suf2-specification.md) owns the wire format,
 cryptographic construction and receiver requirements. See
@@ -62,15 +63,8 @@ sources. Hardware validation belongs to board and product integrators.
 
 ## Getting the libraries
 
-The libraries are pinned to exact commits in
-[suf2_dependencies.cmake](boards/cmake/suf2_dependencies.cmake) and are
-downloaded into the Git-ignored [lib/](lib/README.md) folder when a project's
-CMake configuration first needs them, so each demo fetches only its own sources.
-To prefetch some manually:
-
-```sh
-cmake -DSUF2_FETCH="pico-sdk;mbedtls" -P firmware/boards/cmake/suf2_dependencies.cmake
-```
+Each demo downloads only the pinned third-party sources it needs on first
+configure; see [lib/](lib/README.md) for versions and manual prefetching.
 
 You also need CMake 3.13 or newer, Ninja or Make, Python 3.10 or newer with
 `cryptography`, a host C compiler for the tests and `arm-none-eabi-gcc` for
@@ -596,9 +590,8 @@ evidence, and ASan execution remains a separate environment/CI gate.
 
 Test installation and boot behavior only on explicitly authorized development
 hardware with a known trusted recovery method. No host simulation substitutes
-for these checks. The full checklist below remains incomplete; the
-[ESP32-S3 hardware record](../docs/tests/records/2026-12-03-esp32s3-usb-update-hardware.md)
-documents a limited signed-only/encrypted install and BOOT-recovery run.
+for these checks. Existing evidence and its gaps are listed under
+[Hardware evidence](../docs/project/implementation-status.md#hardware-evidence).
 Record the board/chip, SDK/compiler, build configuration, provisioning
 assumptions and observed results against the
 [platform conformance cases](../docs/spec/conformance.md#6-platform-integration-and-assurance).
@@ -618,248 +611,21 @@ assumptions and observed results against the
 Do not use these tests to provision irreversible OTP/eFuse settings. Hardware
 secure boot and protected keys/policy remain separate integration requirements.
 
-## The RP2 loader
+## Board demos
 
-### Building
+Each board guide owns its build, install, flash layout, keys and recovery steps:
 
-The quick way:
+- [RP2040 and RP2350](boards/rp2/README.md), including
+  [keys, product name and family](boards/rp2/README.md#keys-product-name-and-family),
+  [what the loader does](boards/rp2/README.md#what-the-loader-does) and
+  [writing your own application](boards/rp2/README.md#writing-your-own-application)
+- [STM32H753 (NUCLEO-H753ZI)](boards/stm32h7/README.md)
+- [Black Pill STM32F411](boards/blackpill/README.md)
+- [ESP32-S3](boards/esp32s3/README.md)
 
-```sh
-tools/firmware/build.sh rp2040          # or rp2350
-tools/firmware/build.sh rp2350 --test   # also run library-side regression checks
-tools/firmware/build.sh --help
-```
-
-It fetches missing dependencies and signs the example app with the published
-development key set in [secret/](../secret/README.md). By hand, the same build is:
-
-```sh
-cmake -S firmware/boards/rp2 -B build/rp2040 -G Ninja -DSUF2_BOARD=rp2040
-cmake --build build/rp2040
-```
-
-For RP2350, use the same source folder with `-DSUF2_BOARD=rp2350` and
-`-B build/rp2350`. Keep separate build directories for the two chips.
-The script accepts `rp2040`, `rp2350`, `stm32h753`, `blackpill`, `esp32s3`, or
-`all`; `all` includes ESP32-S3 and requires its installed SDK tools. After upgrading from the old RP2
-source folders, use `--clean` on each selected board to recreate its build cache.
-The two deployable images are written directly to `build/<board>/`:
-
-| File | What it is |
-| --- | --- |
-| `rp2040.uf2` or `rp2350.uf2` | the SUF2 loader, for that chip's ROM BOOTSEL drive |
-| `stm32h753.bin` | the H753 loader, for ST-LINK/SWD programming at `0x08000000` |
-| `blackpill.bin` | the Black Pill loader, for ST-LINK/SWD programming at `0x08000000` |
-| `blink.suf2` | the signed example app, for SUF2BOOT |
-
-Linker maps and application ELF/BIN intermediates stay in `suf2-boot/` and
-`blink/`; the STM32 loader ELF and BIN are also copied to the build root.
-The demo does not generate HEX or disassembly copies. Use `--clean` when
-upgrading from the old artifact layout so stale files do not cause confusion.
-Direct CMake development builds also select the published signing test key
-by default. Set `SUF2_SIGNING_KEY` empty or use `--no-sign` to skip packaging;
-this never enables unsigned installation.
-
-The first RP2 configure downloads and builds `picotool`, which the SDK needs to
-make `.uf2` files, unless a suitable picotool 2.3 is already installed.
-
-### Trying it
-
-1. Hold BOOTSEL, plug the board in and copy `rp2040.uf2` (or `rp2350.uf2`) to the RPI-RP2
-   (or RP2350) drive.
-2. With no application installed, the loader shows a drive called
-   **SUF2BOOT**. Open `INDEX.HTM` for the SUF2 project page.
-   `INFO_SUF2.TXT` lists the product ID, the application address and the
-   trusted key IDs. `STATUS.TXT` shows progress and the last error.
-3. Copy `blink.suf2` to SUF2BOOT. The loader checks it, installs it, checks
-   the installed copy and reboots into it. The LED blinks.
-4. Open the board's USB serial port and type `u`. The app reboots into the
-   loader, ready for the next update.
-
-[tools/firmware/flash.sh](../tools/firmware/flash.sh) does steps 1 and 3 for you. It waits for the drive to
-appear, matching its exact label, and copies the file:
-
-```sh
-tools/firmware/flash.sh rp2040 --blink                  # loader by BOOTSEL drive, then blink
-tools/firmware/flash.sh rp2350 --method swd --blink     # loader through a Debug Probe (OpenOCD)
-tools/firmware/flash.sh rp2040 --method picotool        # loader with picotool
-tools/firmware/flash.sh --app-only my_app.suf2          # app only, loader already running
-tools/firmware/flash.sh rp2040 --blink --dry-run        # show the commands, write nothing
-```
-
-If a package is refused, the LED double-flashes and the drive reappears after
-about a second. `STATUS.TXT` says why.
-
-### Keys, product name and family
-
-Development builds trust `secret/signing-public.pem` by default, matching the
-published signing private key used by the build script. These public test
-credentials are intentionally disclosed and are not suitable for products.
-
-| CMake option | Default | Meaning |
-| --- | --- | --- |
-| `SUF2_TRUSTED_KEYS` | `1:secret/signing-public.pem` | Exactly one `ID:PATH` entry: a nonzero signing-key ID and a PEM public key or certificate |
-| `SUF2_DECRYPTION_KEYS` | `1:secret/master-key.pem` | At most one `ID:PATH` master-key bundle; an explicit empty value provisions none |
-| `SUF2_PRODUCT_NAME` | `SUF2RP2040` / `SUF2RP2350` | 1 to 12 printable ASCII characters; must match the packer's product name |
-| `SUF2_FAMILY_ID` | `0xe48bff56` / `0xe48bff59` | UF2 family ID the loader accepts |
-| `SUF2_MAX_IMAGE_SIZE` | `0x100000` | largest image; sizes the RAM tables (capped to the slot) |
-| `SUF2_SIGNING_KEY` | unset | private key used to pack the example app at build time |
-| `SUF2_PRODUCTION` | `OFF` | refuse test keys and the default product name |
-| `SUF2_LOADER_SIZE` | `0x10000` | flash reserved for the loader |
-| `SUF2_FLASH_SIZE` | 2 MB / 4 MB | flash size of your board |
-| `SUF2_USB_VID`, `SUF2_USB_PID` | `0x1209`, `0x0001` | the pid.codes test IDs; use your own for products |
-
-With `SUF2_PRODUCTION=ON` the build stops if a key comes from `secret`, `tools/keys` or legacy `host/shared`,
-if a certificate says "TEST ONLY", if the product name is the default, or if
-`SUF2_SIGNING_KEY` is set. Sign releases offline with the host tools.
-
-CMake invokes the internal helpers in [boards/cmake/](boards/cmake/):
-`suf2_keys_header.py` turns public keys into the loader's C table, and
-`suf2_master_keys_header.py` builds a separate owner-only master-key header.
-Signing private keys are never compiled into the loader. The RP2 loader reserves
-4 KiB of stack for the verification/decryption paths and retains its 64 KiB flash region.
-RP2 rejects multi-key configurations during configure. Example app packaging
-uses the configured signing-key ID, not a separate hardcoded selection.
-
-For example, select decryption keys with:
-
-```sh
-tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
-tools/firmware/build.sh esp32s3 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
-```
-
-Use the Python or .NET CLI's [keygen command](../host/command-line-guide.md#generate-local-test-keys)
-to generate local test keys. Its master bundles are marked test-only. Production defaults
-never pick up test AES keys. Generated headers and loader/recovery binaries with
-AES keys contain secrets: do not commit or publish them. CI published artifacts
-explicitly use `-DSUF2_DECRYPTION_KEYS=`. Embedded AES keys require platform readout
-and debug protection; this demo does not provision those protections.
-
-### Flash layout
-
-| Region | RP2040 (2 MB) | RP2350 (4 MB) |
-| --- | --- | --- |
-| Loader | `0x000000`, 64 KB | `0x000000`, 64 KB |
-| META (journal and commit) | `0x010000`, 4 KB | `0x010000`, 4 KB |
-| Application slot | `0x011000`, to the end of flash | `0x011000`, to the end of flash |
-
-The application is linked to run at `0x10011000` (XIP address), and packages
-must use that load address. There is no staging area: blocks are programmed into
-the slot as they arrive. The first image write invalidates the previous
-application's boot eligibility, so a failed or interrupted copy after that
-point leaves the loader in update mode. Manifest fragments alone do not modify
-application flash; rejection before the first image write leaves the old
-application and metadata intact.
-
-### What the loader does
-
-At reset:
-
-1. If an app asked for update mode (a one-shot flag in watchdog scratch
-   registers), go to update mode.
-2. If META holds a journal but no commit, the copy finished but the commit
-   record was not written. Verify the application again and commit.
-3. If META holds a committed install, authenticate the retained manifest and
-   hash the installed application before jumping to it.
-4. Otherwise go to update mode.
-
-In update mode it is a USB drive. Each written sector goes to the SUF2
-block-processing API. An image block is decrypted if needed and programmed into
-the application slot immediately. The first image write invalidates META;
-sector updates preserve bytes outside the supplied range. When the last block
-arrives the loader:
-
-1. verifies the manifest signature, exact block coverage and every region digest against flash;
-2. hashes the installed regions again using the authenticated manifest views,
-   then writes its manifest journal;
-3. writes the commit record and reboots.
-
-A power cut during reception leaves a partial application and no commit, so
-the loader stays in update mode and you copy the file again. A cut after the
-journal is finished on the next boot. The loader itself is never written.
-
-The RP2 [flash store](boards/rp2/suf2-boot/src/storage/flash_store.c) owns hardware
-writes, the retained-manifest journal and commit flow. It has one streaming
-destination and no generic storage callbacks or alternative copy-install path.
-[msc.c](boards/rp2/suf2-boot/src/usb/msc.c) supplies TinyUSB callbacks and
-forwards writes to [suf2_disk_port.c](boards/rp2/suf2-boot/src/usb/suf2_disk_port.c),
-which assembles partial writes and routes complete sectors to the demo receiver.
-The ESP32-S3 recovery application has its own
-[write port](boards/esp32s3/suf2-boot/src/usb/suf2_disk_port.c).
-[suf2_disk.c](suf2/src/suf2_disk.c) only renders the volume.
-Board-specific USB descriptors,
-boot-vector checks, update-request handling and the main loop stay in RP2.
-
-Validate these adapters and the private receiver/store manually on the board,
-including interrupted writes and recovery; see
-[manual bootloader validation](#manual-bootloader-validation).
-
-### Writing your own application
-
-In your CMake project, after `suf2_rp2.cmake` is included:
-
-```cmake
-add_executable(my_app main.c)
-target_link_libraries(my_app PRIVATE pico_stdlib)
-suf2_rp2_add_app(my_app)
-```
-
-`suf2_rp2_add_app` links the app to the application slot and makes the generated
-`suf2_board_config.h` available. Its shared layout and update-request definitions
-come from the board-level
-[configuration template](boards/rp2/suf2_board_config.h.in).
-Reboot-to-update behavior is application-specific: the
-[blink example](boards/rp2/blink/blink.c) writes the one-shot watchdog request
-and reboots directly when the user types `u`. No application helper code is
-injected by the build function.
-`suf2_rp2_add_app` also packs the app at build time when `SUF2_SIGNING_KEY` is set,
-writing `<target>.suf2` at the build root. Both board integrations use the
-[Python host packer](../host/python/README.md) directly from the source tree;
-no separate packer installation is needed. Signing keys must be unencrypted
-PKCS#8 P-256 PEM files, as required by that CLI.
-To pack by hand, use the same product name, family ID and signing-key ID with the
-dashboard or the Python CLI:
-
-```sh
-tools/host/run_python.sh pack --input my_app.bin --base 0x10011000 \
-    --output my_app.suf2 --key release-private.pem --key-id 1 \
-    --product SUF2RP2040 --family 0xe48bff56 --creator suf2-firmware
-```
-
-On RP2040 the slot starts with the app's 256-byte boot2 copy, and the
-vector table is at `0x10011100`. On RP2350 the vector table is at the start
-of the slot.
-
-## The ESP32-S3 integration
-
-See the [ESP32-S3 board guide](boards/esp32s3/README.md) for SDK setup, partition
-layout, native USB wiring, keys, signing and recovery:
-
-```sh
-cmake -DSUF2_FETCH=esp-idf -P firmware/boards/cmake/suf2_dependencies.cmake
-firmware/lib/esp-idf/install.sh esp32s3
-tools/firmware/build.sh esp32s3
-tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink --dry-run
-```
-
-It has separate `suf2-boot/` and `blink/` ESP-IDF projects. The custom second-stage
-bootloader verifies committed SUF2 metadata and the installed image on every
-boot, then exposes only one authorized partition to IDF's fallback search.
-The two deployable files are `build/esp32s3/esp32s3.bin` for initial serial
-provisioning at `0x0`, and `build/esp32s3/blink.suf2` for SUF2BOOT.
-The merged loader combines only the custom second stage, partition table and
-recovery app; its padding resets intervening gaps such as NVS/PHY data but stops
-before META and the installed application.
-The recovery application owns its receiver and flash store, uses the portable
-block/manifest APIs and disk reader, and reuses the RP2 Mbed TLS backend source.
-The bootloader shares this demo's private image checks and read-only flash
-access, using ROM SHA and micro-ecc. There is no generic storage callback layer
-or unused streaming install path in this buffered demo.
-
-This is an experimental native-container profile: sign the complete ESP-IDF
-application BIN with execution-window base `0x42000000`, not a physical partition
-offset or flat ELF/HEX conversion. It is not a flat-image conformance claim.
-Never use the blink project's default flash command to replace the loader.
+`tools/firmware/build.sh --help` lists the build targets. The
+[developer build guide](../docs/implementers/building-demos.md) covers a local
+build with your own keys.
 
 ## Security limits
 

@@ -3,13 +3,10 @@
 
 /**
  * @file suf2_manifest.h
- * @brief Manifest authentication and borrowed-view API.
+ * @brief Authenticate a serialized manifest and expose borrowed views.
  *
- * The receiver assembles and retains the complete serialized manifest.
- * Verification returns separate borrowed views of creator, timestamp, and
- * region bytes in one call, without copying them into a decoded manifest.
- * The caller owns and retains the serialized buffer backing those views.
- * This API authenticates the manifest, not the associated image bytes.
+ * The caller retains the serialized buffer for as long as it uses the returned
+ * views. This API authenticates the manifest, not its image data.
  */
 #ifndef SUF2_MANIFEST_H
 #define SUF2_MANIFEST_H
@@ -21,135 +18,105 @@ extern "C" {
 #endif
 
 /**
- * @brief One serialized region entry, viewed as bytes without decoding.
+ * @brief Borrowed byte view of one serialized region entry.
  *
- * Elements use the region-entry layout in specification section 6.1.
- * Integer fields remain little-endian byte sequences, not native integers.
- * The byte-array representation requires no native integer alignment.
+ * Integer fields remain serialized little-endian bytes. Use the accessors to
+ * read them without alignment or host-endian assumptions; see specification
+ * section 6.1 for the entry layout.
  */
 typedef uint8_t suf2_manifest_region_view_t[40u];
 
 /**
- * @brief Decode the start address of an authenticated borrowed region.
- * @param region Non-NULL entry from a successful manifest verification.
- * @return Signed region start address, decoded without alignment assumptions.
+ * @brief Read an authenticated region's start address.
+ * @param region Entry from a successful verification.
+ * @return Signed start address.
  */
 uint32_t suf2_manifest_region_start(const suf2_manifest_region_view_t region);
 
 /**
- * @brief Decode the plaintext length of an authenticated borrowed region.
- * @param region Non-NULL entry from a successful manifest verification.
- * @return Signed region plaintext length in bytes.
+ * @brief Read an authenticated region's plaintext length.
+ * @param region Entry from a successful verification.
+ * @return Signed length in bytes.
  */
 uint32_t suf2_manifest_region_length(const suf2_manifest_region_view_t region);
 
 /**
- * @brief Borrow the signed SHA-256 digest of an authenticated region.
- * @param region Non-NULL entry from a successful manifest verification.
- * @return Pointer to SUF2_DIGEST_SIZE bytes, valid while the manifest is unchanged.
+ * @brief Get an authenticated region's borrowed SHA-256 digest.
+ * @param region Entry from a successful verification.
+ * @return Pointer to @ref SUF2_DIGEST_SIZE bytes in the manifest.
  */
 const uint8_t *suf2_manifest_region_digest(const suf2_manifest_region_view_t region);
 
 /**
- * @brief Trusted local acceptance policy for manifest verification.
+ * @brief Trusted local policy for manifest verification.
  *
- * Supply values from protected local configuration, never manifest input.
- * Family matching and the region-count limit are mandatory. Each non-NULL
- * pointer member enables its corresponding optional check; NULL skips only
- * that check. A skipped check is a bootloader decision, not evidence that the
- * manifest satisfies that requirement. All referenced values must remain
- * valid and unchanged throughout verification.
+ * Populate from protected local configuration, never package data.
+ * @c family_id and @c max_regions are required. Non-NULL optional fields
+ * enable their checks; NULL skips only that check. Keep referenced values
+ * valid and unchanged during verification.
  */
 typedef struct {
     uint32_t family_id; /**< Required expected signed target-family identifier. */
     uint32_t max_regions; /**< Required local region-count limit, from 1 through SUF2_MAX_REGIONS. */
-    const uint8_t *product_name; /**< Optional expected product name, pointing to SUF2_PRODUCT_NAME_SIZE fixed-width, zero-padded bytes. */
-    const uint32_t *min_security_version; /**< Optional inclusive minimum signed security version. */
+    const uint8_t *product_name; /**< Optional SUF2_PRODUCT_NAME_SIZE zero-padded expected-name bytes. */
+    const uint32_t *min_security_version; /**< Optional inclusive version floor. */
 } suf2_manifest_policy_t;
 
 /** @brief Per-call manifest verification result. */
 typedef enum {
-    SUF2_MANIFEST_OK = 0, /**< Manifest authentication and the supplied policy checks succeeded. */
-    SUF2_MANIFEST_INVALID_ARGUMENT, /**< Missing input/output or invalid trusted configuration. */
+    SUF2_MANIFEST_OK = 0, /**< Authentication and policy checks succeeded. */
+    SUF2_MANIFEST_INVALID_ARGUMENT, /**< Missing argument or invalid trusted policy. */
     SUF2_MANIFEST_INVALID_FORMAT, /**< Serialized manifest structure is invalid. */
-    SUF2_MANIFEST_WRONG_PRODUCT, /**< Signed product name does not match policy. */
-    SUF2_MANIFEST_WRONG_FAMILY, /**< Signed family identifier does not match policy. */
-    SUF2_MANIFEST_VERSION_TOO_OLD, /**< Signed security version is below the supplied minimum. */
-    SUF2_MANIFEST_TOO_LARGE, /**< Manifest or region count exceeds the local limit. */
-    SUF2_MANIFEST_KEY_UNAVAILABLE, /**< The selected key is missing or invalid in the backend. */
-    SUF2_MANIFEST_INVALID_SIGNATURE, /**< Signature scalar validation or signature verification failed. */
-    SUF2_MANIFEST_BACKEND_FAILED, /**< A key-port or cryptographic backend operation failed. */
+    SUF2_MANIFEST_WRONG_PRODUCT, /**< Product name does not match policy. */
+    SUF2_MANIFEST_WRONG_FAMILY, /**< Family ID does not match policy. */
+    SUF2_MANIFEST_VERSION_TOO_OLD, /**< Security version is below the policy floor. */
+    SUF2_MANIFEST_TOO_LARGE, /**< Manifest or region count exceeds its limit. */
+    SUF2_MANIFEST_KEY_UNAVAILABLE, /**< Signing key is unavailable or unauthorized. */
+    SUF2_MANIFEST_INVALID_SIGNATURE, /**< Signature is invalid or not low-S. */
+    SUF2_MANIFEST_BACKEND_FAILED, /**< Key or cryptographic backend failed. */
 } suf2_manifest_result_t;
 
 /**
- * @brief Authenticate an assembled manifest and return borrowed field views.
- * @param manifest Non-NULL input containing the complete serialized manifest.
- * @param length Exact number of serialized bytes available at @p manifest.
- * @param policy Non-NULL trusted local policy with required family and region limit.
- * @param creator Non-NULL destination for a borrowed NUL-terminated creator-name pointer.
- * @param timestamp Non-NULL destination for a borrowed pointer to the eight
- *        little-endian timestamp bytes.
- * @param regions Non-NULL destination for a borrowed region-array pointer.
- * @param region_count Non-NULL destination for the decoded region count.
- * @return SUF2_MANIFEST_OK only when all checks succeed, otherwise a specific
- *         manifest verification failure.
+ * @brief Verify a manifest and return borrowed field views.
+ * @param manifest Complete serialized manifest.
+ * @param length Exact available byte length.
+ * @param policy Trusted policy with required family ID and region limit.
+ * @param creator Receives the borrowed NUL-terminated creator name.
+ * @param timestamp Receives the borrowed eight-byte timestamp.
+ * @param regions Receives the borrowed region table.
+ * @param region_count Receives the authenticated entry count.
+ * @return SUF2_MANIFEST_OK on success, otherwise a specific verification error.
  *
- * Always validate the encoding, exact length, structural region constraints,
- * and the implementation's SUF2_MAX_REGIONS bound. Always compare the signed
- * family to policy->family_id and require the region count not to exceed
- * policy->max_regions. Structural region checks include nonempty, ordered,
- * maximal regions without overlap or address overflow. Apply the optional
- * non-NULL policy checks.
- * When min_security_version is supplied, accept only signed security
- * versions greater than or equal to its value; equality is accepted.
- * Invalid supplied configuration returns SUF2_MANIFEST_INVALID_ARGUMENT;
- * it is not silently treated as an omitted check.
+ * All arguments are required. The function checks encoding, exact length,
+ * nonempty ordered nonadjacent regions, address bounds, required family and
+ * region limits, and each supplied optional policy. Invalid optional
+ * configuration is an argument error, not an omitted check. The version
+ * floor is inclusive.
  *
- * Use the manifest's signing-key ID to resolve the
- * public key through suf2_get_public_key and verify the specification
- * section 7.1 signature construction, including domain separation, scalar
- * ranges, and low-S enforcement. NULL optional policy members never
- * disable authentication. The key backend must return only verification keys
- * authorized by the bootloader for this use; reject other IDs even if their
- * keys exist in a broader key store. Key lookup failure rejects the manifest.
+ * Resolve the signing key through @ref suf2_get_public_key and verify the
+ * signature construction in specification section 7.1. The key port must
+ * return only keys authorized for manifest verification. Missing or
+ * unauthorized keys reject the manifest; optional policy checks never disable
+ * authentication.
  *
- * Publish all output pointers and the region count only on success; leave
- * every output unchanged on failure. Output destinations must not overlap
- * each other or any input. No global verification status is retained.
- * Separate calls may run concurrently with separate outputs if backend
- * access supports concurrency or is externally serialized.
+ * Outputs are written only on success and must not overlap each other or any
+ * input. Separate calls may run concurrently if backend access is safe or
+ * externally serialized.
  *
- * The returned views point directly into @p manifest. All inputs must remain
- * valid and unchanged throughout verification. Keep the manifest buffer valid
- * and unchanged for as long as any returned view is used; modification also
- * invalidates the verification evidence. The caller must not free these
- * pointers separately. No manifest-sized decoded output is created by this
- * API; implementations may use bounded scratch state for verification.
+ * Views point directly into @p manifest. Keep it valid and unchanged while
+ * using them; changing it invalidates the verification evidence. Do not free
+ * the returned pointers separately.
  *
- * The creator name is NUL-terminated and zero-padded; an empty name is valid.
- * Decode timestamp bytes as little-endian UTC Unix seconds; zero means unknown.
- * Both fields are informational, not proof of identity or freshness.
- * After success, region[i] (where region is the returned array pointer and
- * i < *region_count) selects one serialized entry containing its start address,
- * plaintext length, and SHA-256 digest. Use the region accessors to read these
- * fields without copying or depending on serialized offsets.
- * Decode other integer bytes explicitly;
- * do not cast timestamp or region bytes to native integer or decoded-region
- * struct pointers. Such casts assume alignment, host byte order, and native layout
- * that this interface does not guarantee.
+ * The creator name may be empty. The timestamp is informational, little-endian
+ * UTC Unix seconds; zero means unknown. Use the region accessors to read each
+ * entry without alignment or host-endian assumptions.
  *
- * This function does not inspect image bytes, enforce encryption history,
- * maintain persistent anti-rollback state, or apply platform-specific
- * native-image/profile checks. The optional version floor is a bootloader
- * policy comparison; protecting and updating that floor is a platform duty.
- * Those checks remain required where applicable. Before installation or
- * execution, the bootloader must check every region against its trusted
- * destination bounds, alignment, and section rules, then verify complete
- * image coverage and every signed region digest. Signed addresses describe
- * the image; they do not establish which destinations the bootloader permits.
- * Product authorization remains the bootloader's responsibility when its
- * optional product-name check is omitted. Retain the exact signed manifest for install and boot
- * verification; field views are not a replacement for signature evidence.
+ * This function does not verify image bytes, authorize destinations, enforce
+ * encryption history, or maintain rollback state. Before install or boot, the
+ * bootloader must validate destination policy, image coverage, and each region
+ * digest, and retain the exact signed manifest for re-verification. Protecting
+ * the version floor and any product check omitted here are also bootloader
+ * responsibilities.
  */
 suf2_manifest_result_t suf2_manifest_verify(const uint8_t *manifest, uint32_t length,
                                              const suf2_manifest_policy_t *policy,

@@ -67,18 +67,13 @@ NUCLEO-H753ZI. Programming the loader needs OpenOCD or another ST-LINK tool.
 The build downloads TinyUSB and the CMSIS sources on first use.
 
 The [Black Pill guide](../../firmware/boards/blackpill/README.md) documents
-the V2 pin mapping, flash layout and ST-LINK programming. Its hardware
-behavior is not yet validated.
+the V2 pin mapping, flash layout and ST-LINK programming. See
+[hardware evidence](../project/implementation-status.md#hardware-evidence).
 
 ### ESP32-S3
 
-```sh
-cmake -DSUF2_FETCH=esp-idf -P firmware/boards/cmake/suf2_dependencies.cmake
-firmware/lib/esp-idf/install.sh esp32s3
-```
-
-The build runner exports ESP-IDF for its own process; you do not need to source
-its exporter manually. `IDF_PATH`, if set, selects another SDK installation.
+Follow the [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md#1-build-the-two-images)
+to fetch and install ESP-IDF; the build runner then exports it for its own process.
 Use a board with at least 4 MiB flash and PSRAM. Check PSRAM mode and native USB
 wiring in the [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md) before
 installing firmware.
@@ -210,8 +205,8 @@ ESP32-S3 blink project's generated bootloader; subsequent application updates
 go through SUF2BOOT.
 
 Use the board guide to check status files, LED behavior and blink's `u` command
-for returning to update mode. This guide does not claim those checks have
-passed; run them on the target hardware and record the results. For a wider
+for returning to update mode. This guide does not claim those checks pass
+on your board; run them on the target hardware and record the results. For a wider
 check, use the
 [manual bootloader checklist](../../firmware/README.md#manual-bootloader-validation).
 The demos do not provision OTP/eFuses, hardware secure boot or flash encryption;

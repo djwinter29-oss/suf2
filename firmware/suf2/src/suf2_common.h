@@ -3,7 +3,7 @@
 
 /**
  * @file suf2_common.h
- * @brief Private helpers shared by SUF2 implementation units.
+ * @brief Shared private helpers for the SUF2 implementation.
  */
 #ifndef SUF2_COMMON_H
 #define SUF2_COMMON_H
@@ -19,11 +19,11 @@
 #define SUF2_ADDRESS_LIMIT 0x100000000ull
 
 /**
- * @brief Clear a byte range through volatile writes.
+ * @brief Erase a byte range with volatile stores.
  * @param data Writable storage with room for @p length bytes.
  * @param length Number of bytes to erase.
  *
- * Used to discard retained keys, crypto contexts, and temporary plaintext.
+ * Used for keys, crypto contexts, and temporary plaintext.
  */
 static inline void suf2_internal_erase(void *data, size_t length)
 {
@@ -89,13 +89,13 @@ static inline bool suf2_internal_equal_ct(const uint8_t *a, const uint8_t *b, si
 }
 
 /**
- * @brief Hash up to two byte ranges in sequence with SHA-256.
+ * @brief Hash up to two byte ranges in order with SHA-256.
  * @param a First range; may be NULL only when @p alen is zero.
  * @param alen Length of @p a in bytes.
  * @param b Optional second range; read only when @p blen is nonzero.
  * @param blen Length of @p b in bytes.
- * @param digest Destination for the 32-byte digest.
- * @return SUF2_OK on success, otherwise the first SHA-256 backend error.
+ * @param digest Output buffer for @ref SUF2_DIGEST_SIZE bytes.
+ * @return SUF2_OK or the first SHA-256 backend error.
  */
 static inline suf2_status_t suf2_internal_sha256(const uint8_t *a, uint32_t alen, const uint8_t *b,
                                                  uint32_t blen, uint8_t digest[SUF2_DIGEST_SIZE])

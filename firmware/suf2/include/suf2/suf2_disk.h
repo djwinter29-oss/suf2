@@ -3,17 +3,15 @@
 
 /**
  * @file suf2_disk.h
- * @brief Generated FAT16 read API, independent of host-write handling.
+ * @brief Synthesized FAT16 volume read API.
  *
- * The library implements initialization and virtual-volume reads only.
- * Host writes are handled by the integration through suf2_disk_port.h.
- * The host-facing volume must still be advertised as writable for updates;
- * generated read data does not persist filesystem changes made by the host.
- * INDEX.HTM redirects to the SUF2 GitHub repository. INFO_SUF2.TXT (with short
- * alias INFO_S~1.TXT) and STATUS.TXT use the configured text renderers.
- * Define SUF2_DISK_INFO_TEXT as a C string literal when compiling the library
- * to replace INFO_SUF2.TXT with a fixed message (at most 4096 content bytes).
- * When undefined, the information renderer supplies the existing content.
+ * The library synthesizes reads; the integration handles host writes through
+ * @c suf2_disk_port.h. Advertise the host-facing volume as writable when
+ * needed for updates; writes are not persisted by this read API.
+ * @c INDEX.HTM links to the project. Text for @c INFO_SUF2.TXT and
+ * @c STATUS.TXT is supplied by render callbacks. Define
+ * @c SUF2_DISK_INFO_TEXT to replace the information callback with a fixed
+ * message of at most 4096 bytes.
  */
 #ifndef SUF2_DISK_H
 #define SUF2_DISK_H
@@ -28,7 +26,7 @@ extern "C" {
 #define SUF2_DISK_SECTOR_COUNT 64069u
 
 /**
- * @brief Callbacks and context used by a virtual update drive.
+ * @brief Text renderers and context for a virtual update drive.
  *
  * The configuration is copied by @ref suf2_disk_init. The callback functions
  * and any objects referenced by @p ctx must remain valid for the lifetime of
@@ -38,50 +36,39 @@ typedef struct {
     void *ctx; /**< Opaque value passed unchanged to each callback; may be NULL. */
 
     /**
-     * @brief Render the INFO_SUF2.TXT file into a caller-provided buffer.
-     * Ignored and may be NULL when the library is built with SUF2_DISK_INFO_TEXT.
-     * @param ctx Opaque context configured in this callback structure.
-     * @param buf Destination buffer with capacity @p size bytes.
-     * @param size Capacity of @p buf; never larger than @ref SUF2_DISK_TEXT_SIZE.
-     * @return Number of file-content bytes written, excluding any NUL byte.
-     *         The result must be less than @p size; a result greater than or
-     *         equal to @p size makes the read fail with SUF2_E_ARGUMENT.
+     * @brief Render @c INFO_SUF2.TXT.
+     * Ignored, and may be NULL, when @c SUF2_DISK_INFO_TEXT is defined.
+     * @param ctx Configured callback context.
+     * @param buf Output buffer.
+     * @param size Buffer capacity, at most @ref SUF2_DISK_TEXT_SIZE.
+     * @return Content length excluding NUL; must be less than @p size.
      *
-     * No NUL terminator is required or included in the virtual file. The
-     * callback may be called repeatedly while the host reads directory and
-     * file data; it must be safe to call more than once and keep the reported
-     * length consistent with the returned content. The host may request
-     * directory metadata and file data separately, so keep the file length
-     * stable while the host reads it.
+     * Do not include a NUL terminator. Calls may repeat while the host reads
+     * directory metadata and file data; keep the content and length stable
+     * throughout that read.
      */
     size_t (*info_text)(void *ctx, char *buf, size_t size);
 
     /**
-     * @brief Render the STATUS.TXT file into a caller-provided buffer.
-     * @param ctx Opaque context configured in this callback structure.
-     * @param buf Destination buffer with capacity @p size bytes.
-     * @param size Capacity of @p buf; never larger than @ref SUF2_DISK_TEXT_SIZE.
-     * @return Number of file-content bytes written, excluding any NUL byte.
-     *         The result must be less than @p size; a result greater than or
-     *         equal to @p size makes the read fail with SUF2_E_ARGUMENT.
+     * @brief Render @c STATUS.TXT.
+     * @param ctx Configured callback context.
+     * @param buf Output buffer.
+     * @param size Buffer capacity, at most @ref SUF2_DISK_TEXT_SIZE.
+     * @return Content length excluding NUL; must be less than @p size.
      *
-     * No NUL terminator is required or included in the virtual file. The
-     * callback may be called repeatedly while the host reads directory and
-     * file data; it must be safe to call more than once and keep the reported
-     * length consistent with the returned content. The host may request
-     * directory metadata and file data separately, so keep the file length
-     * stable while the host reads it.
+     * Do not include a NUL terminator. Calls may repeat while the host reads
+     * directory metadata and file data; keep the content and length stable
+     * throughout that read.
      */
     size_t (*status_text)(void *ctx, char *buf, size_t size);
 } suf2_disk_config_t;
 
 /**
- * @brief Caller-owned state for one serialized virtual-drive transport.
+ * @brief Caller-owned state for one virtual drive.
  *
- * Initialize with @ref suf2_disk_init before reading. Do not call
- * operations concurrently on the same instance. The structure contains its
- * scratch buffers, so callers allocate it for the full lifetime of the drive.
- * Treat its members as library-owned after initialization.
+ * Initialize with @ref suf2_disk_init. Operations on one instance must be
+ * serialized. Keep it allocated for the drive's lifetime and do not access
+ * its members after initialization.
  */
 typedef struct {
     suf2_disk_config_t cfg; /**< Copy of the callbacks and context supplied at initialization. */
@@ -90,35 +77,28 @@ typedef struct {
 } suf2_disk_t;
 
 /**
- * @brief Configure a virtual FAT16 update drive.
- * @param disk Caller-owned drive state to initialize.
- * @param cfg Callback configuration; status_text must be non-NULL. info_text
- *        must also be non-NULL unless SUF2_DISK_INFO_TEXT was defined when
- *        compiling the library.
- * @return SUF2_OK on success, or SUF2_E_ARGUMENT if an argument or required
- *         callback is NULL.
+ * @brief Initialize a virtual FAT16 drive.
+ * @param disk Caller-owned drive state.
+ * @param cfg Callback configuration. @c status_text is required; @c info_text
+ *        is required unless @c SUF2_DISK_INFO_TEXT is defined.
+ * @return SUF2_OK or SUF2_E_ARGUMENT for a missing required argument.
  *
- * Copies @p cfg. Must succeed before any call to @ref suf2_disk_read.
- * Does not initialize, reset, or configure host-write handling.
+ * Copies @p cfg. Call before @ref suf2_disk_read. Does not configure writes.
  */
 suf2_status_t suf2_disk_init(suf2_disk_t *disk, const suf2_disk_config_t *cfg);
 
 /**
- * @brief Read bytes from the generated FAT16 volume.
+ * @brief Read an arbitrary byte range from the virtual volume.
  * @param disk Initialized drive state.
- * @param lba Logical block address of the first sector in the transfer.
- * @param offset Byte offset from the start of @p lba; the transfer may cross
- *        sector boundaries.
- * @param buffer Destination for @p size bytes. May be NULL only when @p size
- *        is zero.
+ * @param lba Starting sector address.
+ * @param offset Starting byte offset; the read may cross sectors.
+ * @param buffer Output buffer; NULL is allowed only when @p size is zero.
  * @param size Number of bytes to read.
- * @return SUF2_OK on success, or SUF2_E_ARGUMENT for an invalid range,
- *         overflowing transfer, invalid argument, or text-render callback
- *         result that does not fit its buffer.
+ * @return SUF2_OK or SUF2_E_ARGUMENT for an invalid range, argument, or
+ *         renderer result.
  *
- * The requested byte range must fit within the volume of
- * @ref SUF2_DISK_SECTOR_COUNT sectors. The drive synthesizes the FAT16
- * metadata and text-file contents; no filesystem storage is read.
+ * The range must fit within @ref SUF2_DISK_SECTOR_COUNT sectors. FAT metadata
+ * and file contents are synthesized; no filesystem storage is read.
  */
 suf2_status_t suf2_disk_read(suf2_disk_t *disk, uint32_t lba, uint32_t offset,
                              uint8_t *buffer, uint32_t size);

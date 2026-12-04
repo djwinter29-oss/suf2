@@ -3,13 +3,12 @@
 
 /**
  * @file suf2_region.h
- * @brief Incremental hashing of one region's exact plaintext bytes.
+ * @brief Hash the exact plaintext bytes of one region.
  *
- * The integration validates the signed region table and storage mapping,
- * reads plaintext in increasing address order, and compares the resulting
- * digest with the authenticated manifest. This API does not read storage or
- * authorize an image. Region hashes contain plaintext only; the manifest
- * signature separately binds the region's address and length.
+ * The caller reads the validated region in address order and compares the
+ * digest with its authenticated manifest entry. This API does not read or
+ * authorize storage; the manifest signature binds the region address and
+ * length.
  */
 #ifndef SUF2_SUF2_REGION_H
 #define SUF2_SUF2_REGION_H
@@ -21,12 +20,11 @@ extern "C" {
 #endif
 
 /**
- * @brief Caller-owned region hash context.
+ * @brief Caller-owned context for one region hash.
  *
- * Initialize with @ref SUF2_REGION_INITIALIZER before first use. Do not
- * inspect the members, copy an active context, or move it while hashing.
- * Serialize operations on each context. The SHA context-size override must
- * agree between the library, provider and callers.
+ * Initialize with @ref SUF2_REGION_INITIALIZER. Do not inspect, copy, or move
+ * an active context; serialize its operations. SHA context-size overrides
+ * must match across the library, provider, and callers.
  */
 typedef struct {
     suf2_sha256_t hash; /**< Private, address-stable provider context. */
@@ -37,47 +35,43 @@ typedef struct {
 #define SUF2_REGION_INITIALIZER { { { 0 } }, { 0 } }
 
 /**
- * @brief Begin hashing one nonempty region.
- * @param region Initialized, inactive caller-owned context.
- * @param length Exact plaintext byte count from the validated region table.
- * @return SUF2_OK, SUF2_E_ARGUMENT for a missing/active context or zero length,
- *         or a cryptographic provider error.
+ * @brief Start hashing a nonempty region.
+ * @param region Initialized, inactive context.
+ * @param length Exact plaintext length from the validated region table.
+ * @return SUF2_OK, SUF2_E_ARGUMENT for an invalid context or zero length, or a
+ *         provider error.
  *
- * Adds no headers, descriptors or domain strings. Finish or cancel an active
- * calculation before reinitializing it.
+ * Hashes only the supplied plaintext. Finish or cancel before reinitializing.
  */
 suf2_status_t suf2_region_init(suf2_region_t *region, uint32_t length);
 
 /**
- * @brief Accumulate the next consecutive plaintext bytes.
+ * @brief Add the next plaintext chunk.
  * @param region Active context initialized by @ref suf2_region_init.
- * @param data Plaintext bytes; may be NULL only when @p length is zero.
+ * @param data Input bytes; NULL is allowed only when @p length is zero.
  * @param length Number of bytes to add.
- * @return SUF2_OK, SUF2_E_ARGUMENT for invalid arguments or an inactive
- *         context, SUF2_E_COVERAGE if the chunk exceeds the remaining length,
- *         or a cryptographic provider error.
+ * @return SUF2_OK, SUF2_E_ARGUMENT for invalid arguments or inactive context,
+ *         SUF2_E_COVERAGE if the chunk exceeds the remaining length, or a
+ *         provider error.
  *
- * Input must not overlap the context. Chunk boundaries do not affect the
- * digest. Invalid arguments leave the calculation unchanged. Excess input or
- * provider failure ends the calculation, releases provider resources and
- * retains the failure until it is reinitialized.
+ * Input must not overlap the context. Invalid arguments leave it unchanged.
+ * Excess input or provider failure ends the hash, releases provider resources,
+ * and retains the error until reinitialization.
  */
 suf2_status_t suf2_region_update(suf2_region_t *region, const uint8_t *data, uint32_t length);
 
 /**
- * @brief Finish an exact region hash, or cancel without publishing a digest.
- * @param region Active context, or one ended by a failed update.
- * @param digest Destination for SUF2_DIGEST_SIZE bytes; NULL explicitly
- *        cancels the calculation and discards its digest.
- * @return SUF2_OK, SUF2_E_COVERAGE for incomplete input when requesting a
- *         digest, SUF2_E_ARGUMENT for a missing/inactive context, or the
+ * @brief Finish the hash or cancel it without producing a digest.
+ * @param region Active context, including one ended by a failed update.
+ * @param digest Output for @ref SUF2_DIGEST_SIZE bytes, or NULL to cancel.
+ * @return SUF2_OK, SUF2_E_COVERAGE for incomplete input when @p digest is
+ *         non-NULL, SUF2_E_ARGUMENT for an invalid context, or the
  *         retained/provider error.
  *
- * Releases provider resources on success, cancellation and failure. A
- * non-NULL output is written only when exactly the initialized length was
- * consumed and finalization succeeds; it remains unchanged otherwise.
- * Cancellation does not validate coverage or authorize a region. Reinitialize
- * before reuse. Output must not overlap the context.
+ * Releases provider resources on every path. Writes @p digest only when the
+ * exact length was consumed and finalization succeeds; otherwise it is
+ * unchanged. Cancellation does not validate or authorize the region. Output
+ * must not overlap the context; reinitialize before reuse.
  */
 suf2_status_t suf2_region_finish(suf2_region_t *region, uint8_t digest[SUF2_DIGEST_SIZE]);
 

@@ -25,9 +25,9 @@ extern "C" {
 #define SUF2_MAX_MANIFEST_SIZE (120u + 40u * SUF2_MAX_REGIONS)
 
 /**
- * @brief Opaque SHA-256 storage shared by the region API and its provider.
+ * @brief Opaque SHA-256 context storage shared by the API and provider.
  *
- * Only the crypto port may inspect or modify the provider bytes directly.
+ * Only the crypto backend may access the provider storage.
  */
 typedef struct {
     union {
@@ -37,12 +37,11 @@ typedef struct {
 } suf2_sha256_t;
 
 /**
- * @brief Provider/API status and retained prototype bootloader diagnostics.
+ * @brief Shared provider status and legacy bootloader diagnostics.
  *
- * Session and manifest APIs use their own result enums. Collection, policy
- * and storage values here remain for existing demo compatibility; they do not
- * assign those responsibilities to the library. New integration-specific
- * diagnostics belong to the integration, not this shared enum.
+ * Session and manifest APIs use dedicated result enums. Other legacy values
+ * remain for demo compatibility; collection, policy, and storage handling
+ * belong to the integration. Add integration-specific diagnostics there.
  */
 typedef enum {
     SUF2_OK = 0,

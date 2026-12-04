@@ -3,10 +3,10 @@
 
 /**
  * @file suf2_session.c
- * @brief Transport-block validation, package binding, and authenticated decryption.
+ * @brief Validate blocks and manage per-package decryption state.
  *
- * The bootloader owns collection, duplicate detection, image authorization,
- * and installation. This module retains only package crypto state.
+ * Collection, duplicate detection, image authorization, and installation
+ * belong to the bootloader.
  * See the [cryptographic construction](../../../docs/spec/suf2-specification.md#7-cryptographic-construction).
  */
 #include "suf2/suf2_session.h"
@@ -19,7 +19,7 @@
 /** @brief Block-AAD domain separator, including its terminating NUL byte. */
 static const char k_aad_domain[] = "SUF2-PACKAGE-BLOCK-AEAD";
 
-/** @brief Private crypto state copied into and out of caller-owned opaque storage. */
+/** @brief Private state stored in the caller-owned crypto context. */
 typedef struct {
     uint8_t key[SUF2_AES_KEY_SIZE]; /**< Derived package key; erased on rejection or clear. */
     uint8_t salt[SUF2_SALT_SIZE]; /**< Salt bound by the first encrypted block. */
@@ -34,11 +34,11 @@ _Static_assert(sizeof(crypto_session_t) <= SUF2_PACKAGE_CRYPTO_SESSION_STORAGE_S
                "package crypto state exceeds public storage");
 
 /**
- * @brief Erase package crypto storage and reset its binding and failure latch.
- * @param session Caller-owned crypto state; NULL is accepted as a no-op.
+ * @brief Erase package crypto state.
+ * @param session Caller-owned state; NULL is a no-op.
  *
- * The caller clears the state when a collection ends or fails, before using it
- * for a new package. This does not reset bootloader-owned collection state.
+ * Clear after collection ends or fails, before processing another package.
+ * This does not reset bootloader-owned collection state.
  */
 void suf2_package_crypto_session_clear(suf2_package_crypto_session_t *session)
 {
@@ -46,18 +46,16 @@ void suf2_package_crypto_session_clear(suf2_package_crypto_session_t *session)
 }
 
 /**
- * @brief Authenticate and decrypt one previously validated encrypted block.
- * @param s Mutable private package state loaded by the block processor.
- * @param b Complete transport block with a validated header and padding.
- * @param useful Validated content length in bytes, at most SUF2_BLOCK_PLAINTEXT_MAX.
- * @param plaintext Destination with room for @p useful bytes; written only on success.
- * @return SUF2_SESSION_PROCESS_READY on successful authentication, or a package,
- *         key-lookup, tag, or crypto-backend failure result.
+ * @brief Authenticate and decrypt a validated encrypted block.
+ * @param s Private package state.
+ * @param b Block with validated header and padding.
+ * @param useful Content length, at most SUF2_BLOCK_PLAINTEXT_MAX.
+ * @param plaintext Output buffer for @p useful bytes; written only on success.
+ * @return SUF2_SESSION_PROCESS_READY or a package, key, tag, or backend error.
  *
- * Binds the first key identifier and salt before attempting derivation, so a
- * failed derivation is not retried. Temporary plaintext is erased on every
- * crypto-backend path. The enclosing processor latches failures and erases the
- * retained package key.
+ * Bind the first key ID and salt before deriving; never retry a failed
+ * derivation. Erase temporary plaintext on every path. The caller latches
+ * failures and erases the package key.
  */
 static suf2_session_result_t decrypt(crypto_session_t *s, const uint8_t *b,
                                      uint32_t useful, uint8_t *plaintext)
@@ -110,23 +108,20 @@ static suf2_session_result_t decrypt(crypto_session_t *s, const uint8_t *b,
 }
 
 /**
- * @brief Validate one transport block and publish its authenticated or plaintext content.
+ * @brief Validate a block and publish its plaintext and metadata.
  * @param session Caller-owned crypto state, initially zeroed or cleared.
- * @param policy Trusted limits and family selection, unchanged throughout a package.
- * @param packet Readable SUF2_BLOCK_SIZE-byte input block.
- * @param plaintext Destination with capacity SUF2_BLOCK_PLAINTEXT_MAX bytes.
- * @param metadata Receives the content kind, location, length, and block identity.
- * @return SUF2_SESSION_PROCESS_READY when outputs are available,
- *         SUF2_SESSION_PROCESS_IGNORED for foreign traffic, or a specific failure result.
+ * @param policy Trusted limits and family selection.
+ * @param packet Read-only input block of @ref SUF2_BLOCK_SIZE bytes.
+ * @param plaintext Output buffer of at least SUF2_BLOCK_PLAINTEXT_MAX bytes.
+ * @param metadata Receives block kind, location, length, and identity.
+ * @return READY, IGNORED for foreign traffic, or a specific failure.
  *
- * All pointers are required. The caller keeps input, outputs, and crypto state
- * non-overlapping and serializes calls using the same state.
- * Outputs are changed only on PROCESS_READY. Invalid arguments and foreign
- * traffic leave crypto state unchanged; rejected matching traffic latches
- * failure and erases the key until the caller clears the state.
- *
- * Plaintext blocks are not authenticated here. Manifest authentication, image
- * coverage and digest checks, and destination authorization remain separate.
+ * All pointers are required. Outputs must not overlap each other, the packet,
+ * policy, or session. Serialize calls using the same state. Outputs change
+ * only on READY. Invalid arguments and foreign traffic leave state unchanged;
+ * rejected matching traffic latches failure and erases the key until cleared.
+ * Plaintext blocks are not authenticated here; manifest, image, and destination
+ * checks remain separate.
  */
 suf2_session_result_t suf2_session_process(suf2_package_crypto_session_t *session,
                                           const suf2_block_policy_t *policy,

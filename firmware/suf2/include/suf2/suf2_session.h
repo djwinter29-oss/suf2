@@ -3,26 +3,20 @@
 
 /**
  * @file suf2_session.h
- * @brief Per-session processing of individual SUF2 transport blocks.
+ * @brief Validate and decrypt individual SUF2 transport blocks.
  *
- * This API processes one complete 512-byte block at a time and returns its
- * metadata while writing plaintext into a caller-owned buffer. A caller-owned
- * package crypto session holds the package-key state; the receiver owns
- * collection, duplicate tracking, manifest assembly, and storage. Returned
- * plaintext remains a candidate until final manifest signature and
- * image-digest verification succeeds.
+ * Each call processes one complete block into a caller-owned output buffer.
+ * The session retains package crypto state; the receiver handles collection,
+ * duplicate tracking, manifest assembly, storage, and final image verification.
+ * Returned plaintext is only a candidate until those checks succeed.
  *
- * Each call returns its own diagnostic result. The context retains package
- * binding and a failure latch: rejected matching input prevents further
- * processing until explicit reset. Ignored traffic and invalid arguments
- * leave that state unchanged. A per-call result does not by itself make
- * processing concurrent-safe. Use one package crypto
- * session per package and separate output buffers. Calls using the same
- * package crypto session must be externally synchronized.
+ * Rejected matching input latches failure until reset; ignored traffic and
+ * invalid arguments leave state unchanged. Use one session per package and
+ * externally synchronize calls on the same session.
  *
- * Trusted block limits are explicit per-call inputs. The key port provides
- * only bootloader-authorized keys. Destination mapping, collection closure,
- * and complete image authorization remain bootloader responsibilities.
+ * Supply trusted block limits on each call. The key port must expose only
+ * bootloader-authorized keys. Destination mapping and collection closure
+ * remain bootloader responsibilities.
  */
 #ifndef SUF2_SUF2_SESSION_H
 #define SUF2_SUF2_SESSION_H
@@ -40,10 +34,10 @@ extern "C" {
 #define SUF2_PACKAGE_CRYPTO_SESSION_STORAGE_SIZE 64u
 
 /**
- * @brief Caller-owned opaque cryptographic state for one package.
+ * @brief Opaque caller-owned crypto state for one package.
  *
- * Initialize with @ref SUF2_PACKAGE_CRYPTO_SESSION_INITIALIZER and do not
- * inspect or modify the storage.
+ * Initialize with @ref SUF2_PACKAGE_CRYPTO_SESSION_INITIALIZER. Do not access
+ * the storage directly.
  */
 typedef union {
     uint8_t storage[SUF2_PACKAGE_CRYPTO_SESSION_STORAGE_SIZE]; /**< Private package-key state. */
@@ -55,11 +49,10 @@ typedef union {
 #define SUF2_PACKAGE_CRYPTO_SESSION_INITIALIZER { { 0 } }
 
 /**
- * @brief Clear package-specific cryptographic state.
- * @param session Package crypto session to clear.
+ * @brief Erase and reset package crypto state.
+ * @param session Session to clear.
  *
- * Erases derived package-key state and returns the context to its initial
- * state. Call before first use if the context was not initialized with
+ * Call before first use unless initialized with
  * @ref SUF2_PACKAGE_CRYPTO_SESSION_INITIALIZER, and after package processing
  * completes or fails.
  */
@@ -72,7 +65,7 @@ typedef enum {
 } suf2_block_kind_t;
 
 /**
- * @brief Fixed metadata for one processed transport block.
+ * @brief Metadata returned for one processed block.
  */
 typedef struct {
     suf2_block_kind_t kind; /**< Whether the block carries image or manifest content. */
@@ -86,14 +79,14 @@ typedef struct {
     bool encrypted; /**< Whether the input block used authenticated encryption. */
 } suf2_block_metadata_t;
 
-/** @brief Protected limits, unchanged throughout one package. */
+/** @brief Trusted block limits and package policy. */
 typedef struct {
-    uint32_t family_id;
-    uint32_t max_blocks; /**< At least two; bounded by receiver metadata capacity. */
-    uint32_t max_manifest_size; /**< From the smallest manifest through SUF2_MAX_MANIFEST_SIZE. */
-    uint32_t image_capacity; /**< Useful-byte capacity, from 1 through SUF2_BLOCK_PLAINTEXT_MAX. */
-    uint32_t manifest_capacity; /**< Useful-byte capacity, from 1 through SUF2_BLOCK_PLAINTEXT_MAX. */
-    bool require_encryption; /**< Reject plaintext image blocks; manifest plaintext remains allowed. */
+    uint32_t family_id; /**< Expected target-family identifier. */
+    uint32_t max_blocks; /**< Package block limit; at least two and within receiver capacity. */
+    uint32_t max_manifest_size; /**< Valid manifest-size limit through SUF2_MAX_MANIFEST_SIZE. */
+    uint32_t image_capacity; /**< Useful image bytes per block; 1 through SUF2_BLOCK_PLAINTEXT_MAX. */
+    uint32_t manifest_capacity; /**< Useful manifest bytes per block; 1 through SUF2_BLOCK_PLAINTEXT_MAX. */
+    bool require_encryption; /**< Reject plaintext image blocks; manifests may be plaintext. */
 } suf2_block_policy_t;
 
 /** @brief Outcome of processing one transport block. */
@@ -114,49 +107,34 @@ typedef enum {
 } suf2_session_result_t;
 
 /**
- * @brief Validate and process one complete transport block.
- * @param session Caller-owned package crypto session initialized with
- *        @ref SUF2_PACKAGE_CRYPTO_SESSION_INITIALIZER.
- * @param policy Non-NULL protected block policy, unchanged during the package.
- * @param packet Pointer to exactly @ref SUF2_BLOCK_SIZE bytes of host-provided
- *        input. The packet is not modified.
- * @param plaintext Caller-owned output buffer of at least
- *        @ref SUF2_BLOCK_PLAINTEXT_MAX bytes.
- * @param metadata Destination for block metadata; written only when the return
- *        value is @ref SUF2_SESSION_PROCESS_READY.
- * @return IGNORED, READY, or a rejection result (all values at least REJECTED).
+ * @brief Validate a block and return its plaintext and metadata.
+ * @param session Initialized caller-owned package crypto session.
+ * @param policy Trusted policy, unchanged while processing the package.
+ * @param packet Read-only input of exactly @ref SUF2_BLOCK_SIZE bytes.
+ * @param plaintext Output buffer of at least @ref SUF2_BLOCK_PLAINTEXT_MAX bytes.
+ * @param metadata Receives block metadata only on @ref SUF2_SESSION_PROCESS_READY.
+ * @return IGNORED, READY, or a specific rejection result.
  *
- * The integration must configure its key-port backend before processing and
- * keep provisioning unchanged while sessions use it. Each context represents
- * one package. On the first
- * encrypted block, the library binds its key ID and salt and derives the
- * package key once. Later encrypted blocks with different values are rejected.
- * Rejection of matching packet input fails this context until it is cleared.
- * Invalid arguments/configuration do not change the context. Ignored traffic
- * never changes it, including when it is failed.
+ * Configure the key port before processing and keep its provisioning
+ * unchanged. The first encrypted block binds the key ID and salt and attempts
+ * derivation once; later mismatches are rejected. Rejected matching input
+ * latches failure until the session is cleared. Invalid arguments and ignored
+ * traffic do not change state, even after failure.
  *
- * On READY, the output metadata describes plaintext written to
- * @p plaintext for either an image block or a manifest fragment. The input
- * packet is not modified, so the receiver can retain it or its identity
- * evidence for duplicate checks. For encrypted blocks, plaintext is written
- * only after GCM authentication succeeds; it remains unauthorized until
- * final candidate verification. Provisioned master keys remain in the
- * key-port backend.
- * Check candidate destination and storage bounds before releasing these
- * bytes to a staging backend; this function does not authorize image addresses.
+ * On READY, metadata describes plaintext in @p plaintext. The input is
+ * unchanged, allowing the receiver to retain duplicate-check evidence.
+ * Encrypted plaintext is returned only after GCM authentication but remains
+ * unauthorized until final candidate verification. Check destination and
+ * storage bounds before staging it.
  *
- * This function does not track collection completeness or duplicates and
- * does not store or cache returned bytes. The receiver must retain the
- * required original-block evidence and perform final candidate verification
- * before installation or boot. @p session, @p packet, @p plaintext, and
- * @p metadata must be non-NULL. Output buffers must not overlap each other,
- * the packet, policy or session. @p metadata and @p plaintext are unchanged
- * unless the result is @ref SUF2_SESSION_PROCESS_READY. Distinct package
- * contexts may be processed concurrently if the configured key provider
- * supports concurrent calls; calls using the same context require external
- * synchronization.
- * Stop calling this API once collection closes, erase the context, and keep
- * the bootloader's failed/closed markers until an explicit local reset.
+ * This function does not track completeness, duplicates, or returned bytes.
+ * The receiver must retain required block evidence and verify the complete
+ * candidate before install or boot. All pointers are required. Outputs must
+ * not overlap each other, the packet, policy, or session, and are unchanged
+ * unless READY.
+ * Separate sessions may run concurrently if the provider supports it; calls
+ * on one session require synchronization. Stop processing after collection
+ * closes and clear the session.
  */
 suf2_session_result_t suf2_session_process(suf2_package_crypto_session_t *session,
                                            const suf2_block_policy_t *policy,
