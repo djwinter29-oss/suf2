@@ -243,22 +243,25 @@ To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a
 development prerelease, and published versions can never be reused or deleted.
 
-## Core NuGet prereleases
+## Core NuGet releases
 
 [Publish Core to NuGet](../../.github/workflows/publish-nuget.yml) is separate
-from the standalone app archive and final-tag release workflows. It runs only
-when manually dispatched. Its default is **build-only**: it tests the .NET
+from the standalone app archive and final-tag release workflows. It runs
+automatically after a successful final-tag **Release** run, building and publishing
+`Suf2.Core` at the tag's version and commit once the release is published and the
+`nuget` environment is approved. It can also be dispatched by hand. A manual
+run's default is **build-only**: it tests the .NET
 solution and CLI interoperability, packs only `Suf2.Core`, runs the isolated
 consumer and uploads a `nuget-package` artifact. It never creates a tag or
-GitHub release. NuGet publication requires **publish** to be explicitly selected.
+GitHub release. A manual run publishes only if **publish** is explicitly selected.
 
 Choose the same planned version for App and Core, not a separate library
 version sequence. The workflow applies one `MinVerVersionOverride` to the
-solution tests and package build. For this initial experimental channel,
-versions must be `MAJOR.MINOR.PATCH-alpha.N`, `-beta.N` or `-rc.N`, without
+solution tests and package build. Manual versions must be
+`MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH-alpha.N`, `-beta.N` or `-rc.N`, without
 leading zeroes or build metadata. For example, use `0.1.0-alpha.1` when testing
-that shared App/Core version. Final versions remain outside this workflow;
-the existing `vMAJOR.MINOR.PATCH` tag policy is unchanged.
+that shared App/Core version. The automatic path derives the version from the
+existing `vMAJOR.MINOR.PATCH` tag policy, which is unchanged.
 
 ### Set up a NuGet account and trusted publisher
 

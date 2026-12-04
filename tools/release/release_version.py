@@ -27,14 +27,28 @@ def validate_nuget_prerelease(version: str) -> str:
     return version
 
 
+def validate_nuget_version(version: str) -> str:
+    """Accept a final MAJOR.MINOR.PATCH release or an explicit prerelease."""
+    if "-" in version:
+        return validate_nuget_prerelease(version)
+    return validate_version(version)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag", help="final release tag, or explicit NuGet prerelease with --nuget-prerelease")
+    parser.add_argument("--nuget-version", action="store_true",
+                        help="validate a final or explicit prerelease NuGet version instead of a final tag")
     parser.add_argument("--nuget-prerelease", action="store_true",
                         help="validate an explicit alpha.N, beta.N or rc.N NuGet version instead of a final tag")
     args = parser.parse_args()
     try:
-        version = validate_nuget_prerelease(args.tag) if args.nuget_prerelease else version_from_tag(args.tag)
+        if args.nuget_version:
+            version = validate_nuget_version(args.tag)
+        elif args.nuget_prerelease:
+            version = validate_nuget_prerelease(args.tag)
+        else:
+            version = version_from_tag(args.tag)
     except ValueError as error:
         parser.exit(1, f"Error: {error}\n")
     print(version)
