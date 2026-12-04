@@ -21,8 +21,8 @@ The tables below map the [threat model](../reference/threat-model.md) to the [sp
   [Security implications for integrators](#security-implications-for-integrators)
   give the scope and practical consequences.
 - **Find an owner:** Use [Responsibility allocation](#responsibility-allocation).
-- **Consider product hardware:** [Platform security considerations](platform-security-considerations.md)
-  discusses key storage, secure elements and lifecycle trade-offs (initial draft).
+- **Plan product security:** [Platform security considerations](platform-security-considerations.md)
+  is an initial worksheet for product decisions and evidence.
 - **Trace a threat:** Look up its ID in [How each threat is treated](#how-each-threat-is-treated);
   these tables are references, not a checklist to read top-to-bottom.
 - **Compare assurance claims:** See [Outcomes by platform class](#outcomes-by-platform-class).
