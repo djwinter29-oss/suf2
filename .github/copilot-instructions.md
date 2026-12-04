@@ -80,7 +80,8 @@ copies or another format-summary file.
   and ports under `suf2-boot/src/`; project CMake entry points and guides remain
   at the top level. Bootloader runtime validation is manual on real hardware;
   do not add host bootloader simulations or demo unit tests.
-- `firmware/lib/`: pinned third-party git submodules. Do not edit vendored
+- `firmware/lib/`: Git-ignored third-party sources pinned and
+  downloaded on demand by `firmware/boards/cmake/suf2_dependencies.cmake`. Do not edit vendored
   sources or change their revisions as a side effect of another task.
 - `tools/host/`: `run_python.sh`, `run_dotnet.sh`, and `run_dashboard.sh`.
 - `firmware/boards/cmake/`: shared board CMake support and internal key-header generators.

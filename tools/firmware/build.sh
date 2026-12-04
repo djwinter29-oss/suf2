@@ -65,16 +65,10 @@ done
 generator=()
 command -v ninja >/dev/null && generator=(-G Ninja)
 
-need_submodules() {
-    if [[ ! -f $repo/firmware/lib/mbedtls/CMakeLists.txt ]]; then
-        echo "==> fetching Mbed TLS"
-        git -C "$repo" submodule update --init firmware/lib/mbedtls
-    fi
-    if [[ $1 == sdk && ! -f $repo/firmware/lib/pico-sdk/lib/tinyusb/src/tusb.h ]]; then
-        echo "==> fetching pico-sdk and TinyUSB"
-        git -C "$repo" submodule update --init firmware/lib/pico-sdk
-        git -C "$repo/firmware/lib/pico-sdk" submodule update --init lib/tinyusb
-    fi
+fetch_dependencies() {
+    echo "==> checking dependencies: $*"
+    cmake "-DSUF2_FETCH=$(IFS=';'; echo "$*")" \
+        -P "$repo/firmware/boards/cmake/suf2_dependencies.cmake"
 }
 
 prepare_signing_key() {
@@ -93,7 +87,7 @@ run_tests() {
         "$repo/tests/runner/run_unit_tests.sh" clobber
     fi
     "$repo/tests/runner/run_unit_tests.sh"
-    need_submodules core
+    fetch_dependencies mbedtls
     local dir=$repo/build/tests-firmware
     [[ $clean == 1 ]] && rm -rf "$dir"
     echo "==> native firmware system checks"
@@ -104,7 +98,7 @@ run_tests() {
 
 build_board() {
     local b=$1 dir=$repo/build/$1 args=()
-    need_submodules sdk
+    fetch_dependencies pico-sdk mbedtls
     [[ $clean == 1 ]] && rm -rf "$dir"
     if [[ -f $dir/CMakeCache.txt ]] &&
         ! grep -Fxq "CMAKE_HOME_DIRECTORY:INTERNAL=$repo/firmware/boards/rp2" "$dir/CMakeCache.txt"; then
@@ -136,14 +130,7 @@ build_stm32() {
         source_dir=$repo/firmware/boards/blackpill
         device_module=cmsis_device_f4
     fi
-    need_submodules core
-    local module
-    for module in tinyusb CMSIS_5 "$device_module"; do
-        if [[ ! -e $repo/firmware/lib/$module/.git ]]; then
-            echo "==> fetching $module"
-            git -C "$repo" submodule update --init --depth 1 "firmware/lib/$module"
-        fi
-    done
+    fetch_dependencies mbedtls tinyusb CMSIS_5 "$device_module"
     [[ $clean == 1 ]] && rm -rf "$dir"
     if [[ $sign == 1 ]]; then
         prepare_signing_key
@@ -164,12 +151,7 @@ build_stm32() {
 
 build_esp32() {
     local dir=$repo/build/esp32s3 args=()
-    if [[ ! -f $repo/firmware/lib/esp-idf/export.sh ]]; then
-        git -C "$repo" submodule update --init --recursive firmware/lib/esp-idf
-    fi
-    if [[ ! -f $repo/firmware/lib/tinyusb/src/tusb.h ]]; then
-        git -C "$repo" submodule update --init firmware/lib/tinyusb
-    fi
+    fetch_dependencies esp-idf tinyusb mbedtls
     # shellcheck source=tools/firmware/lib/esp_idf_env.sh
     source "$repo/tools/firmware/lib/esp_idf_env.sh"
     suf2_esp32_environment "$repo"

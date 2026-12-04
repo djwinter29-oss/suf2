@@ -17,7 +17,7 @@ Before making a change:
 
 Preserve mandatory authentication and established cryptographic libraries.
 Never commit private or production keys, use the public test keys in `secret/`
-for products, edit vendored submodule sources as a side effect, or claim that
+for products, edit downloaded third-party sources in `firmware/lib/` as a side effect, or claim that
 a build or library test proves hardware behavior.
 
 Do not flash attached hardware or provision irreversible security settings

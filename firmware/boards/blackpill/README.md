@@ -24,8 +24,8 @@ From the repository root:
 tools/firmware/build.sh blackpill
 ```
 
-The build runner fetches `mbedtls`, `tinyusb`, `CMSIS_5` and
-`cmsis_device_f4` submodules when missing.
+The build runner downloads `mbedtls`, `tinyusb`, `CMSIS_5` and
+`cmsis_device_f4` when missing.
 
 | Image | Output | Purpose |
 | --- | --- | --- |

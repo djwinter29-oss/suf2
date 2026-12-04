@@ -26,7 +26,7 @@ tools/firmware/build.sh stm32h753
 ```
 
 The script fetches the pinned `mbedtls`, `tinyusb`, `CMSIS_5` and
-`cmsis_device_h7` submodules if they are missing.
+`cmsis_device_h7` sources if they are missing.
 
 | Image | Output | Install through |
 | --- | --- | --- |

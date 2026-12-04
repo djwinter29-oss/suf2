@@ -456,5 +456,5 @@ updates for the Python package and the pinned GitHub Actions. All actions are
 pinned to a full commit SHA, with the version in a comment.
 
 The `pico-sdk`, Mbed TLS, ESP-IDF, TinyUSB, CMSIS and STM32 device-header
-submodules are updated by hand. Move them to a release tag, never a branch
-head, and note the change in the pull request.
+dependencies are pinned in `firmware/boards/cmake/suf2_dependencies.cmake` and
+updated by hand. Move them to a release tag's commit, never a branch head, and note the change in the pull request.

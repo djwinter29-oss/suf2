@@ -48,7 +48,7 @@ firmware/
 │   └── esp32s3/          shared ESP-IDF configuration and partition layout
 │       ├── suf2-boot/    custom second-stage bootloader, USB recovery app and ports
 │       └── blink/        native ESP-IDF example application
-└── lib/                  git submodules: pico-sdk, mbedtls, esp-idf, tinyusb,
+└── lib/                  downloaded on demand: pico-sdk, mbedtls, esp-idf, tinyusb,
                           CMSIS_5, cmsis_device_h7 and cmsis_device_f4
 ```
 
@@ -62,18 +62,20 @@ sources. Hardware validation belongs to board and product integrators.
 
 ## Getting the libraries
 
-The libraries are git submodules, pinned to release tags (pico-sdk 2.3.1,
-Mbed TLS 3.6.8). Only TinyUSB is needed from the SDK's own submodules:
+The libraries are pinned to exact commits in
+[suf2_dependencies.cmake](boards/cmake/suf2_dependencies.cmake) and are
+downloaded into the Git-ignored [lib/](lib/README.md) folder when a project's
+CMake configuration first needs them, so each demo fetches only its own sources.
+To prefetch some manually:
 
 ```sh
-git submodule update --init firmware/lib/pico-sdk firmware/lib/mbedtls
-git -C firmware/lib/pico-sdk submodule update --init lib/tinyusb
+cmake -DSUF2_FETCH="pico-sdk;mbedtls" -P firmware/boards/cmake/suf2_dependencies.cmake
 ```
 
 You also need CMake 3.13 or newer, Ninja or Make, Python 3.10 or newer with
 `cryptography`, a host C compiler for the tests and `arm-none-eabi-gcc` for
 the RP2 and STM32 boards. The [STM32H7 guide](boards/stm32h7/README.md) and
-[Black Pill guide](boards/blackpill/README.md) cover their CMSIS submodules and
+[Black Pill guide](boards/blackpill/README.md) cover their CMSIS sources and
 ST-LINK programming. ESP32-S3 setup is described below. Ceedling unit tests
 also need Ruby.
 
@@ -628,7 +630,7 @@ tools/firmware/build.sh rp2350 --test   # also run library-side regression check
 tools/firmware/build.sh --help
 ```
 
-It fetches missing submodules and signs the example app with the published
+It fetches missing dependencies and signs the example app with the published
 development key set in [secret/](../secret/README.md). By hand, the same build is:
 
 ```sh
@@ -834,8 +836,7 @@ See the [ESP32-S3 board guide](boards/esp32s3/README.md) for SDK setup, partitio
 layout, native USB wiring, keys, signing and recovery:
 
 ```sh
-git submodule update --init --recursive firmware/lib/esp-idf
-git submodule update --init firmware/lib/tinyusb
+cmake -DSUF2_FETCH=esp-idf -P firmware/boards/cmake/suf2_dependencies.cmake
 firmware/lib/esp-idf/install.sh esp32s3
 tools/firmware/build.sh esp32s3
 tools/firmware/flash.sh esp32s3 --port /dev/ttyUSB0 --blink --dry-run

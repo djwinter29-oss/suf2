@@ -160,11 +160,12 @@ configure_file("${SUF2_STM32H7_DIR}/suf2_board_config.h.in" "${SUF2_GENERATED_DI
 
 # ---- Libraries -------------------------------------------------------------
 
+include("${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_dependencies.cmake")
+suf2_fetch_dependency(CMSIS_5 cmsis_device_h7 tinyusb)
 set(SUF2_CMSIS_CORE_DIR "${SUF2_REPO_DIR}/firmware/lib/CMSIS_5/CMSIS/Core/Include")
 set(SUF2_CMSIS_DEVICE_DIR "${SUF2_REPO_DIR}/firmware/lib/cmsis_device_h7")
 if (NOT EXISTS "${SUF2_CMSIS_CORE_DIR}/core_cm7.h" OR NOT EXISTS "${SUF2_CMSIS_DEVICE_DIR}/Include/stm32h7xx.h")
-    message(FATAL_ERROR "CMSIS not found. Run: git submodule update --init --depth 1 "
-        "firmware/lib/CMSIS_5 firmware/lib/cmsis_device_h7")
+    message(FATAL_ERROR "CMSIS not found")
 endif()
 
 add_library(stm32h7_device INTERFACE)
@@ -209,9 +210,6 @@ function(suf2_stm32h7_add_loader TARGET)
     set(src "${SUF2_STM32H7_DIR}/suf2-boot/src")
     set(shared "${SUF2_SHARED_LOADER_SRC}")
     set(tusb "${SUF2_REPO_DIR}/firmware/lib/tinyusb/src")
-    if (NOT EXISTS "${tusb}/tusb.h")
-        message(FATAL_ERROR "TinyUSB not found. Run: git submodule update --init firmware/lib/tinyusb")
-    endif()
     add_executable(${TARGET}
         ${src}/main.c ${src}/boot/app_handoff.c
         ${src}/storage/flash_store.c ${src}/usb/descriptors.c

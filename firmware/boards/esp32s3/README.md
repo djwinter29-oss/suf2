@@ -25,8 +25,7 @@ You need:
 Run these commands from the repository root:
 
 ```sh
-git submodule update --init --recursive firmware/lib/esp-idf
-git submodule update --init firmware/lib/tinyusb
+cmake -DSUF2_FETCH=esp-idf -P firmware/boards/cmake/suf2_dependencies.cmake
 firmware/lib/esp-idf/install.sh esp32s3
 tools/firmware/build.sh esp32s3
 ```

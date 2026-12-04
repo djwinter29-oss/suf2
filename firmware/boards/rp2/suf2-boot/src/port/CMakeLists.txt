@@ -1,8 +1,11 @@
 get_filename_component(_mbedtls_dir "${CMAKE_CURRENT_LIST_DIR}/../../../../../lib/mbedtls" ABSOLUTE)
 set(SUF2_MBEDTLS_DIR "${_mbedtls_dir}"
-    CACHE PATH "Mbed TLS source tree (git submodule)")
-if (NOT EXISTS "${SUF2_MBEDTLS_DIR}/library/ecdsa.c")
-    message(FATAL_ERROR "Mbed TLS not found at ${SUF2_MBEDTLS_DIR}. Run: git submodule update --init firmware/lib/mbedtls")
+    CACHE PATH "Mbed TLS source tree (downloaded on demand)")
+if (SUF2_MBEDTLS_DIR STREQUAL _mbedtls_dir)
+    include("${CMAKE_CURRENT_LIST_DIR}/../../../../cmake/suf2_dependencies.cmake")
+    suf2_fetch_dependency(mbedtls)
+elseif (NOT EXISTS "${SUF2_MBEDTLS_DIR}/library/ecdsa.c")
+    message(FATAL_ERROR "Mbed TLS not found at ${SUF2_MBEDTLS_DIR}")
 endif()
 
 set(_mbedtls_sources asn1parse.c asn1write.c bignum.c bignum_core.c constant_time.c

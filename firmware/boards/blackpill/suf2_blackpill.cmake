@@ -125,17 +125,13 @@ list(LENGTH SUF2_DECRYPTION_KEYS _master_key_count)
 configure_file("${SUF2_BLACKPILL_DIR}/suf2_board_config.h.in"
     "${SUF2_GENERATED_DIR}/suf2_board_config.h")
 
+include("${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_dependencies.cmake")
+suf2_fetch_dependency(CMSIS_5 cmsis_device_f4 tinyusb mbedtls)
 set(SUF2_CMSIS_CORE_DIR "${SUF2_REPO_DIR}/firmware/lib/CMSIS_5/CMSIS/Core/Include")
 set(SUF2_CMSIS_DEVICE_DIR "${SUF2_REPO_DIR}/firmware/lib/cmsis_device_f4")
 if (NOT EXISTS "${SUF2_CMSIS_CORE_DIR}/core_cm4.h" OR
     NOT EXISTS "${SUF2_CMSIS_DEVICE_DIR}/Include/stm32f4xx.h")
-    message(FATAL_ERROR "CMSIS not found. Initialize CMSIS_5 and cmsis_device_f4 submodules.")
-endif()
-if (NOT EXISTS "${SUF2_REPO_DIR}/firmware/lib/tinyusb/src/tusb.h")
-    message(FATAL_ERROR "TinyUSB not found. Initialize firmware/lib/tinyusb.")
-endif()
-if (NOT EXISTS "${SUF2_REPO_DIR}/firmware/lib/mbedtls/CMakeLists.txt")
-    message(FATAL_ERROR "Mbed TLS not found. Initialize firmware/lib/mbedtls.")
+    message(FATAL_ERROR "CMSIS not found. CMSIS_5 or cmsis_device_f4 is incomplete.")
 endif()
 
 add_library(stm32f4_device INTERFACE)

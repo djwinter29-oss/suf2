@@ -44,7 +44,7 @@ Run the smallest relevant checks first. From the repository root:
 | Documentation | `git diff --check` |
 
 Use the repository's existing scripts and pinned dependencies. Do not edit
-vendored submodule sources or change their revisions as a side effect of
+downloaded third-party sources in `firmware/lib/` or change their revisions as a side effect of
 another change. Builds, dry runs and library tests are not hardware validation;
 state clearly which checks you ran and what they do not establish.
 
