@@ -125,18 +125,61 @@ Check `STATUS.TXT` and UART diagnostics if installation fails or the drive
 returns unexpectedly. Record an explicit **Fail** and the observed error;
 do not infer success from a build, package verification, or reset alone.
 
+## Failure and interruption cases
+
+These cases are additional to the signed-only and encrypted happy paths above
+and are not included in their **Confirmed** result. The application slot is
+rewritten in place, so an interrupted copy may lose the previous application.
+The expected recovery path is the separate second-stage bootloader and USB
+recovery app, not atomic rollback. Run only on an explicitly authorized
+development board with a known serial recovery image and a complete,
+reinstallable test package. Never use a product or sole-copy device, and do
+not interrupt bootloader provisioning or security provisioning.
+
+| Case | Procedure | Required observation |
+| --- | --- | --- |
+| Invalid signature | Copy a valid test package, change one signed application byte without resigning, then copy the altered package to `SUF2BOOT`. | Recovery rejects it; it does not select the altered image. Record `STATUS.TXT` and UART output. Verify the app slot and metadata remain unchanged by readback where available; then reinstall the untouched package. |
+| Invalid encrypted tag | In a valid `firmware`-encrypted package, change the GCM tag on the first encrypted image block without changing its ciphertext. | Recovery rejects it before copying the candidate; preserve the installed app and committed metadata. Record `STATUS.TXT`, UART output and readback where available. |
+| B39: partial flash writes | The one-region ESP32-S3 profile stages a complete image and programs whole sectors; it does not expose partial-region writes into one sector. | Mark B39 **N/A** for this demo profile with that reason. Exercise the final-sector preservation case under B40 instead. |
+| B40: excluded sector tail | Install a valid signed image ending partway through an erase sector that contains known bytes beyond the image. | Preserve every excluded byte in the sector, or reject before destructive writes. Record the before/after sector contents. |
+| B41: slot bound | Copy a correctly signed single-region package larger than the authorized application slot. The ESP32-S3 profile permits one region; the later-region variation is not applicable. | Reject before changing the app slot or committed metadata. Record readback evidence where available. |
+| Interrupted app copy | While `STATUS.TXT` reports installation, interrupt board power during the in-place app-slot copy, then restore power. | The bootloader remains available, refuses to boot an incomplete image, and enters USB recovery. Re-copying the complete valid package restores a bootable app; the previous app need not survive. |
+| Pending commit replay | Interrupt after the app copy and verification but before the commit record is complete. | Recovery reauthenticates the installed bytes and completes the pending commit, or remains in recovery with a clear error. Confirm the committed image is revalidated by the second stage on normal boot. Mark **Not run** if the interruption point cannot be identified. |
+
+Use controlled power interruption only with a documented recovery path.
+Record the exact interruption point; if it cannot be distinguished from an
+ordinary reset, do not claim that a particular journal state was tested.
+
+## ROM crypto and resource evidence
+
+The encrypted recovery path exercises its Mbed TLS provider; normal second-stage
+boot exercises the ROM SHA and micro-ecc signature-verification path. A
+successful happy-path install alone does not qualify either provider. To claim
+ESP32-S3 integration qualification, record the valid signed/encrypted and
+negative-signature/tag outcomes above, plus the tested firmware revision and
+provider/toolchain details. Also attach the
+[resource report](../../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates)
+and measured target stack/heap peaks at maximum supported reception load, with
+the chosen limits and margin. Static estimates or host measurements do not
+replace target measurements; mark unavailable evidence **Not run**.
+
 ## Record template and completion rule
 
 Create a dated record in [records/](records/) using
 `YYYY-MM-DD-esp32s3-usb-update-hardware.md`. Record the board manufacturer and
 model, both USB connections and IDs, host/SDK versions, tested revision,
-loader/package SHA-256 values, and relevant UART/USB observations. Do not
-include private or master key contents.
+working-tree state, exact commands, loader/package SHA-256 values, resource
+report and measurements, and relevant UART/USB observations. Do not include
+private or master key contents.
 
 | Case | App starts and LED blinks | Drive absent in app | BOOT returns to `SUF2BOOT` | Result |
 | --- | --- | --- | --- | --- |
 | Signed-only | Not run | Not run | Not run | Not run |
 | Encrypted (`all`) | Not run | Not run | Not run | Not run |
+
+Record the failure and interruption cases above in a separate table in the
+same execution record. Keep their results **Not run** until each case is
+actually exercised; the two happy-path rows do not imply those cases passed.
 
 The overall result is **Confirmed** only after both rows pass on the same
 identified board with both USB connections attached. Distinguish **Not run**

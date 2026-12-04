@@ -124,6 +124,7 @@ void app_main(void)
     uint32_t length = 0;
     meta_state_t meta;
     suf2_status_t status = flash_store_read_meta(manifest, &length, &meta);
+    /* META_COMMITTED is revalidated by the second stage on normal boot. */
     if (status == SUF2_OK && meta == META_PENDING) {
         /* Power was lost after the copy but before the commit record. */
         status = flash_store_commit(manifest, length, &policy, &target);

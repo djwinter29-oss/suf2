@@ -70,6 +70,11 @@ in record order; contiguous records are combined while parsing. Your receiver
 must also accept the package's product, family, key IDs, addresses and size; a
 valid signature does not make an image suitable for a device.
 
+Package encoding allocates one buffer for the complete output in addition to
+the selected input and parsed image. Leave browser memory headroom beyond the
+image-size limit; use a host tool with a streaming or file-writing path when
+memory is constrained.
+
 The preview checks the current address/fill options and package capacity
 before enabling building. Input-size and block limits apply together: an
 input at the maximum byte size may not fit once manifest blocks are included.

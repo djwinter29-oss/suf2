@@ -64,8 +64,15 @@ reusable workflows.
 - Distribution checks for complete license texts, .NET dependency-notice
   coverage and refusal to substitute unreviewed license metadata for text.
 
-You can run most of this locally with `tests/runner/run_host_tests.sh`,
-`tools/firmware/build.sh all --test` and `tests/runner/syntax-check-shell.sh`.
+For useful local checks, run `tests/runner/run_host_tests.sh`,
+`tools/firmware/build.sh --test-only` and
+`tests/runner/syntax-check-shell.sh`. These do not reproduce the full CI
+matrix: the workflows also run platform-specific package and startup checks,
+resource and fuzz checks, and board artifact verification. See
+[host validation](../../.github/workflows/host-validation.yml) and
+[firmware validation](../../.github/workflows/firmware-validation.yml) for
+the exact CI commands. CI builds do not validate bootloader behavior on
+hardware.
 
 ## Cutting a release
 
@@ -95,6 +102,12 @@ the per-block discriminator, and identify the matching producer and receiver
 implementations. Keep the implementation inventory in
 [support and validation](../project/support-and-validation.md); release notes must distinguish format
 compatibility from implementation support.
+
+The PR Check workflow does not itself enforce merge policy. Before relying on
+it as a merge gate, maintainers must confirm that repository rules protect
+`main`, require all status checks from both PR Check validation workflows,
+require the PR branch to be up to date, dismiss stale approvals after new
+commits, and prevent unreviewed direct pushes.
 
 1. Merge everything into `main` and wait for PR Check to pass on that commit.
 2. Create and push a tag using the exact `v<major>.<minor>.<patch>` format,
