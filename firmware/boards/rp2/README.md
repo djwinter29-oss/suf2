@@ -88,6 +88,10 @@ application is linked at **`0x10011000`** on both chips. The application vector
 table is at `0x10011100` on RP2040 and `0x10011000` on RP2350. Blink is already
 linked and packaged for these addresses; do not rebase it manually.
 
+During flash erase or programming, XIP is unavailable. The loader runs its
+flash routines from RAM, so account for interrupt behavior and the second
+core when designing board-specific flash operations.
+
 The slot size is not the accepted-image limit: `SUF2_MAX_IMAGE_SIZE` defaults
 to **1 MiB**, subject to the available slot size, and the receiver also limits
 package block count. The loader, META and application boundaries are derived

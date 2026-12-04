@@ -20,7 +20,8 @@ release details.
 | Validate ESP32-S3 USB update and recovery on hardware | [ESP32-S3 hardware test plan](tests/esp32s3-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Test Pico/Pico 2 update and recovery on hardware | [RP2 hardware test plan](tests/rp2-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Test Black Pill/NUCLEO update and recovery on hardware | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [dated test records](tests/records/) |
-| Design or integrate a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [design guidelines](implementers/design-guidelines.md) and [platform integration notes](implementers/platform-integration.md) |
+| Design a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [receiver design guidelines](implementers/design-guidelines.md) |
+| Understand current board integration behavior and limits | [Platform integration notes](implementers/platform-integration.md) |
 | Plan product security decisions and evidence | [Platform security considerations](security/platform-security-considerations.md) |
 | Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [support and validation](project/support-and-validation.md) |
 | Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
@@ -44,7 +45,8 @@ guides should link to it rather than copy detailed requirements.
 | STM32 button-update hardware procedure and dated results | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [test records](tests/records/) |
 | SUF2-specific security rationale and limits | [Security design](security/security-design.md) |
 | Product security decisions and evidence for a SUF2 platform | [Platform security considerations](security/platform-security-considerations.md) |
-| Receiver design and board integration | [Design guidelines](implementers/design-guidelines.md) and [platform integration](implementers/platform-integration.md) |
+| Reusable receiver implementation choices | [Design guidelines](implementers/design-guidelines.md) |
+| Current board integration behavior and limits | [Platform integration](implementers/platform-integration.md) |
 | Portable C library integration, build configuration and automated checks | [Library guide](../firmware/suf2/README.md); individual API contracts remain in the [headers](../firmware/suf2/include/) |
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |
 | Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](../host/command-line-guide.md) |
