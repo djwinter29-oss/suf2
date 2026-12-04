@@ -6,6 +6,10 @@ Use the [responsibility allocation](../security/security-design.md#responsibilit
 to distinguish SUF2 library checks from bootloader integration and hardware
 obligations.
 
+For product key management and hardware choices beyond these demo notes, see
+the separate [platform security considerations](../security/platform-security-considerations.md)
+(initial draft).
+
 Reference integrations are in [firmware/](../../firmware/README.md). They
 exercise selected update and boot flows, but do not provision chip security
 features. The board demos use the current transport through shared receiver
