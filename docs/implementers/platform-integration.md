@@ -13,7 +13,7 @@ code, but exercise only selected processing and storage options. Current
 transport support alone does not establish full conformance or verified boot;
 see the [specification](../spec/suf2-specification.md) for the full contract.
 
-The [implementation status](../project/implementation-status.md) owns
+The [support and validation page](../project/support-and-validation.md) owns
 compatibility, limitations and evidence. Use the individual board guides for
 their storage layouts and update flows; this page does not repeat a
 field-by-field migration checklist.

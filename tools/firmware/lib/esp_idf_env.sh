@@ -7,7 +7,7 @@ suf2_esp32_environment() {
     local root=$1
     local idf=${IDF_PATH:-"$root/firmware/lib/esp-idf"}
     if [[ ! -f $idf/export.sh ]]; then
-        echo "error: initialize firmware/lib/esp-idf and run its install.sh esp32s3 first" >&2
+        echo "error: fetch ESP-IDF (tools/firmware/build.sh esp32s3) and run its install.sh esp32s3 first" >&2
         return 1
     fi
     local nounset=0 result=0

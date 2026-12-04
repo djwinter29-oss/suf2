@@ -12,7 +12,7 @@ that wording and keeps the retired ID in reports.
 
 The specification defines the wire format and receiver requirements. This
 catalogue supplies the test fixtures and cases. For current implementation
-support and evidence, see [implementation status](../project/implementation-status.md).
+support and evidence, see [support and validation](../project/support-and-validation.md).
 
 ## Find your way around
 
@@ -23,7 +23,7 @@ support and evidence, see [implementation status](../project/implementation-stat
 | A host packer | Section 7; use sections 1 and 5 for package acceptance and encrypted output checks. |
 | Robustness checks or frozen fixtures | Sections 8 and 9. |
 | Recording results | [Reporting results](#reporting-results). |
-| Existing implementation evidence | The [status evidence map](../project/implementation-status.md#catalogue-related-existing-coverage). |
+| Existing implementation evidence | [Automated checks and assertion sources](../project/support-and-validation.md#automated-checks). |
 
 ### Browse all sections
 
@@ -84,7 +84,7 @@ withheld and to be accepted after the block arrives. Mark it **Pass** only if
 both parts happen.
 
 For current coverage, results and platform limitations, see
-[implementation status](../project/implementation-status.md). To collect native-package evidence, run:
+[support and validation](../project/support-and-validation.md). To collect native-package evidence, run:
 
 ```sh
 python3 tests/firmware/native/report_conformance.py \

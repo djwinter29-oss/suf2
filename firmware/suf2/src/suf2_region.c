@@ -3,14 +3,14 @@
 
 /**
  * @file suf2_region.c
- * @brief Exact-length plaintext hashing with provider lifecycle management.
+ * @brief Hash exact-length plaintext and manage provider cleanup.
  */
 #include <string.h>
 
 #include "suf2/suf2_region.h"
 #include "suf2_common.h"
 
-/** @brief Private bookkeeping; the live provider context is never copied. */
+/** @brief Private state; the active provider context is not copied. */
 typedef struct {
     uint32_t remaining; /**< Plaintext bytes still required. */
     suf2_status_t status; /**< First retained failure, or SUF2_OK. */
@@ -21,12 +21,12 @@ _Static_assert(sizeof(region_state_t) <= sizeof(((suf2_region_t *)0)->state),
                "region bookkeeping exceeds its public storage");
 
 /**
- * @brief Release the provider and publish only a successful requested digest.
+ * @brief Release the provider and publish a digest only on success.
  * @param region Active region context.
- * @param state Bookkeeping to mark inactive and persist.
- * @param status Earlier failure, taking precedence over finalization.
- * @param digest Optional successful digest destination.
- * @return The earlier failure or provider finalization result.
+ * @param state State to update and persist.
+ * @param status Earlier error, which takes precedence over finalization.
+ * @param digest Optional output buffer.
+ * @return The earlier error or finalization result.
  */
 static suf2_status_t region_end(suf2_region_t *region, region_state_t *state,
                                suf2_status_t status, uint8_t *digest)
@@ -44,7 +44,7 @@ static suf2_status_t region_end(suf2_region_t *region, region_state_t *state,
 }
 
 /**
- * @brief Initialize a fresh exact-length plaintext hash.
+ * @brief Start an exact-length plaintext hash.
  * @param region Initialized inactive context.
  * @param length Nonzero region length in bytes.
  * @return SUF2_OK, SUF2_E_ARGUMENT, or the provider error.
@@ -63,7 +63,7 @@ suf2_status_t suf2_region_init(suf2_region_t *region, uint32_t length)
 }
 
 /**
- * @brief Accumulate plaintext without exceeding the initialized length.
+ * @brief Add plaintext without exceeding the declared length.
  * @param region Active region context.
  * @param data Plaintext input, or NULL for an empty chunk.
  * @param length Input byte count.
@@ -85,7 +85,7 @@ suf2_status_t suf2_region_update(suf2_region_t *region, const uint8_t *data, uin
 }
 
 /**
- * @brief Finalize exact input or explicitly cancel an active calculation.
+ * @brief Finish an exact-length hash or cancel it.
  * @param region Active or failed region context.
  * @param digest Successful output destination, or NULL to cancel.
  * @return SUF2_OK, an argument/coverage failure, or the retained/provider error.

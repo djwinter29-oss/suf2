@@ -23,7 +23,7 @@ reusable workflows.
   native requested-allocation samples. These do not replace target stack/heap
   measurements or establish a whole-system RAM bound. The native default
   profile enforces per-core-frame and disk-layout regression ceilings; see
-  [resource evidence](../../firmware/README.md#resource-evidence-and-remaining-platform-gates).
+  [resource evidence](../../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates).
 - Builds the RP2040 and RP2350 loaders with the published development test keys.
 - Cross-builds the ESP32-S3 custom bootloader, USB recovery app and signed native
   blink example with the pinned ESP-IDF/TinyUSB libraries. Checks flash arguments,
@@ -93,7 +93,7 @@ complete this checklist.
 For the first publication of a format, record its frozen contract, including
 the per-block discriminator, and identify the matching producer and receiver
 implementations. Keep the implementation inventory in
-[implementation status](../project/implementation-status.md); release notes must distinguish format
+[support and validation](../project/support-and-validation.md); release notes must distinguish format
 compatibility from implementation support.
 
 1. Merge everything into `main` and wait for PR Check to pass on that commit.
@@ -243,22 +243,25 @@ To try the Pages or PyPI step without a release, run the workflow by hand
 with **test_publish** ticked. Be careful with PyPI: a test publish uploads a
 development prerelease, and published versions can never be reused or deleted.
 
-## Core NuGet prereleases
+## Core NuGet releases
 
 [Publish Core to NuGet](../../.github/workflows/publish-nuget.yml) is separate
-from the standalone app archive and final-tag release workflows. It runs only
-when manually dispatched. Its default is **build-only**: it tests the .NET
+from the standalone app archive and final-tag release workflows. It runs
+automatically after a successful final-tag **Release** run, building and publishing
+`Suf2.Core` at the tag's version and commit once the release is published and the
+`nuget` environment is approved. It can also be dispatched by hand. A manual
+run's default is **build-only**: it tests the .NET
 solution and CLI interoperability, packs only `Suf2.Core`, runs the isolated
 consumer and uploads a `nuget-package` artifact. It never creates a tag or
-GitHub release. NuGet publication requires **publish** to be explicitly selected.
+GitHub release. A manual run publishes only if **publish** is explicitly selected.
 
 Choose the same planned version for App and Core, not a separate library
 version sequence. The workflow applies one `MinVerVersionOverride` to the
-solution tests and package build. For this initial experimental channel,
-versions must be `MAJOR.MINOR.PATCH-alpha.N`, `-beta.N` or `-rc.N`, without
+solution tests and package build. Manual versions must be
+`MAJOR.MINOR.PATCH` or `MAJOR.MINOR.PATCH-alpha.N`, `-beta.N` or `-rc.N`, without
 leading zeroes or build metadata. For example, use `0.1.0-alpha.1` when testing
-that shared App/Core version. Final versions remain outside this workflow;
-the existing `vMAJOR.MINOR.PATCH` tag policy is unchanged.
+that shared App/Core version. The automatic path derives the version from the
+existing `vMAJOR.MINOR.PATCH` tag policy, which is unchanged.
 
 ### Set up a NuGet account and trusted publisher
 
@@ -375,17 +378,14 @@ files. ESP32-S3 signs at execution base `0x42000000`; its merged provisioning
 BIN is separate from the signed application package.
 
 Release demos are signing-only, not production-ready or independently
-security-reviewed, and are not fully hardware-validated. The STM32H753 demo
-has partial board evidence; copying an update through SUF2BOOT remains
-untested. Its archive provides `stm32h753.bin` for manual ST-LINK/SWD
+security-reviewed, and are not fully hardware-validated; see
+[Hardware evidence](../project/support-and-validation.md#hardware-evidence). The
+STM32H753 archive provides `stm32h753.bin` for manual ST-LINK/SWD
 provisioning at `0x08000000`; the debug port remains open and option-byte
-protections are not configured. The Black Pill port has cross-build and
-package-verification evidence only; its hardware behavior is untested. Its
-archive provides `blackpill.bin` for manual ST-LINK/SWD provisioning at
-`0x08000000`, with BOOT0 available for ROM recovery. See the
+protections are not configured. The Black Pill archive provides `blackpill.bin` for manual ST-LINK/SWD
+provisioning at `0x08000000`, with BOOT0 available for ROM recovery. See the
 [STM32H7 guide](../../firmware/boards/stm32h7/README.md) and
-[Black Pill guide](../../firmware/boards/blackpill/README.md) for limitations
-and board-specific evidence. These demos do not trust the dashboard's public
+[Black Pill guide](../../firmware/boards/blackpill/README.md) for limitations. These demos do not trust the dashboard's public
 development signing key. Users can copy the supplied blink update, but must
 rebuild with their own public key to package and install their own firmware.
 Rotating the release signing secret changes trust for newly built loaders;
@@ -406,7 +406,8 @@ tools/firmware/build.sh --no-sign rp2350 -- \
   -DSUF2_PRODUCT_NAME=<up to 12 characters>
 ```
 
-See [firmware/README.md](../../firmware/README.md) for all the build options.
+See the [library build configuration](../../firmware/suf2/README.md#build-configuration-and-compatibility)
+and [board guides](../../firmware/README.md#board-demos) for build options.
 
 ## One-time repository setup
 
@@ -456,5 +457,5 @@ updates for the Python package and the pinned GitHub Actions. All actions are
 pinned to a full commit SHA, with the version in a comment.
 
 The `pico-sdk`, Mbed TLS, ESP-IDF, TinyUSB, CMSIS and STM32 device-header
-submodules are updated by hand. Move them to a release tag, never a branch
-head, and note the change in the pull request.
+dependencies are pinned in `firmware/boards/cmake/suf2_dependencies.cmake` and
+updated by hand. Move them to a release tag's commit, never a branch head, and note the change in the pull request.

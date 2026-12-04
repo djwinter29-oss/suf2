@@ -4,7 +4,7 @@ Use this guide to choose a receiver design for the [SUF2 specification](../spec/
 
 This guide explains design choices, not another wire-format definition.
 Use the specification for exact fields, bounds and algorithms, and
-[prototype support](../project/implementation-status.md) for the gap
+[prototype support](../project/support-and-validation.md) for the gap
 between the proposed contract and runnable implementations.
 
 **Core invariant:** Received data stays provisional. Do not make an image

@@ -3,7 +3,7 @@
 SUF2 is an authenticated UF2 profile with a stable format and prototype host
 tools and firmware. It has not had an independent security review, and the demo
 bootloaders are not product-qualified. See the
-[implementation status](docs/project/implementation-status.md) for current
+[support and validation](docs/project/support-and-validation.md) for current
 support and evidence.
 
 ## What to report

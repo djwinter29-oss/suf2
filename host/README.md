@@ -8,7 +8,7 @@ implementation of the same current region-table profile.
 
 The Python CLI, .NET CLI and dashboard support optional package encryption.
 The [specification](../docs/spec/suf2-specification.md) defines the contract;
-[implementation status](../docs/project/implementation-status.md) records implementation compatibility,
+[support and validation](../docs/project/support-and-validation.md) records implementation compatibility,
 evidence and release availability.
 
 All three packers use provisioned numeric key IDs and printable product
@@ -49,7 +49,7 @@ packaging examples, encryption and build/CI behavior.
 Both CLIs also provide [local test-key generation](command-line-guide.md#generate-local-test-keys)
 with `suf2 keygen --output DIRECTORY`.
 Runtime installation details remain in the [Python](python/README.md) and
-[.NET](dotnet/README.md#desktop-and-command-line-tools)
+[.NET](dotnet/README.md#use-the-standalone-application)
 READMEs.
 
 ## Image conversion
@@ -84,7 +84,7 @@ a dedicated master key and fresh salt.
 No encrypted-producer conformance is claimed; deployment-specific salt-collision
 risk and key provisioning still need assessment. These details do not establish
 full format conformance or platform assurance; see
-[implementation status](../docs/project/implementation-status.md).
+[support and validation](../docs/project/support-and-validation.md).
 
 Key rotation, certificate trust-chain validation, remote signing, deployment
 to devices and GitHub release automation are not part of these packers.

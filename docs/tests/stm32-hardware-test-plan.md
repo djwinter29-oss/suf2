@@ -36,8 +36,8 @@ Keep these values and the product identical between loader and packages:
 
 ```sh
 board=blackpill
-family=0x6db66083
-base=0x08040000
+family=...   # from the target table
+base=...     # from the target table
 product=SUF2LOCAL
 
 tools/firmware/build.sh "$board" --key secret/signing-private.pem -- \

@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Ji Dong
 /**
  * @file suf2_build_config.h
- * @brief Public build-time storage capacities and implementation limits.
+ * @brief Public storage capacities and implementation limits.
  *
- * CMake consumers inherit these settings from suf2_build_options. Other builds
- * must supply identical definitions to the library, providers and callers.
- * Different configurations are source-compatible, not binary-compatible.
+ * CMake consumers inherit these settings from @c suf2_build_options. Other
+ * builds must use matching definitions for the library, providers, and callers.
+ * Different values are source-compatible, but not binary-compatible.
  */
 #ifndef SUF2_BUILD_CONFIG_H
 #define SUF2_BUILD_CONFIG_H

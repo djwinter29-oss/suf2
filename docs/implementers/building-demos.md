@@ -38,11 +38,11 @@ commands from there, in the same shell:
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install cryptography
-git submodule update --init firmware/lib/mbedtls
 ```
 
-Keep the checked-in submodule revisions; do not update dependencies to their
-latest branches as part of this walkthrough.
+The build downloads only the pinned third-party sources each demo needs into
+`firmware/lib/` (ignored by Git). Do not update them to their latest branches
+as part of this walkthrough.
 
 ## 2. Install your board's SDK
 
@@ -50,45 +50,30 @@ Run only the block for your target.
 
 ### RP2040 or RP2350
 
-```sh
-git submodule update --init firmware/lib/pico-sdk
-git -C firmware/lib/pico-sdk submodule update --init lib/tinyusb
-```
+The build downloads pico-sdk and its TinyUSB on first use.
 
 The [RP2 guide](../../firmware/boards/rp2/README.md) lists the supported default
 boards. RP2350 uses Arm, not RISC-V.
 
 ### STM32H753
 
-```sh
-git submodule update --init firmware/lib/tinyusb firmware/lib/CMSIS_5 \
-  firmware/lib/cmsis_device_h7
-```
+The build downloads TinyUSB and the CMSIS sources on first use.
 
 The [STM32H7 guide](../../firmware/boards/stm32h7/README.md) targets the
 NUCLEO-H753ZI. Programming the loader needs OpenOCD or another ST-LINK tool.
 
 ### WeAct Black Pill (STM32F411CEU6)
 
-```sh
-git submodule update --init firmware/lib/tinyusb firmware/lib/CMSIS_5 \
-  firmware/lib/cmsis_device_f4
-```
+The build downloads TinyUSB and the CMSIS sources on first use.
 
 The [Black Pill guide](../../firmware/boards/blackpill/README.md) documents
-the V2 pin mapping, flash layout and ST-LINK programming. Its hardware
-behavior is not yet validated.
+the V2 pin mapping, flash layout and ST-LINK programming. See
+[hardware evidence](../project/support-and-validation.md#hardware-evidence).
 
 ### ESP32-S3
 
-```sh
-git submodule update --init --recursive firmware/lib/esp-idf
-git submodule update --init firmware/lib/tinyusb
-firmware/lib/esp-idf/install.sh esp32s3
-```
-
-The build runner exports ESP-IDF for its own process; you do not need to source
-its exporter manually. `IDF_PATH`, if set, selects another SDK installation.
+Follow the [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md#1-build-the-two-images)
+to fetch and install ESP-IDF; the build runner then exports it for its own process.
 Use a board with at least 4 MiB flash and PSRAM. Check PSRAM mode and native USB
 wiring in the [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md) before
 installing firmware.
@@ -220,8 +205,8 @@ ESP32-S3 blink project's generated bootloader; subsequent application updates
 go through SUF2BOOT.
 
 Use the board guide to check status files, LED behavior and blink's `u` command
-for returning to update mode. This guide does not claim those checks have
-passed; run them on the target hardware and record the results. For a wider
+for returning to update mode. This guide does not claim those checks pass
+on your board; run them on the target hardware and record the results. For a wider
 check, use the
 [manual bootloader checklist](../../firmware/README.md#manual-bootloader-validation).
 The demos do not provision OTP/eFuses, hardware secure boot or flash encryption;

@@ -754,7 +754,7 @@ For the required storage and recovery outcomes, see [section 8.3](#83-storage-an
 
 ## 11. Releases and compatibility
 
-SUF2 has no numeric format-version field. This specification fixes the block layout, transport flags, manifest encoding and cryptographic domains. Publication records and implementation support are maintained in the [release guidance](../deployment/releasing.md) and [implementation status](../project/implementation-status.md).
+SUF2 has no numeric format-version field. This specification fixes the block layout, transport flags, manifest encoding and cryptographic domains. Publication records and implementation support are maintained in the [release guidance](../deployment/releasing.md) and [support and validation](../project/support-and-validation.md).
 
 The SUF2 format is stable: implementations MUST interpret the wire structures and cryptographic meanings as specified here. A compatible implementation or tooling change does not revise the format. An incompatible format change requires a distinct release and MUST follow the discrimination, domain-separation and authenticated-meaning requirements below. Stability of the format does not imply that every implementation conforms, or that any implementation has been independently security-reviewed or hardware-validated.
 

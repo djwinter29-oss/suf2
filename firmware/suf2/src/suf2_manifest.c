@@ -3,10 +3,10 @@
 
 /**
  * @file suf2_manifest.c
- * @brief Serialized manifest validation and authentication with borrowed outputs.
+ * @brief Validate and authenticate serialized manifests.
  *
- * Authenticated views refer to the unchanged input buffer. Image coverage,
- * region digest checks, and destination authorization belong to the caller.
+ * Returned views borrow the unchanged input. Image coverage, digest checks,
+ * and destination authorization belong to the caller.
  * See the [cryptographic construction](../../../docs/spec/suf2-specification.md#7-cryptographic-construction).
  */
 #include "suf2/suf2_manifest.h"
@@ -28,7 +28,7 @@ static const uint8_t k_half_n[32] = {
     0xDE, 0x73, 0x7D, 0x56, 0xD3, 0x8B, 0xCF, 0x42, 0x79, 0xDC, 0xE5, 0x61, 0x7E, 0x31, 0x92, 0xA8};
 
 /**
- * @brief Compare public big-endian scalars with data-dependent early exit.
+ * @brief Compare two public big-endian scalars.
  * @param a First readable 32-byte scalar.
  * @param b Second readable 32-byte scalar.
  * @return -1, 0, or 1 when @p a is less than, equal to, or greater than @p b.
@@ -41,14 +41,14 @@ static int cmp32(const uint8_t *a, const uint8_t *b)
 }
 
 /**
- * @brief Validate a printable-ASCII name followed only by zero padding.
+ * @brief Check a printable-ASCII name and its zero padding.
  * @param p Readable fixed-width name field.
  * @param size Field capacity in bytes.
  * @param terminated Whether a NUL byte must occur within the field.
  * @return true for a printable prefix with valid padding; false otherwise.
  *
- * An empty name is accepted. A completely printable field is accepted only
- * when @p terminated is false.
+ * Empty names are allowed. A full-width printable field is valid only when
+ * @p terminated is false.
  */
 static bool name_ok(const uint8_t *p, size_t size, bool terminated)
 {
@@ -76,21 +76,20 @@ const uint8_t *suf2_manifest_region_digest(const suf2_manifest_region_view_t reg
 }
 
 /**
- * @brief Validate manifest structure and policy, then authenticate its low-S signature.
- * @param m Readable serialized manifest buffer, unchanged during verification.
- * @param length Available manifest length in bytes.
- * @param p Trusted family, optional product/version policy, and region-count limit.
- * @param creator Receives a borrowed NUL-terminated creator-name pointer.
- * @param timestamp Receives a borrowed pointer to the serialized timestamp.
- * @param regions Receives a borrowed view of the serialized region table.
- * @param region_count Receives the authenticated number of region entries.
- * @return SUF2_MANIFEST_OK on successful authentication and policy checks;
- *         otherwise the specific argument, format, policy, key, or crypto error.
+ * @brief Validate policy and authenticate a manifest.
+ * @param m Serialized manifest, unchanged during verification.
+ * @param length Available manifest bytes.
+ * @param p Trusted family, product/version policy, and region limit.
+ * @param creator Receives a borrowed NUL-terminated name.
+ * @param timestamp Receives borrowed timestamp bytes.
+ * @param regions Receives a borrowed region table.
+ * @param region_count Receives the authenticated entry count.
+ * @return SUF2_MANIFEST_OK or a specific argument, format, policy, key, or
+ *         cryptographic error.
  *
- * All pointers are required. Output values remain unchanged on failure.
- * The caller keeps output storage separate from the input and retains the
- * manifest buffer unchanged for the lifetime of the borrowed views.
- * Authentication does not verify image bytes or authorize their destination.
+ * Outputs remain unchanged on failure. Keep output storage separate from the
+ * input and retain the manifest unchanged while using its borrowed views.
+ * Authentication does not verify image bytes or authorize destinations.
  */
 suf2_manifest_result_t suf2_manifest_verify(const uint8_t *m, uint32_t length,
                                             const suf2_manifest_policy_t *p,

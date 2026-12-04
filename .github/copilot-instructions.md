@@ -47,7 +47,7 @@ copies or another format-summary file.
 ## Repository layout
 
 - `host/python/`: Python CLI.
-- `host/dotnet/`: `src/Suf2.Core/` is the dependency-light reusable .NET library; `src/Suf2.App/` is one native Avalonia desktop/CLI executable named `suf2`, independent of the Direct Dashboard. No arguments open the desktop builder; CLI arguments run the packer. Matching projects under `tests/` cover core internals, app behavior and the public API; `Suf2.Api.Tests` has a Core-only reference. Shared compiler settings and package versions live in the root props files. The core library is not currently published to NuGet.
+- `host/dotnet/`: `src/Suf2.Core/` is the dependency-light reusable .NET library; `src/Suf2.App/` is one native Avalonia desktop/CLI executable named `suf2`, independent of the Direct Dashboard. No arguments open the desktop builder; CLI arguments run the packer. Matching projects under `tests/` cover core internals, app behavior and the public API; `Suf2.Api.Tests` has a Core-only reference. Shared compiler settings and package versions live in the root props files. `Suf2.Core` is published to NuGet by `publish-nuget.yml` after a final-tag release.
 - `host/direct/`: static browser dashboard; browser UI in `web/ui/`, UI-free library in `web/core/{input,keys,output}/`, Node tests in `test/`.
   `dashboard_site.py` is a local-serving/release-staging convenience tool;
   do not add a separate test suite or CI test-site build for it.
@@ -80,7 +80,8 @@ copies or another format-summary file.
   and ports under `suf2-boot/src/`; project CMake entry points and guides remain
   at the top level. Bootloader runtime validation is manual on real hardware;
   do not add host bootloader simulations or demo unit tests.
-- `firmware/lib/`: pinned third-party git submodules. Do not edit vendored
+- `firmware/lib/`: Git-ignored third-party sources pinned and
+  downloaded on demand by `firmware/boards/cmake/suf2_dependencies.cmake`. Do not edit vendored
   sources or change their revisions as a side effect of another task.
 - `tools/host/`: `run_python.sh`, `run_dotnet.sh`, and `run_dashboard.sh`.
 - `firmware/boards/cmake/`: shared board CMake support and internal key-header generators.
@@ -101,7 +102,7 @@ outputs belong in ignored `build/`.
 - Authentication is mandatory: do not introduce unsigned packaging, install,
   or boot bypasses. Use established cryptographic libraries, not custom crypto.
 - Use the [specification's cryptographic construction](../docs/spec/suf2-specification.md#7-cryptographic-construction)
-  and [implementation status](../docs/project/implementation-status.md)
+  and [support and validation](../docs/project/support-and-validation.md)
   rather than copying an algorithm or capability summary here.
   Do not claim encrypted conformance without evidence. For the older direct-key,
   random-nonce prototype, a per-process/local counter does not replace its

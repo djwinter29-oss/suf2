@@ -3,25 +3,21 @@
 
 /**
  * @file suf2_key_port.h
- * @brief Integration-provided authorized-key backend contract.
+ * @brief Integration contract for provisioned key lookup.
  *
- * The bootloader integration implements these operations using trusted local
- * provisioning. The portable core supplies no key store or key-port
- * implementation. Never select keys supplied by a package or silently fall
- * back to another key when a requested key is unavailable.
+ * The integration implements these operations using trusted local
+ * provisioning; the portable core provides no key store. Never select a
+ * package-supplied key or substitute another key when lookup fails.
  *
- * Include this contract in key adapter sources, not application code.
- * The library implementation and provider tests also include it directly.
+ * Include this header in key adapters, not application code. The core and
+ * provider tests also include it directly.
  *
- * Public keys may be returned as bytes. The backend maps key IDs to trusted
- * provisioned keys, allowing non-exportable hardware master keys. Derived
- * package keys are returned as bytes for the current crypto-port interface;
- * keeping those keys non-exportable requires a different crypto-port contract.
+ * Key IDs may map to non-exportable hardware master keys. Derived package
+ * keys must be returned as bytes under the current crypto-port contract.
  *
  * Configure the backend before processing and keep provisioning unchanged
- * while the library uses it. Implementations must support concurrent calls
- * with separate output buffers, or the integration must serialize access.
- * Results are per-call; this port does not manage package-session state.
+ * while in use. Support concurrent calls with separate outputs or serialize
+ * access in the integration. This port does not manage session state.
  */
 #ifndef SUF2_KEY_PORT_H
 #define SUF2_KEY_PORT_H
@@ -42,40 +38,34 @@ typedef enum {
 } suf2_key_result_t;
 
 /**
- * @brief Copy a provisioned verification public key selected by ID.
- * @param key_id Nonzero ID of a trusted local P-256 verification key.
- * @param public_key Non-NULL output buffer of at least SUF2_PUBLIC_KEY_SIZE bytes.
- * @return SUF2_KEY_OK on success, or a specific key-port failure.
+ * @brief Copy an authorized P-256 verification key.
+ * @param key_id Nonzero ID of a trusted local key.
+ * @param public_key Output buffer of at least @ref SUF2_PUBLIC_KEY_SIZE bytes.
+ * @return SUF2_KEY_OK or a specific lookup failure.
  *
- * Return the uncompressed P-256 public point, never a signing private key.
- * Return only keys authorized by the bootloader for manifest verification;
- * return SUF2_KEY_NOT_FOUND for IDs outside that authorized set, even if a
- * broader provider stores those keys.
- * Provisioning determines the authorized set; the crypto backend must reject
- * invalid P-256 points when verifying a signature. This getter need not repeat
- * that mathematical validation for each lookup. The caller owns the copied
- * bytes. Leave output unchanged on failure.
+ * Return the uncompressed public point, never a private key. Return only keys
+ * authorized for manifest verification; report other IDs as
+ * SUF2_KEY_NOT_FOUND, even if stored by a broader provider. The crypto backend
+ * validates the point during verification. The caller owns the copy; leave
+ * the output unchanged on failure.
  */
 suf2_key_result_t suf2_get_public_key(uint32_t key_id, uint8_t *public_key);
 
 /**
- * @brief Get a derived package encryption key using a provisioned master key.
- * @param key_id Nonzero ID of the trusted local encryption master key.
- * @param salt Non-NULL input containing SUF2_SALT_SIZE package-salt bytes.
- * @param package_key Non-NULL output buffer of at least SUF2_AES_KEY_SIZE bytes.
- * @return SUF2_KEY_OK on success, or a specific key-port failure.
+ * @brief Derive the package encryption key from a provisioned master key.
+ * @param key_id Nonzero ID of the trusted local master key.
+ * @param salt Package salt, @ref SUF2_SALT_SIZE bytes.
+ * @param package_key Output buffer of at least @ref SUF2_AES_KEY_SIZE bytes.
+ * @return SUF2_KEY_OK or a specific key-port failure.
  *
- * Resolve and validate the master key selected by @p key_id. Implement the
- * cryptographic construction in specification section 7.2, including
- * its domain-separation info. Use an established cryptographic provider;
- * software-backed adapters may reuse suf2_hkdf_sha256 from the crypto port.
- * Never return the master key or substitute a different derivation.
+ * Follow the key derivation in specification section 7.2, including its
+ * domain-separation info, using an established provider. Software adapters may
+ * use @ref suf2_hkdf_sha256. Never return the master key or use another
+ * derivation.
  *
- * Leave output unchanged on failure and securely erase temporary secret
- * material on every return path. The caller owns the derived bytes and must
- * securely erase them when no longer needed. The package-session layer, not
- * this port, enforces binding and exactly-once derivation; do not retry a
- * failed derivation internally.
+ * Leave output unchanged on failure and erase temporary secrets on every
+ * path. The caller must erase the derived key when finished. The session
+ * layer enforces key binding and one derivation attempt; do not retry failures.
  */
 suf2_key_result_t suf2_get_encryption_key(uint32_t key_id, const uint8_t *salt,
                                           uint8_t *package_key);

@@ -16,7 +16,7 @@ The requirements and limitations below are specific to SUF2.
   [specification](docs/spec/suf2-specification.md), the relevant
   [conformance cases](docs/spec/conformance.md), and the
   [security design](docs/security/security-design.md).
-- Check the [implementation status](docs/project/implementation-status.md)
+- Check the [support and validation page](docs/project/support-and-validation.md)
   before relying on a feature or making a compatibility claim.
 - For a substantial format, security, API or integration change, open an issue
   first to agree on the problem and scope. Small fixes and documentation
@@ -44,7 +44,7 @@ Run the smallest relevant checks first. From the repository root:
 | Documentation | `git diff --check` |
 
 Use the repository's existing scripts and pinned dependencies. Do not edit
-vendored submodule sources or change their revisions as a side effect of
+downloaded third-party sources in `firmware/lib/` or change their revisions as a side effect of
 another change. Builds, dry runs and library tests are not hardware validation;
 state clearly which checks you ran and what they do not establish.
 

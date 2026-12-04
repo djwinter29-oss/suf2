@@ -3,53 +3,52 @@
 
 /**
  * @file suf2_disk.c
- * @brief Virtual FAT16 update-drive implementation.
+ * @brief Synthesize FAT16 sectors for the update drive.
  *
- * A FAT16 read view built on the fly, holding information, status and a project
- * link. Host writes and receiver dispatch belong to the bootloader integration.
+ * Host writes and receiver dispatch belong to the bootloader integration.
  */
 #include <string.h>
 
 #include "suf2/suf2_disk.h"
 
-/** @brief Sector size used by the virtual volume. */
+/** @brief Virtual-volume sector size. */
 #define SECTOR_SIZE 512u
-/** @brief Sectors stored in each FAT cluster. */
+/** @brief Sectors per FAT cluster. */
 #define SECTORS_PER_CLUSTER 8u
-/** @brief Data-cluster count chosen for a FAT16 volume. */
+/** @brief FAT16 data-cluster count. */
 #define CLUSTERS 8000u
-/** @brief Reserved sectors before the FAT tables. */
+/** @brief Reserved sectors before the FATs. */
 #define RESERVED_SECTORS 1u
-/** @brief Number of redundant FAT tables. */
+/** @brief Number of FAT copies. */
 #define FAT_COUNT 2u
-/** @brief Sectors occupied by each FAT table. */
+/** @brief Sectors per FAT. */
 #define FAT_SECTORS 32u
-/** @brief Fixed number of root-directory entries. */
+/** @brief Root-directory entry count. */
 #define ROOT_ENTRIES 64u
-/** @brief Number of sectors in the fixed-size root directory. */
+/** @brief Root-directory size in sectors. */
 #define ROOT_SECTORS (ROOT_ENTRIES * 32u / SECTOR_SIZE)
-/** @brief First FAT sector LBA. */
+/** @brief First FAT sector. */
 #define FAT_LBA RESERVED_SECTORS
-/** @brief First root-directory sector LBA. */
+/** @brief First root-directory sector. */
 #define ROOT_LBA (FAT_LBA + FAT_COUNT * FAT_SECTORS)
-/** @brief First data sector LBA. */
+/** @brief First data sector. */
 #define DATA_LBA (ROOT_LBA + ROOT_SECTORS)
-/** @brief Exclusive end of the virtual volume in sectors. */
+/** @brief Exclusive volume end in sectors. */
 #define TOTAL_SECTORS (DATA_LBA + CLUSTERS * SECTORS_PER_CLUSTER)
 
 _Static_assert((CLUSTERS + 2u) * 2u <= FAT_SECTORS * SECTOR_SIZE, "FAT too small");
 _Static_assert(TOTAL_SECTORS < 0x10000u, "use the 16-bit sector count");
 _Static_assert(TOTAL_SECTORS == SUF2_DISK_SECTOR_COUNT, "disk capacity mismatch");
 
-/** @brief Fixed DOS date for synthetic directory entries, not the package timestamp. */
+/** @brief Fixed DOS date for generated entries, unrelated to package time. */
 #define FAT_DATE ((uint16_t)(((2025u - 1980u) << 9) | (1u << 5) | 1u))
 
-/** @brief Short FAT names; the information file also has a long-name entry. */
+/** @brief Short FAT names; INFO_SUF2.TXT also has a long-name entry. */
 static const char files[][11] = {"INFO_S~1TXT", "STATUS  TXT", "INDEX   HTM"};
-/** @brief Number of files exposed in the root directory. */
+/** @brief Files exposed in the root directory. */
 #define FILE_COUNT (sizeof files / sizeof files[0])
 
-/** @brief Project redirect with a clickable fallback for browsers. */
+/** @brief Project redirect with a browser-link fallback. */
 static const char index_html[] =
     "<!doctype html>\r\n"
     "<html><head><meta charset=\"utf-8\"><title>SUF2</title>\r\n"
@@ -78,7 +77,7 @@ static void put16(uint8_t *p, uint16_t v)
 }
 
 /**
- * @brief Render the virtual volume's boot sector.
+ * @brief Generate the volume boot sector.
  * @param s Destination for one zero-initialized sector.
  */
 static void boot_sector(uint8_t *s)
@@ -106,7 +105,7 @@ static void boot_sector(uint8_t *s)
 }
 
 /**
- * @brief Render one sector of a FAT table.
+ * @brief Generate one FAT sector.
  * @param index Sector index within a FAT table.
  * @param s Destination for one zero-initialized sector.
  */
@@ -119,7 +118,7 @@ static void fat_sector(uint32_t index, uint8_t *s)
 }
 
 /**
- * @brief Obtain static content or render one configured text file.
+ * @brief Get static content or render a configured text file.
  * @param disk Initialized virtual disk.
  * @param file Zero-based index into @c files; the caller ensures it is below FILE_COUNT.
  * @param content Receives the readable file bytes.
@@ -148,7 +147,7 @@ static suf2_status_t file_content(suf2_disk_t *disk, uint32_t file,
 }
 
 /**
- * @brief Emit the single VFAT entry for INFO_SUF2.TXT and its short-name checksum.
+ * @brief Generate the INFO_SUF2.TXT long-name entry and short-name checksum.
  * @param e Zero-initialized directory entry preceding the information file.
  */
 static void info_name_entry(uint8_t *e)
@@ -165,7 +164,7 @@ static void info_name_entry(uint8_t *e)
 }
 
 /**
- * @brief Render one root-directory sector and refresh file metadata.
+ * @brief Generate a root-directory sector and refresh file metadata.
  * @param disk Initialized virtual disk and text-render scratch state.
  * @param index Sector index within the root directory.
  * @param s Destination for one zero-initialized sector.
@@ -196,7 +195,7 @@ static suf2_status_t root_sector(suf2_disk_t *disk, uint32_t index, uint8_t *s)
 }
 
 /**
- * @brief Render one sector from a text file's cluster.
+ * @brief Generate one text-file data sector.
  * @param disk Initialized virtual disk and text-render scratch state.
  * @param index Sector index relative to the data area.
  * @param s Destination for one zero-initialized sector.
@@ -216,7 +215,7 @@ static suf2_status_t data_sector(suf2_disk_t *disk, uint32_t index, uint8_t *s)
 }
 
 /**
- * @brief Render a complete volume sector selected by its logical block address.
+ * @brief Generate a volume sector by logical block address.
  * @param disk Initialized virtual disk.
  * @param lba Logical block address within the virtual volume.
  * @param s Destination for one sector.
@@ -233,7 +232,7 @@ static suf2_status_t render_sector(suf2_disk_t *disk, uint32_t lba, uint8_t *s)
 }
 
 /**
- * @brief Bind validated text-render callbacks.
+ * @brief Initialize the disk with validated text callbacks.
  * @param disk Caller-owned virtual-disk state.
  * @param cfg Information and status text renderers.
  * @return SUF2_OK on success; SUF2_E_ARGUMENT for missing required pointers.
@@ -249,7 +248,7 @@ suf2_status_t suf2_disk_init(suf2_disk_t *disk, const suf2_disk_config_t *cfg)
 }
 
 /**
- * @brief Read an arbitrary byte range from the synthesized FAT16 volume.
+ * @brief Read a byte range from the synthesized FAT16 volume.
  * @param disk Initialized virtual disk.
  * @param lba Starting logical block address.
  * @param offset Starting byte offset from @p lba; may span multiple sectors.
@@ -259,8 +258,8 @@ suf2_status_t suf2_disk_init(suf2_disk_t *disk, const suf2_disk_config_t *cfg)
  * @return SUF2_OK on success, SUF2_E_ARGUMENT for an invalid range, or a
  *         text-renderer error.
  *
- * Reads use and modify the disk's scratch buffers; the caller serializes access.
- * A renderer failure may leave earlier sectors of the transfer in @p buffer.
+ * Serializes access to the disk's scratch buffers. A renderer failure may
+ * leave earlier sectors in @p buffer.
  */
 suf2_status_t suf2_disk_read(suf2_disk_t *disk, uint32_t lba, uint32_t offset,
                              uint8_t *buffer, uint32_t size)

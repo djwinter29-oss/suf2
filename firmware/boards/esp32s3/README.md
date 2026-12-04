@@ -3,13 +3,12 @@
 Build a boot/recovery image, provision it through the ROM serial downloader,
 then drag a signed blink application onto **SUF2BOOT**.
 
-**Experimental; one limited single-board update/recovery run is recorded, but
-this is not general hardware validation and no encrypted conformance is
-claimed.** This is a development demo, not a production-ready secure-boot
+**Experimental.** This is a development demo, not a production-ready secure-boot
 solution. It does not enable hardware secure boot or flash encryption, disable
 ROM download/debug access, or burn eFuses. Package authentication does not
 protect a replaceable loader or its trusted keys. See the
-[security limits](../../README.md#before-using-this-in-a-product).
+[security limits](../../../README.md#building-on-this-for-a-product) and
+[hardware evidence](../../../docs/project/support-and-validation.md#hardware-evidence).
 
 ## 1. Build the two images
 
@@ -25,8 +24,7 @@ You need:
 Run these commands from the repository root:
 
 ```sh
-git submodule update --init --recursive firmware/lib/esp-idf
-git submodule update --init firmware/lib/tinyusb
+cmake -DSUF2_FETCH=esp-idf -P firmware/boards/cmake/suf2_dependencies.cmake
 firmware/lib/esp-idf/install.sh esp32s3
 tools/firmware/build.sh esp32s3
 ```
@@ -232,16 +230,11 @@ main-task affinity consistent so the one-shot recovery request works.
 published test master key in development. An explicit empty value disables
 provisioning. The second stage contains only public signing keys and verifies
 installed plaintext without AES access. Do not publish recovery binaries
-containing AES secrets. See [key provisioning](../../README.md#keys-product-name-and-family).
+containing AES secrets. See [key provisioning](../rp2/README.md#keys-product-name-and-family).
 
 Automated checks cover cross-builds, image/partition bounds, merged-loader
-components, key consistency and authentication of the complete blink BIN. A
-single local run confirmed signed-only and fully encrypted package installation,
-LED activity, mass-storage disappearance and BOOT recovery on one ESP32-S3
-N16R8 board; see the
-[hardware test record](../../../docs/tests/records/2026-12-03-esp32s3-usb-update-hardware.md).
-Other hardware behavior, including power-loss recovery and the ROM
-SHA/micro-ecc bootloader port, remains unverified. Follow the
-[manual validation checklist](../../README.md#manual-bootloader-validation).
+components, key consistency and authentication of the complete blink BIN. The
+ROM SHA/micro-ecc bootloader port has no hardware evidence of its own. Follow
+the [manual validation checklist](../../README.md#manual-bootloader-validation).
 Installed firmware is plaintext, and no anti-rollback is configured: an older,
 correctly signed application remains acceptable.

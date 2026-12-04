@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/release"))
-from release_version import validate_nuget_prerelease, version_from_tag
+from release_version import validate_nuget_prerelease, validate_nuget_version, version_from_tag
 
 import check_nuget_package as nuget
 from check_nuget_package import validate_package
@@ -26,6 +26,13 @@ class NuGetPackageTests(unittest.TestCase):
                 validate_nuget_prerelease(version)
         with self.assertRaises(ValueError):
             version_from_tag("v0.1.0-alpha.1")
+
+    def test_package_validation_accepts_final_versions_but_not_other_forms(self):
+        self.assertEqual(validate_nuget_version("1.2.3"), "1.2.3")
+        self.assertEqual(validate_nuget_version("1.2.3-rc.1"), "1.2.3-rc.1")
+        for version in ("v1.2.3", "1.2", "1.2.3-preview.1", "1.2.3+build"):
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                validate_nuget_version(version)
 
     def package(self, directory, *, extra=None, dependency="", version="0.1.0-alpha.1", readme=None):
         path = Path(directory) / "Suf2.Core.0.1.0-alpha.1.nupkg"

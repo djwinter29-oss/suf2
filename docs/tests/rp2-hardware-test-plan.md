@@ -37,8 +37,8 @@ Keep these values and the product identical between loader and packages:
 
 ```sh
 board=rp2040
-family=0xe48bff56
-base=0x10011000
+family=...   # from the target table
+base=...     # from the target table
 product=SUF2LOCAL
 
 tools/firmware/build.sh "$board" --key secret/signing-private.pem -- \

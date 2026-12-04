@@ -9,7 +9,7 @@ secure-boot solution. It does not configure readout protection (RDP), write
 protection, secure access mode or any other option byte, and the ST-LINK
 debug port stays open. Protecting the loader and its trusted keys is a
 separate platform responsibility. See the
-[security limits](../../../README.md#before-using-this-in-a-product).
+[security limits](../../../README.md#building-on-this-for-a-product).
 
 The register-level port uses CMSIS device headers only, not STM32Cube HAL.
 It reuses the RP2 demo's platform-independent receiver, image verification,
@@ -26,7 +26,7 @@ tools/firmware/build.sh stm32h753
 ```
 
 The script fetches the pinned `mbedtls`, `tinyusb`, `CMSIS_5` and
-`cmsis_device_h7` submodules if they are missing.
+`cmsis_device_h7` sources if they are missing.
 
 | Image | Output | Install through |
 | --- | --- | --- |
@@ -124,21 +124,12 @@ cache. There is no A/B slot or rollback to the previous image.
 
 ## Hardware status
 
-On one NUCLEO-H753ZI, the loader has been programmed over ST-LINK and
-enumerates as SUF2BOOT. Blink's image and an uncommitted journal taken from
-`blink.suf2` were then programmed over ST-LINK. On reset, the loader:
-
-- authenticated the retained manifest and verified the installed image;
-- wrote the commit record;
-- booted blink, which printed its banner and toggled its LED.
-
-Typing `u` returned to SUF2BOOT, and a following plain reset booted blink
-again. Copying a package through SUF2BOOT, the blue-button entry and package
-rejection have not yet been exercised on hardware.
-Use the [STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md)
-to test package copying and button entry, and the broader
-[manual checklist](../../README.md#manual-bootloader-validation) before relying
-on this demo.
+Test evidence and its limits are in
+[support and validation](../../../docs/project/support-and-validation.md#hardware-evidence).
+Repeat or extend it with the
+[STM32 hardware test plan](../../../docs/tests/stm32-hardware-test-plan.md) and
+the [manual checklist](../../README.md#manual-bootloader-validation) before
+relying on this demo.
 
 ## Custom builds and source guide
 

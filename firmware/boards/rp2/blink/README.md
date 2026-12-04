@@ -21,5 +21,5 @@ The [build script](../../../../tools/firmware/build.sh) selects the chip and
 both direct CMake and scripted development builds sign the example with the
 published test key by default. An empty `SUF2_SIGNING_KEY` disables packaging;
 it does not enable unsigned installation. See the
-[firmware guide](../../../README.md#writing-your-own-application) for your
+[firmware guide](../README.md#writing-your-own-application) for your
 own application's integration.

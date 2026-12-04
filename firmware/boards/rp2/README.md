@@ -7,7 +7,9 @@ This is a development demo of the SUF2 profile, not a production-ready
 secure-boot solution. RP2040 has no hardware secure boot; this RP2350 demo
 does not enable hardware secure boot or provision OTP. Protecting the loader
 and its trusted keys is a separate platform responsibility. See the
-[security limits](../../README.md#before-using-this-in-a-product).
+[security limits](../../../README.md#building-on-this-for-a-product).
+
+Test evidence and its limits: [support and validation](../../../docs/project/support-and-validation.md#hardware-evidence).
 
 ## 1. Build the two images
 
@@ -98,6 +100,22 @@ region untouched. There is no A/B slot or previous-image rollback. An
 interrupted copy can leave no bootable application: reconnect, let the loader
 enter SUF2BOOT and copy the signed package again.
 
+### Flash helper
+
+[tools/firmware/flash.sh](../../../tools/firmware/flash.sh) waits for the drive
+by its exact label and copies the file:
+
+```sh
+tools/firmware/flash.sh rp2040 --blink                  # loader by BOOTSEL drive, then blink
+tools/firmware/flash.sh rp2350 --method swd --blink     # loader through a Debug Probe (OpenOCD)
+tools/firmware/flash.sh rp2040 --method picotool        # loader with picotool
+tools/firmware/flash.sh --app-only my_app.suf2          # app only, loader already running
+tools/firmware/flash.sh rp2040 --blink --dry-run        # show the commands, write nothing
+```
+
+The first RP2 configure downloads and builds `picotool`, which the SDK needs to
+make `.uf2` files, unless a suitable picotool 2.3 is already installed.
+
 ## If something goes wrong
 
 - **Only the ROM drive appears:** install the correct loader UF2 for your chip.
@@ -113,6 +131,129 @@ enter SUF2BOOT and copy the signed package again.
 - **An old build cache is rejected:** rerun the selected build with `--clean`,
   for example `tools/firmware/build.sh rp2040 --clean`. This deletes that
   chip's build directory.
+
+## Keys, product name and family
+
+Development builds trust `secret/signing-public.pem` by default, matching the
+published signing private key used by the build script. These public test
+credentials are intentionally disclosed and are not suitable for products.
+
+| CMake option | Default | Meaning |
+| --- | --- | --- |
+| `SUF2_TRUSTED_KEYS` | `1:secret/signing-public.pem` | Exactly one `ID:PATH` entry: a nonzero signing-key ID and a PEM public key or certificate |
+| `SUF2_DECRYPTION_KEYS` | `1:secret/master-key.pem` | At most one `ID:PATH` master-key bundle; an explicit empty value provisions none |
+| `SUF2_PRODUCT_NAME` | `SUF2RP2040` / `SUF2RP2350` | 1 to 12 printable ASCII characters; must match the packer's product name |
+| `SUF2_FAMILY_ID` | `0xe48bff56` / `0xe48bff59` | UF2 family ID the loader accepts |
+| `SUF2_MAX_IMAGE_SIZE` | `0x100000` | largest image; sizes the RAM tables (capped to the slot) |
+| `SUF2_SIGNING_KEY` | unset | private key used to pack the example app at build time |
+| `SUF2_PRODUCTION` | `OFF` | refuse test keys and the default product name |
+| `SUF2_LOADER_SIZE` | `0x10000` | flash reserved for the loader |
+| `SUF2_FLASH_SIZE` | 2 MB / 4 MB | flash size of your board |
+| `SUF2_USB_VID`, `SUF2_USB_PID` | `0x1209`, `0x0001` | the pid.codes test IDs; use your own for products |
+
+With `SUF2_PRODUCTION=ON` the build stops if a key comes from `secret`, `tools/keys` or legacy `host/shared`,
+if a certificate says "TEST ONLY", if the product name is the default, or if
+`SUF2_SIGNING_KEY` is set. Sign releases offline with the host tools.
+
+CMake invokes the internal helpers in [boards/cmake/](../cmake/):
+`suf2_keys_header.py` turns public keys into the loader's C table, and
+`suf2_master_keys_header.py` builds a separate owner-only master-key header.
+Signing private keys are never compiled into the loader. The RP2 loader reserves
+4 KiB of stack for the verification/decryption paths and retains its 64 KiB flash region.
+RP2 rejects multi-key configurations during configure. Example app packaging
+uses the configured signing-key ID, not a separate hardcoded selection.
+
+For example, select decryption keys with:
+
+```sh
+tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
+```
+
+The other boards use the same option names. Use the Python or .NET CLI's [keygen command](../../../host/command-line-guide.md#generate-local-test-keys)
+to generate local test keys. Its master bundles are marked test-only. Production defaults
+never pick up test AES keys. Generated headers and loader/recovery binaries with
+AES keys contain secrets: do not commit or publish them. CI published artifacts
+explicitly use `-DSUF2_DECRYPTION_KEYS=`. Embedded AES keys require platform readout
+and debug protection; this demo does not provision those protections.
+
+## What the loader does
+
+At reset:
+
+1. If an app asked for update mode (a one-shot flag in watchdog scratch
+   registers), go to update mode.
+2. If META holds a journal but no commit, the copy finished but the commit
+   record was not written. Verify the application again and commit.
+3. If META holds a committed install, authenticate the retained manifest and
+   hash the installed application before jumping to it.
+4. Otherwise go to update mode.
+
+In update mode it is a USB drive. Each written sector goes to the SUF2
+block-processing API. An image block is decrypted if needed and programmed into
+the application slot immediately. The first image write invalidates META;
+sector updates preserve bytes outside the supplied range. When the last block
+arrives the loader:
+
+1. verifies the manifest signature, exact block coverage and every region digest against flash;
+2. hashes the installed regions again using the authenticated manifest views,
+   then writes its manifest journal;
+3. writes the commit record and reboots.
+
+A power cut during reception leaves a partial application and no commit, so
+the loader stays in update mode and you copy the file again. A cut after the
+journal is finished on the next boot. The loader itself is never written.
+
+The RP2 [flash store](suf2-boot/src/storage/flash_store.c) owns hardware
+writes, the retained-manifest journal and commit flow. It has one streaming
+destination and no generic storage callbacks or alternative copy-install path.
+[msc.c](suf2-boot/src/usb/msc.c) supplies TinyUSB callbacks and
+forwards writes to [suf2_disk_port.c](suf2-boot/src/port/suf2_disk_port.c),
+which assembles partial writes and routes complete sectors to the demo receiver.
+The ESP32-S3 recovery application has its own
+[write port](../esp32s3/suf2-boot/src/port/suf2_disk_port.c).
+[suf2_disk.c](../../suf2/src/suf2_disk.c) only renders the volume.
+Board-specific USB descriptors,
+boot-vector checks, update-request handling and the main loop stay in RP2.
+
+Validate these adapters and the private receiver/store manually on the board,
+including interrupted writes and recovery; see
+[manual bootloader validation](../../README.md#manual-bootloader-validation).
+
+## Writing your own application
+
+In your CMake project, after `suf2_rp2.cmake` is included:
+
+```cmake
+add_executable(my_app main.c)
+target_link_libraries(my_app PRIVATE pico_stdlib)
+suf2_rp2_add_app(my_app)
+```
+
+`suf2_rp2_add_app` links the app to the application slot and makes the generated
+`suf2_board_config.h` available. Its shared layout and update-request definitions
+come from the board-level
+[configuration template](suf2_board_config.h.in).
+Reboot-to-update behavior is application-specific: the
+[blink example](blink/blink.c) writes the one-shot watchdog request
+and reboots directly when the user types `u`. No application helper code is
+injected by the build function.
+`suf2_rp2_add_app` also packs the app at build time when `SUF2_SIGNING_KEY` is set,
+writing `<target>.suf2` at the build root. Both board integrations use the
+[Python host packer](../../../host/python/README.md) directly from the source tree;
+no separate packer installation is needed. Signing keys must be unencrypted
+PKCS#8 P-256 PEM files, as required by that CLI.
+To pack by hand, use the same product name, family ID and signing-key ID with the
+dashboard or the Python CLI:
+
+```sh
+tools/host/run_python.sh pack --input my_app.bin --base 0x10011000 \
+    --output my_app.suf2 --key release-private.pem --key-id 1 \
+    --product SUF2RP2040 --family 0xe48bff56 --creator suf2-firmware
+```
+
+On RP2040 the slot starts with the app's 256-byte boot2 copy, and the
+vector table is at `0x10011100`. On RP2350 the vector table is at the start
+of the slot.
 
 ## Custom builds and source guide
 
@@ -136,10 +277,7 @@ unsigned installation.
 - [Bootloader guide](suf2-boot/README.md): main flow, USB, update, storage and
   crypto/key adapter source layout.
 - [Blink guide](blink/README.md): example application and update request.
-- [Firmware guide](../../README.md#keys-product-name-and-family): key and
-  product configuration; also covers
-  [writing your own application](../../README.md#writing-your-own-application)
-  and the [manual hardware validation checklist](../../README.md#manual-bootloader-validation).
+- [Manual hardware validation checklist](../../README.md#manual-bootloader-validation).
 - [Pico/Pico 2 hardware test plan](../../../docs/tests/rp2-hardware-test-plan.md):
   repeat signed-only and encrypted recovery checks on both boards.
 - [Board configuration template](suf2_board_config.h.in): generated settings

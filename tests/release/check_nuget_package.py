@@ -15,14 +15,14 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/release"))
-from release_version import validate_nuget_prerelease
+from release_version import validate_nuget_version
 
 PACKAGE_ID = "Suf2.Core"
 REPOSITORY = "https://github.com/djwinter29-oss/suf2"
 
 
 def validate_package(path: Path, version: str, commit: str | None = None) -> None:
-    validate_nuget_prerelease(version)
+    validate_nuget_version(version)
     if path.name != f"{PACKAGE_ID}.{version}.nupkg":
         raise ValueError("Unexpected NuGet package filename")
     required = {

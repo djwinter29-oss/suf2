@@ -8,7 +8,7 @@ service workers or browser storage.
 The dashboard creates packages for the current SUF2 profile, but that does
 not establish full conformance or hardware validation. It is a prototype, not
 a production release tool. See
-[implementation status](../../docs/project/implementation-status.md) for
+[support and validation](../../docs/project/support-and-validation.md) for
 current support and evidence.
 
 The default signing and encryption keys are intentionally public test
@@ -160,5 +160,5 @@ conformance or hardware tests. Separate
 [firmware package checks](../../tests/firmware/native/test_package_verification.py)
 exercise selected dashboard-generated packages through the portable library;
 they do not install or boot firmware. See
-[implementation status](../../docs/project/implementation-status.md) for
+[support and validation](../../docs/project/support-and-validation.md) for
 current evidence.

@@ -62,12 +62,17 @@ The default development recovery build provisions the public test master key
 as ID `1`. Create the encrypted package from the same complete native
 ESP-IDF application BIN used by the signed-only package:
 
+Take `family` and `base` for `esp32s3` from the
+[developer build guide](../implementers/building-demos.md#3-select-the-target-and-generate-signing-keys).
+
 ```sh
+family=...   # from the target table
+base=...     # from the target table
 tools/host/run_python.sh pack \
   --input build/esp32s3/blink/blink.bin \
   --output build/esp32s3/blink-encrypted.suf2 \
   --key secret/signing-private.pem --key-id 1 \
-  --product SUF2ESP32S3 --family 0xc47e5767 --base 0x42000000 \
+  --product SUF2ESP32S3 --family "$family" --base "$base" \
   --encrypt all --master-key secret/master-key.pem --master-key-id 1
 ```
 
