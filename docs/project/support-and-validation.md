@@ -15,7 +15,7 @@ hardware reliability or product readiness.
 | Full conformance | Not established; existing assertion mappings provide partial coverage |
 | Independent security review | Not performed; SUF2 is not an independently reviewed standard |
 | Hardware validation | Limited manual runs on one board per demo target; see [hardware evidence](#hardware-evidence) |
-| Product readiness | Not production-ready; demos are starting points for integration and testing |
+| Product readiness | Not a product deliverable: board bootloaders and blink applications are demos |
 
 ## Supported implementations
 
@@ -29,7 +29,7 @@ Earlier experimental profiles are incompatible.
 | --- | --- | --- |
 | Browser dashboard | Local browser packaging; firmware and selected keys are not uploaded | [Dashboard guide](../../host/direct/README.md) |
 | Python CLI and .NET desktop/CLI | Current-profile packaging; .NET opens its desktop builder without arguments, while Python shows help | [CLI guide](../../host/command-line-guide.md), [Python setup](../../host/python/README.md), [.NET guide](../../host/dotnet/README.md) |
-| Portable C library | Block processing, manifest authentication, exact-length region hashing and optional FAT16 reads; crypto and key providers are integration-supplied | [Library integration](../../firmware/suf2/README.md#apis-and-integration) |
+| Portable C library | Block processing, manifest authentication, exact-length region hashing and optional FAT16 reads; cryptographic and key providers are required parts of the platform integration | [Library integration](../../firmware/suf2/README.md#apis-and-integration) |
 | RP2040/RP2350 demos | Stream candidate bytes into the application slot, then verify before commit; recovery and every boot reverify | [RP2 guide](../../firmware/boards/rp2/README.md) |
 | STM32H753 and Black Pill demos | Reuse the RP2 receiver with board-specific flash stores and a shared STM32 boot flow; Black Pill remains experimental | [STM32H7 guide](../../firmware/boards/stm32h7/README.md), [Black Pill guide](../../firmware/boards/blackpill/README.md) |
 | ESP32-S3 demo | Verifies a PSRAM-buffered candidate before copying, then verifies installed bytes; experimental native-container profile for a complete ESP-IDF application BIN, not flat-image conformance | [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md) |
@@ -54,6 +54,11 @@ results. It did not exercise real browser/native desktop interaction, the
 optional C verifier or hardware. A focused Python API rerun on 2026-12-03 does
 not replace that shared run. Consult [workflow runs](https://github.com/djwinter29-oss/suf2/actions)
 for CI evidence on a particular revision.
+
+Host CI runs the Avalonia test suite across its three-OS matrix and a native
+desktop-window startup check on Windows. The Windows check does not establish
+native-window startup on macOS or Linux. Dashboard core tests run under Node;
+the browser interaction suite runs in Chromium.
 
 Local fuzz campaigns used UBSan because ASan failed during allocator
 initialization on the AArch64 development host. Default CI campaigns retain
@@ -92,17 +97,25 @@ and linked board plans for further execution.
 ## Remaining validation gaps
 
 - **Conformance and producer qualification:** complete the catalogue cases and
-  their required variations. PR7 and B39-B41 still lack executed integration
-  evidence. Expand independent encrypted-producer checks for fresh salts,
-  unique block invocations and changed-run rebuilds, plus negative vectors.
+  their required variations. PR7 now has a focused regression for duplicate
+  signing/master-key IDs in the board key-header generator; full board-build
+  integration evidence is still incomplete. B39-B41 still lack executed
+  hardware evidence. The shared producer interoperability run now rebuilds
+  encrypted packages and independently checks fresh salts, distinct block
+  invocations, decryption and signatures across the participating producers.
+  Complete the remaining changed-input/re-chunk rebuild cases and negative
+  conformance vectors.
 - **Hardware behavior:** exercise invalid-input rejection, excluded-byte and
   short-region preservation, interrupted programming, journal/commit writes,
   recovery and boot enforcement on real boards.
-- **Provider and resources:** qualify the ESP32-S3 ROM crypto port and measure
-  target stack high-water marks, provider allocation peaks and reception limits.
-- **Independent review and releases:** obtain independent review of the format
-  and implementation, and record revision-specific qualification under the
-  [release gates](../deployment/releasing.md#cutting-a-release).
+- **Platform integration and resources:** the ESP32-S3 ROM cryptographic path
+  belongs to that demo's platform integration; the project has no separate
+  crypto-qualification claim. Target stack high-water marks, provider
+  allocation peaks and reception limits remain unmeasured.
+- **Independent review and release records:** no independent review of the
+  format or implementation has been performed. Any future assessment should
+  record its scope and findings; keep release claims tied to revision-specific
+  evidence under the [release guide](../deployment/releasing.md#cutting-a-release).
 
 Future execution records should identify the tested commit, working-tree
 state, commands and relevant tool versions. Keep detailed results in
@@ -143,4 +156,7 @@ provisioning and signed blink images, a public verification key, licenses and
 instructions. It uses the protected release signing key and excludes AES
 master keys; PR builds use public development fixtures. These are not generic
 product bootloaders. See the [release guide](../deployment/releasing.md) for
-packaging, publication and qualification requirements.
+tagged release steps and the
+[signed demo firmware guide](../deployment/signed-demo-firmware.md) for archive
+contents and limitations. Product-specific security evidence belongs in the
+[platform security considerations](../security/platform-security-considerations.md).

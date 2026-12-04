@@ -45,7 +45,7 @@ elseif (NOT _keys)
 endif()
 execute_process(
     COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_keys_header.py"
-        --output "${SUF2_GENERATED_DIR}/suf2_keys.h" ${_key_args} ${_keys}
+        --key-type signing --output "${SUF2_GENERATED_DIR}/suf2_keys.h" ${_key_args} ${_keys}
     RESULT_VARIABLE _result ERROR_VARIABLE _error)
 if (NOT _result EQUAL 0)
     message(FATAL_ERROR "Could not generate trusted keys:\n${_error}")

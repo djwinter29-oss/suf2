@@ -376,6 +376,62 @@ def main():
                     again = subprocess.run(invocation, env=environment, capture_output=True)
                     assert again.returncode != 0 and path.read_bytes() == package, (
                         entry["id"], producer, "Existing output was not preserved")
+                if mode != "none":
+                    fresh_path = work / f"{checks}-{producer}-fresh.suf2"
+                    if producer == "dashboard":
+                        fresh_request = dict(request, output=str(fresh_path))
+                        fresh = subprocess.run(
+                            ["node", str(ROOT / "tests/host/dashboard_adapter.mjs")],
+                            input=json.dumps(fresh_request).encode(), capture_output=True)
+                    else:
+                        fresh_args = (args if producer == "dotnet" else python_args).copy()
+                        fresh_args[fresh_args.index("--output") + 1] = str(fresh_path)
+                        fresh = subprocess.run(
+                            fresh_args, env=environment if producer == "python" else None,
+                            capture_output=True)
+                    assert fresh.returncode == 0 and fresh.stderr == b"", (
+                        entry["id"], producer, fresh.stderr.decode())
+                    fresh_package = fresh_path.read_bytes()
+                    assert len(fresh_package) == len(package)
+                    fresh_salts = set()
+                    fresh_invocations = set()
+                    fresh_aes = None
+                    fresh_manifest = bytearray()
+                    for index, (kind, address, useful, plaintext) in enumerate(layout):
+                        block = fresh_package[index * 512:(index + 1) * 512]
+                        encrypted = mode == "all" or mode == "firmware" and kind == 8
+                        flags = kind + int(encrypted)
+                        assert struct.unpack_from("<11I", block) == (
+                            0x32465553, 0x9E5D5157, 0x2001, address,
+                            4 * ((44 + useful + 3) // 4), index, len(layout), family,
+                            useful, flags, master_key_id if encrypted else 0)
+                        content = block[76:76 + useful]
+                        if encrypted:
+                            salt = block[44:60]
+                            fresh_salts.add(salt)
+                            nonce = struct.pack("<I", index) + bytes(8)
+                            fresh_invocations.add((salt, nonce))
+                            if fresh_aes is None:
+                                fresh_aes = AESGCM(HKDF(
+                                    hashes.SHA256(), 32, salt,
+                                    b"SUF2-PACKAGE-AEAD-v1").derive(master))
+                            aad = b"SUF2-PACKAGE-BLOCK-AEAD\0" + struct.pack(
+                                "<7I", family, flags, master_key_id, len(layout), index,
+                                address, useful) + salt
+                            content = fresh_aes.decrypt(
+                                nonce, content + block[60:76], aad)
+                        else:
+                            assert block[40:76] == bytes(36)
+                        if kind == 10:
+                            assert address == len(fresh_manifest)
+                            fresh_manifest.extend(content)
+                        else:
+                            assert content == plaintext
+                    assert len(fresh_salts) == 1 and len(fresh_invocations) == sum(
+                        mode == "all" or kind == 8 for kind, _, _, _ in layout)
+                    assert fresh_manifest[:-64] == unsigned
+                    assert fresh_salts != {package_salt}, (
+                        entry["id"], producer, "Encrypted rebuild reused its salt")
                 entry["results"][producer]["status"] = "Pass"
 
         image = bytes(range(256)) + b"\x42"

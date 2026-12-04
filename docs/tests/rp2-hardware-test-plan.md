@@ -108,13 +108,41 @@ Run with `build/$board/blink.suf2`, then repeat with
 Use the matching package and loader for each chip. A Pico result does not
 confirm Pico 2 behavior or vice versa.
 
+## Failure, storage and interruption cases
+
+These cases are additional to the signed-only and encrypted happy paths above
+and are not included in their **Confirmed** result. An update may overwrite
+the application slot before it is committed; do not expect atomic rollback of
+the previous app. The bootloader must remain available and return the board
+to SUF2BOOT if the candidate is incomplete. Run only on an explicitly
+authorized development board with a known recovery path and reinstallable
+test images. Never use a product or sole-copy device, and do not interrupt
+loader provisioning or security provisioning.
+
+| Case | Procedure | Required observation |
+| --- | --- | --- |
+| Invalid signature | Change one signed application byte in a copy of a valid package without resigning, then copy the altered package to SUF2BOOT. | Reject the package, do not boot the altered image, and retain access to recovery. Record status/console output and compare affected flash where readback is available. Reinstall the untouched package afterward. |
+| Invalid encrypted tag | In a valid `firmware`-encrypted package, change the GCM tag on the first encrypted image block without changing its ciphertext. | Reject before image staging begins; preserve the installed image and metadata, and retain access to recovery. Record status/console output and flash readback where available. |
+| B39: partial flash writes | Use one valid candidate with two non-overlapping UF2 image blocks targeting different partial ranges of the same erase sector. Receive the first block, then a block whose new value requires a 0-to-1 transition from the pre-update flash contents. | Preserve the first block and every byte outside the update. Record flash readback; a successful boot alone is insufficient. |
+| B40: excluded sector tail | Install a signed region ending partway through an erase sector containing known bytes beyond the region. | Preserve every excluded byte or reject before destructive writes. Record before/after contents. |
+| B41: full-map preflight | Use a correctly signed candidate with an in-range first region and a later region extending beyond the application slot. | Reject before invalidating metadata or changing application bytes. Record flash/metadata readback where available. |
+| Interrupted app write | Interrupt board power while the loader is installing an authenticated candidate, then restore power. | The bootloader remains available, refuses to boot an incomplete app, and presents SUF2BOOT. Re-copying the complete valid package restores a bootable app; the previous app need not survive. |
+| Pending commit replay | Interrupt after image programming but before the journal/commit sequence has completed. | Recovery follows the target's journal rules, revalidates installed bytes before committing, and never boots an unverified image. Record the observed state; mark **Not run** if the interruption point is unknown. |
+
+Use controlled power interruption only with a documented recovery path.
+Record the exact board, package, interruption point and recovery result. If
+the target's authorized range cannot represent a case, mark it **N/A** with
+the reason rather than substituting a different case.
+
 ## Record template
 
 Create a dated record in [records/](records/) named
 `YYYY-MM-DD-rp2-update-hardware.md`. Include board model/revision, target,
-whether the loader was provisioned during the run, host/tool versions,
-build configuration, package hashes, USB observations, and the tester's LED
-and BOOTSEL observations. Do not include private or master-key contents.
+tested commit and working-tree state, whether the loader was provisioned during
+the run, host/tool versions, exact commands, build configuration, package
+hashes, USB observations, and the tester's LED and BOOTSEL observations.
+Record target stack/heap measurements at maximum supported reception load, or
+mark them **Not run**. Do not include private or master-key contents.
 
 | Target | Package | LED blinks | SUF2BOOT disappears in app | BOOTSEL returns to SUF2BOOT | Result |
 | --- | --- | --- | --- | --- | --- |
@@ -122,6 +150,9 @@ and BOOTSEL observations. Do not include private or master-key contents.
 | Pico / RP2040 | Encrypted (`all`) | Not run | Not run | Not run | Not run |
 | Pico 2 / RP2350 | Signed-only | Not run | Not run | Not run | Not run |
 | Pico 2 / RP2350 | Encrypted (`all`) | Not run | Not run | Not run | Not run |
+
+Record the failure, storage and interruption cases above separately. They
+remain **Not run** until executed and are not implied by the happy-path rows.
 
 Only mark a target/package case **Confirmed** after all observations have
 been made on that exact board.

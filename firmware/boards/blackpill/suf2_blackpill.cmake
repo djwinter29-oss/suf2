@@ -105,7 +105,7 @@ if (SUF2_PRODUCTION)
 endif()
 execute_process(
     COMMAND ${Python3_EXECUTABLE} "${SUF2_REPO_DIR}/firmware/boards/cmake/suf2_keys_header.py"
-            --output "${SUF2_GENERATED_DIR}/suf2_keys.h" ${_keys_args} ${_keys}
+            --key-type signing --output "${SUF2_GENERATED_DIR}/suf2_keys.h" ${_keys_args} ${_keys}
     RESULT_VARIABLE _rc ERROR_VARIABLE _err)
 if (NOT _rc EQUAL 0)
     message(FATAL_ERROR "Could not build the trusted key table:\n${_err}")

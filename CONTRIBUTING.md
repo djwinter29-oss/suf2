@@ -36,7 +36,7 @@ Run the smallest relevant checks first. From the repository root:
 | --- | --- |
 | Python host tools | `PYTHONPATH=host/python/src python3 -m unittest discover -s host/python/tests -v` |
 | .NET host tools | `dotnet test host/dotnet/suf2.slnx -c Release` |
-| Python/.NET interoperability | `python3 tests/host/check_cli_interop.py` |
+| Python/.NET/dashboard functional interoperability | `dotnet test host/dotnet/suf2.slnx -c Release` followed by `python3 tests/host/check_cli_interop.py --dashboard` (requires Node.js, OpenSSL 3 and Python `cryptography`) |
 | Browser dashboard | `npm --prefix host/direct run checks` and `npm --prefix host/direct test` |
 | Portable firmware library | `tools/firmware/build.sh --test-only` |
 | Board firmware build | `tools/firmware/build.sh <target>` |
@@ -47,6 +47,16 @@ Use the repository's existing scripts and pinned dependencies. Do not edit
 downloaded third-party sources in `firmware/lib/` or change their revisions as a side effect of
 another change. Builds, dry runs and library tests are not hardware validation;
 state clearly which checks you ran and what they do not establish.
+
+The change-specific commands above are not a complete reproduction of PR
+Check. Host CI also runs a multi-OS matrix, Python type and lint checks,
+browser tests, package-consumer checks, a wheel smoke test and a Windows
+desktop-startup check; see
+[host validation](.github/workflows/host-validation.yml) for their exact
+commands and platform requirements. Firmware CI adds resource, allocation,
+consumer, fuzz and build-artifact checks; see
+[firmware validation](.github/workflows/firmware-validation.yml). None of
+these CI checks exercises bootloader runtime behavior on hardware.
 
 Do not flash attached hardware or provision irreversible security settings
 without explicit authorization for the target and operation. Never automate

@@ -2,8 +2,9 @@
 
 This walkthrough builds an RP2040, RP2350, STM32H753, Black Pill or ESP32-S3
 demo with your own local test keys. Start with signing-only firmware, then
-optionally enable encrypted updates. It does not provision hardware security
-or establish hardware validation, conformance or product readiness.
+optionally enable encrypted updates. Building does not provision hardware
+security, and a successful build alone does not demonstrate hardware
+validation, conformance or product readiness.
 
 Published firmware demos are signing-only: their loaders have no provisioned
 AES master keys. A local loader with an embedded master key contains a secret;
@@ -44,7 +45,7 @@ The build downloads only the pinned third-party sources each demo needs into
 `firmware/lib/` (ignored by Git). Do not update them to their latest branches
 as part of this walkthrough.
 
-## 2. Install your board's SDK
+## 2. Prepare the target SDK and dependencies
 
 Run only the block for your target.
 
@@ -80,8 +81,9 @@ installing firmware.
 
 ## 3. Select the target and generate signing keys
 
-Choose all three target values from one row. Addresses below assume the
-default demo flash layouts.
+Choose all three target values from one row. `base` is the signed image base
+in the target's address space. For ESP32-S3 it is the execution-window
+address, not a physical partition offset; see section 5.
 
 | `board` | `family` | `base` |
 | --- | --- | --- |
@@ -127,8 +129,9 @@ The empty `SUF2_DECRYPTION_KEYS` setting disables the development build's
 public test master key. The loader trusts your public signing key under ID `1`;
 the private key stays on the host and signs blink.
 The product and family are shared by the loader and package.
-`SUF2_PRODUCTION=OFF` is intentional for this test-key workflow; enabling a
-build guard would not establish a secure product.
+`SUF2_PRODUCTION=OFF` is intentional for this local test-key workflow. Turning
+on a production build guard does not, by itself, secure the platform or qualify
+the product.
 
 The runner builds both loader and application. It automatically creates a
 signed, unencrypted `build/<board>/blink.suf2`; no separate signing command is

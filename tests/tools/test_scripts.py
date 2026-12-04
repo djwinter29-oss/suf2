@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
+import base64
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -133,6 +137,35 @@ printf '%s:%s\\n' "$result" "$-"
                     self.assertEqual("u" in flags, nounset)
                     if export_status:
                         self.assertIn("ESP-IDF environment setup failed", result.stderr)
+
+    def test_key_header_rejects_duplicate_ids_for_distinct_keys(self):
+        script = ROOT / "firmware/boards/cmake/suf2_keys_header.py"
+        signing_paths = [self.directory / "signing-a.pem", self.directory / "signing-b.pem"]
+        for path in signing_paths:
+            public_key = ec.generate_private_key(ec.SECP256R1()).public_key()
+            path.write_bytes(public_key.public_bytes(
+                serialization.Encoding.PEM,
+                serialization.PublicFormat.SubjectPublicKeyInfo))
+
+        master_paths = [self.directory / "master-a.pem", self.directory / "master-b.pem"]
+        for path, key_byte in zip(master_paths, (0x41, 0x42), strict=True):
+            payload = b"SUF2KMR1\x01" + bytes([key_byte]) * 32
+            encoded = base64.b64encode(payload).decode("ascii")
+            path.write_text(
+                "-----BEGIN SUF2 AES-256 MASTER KEY-----\n"
+                f"{encoded}\n"
+                "-----END SUF2 AES-256 MASTER KEY-----\n")
+
+        for key_type, key_paths in (("signing", signing_paths), ("master", master_paths)):
+            with self.subTest(key_type=key_type):
+                output = self.directory / f"{key_type}.h"
+                result = self.run_script(
+                    script, "--key-type", key_type, "--output", str(output),
+                    *(f"7:{path}" for path in key_paths))
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("duplicate key ID 7", result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertFalse(output.exists())
 
     def test_release_version_rejects_missing_or_extra_arguments(self):
         script = ROOT / "tools/release/release_version.py"

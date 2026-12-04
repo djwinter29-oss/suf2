@@ -88,6 +88,10 @@ application is linked at **`0x10011000`** on both chips. The application vector
 table is at `0x10011100` on RP2040 and `0x10011000` on RP2350. Blink is already
 linked and packaged for these addresses; do not rebase it manually.
 
+During flash erase or programming, XIP is unavailable. The loader runs its
+flash routines from RAM, so account for interrupt behavior and the second
+core when designing board-specific flash operations.
+
 The slot size is not the accepted-image limit: `SUF2_MAX_IMAGE_SIZE` defaults
 to **1 MiB**, subject to the available slot size, and the receiver also limits
 package block count. The loader, META and application boundaries are derived
@@ -156,9 +160,9 @@ if a certificate says "TEST ONLY", if the product name is the default, or if
 `SUF2_SIGNING_KEY` is set. Sign releases offline with the host tools.
 
 CMake invokes the internal helpers in [boards/cmake/](../cmake/):
-`suf2_keys_header.py` turns public keys into the loader's C table, and
-`suf2_master_keys_header.py` builds a separate owner-only master-key header.
-Signing private keys are never compiled into the loader. The RP2 loader reserves
+`suf2_keys_header.py` generates the signing-key table or a separate owner-only
+master-key header according to the requested key type. Signing private keys are
+never compiled into the loader. The RP2 loader reserves
 4 KiB of stack for the verification/decryption paths and retains its 64 KiB flash region.
 RP2 rejects multi-key configurations during configure. Example app packaging
 uses the configured signing-key ID, not a separate hardcoded selection.
