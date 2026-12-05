@@ -615,13 +615,15 @@ compatible encrypted repair artifacts and protection of the required secrets.
 
 #### RSA signing reference
 
-Take the integrated loader's final **unsigned native BIN**, containing the
-public key and recovery manifest. The path below is a placeholder for that
-artifact, not today's demo output. Sign only that BIN, never the merged
-provisioning image:
+The build directory used above produces the second-stage bootloader at
+`build/esp32s3/suf2-boot/bootloader/bootloader.bin`. For the protected chain,
+rebuild the integrated loader with its final public key and recovery manifest
+before signing this **unsigned native BIN**. Keep ESP-IDF build-time signing
+disabled (`CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES=n`) for offline signing.
+Sign only the bootloader BIN, never the merged `esp32s3.bin` provisioning image:
 
 ```sh
-BOOT_INPUT=/absolute/path/to/reviewed-suf2-bootloader-unsigned.bin
+BOOT_INPUT="$REPO/build/esp32s3/suf2-boot/bootloader/bootloader.bin"
 BOOT_SIGNED="$WORK/suf2-bootloader-signed.bin"
 test -f "$BOOT_INPUT"
 test ! -e "$BOOT_SIGNED"
@@ -633,6 +635,10 @@ python -m espsecure verify_signature --version 2 \
 python -m espsecure signature_info_v2 "$BOOT_SIGNED"
 sha256sum "$BOOT_SIGNED" "$WORK/recovery.suf2"
 ```
+
+Today's demo produces a bootloader at the same path. You can use it to test
+these offline RSA commands, but signing it does not implement the protected
+boot chain or its recovery-manifest checks.
 
 Espressif's signing tool adds the native boot signature/padding. Include
 that final size in the loader partition check. Offline RSA verification
@@ -671,16 +677,17 @@ runs and library checks cannot establish these hardware outcomes.
 At the procedure's approved flash-write point, supply the reviewed partition
 table, the exact recovery BIN bound to the loader's manifest, and their approved
 physical offsets. No offset defaults are supplied because the final signed
-layout may change. Keep the target in ROM download mode and suppress automatic
-resets:
+layout may change. The paths below use the build directory from the walkthrough;
+confirm they contain the final reviewed rebuild, not leftover demo artifacts.
+Keep the target in ROM download mode and suppress automatic resets:
 
 **This overwrites the loader and recovery regions.** Confirm the target, offsets
 and matching signed repair release first. A wrong write can leave SUF2BOOT
 unavailable until ROM UART repair.
 
 ```sh
-: "${PARTITION_BIN:?Set the reviewed partition-table BIN path}"
-: "${RECOVERY_BIN:?Set the recovery BIN authenticated by the loader}"
+PARTITION_BIN="$REPO/build/esp32s3/suf2-boot/partition_table/partition-table.bin"
+RECOVERY_BIN="$REPO/build/esp32s3/suf2-boot/suf2_boot.bin"
 : "${TABLE_OFFSET:?Set the approved physical partition-table offset}"
 : "${RECOVERY_OFFSET:?Set the approved physical recovery offset}"
 test -f "$BOOT_SIGNED"
