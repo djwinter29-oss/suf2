@@ -58,7 +58,13 @@ fn main() {
         .parse()
         .expect("SUF2_SIGNING_KEY must be ID:PATH");
 
-    generate_keys(&repo, &out, "signing", std::slice::from_ref(&signing), production);
+    generate_keys(
+        &repo,
+        &out,
+        "signing",
+        std::slice::from_ref(&signing),
+        production,
+    );
     generate_keys(&repo, &out, "master", &master, production);
     println!(
         "cargo:rerun-if-changed={}",

@@ -59,8 +59,15 @@ Error enums keep the C numeric values through `code()`. The C session value
 The crate is pre-1.0 and its API may change. The minimum supported Rust
 version is the workspace `rust-version`. Secrets are cleared with a volatile
 write and compared in constant time by local helpers in `common.rs`; both are
-unreviewed. Stack use of the session and manifest code depends on the port
-types and has not been measured.
+unreviewed.
+
+Stack use depends on the port types, so it is measured per board. For the RP2040
+loader, `RUSTC_BOOTSTRAP=1 RUSTFLAGS="-Z emit-stack-sizes"` gives per-function frames
+in the `.stack_sizes` section. The entry function, with the receiver inlined,
+has a 38 KB frame (mostly the session and journal buffers). The deepest P-256
+verify path adds about 5 KB of frames. Treat this as a frame-size estimate, not
+a call-graph bound, taken once and not enforced in CI. The other boards have not
+been measured.
 
 ## Testing
 
@@ -78,7 +85,7 @@ Rust and C verifiers and fails if their accept/reject decisions differ.
 
 Unit tests alone cover about 93% of the receiver's lines
 (`cargo llvm-cov -p suf2-receiver`, measured once; not enforced in CI). The code
-is formatted with `cargo fmt` and is clean under `cargo clippy`.
+is formatted with `cargo fmt` and is clean under `cargo clippy`; the runner enforces both.
 
 The core has also been built for `thumbv7em-none-eabihf` to confirm it is
 `no_std`; that proves only that it compiles.

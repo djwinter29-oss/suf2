@@ -16,7 +16,8 @@ Loader methods (--method):
             Hold BOOTSEL while plugging the board in first.
   picotool  load <board>.uf2 with picotool over USB (board in BOOTSEL)
   swd       program <board>.elf with OpenOCD and a CMSIS-DAP probe
-            (for example the Raspberry Pi Debug Probe)
+            (for example the Raspberry Pi Debug Probe); also for STM32
+            boards when no ST-LINK is used. Option bytes are never changed.
   stlink    STM32H753 or Black Pill (default): program the loader ELF into
             internal flash with OpenOCD and an ST-LINK. Option
             bytes and read protection are never changed.
@@ -150,8 +151,8 @@ flash_loader() {
     if [[ $board == esp32s3 && $method != serial ]]; then
         die "ESP32-S3 requires --method serial"
     fi
-    if [[ ( $board == stm32h753 || $board == blackpill ) && $method != stlink ]]; then
-        die "$board requires --method stlink"
+    if [[ ( $board == stm32h753 || $board == blackpill ) && $method != stlink && $method != swd ]]; then
+        die "$board requires --method stlink or swd"
     fi
     case $method in
         serial)
@@ -194,10 +195,12 @@ flash_loader() {
         swd)
             [[ -f $elf ]] || die "$elf not found; run tools/firmware/rust-build.sh $board"
             command -v openocd >/dev/null || die "openocd not found"
-            local target=rp2040.cfg
+            local target=rp2040.cfg speed=5000
             [[ $board == rp2350 ]] && target=rp2350.cfg
+            [[ $board == stm32h753 ]] && target=stm32h7x.cfg speed=1000
+            [[ $board == blackpill ]] && target=stm32f4x.cfg speed=1000
             run openocd -f interface/cmsis-dap.cfg -f "target/$target" \
-                -c "adapter speed 5000" -c "program $elf verify reset exit"
+                -c "adapter speed $speed" -c "program $elf verify reset exit"
             ;;
         *) die "unknown method: $method" ;;
     esac

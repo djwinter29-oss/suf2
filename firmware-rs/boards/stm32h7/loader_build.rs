@@ -43,7 +43,13 @@ fn main() {
     assert!(master.len() <= 1, "this loader supports at most one SUF2_DECRYPTION_KEYS entry");
     let signing_id: u32 = signing.split(':').next().unwrap().parse().expect("SUF2_SIGNING_KEY must be ID:PATH");
 
-    generate_keys(&repo, &out, "signing", &[signing.clone()], production);
+    generate_keys(
+        &repo,
+        &out,
+        "signing",
+        std::slice::from_ref(&signing),
+        production,
+    );
     generate_keys(&repo, &out, "master", &master, production);
     println!("cargo:rerun-if-changed={}", repo.join("tools/firmware/lib/suf2_keys_rust.py").display());
     for spec in master.iter().chain([&signing]) {

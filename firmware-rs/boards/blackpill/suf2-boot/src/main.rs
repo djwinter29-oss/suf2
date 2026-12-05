@@ -207,11 +207,7 @@ fn main() -> ! {
 
         disk.renderer_mut().texts = loader.texts;
         let t = loader.now_ms;
-        let green = match loader.texts.phase {
-            Phase::Receiving => (t / 64) & 1 == 1,
-            _ => (t / 500) & 1 == 1,
-        };
-        board::led(Led::Green, green);
+        // The loader keeps the LED dark except after a failure, so only the application blinks.
         board::led(
             Led::Red,
             loader.texts.phase == Phase::Failed && matches!((t / 100) % 10, 0 | 2),

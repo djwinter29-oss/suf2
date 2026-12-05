@@ -111,10 +111,7 @@ pub fn handle(
             if transfer.offset < total {
                 let n = (total - transfer.offset).min(BLOCK_SIZE as u32) as usize;
                 let mut chunk = [0u8; BLOCK_SIZE];
-                if disk
-                    .read(lba, transfer.offset, &mut chunk[..n])
-                    .is_err()
-                {
+                if disk.read(lba, transfer.offset, &mut chunk[..n]).is_err() {
                     transfer.reject(command, SENSE_ILLEGAL_REQUEST, ASC_INVALID_FIELD);
                     return Ok(());
                 }
