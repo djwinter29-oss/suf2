@@ -1,0 +1,14 @@
+[package]
+name = "suf2-receiver"
+description = "Portable, heap-free SUF2 receiver library: block sessions, manifest verification, region hashing and a virtual FAT16 drive"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

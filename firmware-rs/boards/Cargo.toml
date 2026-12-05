@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = ["rp2/suf2-boot", "rp2/blink", "stm32h7/suf2-boot", "stm32h7/blink", "blackpill/suf2-boot", "blackpill/blink"]
+# The STM32 crates need --target thumbv7em-none-eabihf.
+default-members = ["rp2/suf2-boot", "rp2/blink"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "BSD-3-Clause"
+authors = ["Ji Dong"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = true
+panic = "abort"
+
+[profile.dev]
+opt-level = "s"
+panic = "abort"

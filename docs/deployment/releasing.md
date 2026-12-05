@@ -92,6 +92,21 @@ release tag; check the selected release for its actual assets.
 - `suf2-firmware-v<version>-esp32s3.zip`: ESP32-S3 merged provisioning BIN
   and signed native-container blink update.
 
+**Experimental Rust demo firmware**
+
+A second set of the same five boards, built from `firmware-rs/` with the same
+release public key, product name and no AES keys. Each archive also lists the
+Rust crates built into the loader with their declared licenses, and includes the
+license files their packages ship.
+
+- `suf2-firmware-rust-v<version>-<board>.zip` for `rp2040`, `rp2350`,
+  `stm32h753`, `blackpill` and `esp32s3`: the loader (UF2 for RP2, BIN for
+  STM32) and a signed blink update. The ESP32-S3 archive holds only the Rust
+  second-stage bootloader and partition table; its USB recovery app is the C
+  one, from the matching C archive. See the
+  [Rust board guide](../../firmware-rs/boards/README.md) for what has been run
+  on hardware.
+
 **Checksums**
 
 - `SHA256SUMS-*.txt`: SHA-256 checksums for the other release assets.

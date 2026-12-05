@@ -1,0 +1,33 @@
+[package]
+name = "suf2-boot-rp2"
+description = "Experimental Rust SUF2 loader for RP2040 and RP2350"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+suf2-receiver = { path = "../../../suf2" }
+sha2 = { version = "0.10", default-features = false }
+p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+aes-gcm = { version = "0.10", default-features = false, features = ["aes"] }
+hkdf = { version = "0.12", default-features = false }
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+usb-device = "0.3"
+usbd-storage = { version = "3", default-features = false, features = ["bbb", "scsi"] }
+embedded-hal = "1"
+panic-halt = "1"
+static_cell = "2"
+
+[target.'thumbv8m.main-none-eabihf'.dependencies]
+rp235x-hal = { version = "0.4", features = ["rt", "critical-section-impl"] }
+
+[target.thumbv6m-none-eabi.dependencies]
+rp2040-hal = { version = "0.12", features = ["rt", "critical-section-impl"] }
+rp2040-boot2 = "0.3"
+portable-atomic = { version = "1", features = ["critical-section"] }
+
+[build-dependencies]

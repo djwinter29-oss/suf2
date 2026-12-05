@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["blink", "boot"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+authors = ["Ji Dong"]
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+debug = 0
+panic = "abort"

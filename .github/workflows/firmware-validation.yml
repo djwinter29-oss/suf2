@@ -313,3 +313,142 @@ jobs:
             build/esp32s3/suf2-boot/resource-report.json
           if-no-files-found: error
           retention-days: 14
+
+  rust-library:
+    name: Rust receiver checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch Mbed TLS
+        run: cmake -DSUF2_FETCH="mbedtls" -P firmware/boards/cmake/suf2_dependencies.cmake
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: python -m pip install cryptography
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          components: rustfmt clippy
+
+      # Formatting, lints, unit tests, shared vectors and the Rust/C differential check.
+      - name: Rust receiver tests
+        run: tests/runner/run_rust_tests.sh
+
+  rust-boards:
+    name: Rust loader (${{ matrix.board }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: rp2040
+            target: thumbv6m-none-eabi
+          - board: rp2350
+            target: thumbv8m.main-none-eabihf
+          - board: stm32h753
+            target: thumbv7em-none-eabihf
+          - board: blackpill
+            target: thumbv7em-none-eabihf
+          - board: esp32s3
+            target: ""
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch libraries
+        env:
+          BOARD: ${{ matrix.board }}
+        run: |
+          libraries="mbedtls"
+          if [ "$BOARD" = esp32s3 ]; then libraries="mbedtls;esp-idf"; fi
+          cmake "-DSUF2_FETCH=$libraries" -P firmware/boards/cmake/suf2_dependencies.cmake
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        env:
+          BOARD: ${{ matrix.board }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build g++
+          python -m pip install cryptography
+          if [ "$BOARD" = esp32s3 ]; then firmware/lib/esp-idf/install.sh esp32s3; fi
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+        with:
+          targets: ${{ matrix.target }}
+          esp: ${{ matrix.board == 'esp32s3' }}
+          github-token: ${{ github.token }}
+
+      # The published development key signs blink.suf2. AES keys must not enter
+      # published binaries.
+      - name: Build loader and signed blink example
+        env:
+          BOARD: ${{ matrix.board }}
+          SUF2_DECRYPTION_KEYS: none
+        run: tools/firmware/rust-build.sh --clean "$BOARD"
+
+      - name: Build verification harness
+        run: |
+          cmake -S tests/firmware -B build/tests-firmware -G Ninja
+          cmake --build build/tests-firmware --target suf2_verify_package
+
+      - name: Verify build contract
+        env:
+          BOARD: ${{ matrix.board }}
+        run: |
+          python3 tests/firmware/rust/verify_build.py \
+            --board "$BOARD" --build-dir "build/rust-$BOARD" \
+            --verifier build/tests-firmware/native/suf2_verify_package \
+            --public-key secret/signing-public.pem --no-aes
+
+      - name: Production build refuses test keys
+        env:
+          BOARD: ${{ matrix.board }}
+          SUF2_PRODUCTION: "1"
+          SUF2_PRODUCT_NAME: SUF2PRODTEST
+          SUF2_DECRYPTION_KEYS: none
+        run: |
+          extra=()
+          if [ "$BOARD" = esp32s3 ]; then
+            extra=(-- "-DSUF2_TRUSTED_KEYS=1:$PWD/secret/signing-public.pem" -DSUF2_PRODUCTION=ON -DSUF2_PRODUCT_NAME=SUF2PRODTEST)
+          fi
+          if tools/firmware/rust-build.sh --no-sign "$BOARD" "${extra[@]}" > production.log 2>&1; then
+            cat production.log
+            echo "::error::A production build accepted the published test key"
+            exit 1
+          fi
+          grep -F "not allowed in a production build" production.log
+
+      - name: Upload development build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: suf2-rust-dev-${{ matrix.board }}
+          path: |
+            build/rust-${{ matrix.board }}/${{ matrix.board }}.elf
+            build/rust-${{ matrix.board }}/${{ matrix.board }}.bin
+            build/rust-${{ matrix.board }}/${{ matrix.board }}.uf2
+            build/rust-${{ matrix.board }}/partition-table.bin
+            build/rust-${{ matrix.board }}/blink.suf2
+          if-no-files-found: error
+          retention-days: 14
