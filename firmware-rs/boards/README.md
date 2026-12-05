@@ -4,8 +4,11 @@ Rust mirrors of the C board demos in [`firmware/boards/`](../../firmware/boards/
 built on the [`suf2-receiver`](../suf2/) library. This is a separate Cargo
 workspace so the host-testable library stays free of board dependencies.
 
-Status: **build-verified only.** Nothing here has been run on hardware, and
-there are no host simulations or unit tests, as for the C demos. The demos use
+Status: **build-verified, with limited manual hardware tests.** Only the Black
+Pill and the ESP32-S3 boot check have run on hardware; the
+[Black Pill](../../docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md)
+and [ESP32-S3](../../docs/tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md)
+records give the exact scope. There are no host simulations or unit tests, as for the C demos. The demos use
 the intentionally public test keys in [`secret/`](../../secret/) by default and
 are not for products. Platform protection of the loader is outside this demo,
 as in the C demo.
@@ -152,8 +155,8 @@ Flash with `tools/firmware/rust-flash.sh <board> [--blink [--encrypted]]`, which
 takes the same options as `flash.sh` and reads `build/rust-<board>/`. The Rust
 ESP32-S3 build has no recovery app to receive packages.
 
-This is build-verified only: the bootloader links and fits its slot, but it has
-not been run on hardware. Only the first trusted key is passed to the crate;
+The bootloader links and fits its slot, and a limited manual test ran it on
+hardware with the C recovery app (see the record above). Only the first trusted key is passed to the crate;
 The boot check needs no AES key: the specification has the loader verify the
 retained signed manifest and the installed plaintext digests on every boot, and
 the installed image is stored decrypted. Encrypted packages are decrypted by the
