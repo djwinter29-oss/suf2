@@ -1,148 +1,57 @@
 # ESP32-S3 boot-chain recommendations
 
-ESP32-S3 can authenticate SUF2 from reset using Secure Boot V2. ROM verifies
-the SUF2 second-stage bootloader; that bootloader then verifies the selected
-recovery or application image.
+This guide describes the proposed ESP32-S3 integration: ROM authenticates SUF2
+using RSA, and SUF2 authenticates normal and recovery applications using P-256.
+**Second-stage bootloader** always means SUF2, with no default IDF loader before
+it. A **native image** is an ESP-IDF-format BIN, not a SUF2 package.
 
-Throughout this guide, **second-stage bootloader** means **SUF2**. ROM loads
-SUF2 directly; there is no intervening default ESP-IDF bootloader. References
-to stock ESP-IDF explain its image format, platform services and integration
-constraints, not an alternative boot stage.
+The reference profile uses unencrypted flash and retains ROM UART service.
+Flash-encrypted loader/key replacement needs a separate design. The
+[current demo](#current-demo-compatibility) does not enable hardware secure boot
+or flash encryption; provisioning requires an approved device-specific procedure.
 
-We recommend keeping ESP-IDF's initialization and image-loading services,
-while replacing its application-selection policy with SUF2 checks.
-The proposed chain uses two signing pairs with different jobs: RSA signs the
-SUF2 second stage for ROM, and P-256 signs SUF2 application packages for that
-second stage. Applications do not need an additional RSA signature in this
-design.
+General rules belong to the [trust-chain guide](../../reference/trust-chain.md),
+[SUF2 specification](../../spec/suf2-specification.md) and
+[security design](../../security/security-design.md). This page covers their
+ESP32-S3 adaptations. The [board guide](../../../firmware/boards/esp32s3/README.md)
+owns the actual demo layout and ordinary build/installation instructions.
 
-Here, a **native image** means an ESP-IDF-format bootloader or application BIN,
-rather than a SUF2 package. "Native" describes the image format, not its signing
-algorithm.
-
-**Scope:** This guide covers architecture. Provisioning needs a separately
-approved procedure for the specific device.
-The reference provisioning and service profile uses unencrypted flash.
-Flash-encrypted loader/key replacement and repair need a separate service
-design; they are outside this guide's profile.
-The current demo does not enable hardware secure boot or flash encryption.
-Its configuration limits are collected under [current demo compatibility](#current-demo-compatibility).
-See the [board guide](../../../firmware/boards/esp32s3/README.md) for operational
-instructions and the actual demo layout.
-
-To understand the boot chain, start with the
-[security architecture](#1-esp32-s3-security-architecture) and
-[SUF2 design](#4-suf2-as-the-esp32-s3-second-stage-bootloader).
-For a demo build, go straight to [commands available today](#commands-available-today).
-Product provisioning starts with the [decisions](#6-decisions-before-provisioning)
-and [required integration](#required-integration-work); the
-[future command reference](#future-provisioning-command-reference) applies only
-after qualification.
+Start with [integration decisions](#4-suf2-as-the-esp32-s3-second-stage-bootloader),
+[demo commands](#commands-available-today) or the
+[future provisioning reference](#future-provisioning-command-reference).
 
 ## 1. ESP32-S3 security architecture
 
 ### Secure Boot V2: trust from reset
 
-With Secure Boot V2 enabled, ROM authenticates SUF2 using RSA. SUF2 then
-authenticates applications and recovery using its embedded P-256 public key:
+ROM loads the native SUF2 bootloader from physical flash `0x0`. Secure Boot V2
+checks its RSA-3072/RSA-PSS signature against an authorized, non-revoked public-key
+digest in eFuse. The public key and signature are in the appended native
+signature block, not a key partition.
 
-```mermaid
-flowchart TD
-    Reset(["Reset"]) --> ROM["Immutable ROM"]
-    Trust[("Native public-key digests<br/>and boot policy in eFuse")]
-    AppTrust["P-256 public key<br/>embedded in SUF2"]
-    ROM --> BootCheck{"SUF2 RSA signature accepted?"}
-    Trust -.-> BootCheck
-    BootCheck -->|yes| Stage["Authenticated SUF2"]
-    Stage --> AppCheck{"SUF2 and container checks pass?"}
-    AppTrust -.-> AppCheck
-    AppCheck -->|yes| Run(["Load/map image and hand off"])
-    BootCheck -->|no| Reject["Reject; do not execute"]
-    AppCheck -->|no| Reject
-```
-
-Solid arrows show execution decisions; dashed arrows supply trust policy.
-A failed image cannot run. A different image may be tried only if the shipped
-policy permits it and its own checks succeed.
-
-ROM loads and authenticates SUF2 before starting it. SUF2 selects and verifies
-the application or recovery image before handoff.
-
-ROM authorization uses RSA-3072/RSA-PSS. The RSA public key and signature are
-in a block appended to the SUF2 bootloader image. ROM checks the public key's
-SHA-256 digest against an authorized, non-revoked digest in eFuse and verifies
-the image signature. The private signing key stays off-device.
-
-That protected digest is a **trust anchor**: it identifies a signing key the
-device accepts, independently of what an incoming image claims.
-
-Stock ESP-IDF expects RSA signatures for applications. Our SUF2 application
-checks use P-256 instead; section 4 explains the required adaptation of IDF's
-application-loading path.
-
-The [Secure Boot V2 guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/secure-boot-v2.html)
-defines the digest construction, padding and signature-block layout. ROM starts
-with the native SUF2 bootloader image at physical flash offset `0x0` and finds the
-appended signature block using that format. No key partition or partition-table
-pointer is needed. The digest uses the vendor-defined public-key representation,
-not the contents of a PEM file.
+Use the [vendor digest and signing construction](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/secure-boot-v2.html),
+not a hash of PEM contents. SUF2's embedded P-256 public key authorizes
+applications and recovery. Stock IDF instead expects RSA-signed applications;
+the [custom loading path](#where-stock-esp-idf-needs-adaptation) reconciles that
+difference.
 
 ### Flash encryption and alternate entry paths
 
-Flash encryption uses hardware XTS-AES and eFuse-held secret keys to protect
-stored firmware. Under ESP-IDF's policy, the second stage, partition table and
-application partitions are encrypted; encryption of other data partitions
-depends on their type and flags. Signature checks remain mandatory whether
-flash is encrypted or plaintext.
-
-ESP-IDF's [flash encryption guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/flash-encryption.html)
-describes development and release modes. The choice affects how manufacturing
-and service can program the device.
-
-**Transit encryption is not flash readout protection.** In this guide's
-unencrypted-flash profile, SUF2, recovery and the application are stored in
-plaintext in external SPI flash. An attacker who can read that chip directly
-can obtain the images, even if the update was delivered in an encrypted package.
-
-That limits the practical value of SUF2 transit encryption against physical
-readout. If the device is kept physically secure, transit encryption can still
-protect selected package content from observers on the delivery path. Hardware
-flash encryption serves a different purpose: protecting the stored images from
-raw flash reads.
-
-A stolen SUF2 transit-encryption key exposes protected package content and
-removes the encryption layer's tamper protection, but **does not grant firmware
-signing authority**. With a trusted boot chain and correct verification, SUF2
-still requires a valid P-256 manifest signature and matching plaintext image
-digests before an application or recovery image can run. Knowing the encryption
-key alone does not make altered firmware acceptable. An attacker may still
-corrupt storage or cause denial of service, and older valid signed images remain
-replayable without device-enforced rollback protection. See the
+In the reference profile, SUF2, recovery and the application are plaintext in
+external SPI flash. Physical readout can expose the images and any embedded
+transit key. A physically secured device can still benefit from SUF2 delivery
+confidentiality, provided software access to the key is also controlled.
+A leaked transit key does not grant signing authority; see the
 [encryption and authorization distinction](../../security/security-design.md#security-implications-for-integrators).
 
-UART ROM download, ROM USB download and JTAG are separate entry paths. Decide
-which remain available after provisioning and whether each can execute code,
-rewrite flash or expose plaintext. Enabling Secure Boot or flash encryption
-disables the ROM USB-OTG download stack according to the vendor guide.
-The SUF2 recovery application's USB stack runs separately from that ROM stack;
-its operation under the final security settings needs hardware validation.
+ESP32-S3 [hardware flash encryption](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/flash-encryption.html)
+uses XTS-AES with eFuse-held secrets. It protects storage but changes programming
+and repair requirements; that service branch is outside this profile.
 
-### What this design protects
-
-The approved boot chain must reject unauthorized boot stages and application
-images before execution. SUF2 also checks that the application matches the
-device's package and target policy.
-
-A compromised running application may still damage flash or deny service,
-even when boot signatures are enforced. If that attacker is in scope, the
-product needs write-access and isolation controls as well. During boot, the
-checked bytes and their mapping must remain unchanged through handoff.
-
-The [trust-chain requirements](../../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim)
-help define the attacker boundary for a verified-boot claim. This design leaves
-rollback prevention, runtime isolation, fault-injection resistance and invasive
-physical attacks to separate product work. Flash encryption is optional when
-stored-firmware confidentiality is needed.
+Secure Boot or flash encryption disables ROM USB-OTG download according to the
+vendor guide. Native USB SUF2BOOT uses the recovery application's separate stack
+and needs qualification under the final settings. Review UART download, ROM USB,
+JTAG and direct-boot policy separately.
 
 ## 2. eFuse policy and key storage
 
@@ -151,6 +60,13 @@ zero to one cannot be undone, and the settings survive an external-flash erase.
 
 ```mermaid
 flowchart LR
+    accTitle: eFuse mechanisms and external flash
+    accDescr {
+        Native boot trust supplies ROM RSA verification. Encryption keys and
+        state supply hardware flash decryption. Access settings determine
+        permitted service entry paths. External flash holds images and
+        signatures. These connections do not specify a programming order.
+    }
     subgraph Fuses["On-chip eFuses"]
         NativeTrust["Public boot-key digests<br/>enablement and revocation"]
         Encryption["Secret XTS-AES keys<br/>encryption state"]
@@ -164,8 +80,9 @@ flowchart LR
     Flash --- XTS
 ```
 
-The connections show which mechanisms use each eFuse setting. They give no
-programming order; each policy and key field needs its own read/write protection.
+Native trust supplies ROM verification, encryption settings control flash
+decryption, and access settings restrict service entry. This mechanism map is
+not a programming order.
 
 ESP32-S3 has six 256-bit key blocks, `BLOCK_KEY0` through `BLOCK_KEY5`, with
 assigned key purposes. Secure Boot V2 supports up to three logical trusted
@@ -174,147 +91,67 @@ states that `BLOCK_KEY5` cannot hold a flash-encryption key because of a
 hardware erratum. Confirm the silicon revision and applicable errata before
 allocating blocks.
 
+The [ESP32-S3 eFuse field table](https://raw.githubusercontent.com/espressif/esp-idf/v5.5.6/components/efuse/esp32s3/esp_efuse_table.csv)
+provides the exact field names used below.
+
 | Policy | Fields or purpose | Decision needed |
 | --- | --- | --- |
 | Secure-boot enablement | `SECURE_BOOT_EN` | When ROM enforcement becomes permanent. |
 | Native trust | `BLOCK_KEYn`, `KEY_PURPOSE_n` with `SECURE_BOOT_DIGEST0/1/2` | Which native signing authorities the device accepts. |
-| Native-key revocation | `KEY_REVOKE0/1/2`, `SECURE_BOOT_AGGRESSIVE_REVOKE` | Which slots remain usable and whether aggressive revocation fits the service policy. |
+| Native-key revocation | `SECURE_BOOT_KEY_REVOKE0`, `SECURE_BOOT_KEY_REVOKE1`, `SECURE_BOOT_KEY_REVOKE2`, `SECURE_BOOT_AGGRESSIVE_REVOKE` | Which slots remain usable and whether aggressive revocation fits the service policy. |
 | Flash encryption | XTS-AES key purposes, `SPI_BOOT_CRYPT_CNT` | Key/block allocation, encryption mode and final protection. |
 | Read/write protection | `RD_DIS`, `WR_DIS` and field-specific controls | Which fields must remain readable and which changes must be prevented. |
 | Download/debug access | UART, download cache/encryption and JTAG controls | Which service routes remain available under the final policy. |
 
-Two protection rules are especially important:
+Write-protect boot-key digests and their purposes, but keep the public digests
+readable; read protection can prevent boot. Hardware encryption secrets need
+read/write protection while permitting hardware use; software SUF2 transit keys
+need separate storage.
 
-- **Boot-key digests are public.** Write-protect the digests and their purposes,
-  but keep them readable for native verification. Read-protecting a digest can
-  prevent boot.
-- **Flash-encryption keys are secret.** Protect them against software readout
-  and modification while allowing hardware use. SUF2 transit-encryption keys
-  need separate storage suitable for their software use.
-
-Unused native-digest slots also need a deliberate policy. ESP-IDF normally
-revokes unused slots unless configured otherwise. Reserving future capacity
-requires a controlled way to add a key and protect the reserved capacity.
-Specify that lifecycle before choosing to leave slots available.
-
-Approve allocation, protection, revocation and service access together.
-Secure Boot enablement normally prevents later changes to read protection,
-so encryption-key protection must follow the vendor's sequencing rules.
-A security-enabled first boot can irreversibly provision eFuses even without
-a standalone fuse-burning command.
+IDF normally revokes unused native-digest slots. If reserving future RSA trust,
+define who can program and protect those slots before leaving them available.
+Secure Boot normally prevents later read-protection changes, so protect any
+required secrets first. A security-enabled first boot can itself provision
+eFuses irreversibly.
 
 ## 3. ESP-IDF flash map and image placement
 
-ESP-IDF fixes the primary bootloader placement and lets the project choose its
-partition layout.
-
-The following is the vendor's **single factory app, no OTA example** for
-ESP-IDF v5.5.6. It illustrates placement rules; in this guide, SUF2 occupies
-the primary bootloader location, subject to image sizing:
-
-| Component | Physical flash offset | Meaning |
-| --- | --- | --- |
-| Primary bootloader location | `0x0` | Fixed location for the SUF2 second-stage image. |
-| Partition table | `0x8000` by default | Configurable with `CONFIG_PARTITION_TABLE_OFFSET`; occupies a flash sector. |
-| NVS | `0x9000` in this example | Persistent application/system data. |
-| PHY initialization data | `0xf000` in this example | Optional partition-based PHY data. |
-| Factory application | `0x10000` in this example | Native application selected by factory boot policy. |
-
-Only the primary bootloader placement is fixed here. Data/app positions and
-the partition-table offset are project choices; OTA layouts add app slots and
-selection data. Partition names and subtypes describe storage roles.
-Firmware authorization still requires signatures; the table's MD5 checksum
-only detects corruption.
-
-Physical flash offsets are different from CPU execution addresses. A native
-image describes the segments loaded into RAM or mapped from flash.
-Application partitions must meet IDF alignment requirements. RSA signing adds
-padding and signature storage to the second-stage image; the application
-container in this design is signed through its SUF2 manifest. A larger custom
-bootloader may need a relocated partition table.
-
-Check the final signed artifacts against the
-[vendor partition-table rules](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-guides/partition-tables.html)
-and partition bounds, rather than assuming the example offsets still fit.
-
-### Where SUF2 fits in the map
-
-SUF2 keeps the primary second stage at `0x0`. The demo relocates the partition
-table and reserves a separate recovery application, signed metadata and one
-application slot instead of standard A/B OTA storage.
-
-The [board flash layout](../../../firmware/boards/esp32s3/README.md#default-flash-segments)
-is the authoritative demo map, backed by its
+SUF2 remains at the fixed primary bootloader offset `0x0`. The demo relocates
+the partition table and reserves recovery, signed metadata and one application
+slot instead of standard A/B OTA storage. Use the
+[board flash layout](../../../firmware/boards/esp32s3/README.md#default-flash-segments),
 [partition table](../../../firmware/boards/esp32s3/config/partitions.csv) and
-[SDK defaults](../../../firmware/boards/esp32s3/config/sdkconfig.defaults).
-Before enabling Secure Boot V2, size that layout for the final signed images.
-USB recovery is an application selected by SUF2, while the ROM downloader is a
-chip-level entry path.
+[SDK defaults](../../../firmware/boards/esp32s3/config/sdkconfig.defaults), not
+IDF's default factory-app map.
+
+Size the final RSA-signed loader, including padding/signature storage and the
+embedded recovery manifest, against that layout. Check application alignment
+and partition bounds using the [IDF rules](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-guides/partition-tables.html).
+The partition-table checksum is not authorization: the authenticated loader
+must enforce its permitted layout.
+
+Physical partition offsets are not application signing addresses. Package the
+complete native BIN using the [execution-window profile](../../../firmware/boards/esp32s3/README.md#application-signing-address-is-not-a-flash-offset).
 
 ## 4. SUF2 as the ESP32-S3 second-stage bootloader
 
-This section answers three questions: who signs each image, when an application
-may boot, and how an update becomes committed. The starting point is deciding
-which work belongs to SUF2 and which stays with IDF.
-
 ### What SUF2 changes
 
-ROM loads SUF2 directly in place of ESP-IDF's default second-stage entry.
-SUF2 supplies the boot-selection rules and reuses IDF's hardware initialization,
-native-image loading/mapping and handoff services.
-
-| Component | Responsibility |
-| --- | --- |
-| Immutable ROM | Check the RSA public-key digest and signature, then start the SUF2 second stage. |
-| SUF2 second-stage policy | Check layout and saved state; verify P-256 manifests and installed bytes before starting an application or recovery. |
-| ESP-IDF platform services | Initialize hardware and parse/load/map/start only the SUF2-authorized image. The application-loading path needs custom integration. |
-| Separate USB recovery application | Receive and authorize candidates; install, verify and commit them. |
-
-SUF2 itself must be a ROM-compatible native bootloader image carrying a
-Secure Boot V2 signature. ROM cannot boot a raw SUF2 package.
+SUF2 replaces IDF's second-stage entry and boot-selection policy, while reusing
+its hardware initialization, native-image loading/mapping and handoff services.
+Ship it as a ROM-compatible native bootloader with a Secure Boot V2 signature,
+not a raw SUF2 package.
 
 ### Two keys, two signing roles
 
-The RSA pair belongs to the bootloader release process. The P-256 pair belongs
-to application signing. Their private keys sign; their public keys verify.
-Neither private key is stored on the board.
+| Image | Authorization in this integration |
+| --- | --- |
+| Native SUF2 second stage | RSA `K_boot`, authorized by its eFuse digest; ROM verifies it. |
+| Normal and recovery applications | P-256 `K_app`, embedded in authenticated loader/recovery; SUF2 verifies their manifests and images. |
 
-A **key custodian** is the person or team controlling access to a signing key.
-
-| Pair | Private-key use | Public trust and verifier |
-| --- | --- | --- |
-| `K_boot`: RSA-3072 | Sign the final native SUF2 second-stage image. | RSA public key in its signature block; authorized SHA-256 digest in eFuse. ROM verifies it. |
-| `K_app`: ECDSA P-256 | Sign SUF2 manifests authorizing application and recovery BINs. | Public key embedded in the RSA-authenticated second stage and authenticated recovery. SUF2 verifies it. |
-
-These are two pairs in total. `K_app` does not occupy an RSA digest slot in
-eFuse, and its public key cannot sign an application. The role names here are
-not configured SUF2 key IDs.
-
-```mermaid
-flowchart LR
-    subgraph Signing["Off-device signing"]
-        BootKey["K_boot RSA private key"] -->|RSA-sign| Boot["Final SUF2 second stage<br/>app public key and recovery manifest"]
-        App["Final application/recovery BINs"] -->|SUF2-package exact bytes| Package["P-256-signed manifests/packages"]
-        AppKey["K_app P-256 private key"] -->|SUF2-sign| Package
-        Package -->|embed recovery manifest only| Boot
-    end
-    subgraph Device["On-device public trust"]
-        Digest[("K_boot RSA digest in eFuse")]
-        Public["K_app P-256 public key<br/>in authenticated loader/recovery"]
-    end
-    Digest -.->|ROM trust| Boot
-    Public -.->|SUF2 trust| Package
-```
-
-The P-256 signature belongs to the SUF2 manifest, which binds the complete
-application BIN through its digest and target information. The
-[specification](../../spec/suf2-specification.md#7-cryptographic-construction)
-owns that construction.
-
-Ordinary application packages can update only the application slot. They cannot
-replace the loader, recovery or its retained manifest, or change trusted keys.
-The RSA boot-signing authority can release a replacement verifier with a
-different `K_app` public key, so it remains the root authority.
+No native RSA application signature is required. `K_app` does not occupy an
+RSA eFuse digest slot; these role names are not configured SUF2 key IDs.
+Use the [SUF2 signing construction](../../spec/suf2-specification.md#7-cryptographic-construction).
 
 Use a product-specific `K_boot` by default. ROM checks the RSA key and image,
 not the SUF2 product name. Sharing a boot key across products broadens which
@@ -324,36 +161,26 @@ cross-product authorization assessment.
 
 ### Authenticate recovery before it runs
 
-The USB recovery firmware is also an application and uses `K_app` for SUF2
-authentication. For this proposed integration, embed its exact P-256-signed
-manifest in the second-stage image before RSA-signing that image. The second
-stage then checks the recovery BIN against that manifest before every recovery
-start.
+Build recovery, P-256-sign its manifest, and embed that exact manifest in SUF2
+before RSA-signing the loader. Verify recovery against it before every start.
+The authenticated loader fixes recovery's mapping/ranges separately from the
+normal app slot; a normal app package cannot substitute for recovery.
 
-Its recovery storage mapping and allowed ranges are fixed by the authenticated
-loader, separately from normal application storage. A normal app package cannot
-be substituted as recovery. The recovery image and embedded manifest stay
-outside ordinary application-update writes. Updating recovery requires a
-separately authorized boot/recovery release, including a new RSA-signed second
-stage when its embedded manifest changes.
-
-This adds no third signing key or RSA signature to the recovery application.
-It does require recovery-manifest retention and verification that the current
-demo does not implement. Check the larger second-stage artifact against its
-reserved flash space.
+Ordinary updates cannot write the loader, recovery, embedded manifest or trust
+policy. Changing recovery bytes requires a matching manifest and new RSA-signed
+loader release. This manifest integration is not present in today's demo.
 
 ### Changing the application key or recovery image
 
-Changing `K_app` requires a new RSA-signed SUF2 loader. Build recovery with the
-new application public key, sign its manifest with the matching private key,
-and embed that manifest in the replacement loader. Treat the loader, recovery
-BIN and manifest as one service release.
+To replace `K_app`, rebuild recovery with the new public key, sign its manifest
+with the matching private key, and embed it and the new public key in a
+replacement RSA-signed loader. Treat these artifacts as one service release.
+**This service operation replaces `K_app`; `K_boot` and its eFuse digest remain
+unchanged.** The RSA authority therefore controls application trust; no repeat
+of initial eFuse provisioning is needed.
 
-This guide uses **ROM UART download through a USB-to-UART bridge** for that
-service operation. The bridge may be connected to a separate USB connector on
-the carrier board. It is distinct from the native USB-OTG connection where
-the recovery app exposes SUF2BOOT. This service profile uses unencrypted flash;
-encrypted loader/key replacement and repair require a separate design.
+Use **ROM UART download through a USB-to-UART bridge**, not native USB SUF2BOOT.
+The carrier may expose these through separate connectors.
 
 Retain the vendor's **Secure UART Download mode** if this service path is
 required. It permits basic flash writes but blocks arbitrary downloaded code
@@ -361,90 +188,56 @@ from executing; Espressif tools need `--no-stub` in that mode. ROM still checks
 the RSA-signed loader on flash boot, and SUF2 checks applications and recovery.
 See the [UART download policy](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/security.html#uart-download-mode).
 
-The service procedure must account for an interrupted replacement:
+Replacement is a service operation with downtime, not an atomic paired update.
+An incomplete or mismatched pair may lose SUF2BOOT. Before starting, qualify
+ROM UART restoration under the final policy and retain the complete signed
+repair release. The matching replacement accepts new-key applications and
+rejects old-key applications if old trust has been removed.
 
-| State | Expected behavior |
-| --- | --- |
-| Original loader/recovery pair intact | Existing boot and recovery checks continue to apply. |
-| Only one artifact replaced, or a write incomplete | SUF2BOOT may be unavailable. Restore the complete matching release through the retained ROM UART service path. |
-| Matching replacement pair verified | Recovery can install an app signed by the new `K_app`. Old-key apps are rejected if that key is no longer trusted. |
-
-Plan for downtime during replacement. Before starting, confirm that the
-secured device's ROM UART mode and selected tools can restore the pair, and
-keep the complete signed repair release available.
-
-For an application-key change, keep the existing RSA boot key. No new eFuse
-digest is needed; do not repeat the initial fuse-provisioning procedure.
-
-**This supports key replacement on an individual serviceable device, not
-fleet key-lifecycle management.** Each device needs its own UART service
-operation and verification, with downtime while the pair is replaced.
-That is not a practical rotation strategy for a large or remotely deployed
-fleet. Fleet rollout, trust-state tracking and coordinated recovery need a
-separate design. Permanent key retirement also depends on the
+**This is individual-device key replacement, not fleet key management.**
+Per-device UART service is impractical for a large or remote fleet; rollout,
+trust-state tracking and coordinated recovery need another design.
+Permanent retirement also depends on the
 [rollback protections discussed below](#9-threat-model-coverage-and-remaining-gaps).
 
-Immutable ROM does not guarantee a usable service port. If final eFuse policy
-disables UART download, this design provides no field loader/key replacement
-or guaranteed repair after loader/recovery damage. A loader that never writes
-itself can still be damaged by another writer; write-access controls and
-availability limits remain part of the product assessment.
+Disabling UART download removes this replacement/repair route. Immutable ROM
+and a non-self-writing loader do not prevent another writer from damaging flash.
 
 ### Where stock ESP-IDF needs adaptation
 
-With Secure Boot V2 enabled, stock ESP-IDF application verification expects an
-RSA signature. A P-256 SUF2 manifest cannot satisfy that check. The intended
-integration therefore needs a custom authenticated application-loading path:
-SUF2 supplies mandatory authorization, while native container parsing,
-length/segment checks and permitted memory mappings remain enforced.
-
-This is not achieved by removing the demo's guard or enabling validation-skip
-options. Every normal, recovery and fallback path must pass SUF2 authorization
-before application execution. Retain IDF platform services only where their
-startup, loading and security behavior has been reconciled with that rule.
+Replace IDF's RSA application-authorization path with mandatory SUF2 P-256
+verification, retaining native length, segment and mapping checks. Cover
+normal, recovery, fallback and wake/reset paths; pass only the authorized
+partition to IDF's loader. It must never fall back to a rejected application.
+Reconcile IDF security startup with this policy, rather than removing the demo
+guard or enabling validation-skip options.
 
 ### When an application may boot
 
-**Boot the application only when installation is durably committed, the
-retained SUF2 manifest authorizes the installed bytes for the board's configured
-P-256 key, target and memory limits, and native container checks succeed.**
-SUF2 authentication is required on every application start, including after a
-successful commit. Native format checks are not an additional RSA signature.
+Apply the [SUF2 commit and every-boot requirements](../../spec/suf2-specification.md#9-final-and-boot-verification)
+to the complete native BIN, including headers, segments and required padding.
+Finish the BIN before P-256 packaging; do not modify it afterward.
 
-**Durably committed** means the verified image, its exact signed manifest and
-the record linking that manifest to the application slot have been stored
-completely and survive reset or power loss.
+ESP32-S3 adds native parsing and MMU checks: segment destinations, mappings and
+entry points must fit permitted application memory. Executable pages must not
+expose bytes beyond the authenticated BIN; include required padding before
+signing or reject the image. Verify the installed plaintext view and preserve
+the checked bytes/mappings through handoff.
 
-For this native-container profile, finish building the application BIN before
-SUF2 packaging. Sign its manifest with the P-256 private key. The complete BIN,
-including its headers, segments and included padding, must stay unchanged
-afterward; no native RSA application-signing step is required.
-
-A valid manifest signature is only the first part of SUF2 acceptance. The
-configured target also has to match, and every image byte has to be covered and
-verified in installed plaintext storage.
-
-Native container parsing and checks are bounded by that SUF2-authorized container.
-All executable application bytes must come from its coverage. Segment loads,
-mappings and the entry point also have to fit the board's permitted application
-memory; a correctly signed image still has no permission to use reserved memory.
-Executable page mapping must not expose bytes beyond the authenticated BIN.
-Any required mapping padding must be included before P-256 signing; otherwise
-reject the image rather than silently broadening its signed coverage.
-
-SUF2 authentication and native parsing read the installed plaintext view.
-From verification through handoff, the bytes and their loading/mapping
-information stay unchanged until the processor starts the application.
-
-Use the [board profile's execution window](../../../firmware/boards/esp32s3/README.md#application-signing-address-is-not-a-flash-offset),
-not a physical partition offset. This is an experimental native-container
-profile, not a flat-image conformance claim. Signed-container bounds, IDF
-alignment and receiver capacity must agree.
-
-The boot decision is:
+This is the board's experimental native-container profile, not flat-image
+conformance. Its boot decision is:
 
 ```mermaid
 flowchart TD
+    accTitle: Application and recovery boot decisions
+    accDescr {
+        ROM rejection prevents SUF2 from running. After ROM acceptance, a
+        recovery request leads to recovery verification. Otherwise, a valid
+        application commit, SUF2 verification and native checks lead to the
+        application. An invalid commit or failed application check leads to
+        recovery verification. Recovery runs only if its checks pass;
+        otherwise it is rejected.
+    }
     Reset(["Reset"]) --> ROM{"ROM accepts SUF2 second stage?"}
     ROM -->|no| RootFailure["Second stage rejected<br/>SUF2 cannot run"]
     ROM -->|yes| Request{"Recovery requested?"}
@@ -460,83 +253,38 @@ flowchart TD
     RecoveryCheck -->|no| RecoveryFailure["Recovery rejected<br/>do not execute it"]
 ```
 
-Invalid or ambiguous saved state sends the board to recovery.
-
-Pass only the selected authorized partition to IDF's loader. It must not fall
-back to an application that failed SUF2 checks. If ROM rejects the second stage,
-or the second stage rejects recovery, only a separately approved service route
-may help; [recovery behavior](#5-recovery-behavior) explains those outcomes.
+After ROM accepts SUF2, a recovery request leads directly to recovery
+verification, not unchecked execution. Without a request, the application
+needs a valid commit, successful SUF2 verification and successful native
+checks. Invalid or ambiguous saved state, or a failed application check, leads
+to recovery verification instead. Recovery runs only if its own checks pass;
+otherwise it is rejected. If ROM rejects SUF2, neither application path runs.
 
 ### Installing an update
 
-The design starts with the demo's single application slot. Recovery authorizes
-the complete candidate before destructive writes. Once installation begins,
-the previous application may be lost; preserving it would require another
-storage strategy, such as A/B slots.
+Recovery verifies the complete PSRAM-buffered candidate and its native
+container before copying it into the single application slot. Apply the
+[commit requirements](../../spec/suf2-specification.md#91-candidate-verification-and-commit):
+durable invalidation precedes application writes, and installed plaintext and
+native-container checks precede commit. Failed invalidation leaves application
+bytes unchanged; an old app is eligible only with a valid commit and boot checks.
 
-```mermaid
-flowchart TD
-    Receive["Receive complete candidate"]
-    Receive --> Authorize{"SUF2 and container checks pass?"}
-    Authorize -->|no| Reject["Reject and report<br/>installed app unchanged"]
-    Authorize -->|yes| Prepare{"App slot durably ineligible?"}
-    Prepare -->|no| Stop["Stop before image writes<br/>report failure"]
-    Prepare -->|yes| Write["Write image and signed manifest"]
-    Write --> Check{"Stored SUF2 and container checks pass?"}
-    Check -->|yes| Commit["Commit installation"]
-    Commit --> Reboot(["Reboot through all boot checks"])
-    Check -->|no| Recovery["Report failure; remain in recovery"]
-    Write -.->|failure or interruption| Recovery
-    Commit -.->|torn or ambiguous commit| Recovery
-```
+Keep the accepted PSRAM candidate and mapping unchanged during copying.
+Application writes must leave the loader, partition table and recovery intact.
+Once erasing begins, the old app may be lost; preserving it needs another storage
+strategy. Recovery must remain usable, and failures must be reported.
 
-Candidate storage has fixed limits, and received bytes remain untrusted until
-the complete image passes authorization and coverage checks. Before overwriting
-the application slot, durably record that it must not boot. If that invalidation
-cannot be made durable, stop before writing application bytes. The original
-image remains unchanged and may boot only if its commit record is still valid
-and all boot checks pass. A torn or ambiguous record sends the board to recovery.
-
-Keep the bootloader, partition table and recovery intact: an application update
-has no permission to write them. Independent authenticated recovery must be
-usable before application writes begin.
-
-Once accepted, the candidate and its mapping stay frozen. Recovery reverifies
-the source immediately before destructive copying and preserves it during the
-copy.
-
-After copying, recovery checks the stored manifest and installed plaintext
-against the board's P-256 key, target and allowed ranges, then applies native
-container and memory checks. Installation can be committed only after the
-verified image, exact signed manifest and record linking them to the app slot
-are durable.
-The checked bytes and metadata stay unchanged through commit.
-
-Once the slot is durably invalidated, it remains ineligible until a complete,
-verified commit. Report failed writes or checks and keep ambiguous commit
-state ineligible. The next attempt goes through the same checks.
-
-After reset, recovery validates the saved state before using it. A valid
-signature cannot make an uncommitted, partial or ambiguously committed image
-eligible. Installation can resume only after recovery re-authenticates a complete
-candidate and validates its saved mapping. If that data is unavailable or fails
-the checks, a fresh transfer is required.
-
-Detailed resumption rules are in
-[SUF2 storage and recovery](../../spec/suf2-specification.md#83-storage-and-recovery-choices);
-the [commit requirements](../../spec/suf2-specification.md#91-candidate-verification-and-commit)
-define what must be durable before boot eligibility is recorded.
-
-With flash encryption enabled, installation, manifest access and boot hashing
-must use the correct plaintext view. This needs encryption-aware storage access;
-raw-flash reads/writes require their own compatibility checks. Hardware XTS-AES
-and SUF2 transit encryption use separate keys.
+After power loss, PSRAM may no longer hold a complete candidate. Use a fresh
+transfer unless saved data meets the
+[authenticated resumption rules](../../spec/suf2-specification.md#83-storage-and-recovery-choices).
+Encrypted storage, if designed separately, needs compatible plaintext-view
+access for installation and boot verification, with keys distinct from SUF2
+transit encryption.
 
 ## 5. Recovery behavior
 
-Whether a device can be repaired depends on which part of the boot chain failed.
-Every recovery route must still authenticate the code it starts. For the
-reference unencrypted service profile:
+For the unencrypted reference profile, SUF2BOOT and ROM UART service cover
+different failures:
 
 | Condition | Required outcome | Availability consequence |
 | --- | --- | --- |
@@ -549,9 +297,10 @@ reference unencrypted service profile:
 
 **An optional hardware change is a dedicated recovery button.** Hold it while
 using an independent reset control or cycling power to request SUF2 recovery,
-even if the application has hung. SUF2 already runs on normal flash boot; the
-button selects its recovery application, not the ROM downloader. Pressing the
-button alone need not reset the device.
+even if the application has hung. Keep GPIO0 BOOT released, and release the
+dedicated button once SUF2BOOT appears. SUF2 already runs on normal flash boot;
+the button selects its recovery application, not the ROM downloader. Pressing
+the button alone need not reset the device.
 
 This needs both circuit work and a demo change:
 
@@ -562,106 +311,68 @@ This needs both circuit work and a demo change:
    the input floating. Keep the existing GPIO0 BOOT control separate for ROM
    download service.
 2. Update the SUF2 second stage to configure and sample that board-specific
-   input before normal application selection. Use a bounded debounce window;
-   do not wait indefinitely for the button to be released. A held button
-   requests authenticated recovery without application cooperation or an RTC
-   request. When it is not held, preserve normal application selection and the
-   existing one-shot RTC recovery request.
+   input before normal application selection. Use a bounded debounce window.
+   A stable held button requests authenticated recovery without application
+   cooperation or an RTC request. A stable released button preserves normal
+   application selection and the existing one-shot RTC recovery request.
 
-Recovery selected by the button follows the same verification rules. It still
-needs functioning hardware, power and an intact recovery image. It cannot
-override ROM rejection of the second stage or authorize an invalid recovery
-image.
+If the input is still unstable when that window ends, select authenticated
+recovery and report a recovery-input fault through the boot diagnostics.
+Do not wait for release or indefinitely extend the sampling window.
+A stuck-asserted input selects recovery on every reset; normal application
+boot remains unavailable until the button is released or the fault is repaired.
+
+The button cannot override ROM rejection or the
+[recovery checks](#authenticate-recovery-before-it-runs).
+
+To leave recovery without installing an update, wait until no installation is
+in progress, release the dedicated button and reset normally with GPIO0 BOOT
+released. Releasing the button alone does not start the application. The
+existing application can start only if its commit and normal boot checks pass.
 
 ### Returning to recovery from a running app
 
-A running application should enter recovery through a normal restart, so ROM
-and the second stage perform their checks again:
-
-1. Debounce BOOT and require a deliberate hold to avoid accidental resets.
-2. Wait for release. ESP32-S3 BOOT is GPIO0, a strapping pin; holding it through
-   reset can select the ROM downloader rather than SUF2 flash boot.
-3. Store a one-shot request in the shared reset-retained RTC area, then perform
-   a software restart.
-4. The second stage consumes and clears the request, skips normal application
-   selection and authenticates recovery before loading it.
-
 The [C blink implementation](../../../firmware/boards/esp32s3/blink/main/blink.c)
-already uses a one-second hold and release, then calls
-`suf2_esp32_set_update_request()` and `esp_restart()`. The
+debounces BOOT, requires a one-second hold and release, then calls
+`suf2_esp32_set_update_request()` and `esp_restart()`. GPIO0 is a strapping pin:
+holding it through reset can select ROM download rather than SUF2 flash boot.
+The second stage consumes and clears the one-shot request before authenticating
+recovery. The
 [RTC helper](../../../firmware/boards/esp32s3/suf2-boot/src/boot/update_request.h)
-defines the request shared with the second stage.
+defines the shared reservation and request format, which both images must use.
 
-The application and second stage must agree on the RTC reservation and request
-format. This request can be lost when power is removed. It only selects recovery;
-changing trusted keys or accepting unsigned packages remains forbidden.
-The independent reset-time button described above would require further
-integration work.
+The RTC request can be lost on power removal. This app-assisted path cannot
+recover a hung app without cooperation; use the independent reset-time input
+for that case. Neither request changes trusted keys or package acceptance.
 
 ### Current demo compatibility
 
-| Capability | Current C demo |
-| --- | --- |
-| Replacement second stage | Present; reuses IDF bootloader services. |
-| Custom SUF2 P-256 keys | Public trust is configurable; development or offline signing is supported. |
-| BOOT-triggered recovery | One-second hold, release, one-shot request and restart. |
-| Dedicated reset-time recovery button | Proposed; requires circuit changes and second-stage GPIO integration. |
-| RSA-authenticated loader with P-256-only applications | Proposed design; requires a custom application-loading path. |
-| P-256-authenticated recovery | Requires embedded recovery-manifest retention and boot verification. |
-| Hardware Secure Boot V2 or flash encryption | Disabled and rejected by the configuration guard. |
-| Hardware checks of the protected boot chain | Not established by unprovisioned demo runs. |
-
-The [second-stage entry](../../../firmware/boards/esp32s3/suf2-boot/boot/main/boot_select.c)
-and its [component registration](../../../firmware/boards/esp32s3/suf2-boot/boot/main/CMakeLists.txt)
-show the replacement arrangement. The
+The C demo has a [replacement second stage](../../../firmware/boards/esp32s3/suf2-boot/boot/main/boot_select.c),
+configurable P-256 trust and BOOT/RTC-requested recovery. The
 [shared CMake configuration](../../../firmware/boards/esp32s3/suf2_esp32s3.cmake)
-owns the key inputs and provisioning guard; the
-[SDK defaults](../../../firmware/boards/esp32s3/config/sdkconfig.defaults)
-disable hardware secure boot and flash encryption.
+rejects hardware Secure Boot and flash encryption. The protected native-loading
+path, embedded recovery-manifest verification and dedicated GPIO input still
+need the [integration work below](#required-integration-work).
 
-`SUF2_TRUSTED_KEYS` supplies the SUF2 public keys. Development packaging uses
-`SUF2_SIGNING_KEY`; release packages can be signed offline. IDF native RSA
-bootloader signing needs separate settings. The default keys are intentionally
-public test fixtures and must never be used for a product. With hardware secure
-boot disabled, IDF image validation is not evidence of RSA signature enforcement.
-
-Keep the provisioning guard until the integration accounts for IDF security
-startup, RSA bootloader signing, mandatory SUF2 application/recovery checks,
-container bounds and encrypted storage if selected. Then check the complete
-boot/recovery chain on authorized hardware. Assess C and Rust integrations
-separately.
+`SUF2_TRUSTED_KEYS` configures public trust; native RSA signing needs separate
+IDF settings. Existing unprovisioned demo evidence does not qualify this
+protected chain. Assess C and Rust integrations separately.
 
 ## 6. Decisions before provisioning
 
-Resolve these choices before writing a product-specific procedure:
+Use the [shared safety gate](README.md#provisioning-safety-gate) and
+[product security worksheet](../../security/platform-security-considerations.md).
+For this ESP32-S3 profile, resolve:
 
-| Decision | Recommended starting point or required answer |
-| --- | --- |
-| Security claim | Define attacker capabilities; do not include runtime isolation or rollback prevention without a separate design. |
-| Signing ownership | Product-specific RSA boot trust by default; independent P-256 application signing authority. |
-| Key lifecycle | Plan native RSA key handling; change P-256 trust through a paired loader/recovery service release. |
-| Recovery trust | Embed its P-256-signed manifest in the RSA-signed loader; protect both from ordinary app updates. |
-| Storage promise | Single-slot replacement with intact recovery; old-app preservation requires a different design. |
-| Recovery entry | BOOT-requested restart; dedicated non-strapping button and independent reset if hung-app recovery is required. |
-| Final layout | RSA-signed loader, embedded recovery manifest and application containers fit; native reads and memory destinations satisfy local bounds. |
-| Encryption | Reference service uses unencrypted flash. Encrypted products need separate storage integration and loader/key service design. |
-| Service access | Retain Secure UART Download mode through the USB-to-UART bridge for loader/recovery repair and key changes. Disabling it removes that service promise. |
+- Exact module/revision, flash/PSRAM mode, native USB and UART wiring.
+- Product-specific RSA trust, eFuse allocation/protection and unused-slot policy.
+- Final signed loader/recovery layout and permitted native application mappings.
+- Independent reset/recovery controls if hung-app recovery is promised.
+- Secure UART Download retention and final JTAG, direct-boot and USB restrictions.
 
-Follow the [shared provisioning safety gate](README.md#provisioning-safety-gate):
-identify the module, flash/PSRAM configuration and silicon revision, inspect
-existing eFuses read-only, and approve the complete policy and sequence before
-any write.
-
-Security-enabled IDF startup can provision eFuses on first boot. Flashing and
-resetting such firmware is therefore itself a provisioning operation.
-Use vendor sequencing for Secure Boot and encryption-key protection; this
-guide's section 7 provides gated manual command examples, not a universal
-fuse-burning sequence.
-
-Never flash the blink project's generated bootloader. Initial provisioning
-uses an approved custom boot/recovery artifact; subsequent applications use
-the authenticated SUF2 update path. Loader or trust-policy maintenance needs
-separate authorization, not an ordinary application package.
+Choose manual or IDF first-boot provisioning deliberately. A security-enabled
+first boot can burn eFuses; flashing and resetting it requires provisioning
+authorization, not merely permission to build.
 
 ## 7. From the demo to a secured ESP32-S3
 
@@ -840,14 +551,24 @@ secret-key records out of version control.
 
    Keep that package for the future recovery-manifest integration; creating it
    does not install recovery or embed the manifest. Package the normal app
-   independently:
+   independently.
+
+   For an initial demo, you may set `SECURITY_VERSION=0`; zero is a valid initial
+   counter. For later releases, follow the
+   [manual release comparison](#9-threat-model-coverage-and-remaining-gaps) and
+   set `SECURITY_VERSION` to the approved product security counter before
+   packaging. It is not the application's semantic version or a timestamp.
+   The packer records your chosen value; it does not compare release history
+   or enforce replay prevention.
 
    ```sh
    APP_BIN="$REPO/build/esp32s3/blink/blink.bin"
+   : "${SECURITY_VERSION:?Set the approved product security counter; 0 is valid}"
    tools/host/run_python.sh pack \
      --input "$APP_BIN" --base 0x42000000 --output "$WORK/app.suf2" \
      --key "$KEYDIR/app-private.pem" --key-id "$KEY_ID" \
-     --product "$PRODUCT" --family "$FAMILY" --creator suf2-firmware
+     --product "$PRODUCT" --family "$FAMILY" --creator suf2-firmware \
+     --security-version "$SECURITY_VERSION"
    sha256sum "$APP_BIN" "$WORK/app.suf2"
    ```
 
@@ -871,8 +592,10 @@ Keep that guard until these changes have been completed and reviewed:
   implement its [recovery checks](#authenticate-recovery-before-it-runs).
   No manifest-extraction/embedding build target exists today.
 - Complete the [installation and handoff rules](#installing-an-update),
-  including signed container/page coverage, durable state and storage access.
-  Encryption, if selected, needs its own validated plaintext view.
+  including signed container/page coverage, durable state and plaintext flash
+  access for this reference profile.
+- If fitting a dedicated button, add the [reset-time recovery input](#5-recovery-behavior)
+  and its bounded sampling and fault-reporting policy.
 
 Build the final recovery BIN, sign its manifest, then rebuild the loader with
 that manifest and the public key before RSA-signing it. A recovery-byte change
@@ -880,17 +603,17 @@ requires a new manifest and loader release.
 
 ### Future provisioning command reference
 
-This part is **not an execution order**. It applies only after the integration
-and hardware qualification, using a fresh, authorized device with **no flash
-encryption**. The device procedure determines flash/fuse order, reset points,
-readback and final settings. An encrypted product needs a separate vendor
-procedure.
+These are operation references, **not a provisioning sequence**. Use them
+only where the approved device procedure calls for that operation, not in page
+order. That procedure determines flash/fuse order, reset points, readback and
+final settings. The references apply to a fresh, authorized device only after
+integration and hardware qualification.
 
-The encrypted service branch is excluded, not merely awaiting hardware tests.
-Adding it requires a separate design for producing compatible encrypted repair
-artifacts and protecting the required secrets.
+They use unencrypted flash. [Flash-encrypted service](#changing-the-application-key-or-recovery-image)
+is outside this profile; it needs a separate design and vendor procedure for
+compatible encrypted repair artifacts and protection of the required secrets.
 
-#### Sign the integrated loader
+#### RSA signing reference
 
 Take the integrated loader's final **unsigned native BIN**, containing the
 public key and recovery manifest. The path below is a placeholder for that
@@ -915,7 +638,7 @@ Espressif's signing tool adds the native boot signature/padding. Include
 that final size in the loader partition check. Offline RSA verification
 does not prove that ROM, SUF2 or recovery will enforce the intended policy.
 
-#### Review and qualify the device procedure
+#### Procedure review and qualification
 
 Follow the [shared safety gate](README.md#provisioning-safety-gate) and vendor
 sequencing. The procedure must cover artifact placement, RSA digest allocation,
@@ -943,12 +666,13 @@ Extend the [hardware plan](../../tests/esp32s3-hardware-test-plan.md) and record
 observations, including the retained ROM UART service path. Help output, dry
 runs and library checks cannot establish these hardware outcomes.
 
-#### Flash the approved artifacts
+#### Flash-write reference
 
-Supply the reviewed partition table, the exact recovery BIN bound to the loader's
-manifest, and their approved physical offsets. No offset defaults are supplied
-because the final signed layout may change. Keep the target in ROM download
-mode and suppress automatic resets:
+At the procedure's approved flash-write point, supply the reviewed partition
+table, the exact recovery BIN bound to the loader's manifest, and their approved
+physical offsets. No offset defaults are supplied because the final signed
+layout may change. Keep the target in ROM download mode and suppress automatic
+resets:
 
 ```sh
 : "${PARTITION_BIN:?Set the reviewed partition-table BIN path}"
@@ -971,11 +695,12 @@ NVS/PHY initialization and all other required regions; this three-file example
 is not a complete factory image. Never replace it with blink's printed
 `idf.py flash` command or today's unsigned merged demo image.
 
-#### Provision the boot key
+#### RSA digest programming reference
 
-Select an unused key block and digest purpose from the reviewed allocation.
-This command takes the RSA **public PEM**, computes the vendor digest and burns
-it; do not pass the digest BIN as its key argument:
+At the approved digest-programming point, select an unused key block and digest
+purpose from the reviewed allocation. This command takes the RSA **public PEM**,
+computes the vendor digest and burns it; do not pass the digest BIN as its key
+argument:
 
 ```sh
 : "${BOOT_KEY_BLOCK:?Set the approved unused BLOCK_KEYn}"
@@ -993,7 +718,7 @@ The public digest must remain readable. Compare the result with
 The P-256 application public key is embedded in SUF2, not burned into a
 native RSA digest slot.
 
-#### Enable enforcement and apply the final policy
+#### Enforcement and access-policy reference
 
 If the approved procedure uses manual Secure Boot enablement, its command is:
 
@@ -1023,7 +748,7 @@ eFuse inspection; schedule required readback before those restrictions take
 effect. Reset only at the procedure's approved point and confirm signed SUF2,
 authenticated recovery and signed-app boot under the final restrictions.
 
-#### Install normal application updates
+#### Normal application updates after provisioning
 
 Use authenticated SUF2BOOT for application updates. Loader, recovery and P-256
 trust changes use the separate
@@ -1049,152 +774,65 @@ separate requirements; see [threat-model coverage](#9-threat-model-coverage-and-
 
 ## 8. Intended acceptance checks
 
-Use these outcomes alongside the [shared checks](README.md#validation-and-evidence)
-when assessing the design. These are acceptance criteria, not recorded test
-results.
+Add these ESP32-S3 outcomes to the [shared checks](README.md#validation-and-evidence).
+They are intended criteria, not recorded results:
 
-### Which images can start?
+- Under final eFuse policy, ROM rejects modified/wrong-key loaders; P-256 alone
+  cannot authorize a loader. A committed P-256 app needs no native RSA signature,
+  and a native RSA app signature alone cannot satisfy SUF2.
+- Check recovery against the embedded manifest on every start; reject modified
+  recovery and substitution of a normal app, even one validly signed by `K_app`.
+- Reject native segment, entry-point and MMU mappings outside permitted memory
+  or authenticated BIN coverage, including executable-page overreach.
+- Interrupt single-slot META/application writes. Loader/recovery remain intact,
+  ambiguous state stays ineligible, and lost PSRAM requires a fresh candidate
+  unless authenticated resumption is possible. Failed invalidation must leave
+  original application bytes unchanged.
+- Check BOOT hold/release, RTC one-shot clearing and GPIO0 held through reset.
+  If a dedicated input is fitted, test hung-app recovery, released normal boot,
+  bounded unstable-input fault reporting and stuck-asserted repeated recovery.
+  None may authorize invalid recovery.
+- Qualify native USB SUF2BOOT and the separate `--no-stub` ROM UART repair path
+  under final restrictions. Downloaded arbitrary code must not run. Restore
+  interrupted matching pairs; after `K_app` replacement, reject removed-key apps
+  and install the new-key app through SUF2BOOT.
 
-- ROM rejects wrong-key or modified second stages. The second stage rejects
-  modified recovery before execution. Record the service outcome when either
-  cannot run.
-- A P-256-authorized application with no native RSA signature is accepted only
-  after commit and all container/memory checks pass. Wrong P-256 keys, targets,
-  modified bytes and malformed native containers are rejected.
-- Container boundaries and receiver limits are enforced. Native
-  application reads and executable bytes stay within the signed container.
-  Disallowed segment destinations, mappings and entry points are rejected,
-  including page mappings that expose unauthenticated executable bytes.
-- A P-256 app signature cannot authorize a replacement second stage to ROM.
-  Conversely, a native RSA application signature alone cannot satisfy SUF2
-  application authorization.
-- Recovery is checked against its embedded P-256-signed manifest before every
-  start. Wrong-key, modified and substituted normal-application recovery images
-  are rejected; ordinary updates cannot alter the recovery image or manifest.
-
-### What happens if installation is interrupted?
-
-- Uncommitted, partial and torn/ambiguous records prevent boot, even with a
-  correctly signed image. Every boot still checks the retained manifest and
-  installed image.
-- Fail destination invalidation before application writes. Confirm the original
-  image is unchanged; it can boot only with a valid commit and successful boot
-  checks. Torn invalidation state must enter recovery.
-- Interrupt destination invalidation, image writes, manifest retention and
-  commit. Recovery must remain intact and the destination ineligible.
-  Resumption needs a re-authenticated complete candidate or a fresh transfer.
-- Application updates leave loader, partition-table, recovery and trust-policy
-  storage untouched. If runtime compromise is in scope, assess writes from a
-  running application separately.
-
-### Can the user get back to recovery?
-
-- With a valid app installed, a qualified BOOT hold/release followed by restart
-  enters recovery without starting the app again. Check one-shot clearing and
-  GPIO0 held through reset.
-- If the dedicated recovery input is fitted, holding it through power-on or
-  independent reset must select authenticated recovery with a hung app and no
-  app cooperation. Check debounce and sampling, keep GPIO0 in normal flash-boot
-  state, and confirm a released button preserves normal boot and RTC requests.
-  Holding the button must not make invalid recovery executable.
-- Native USB recovery works with no eligible app under the shipped
-  download/debug restrictions. If flash encryption is chosen, repeat
-  installation, hashing and interruption checks using encrypted storage's
-  plaintext view.
-- For the unencrypted service profile, qualify the separate USB-to-UART ROM
-  route under final policy: arbitrary downloaded code cannot run, wrong-key
-  loaders fail flash boot, and a matching signed pair can be restored after
-  interrupted maintenance. Repeat with a changed P-256 key and confirm old-key
-  apps are rejected before installing the new-key app through SUF2BOOT.
-
-Extend the [hardware test plan](../../tests/esp32s3-hardware-test-plan.md) when
-the integration is ready. Existing unprovisioned demo tests do not qualify this
-protected chain.
+Extend the [hardware test plan](../../tests/esp32s3-hardware-test-plan.md) and
+record the exact configuration when integration is ready. Unprovisioned demo
+tests do not qualify these protected-device outcomes.
 
 ## 9. Threat-model coverage and remaining gaps
 
-The [threat model](../../reference/threat-model.md) covers more than signed
-boot. This summary separates the boot/update requirements from other product
-controls, using its objective and threat IDs. The
-[SUF2 security design](../../security/security-design.md#how-each-threat-is-treated)
-owns the detailed threat-by-threat response.
+Use the existing [threat catalogue](../../reference/threat-model.md) and
+[SUF2 threat responses](../../security/security-design.md#how-each-threat-is-treated)
+rather than treating this guide as another catalogue. This profile adds a ROM
+RSA root, authenticated recovery and ESP-native loading restrictions; those
+are design intent, not verified compliance.
 
-### Which objectives does the design address?
+**Freshness has release-side support (O4).** Compare the
+[signed security version](../../spec/suf2-specification.md#63-signed-security-version)
+with approved product release records before packaging, then supply the approved
+value with `--security-version`. That can reduce accidental release downgrades,
+but older signed packages remain replayable. Device enforcement needs protected
+minimum/advancement state and install, boot and recovery rules.
 
-"Designed" means a requirement is stated; "Conditional" needs product controls;
-"Partial" covers only part of the goal. These are **design-coverage labels, not
-verified compliance or test results**.
+**P-256 replacement is partial key-lifecycle support (O5).** It changes trust
+on a serviced device, not across a fleet. An older RSA-signed loader can restore
+old P-256 trust unless loader rollback is prevented. Native RSA revocation follows
+the separate eFuse policy.
 
-**Boot and update requirements**
+Stored-firmware confidentiality (O7) is outside the plaintext reference profile.
+Optional transit encryption (O6) depends on protected software keys and delivery
+policy. Neither the boot chain nor UART repair guarantees runtime containment
+(O11), availability or resistance to invasive/fault-injection attacks.
 
-| Objective (related threats) | Coverage | Response or remaining limit |
-| --- | --- | --- |
-| O1 Authenticity (U1, K1, K2, K6, K7) | Designed | RSA authorizes SUF2; P-256 authorizes apps and recovery on every execution path. Signing authority must remain protected. |
-| O2 Integrity (U2-U4, U8, U13, P1, P3, P8) | Designed | Verify exact stored bytes and retained metadata; preserve them through commit and handoff. |
-| O3 Applicability (U6, H3, U10) | Designed | Assess boot-key scope; enforce configured app targets, storage bounds, native memory destinations and entry points. |
-| O8 Safe installation (U8, U13, P5, P8) | Designed | After durable invalidation, require a complete verified commit. Recovery survives app writes; the old app may be lost. |
-| O9 Receiver robustness (U5, U12, U13) | Partial | Bounded input handling needs parser, crypto, USB, command and storage assessment. |
-| O10 Root protection (U10, P2, P9-P12) | Conditional | Protect provisioned policy and all entry paths, including retained Secure UART Download mode. |
-| O12 Availability (U7, H4, X1, P5, P6, P13) | Partial | Recovery and unencrypted UART service cover different failures; watchdogs, abuse limits and flash endurance remain product work. |
-
-**Other product controls**
-
-| Objective (related threats) | Coverage | Response or remaining limit |
-| --- | --- | --- |
-| O4 Freshness (H2, P11, P14) | Release-side support | Signed `security_version` supports manual release comparisons; device-enforced rollback prevention remains a separate platform policy. |
-| O5 Key lifecycle (K8, K9, P14) | Partial | Native RSA revocation and single-device P-256 replacement; fleet lifecycle management and rollback-safe retirement need separate design. |
-| O6 Transit confidentiality (H6, K4, K5, U11) | Optional, partial | Protects selected delivery content only; enforce encryption and producer salt/key policies, and assess metadata leakage and side channels. |
-| O7 Stored-firmware confidentiality (P4) | Optional | Reference profile leaves external SPI flash plaintext. Flash encryption needs separate key/storage protection and service design. |
-| O11 Runtime containment (X2, X3) | Not supplied | Add application write/execution controls if compromised apps must not subvert later boot decisions. |
-| O13 Device-secret confidentiality (U9, U11, K4, P7) | Conditional | Assess software access, logs, interfaces and side channels. Laboratory extraction resistance is not claimed. |
-| O14 Host-tool robustness (H5) | External | Assess packaging tools, signing environments and release systems separately. |
-
-The [signed security version](../../spec/suf2-specification.md#63-signed-security-version)
-gives the release team an authenticated value to compare with approved product
-release records. During packaging, review the proposed value against that
-baseline and supply the chosen value with `--security-version`. This manual
-control can reduce accidental release downgrades.
-
-An attacker can still replay an older correctly signed package after a newer
-release. Full O4 enforcement needs a device-protected minimum version and safe
-advancement rules, checks after authentication during installation and boot,
-and interruption/recovery rules. The signed field supplies policy input;
-packaging-time comparison alone does not enforce that device minimum.
-
-A stolen signing key or compromised release process can authorize malicious
-firmware (K1, K2). Manufacturing must establish the correct product keys,
-identity and settings, reject public demo keys, and retain readback evidence
-(K3, P10).
-
-The service design allows an individual device to change P-256 trust by
-replacing its RSA-authorized loader/recovery pair. It defines no fleet-wide
-rollout or trust-state confirmation mechanism. Even on one device, it does not
-enforce retirement across all releases: an older RSA-signed loader can restore
-older P-256 trust unless the product prevents that rollback.
-
-### What is still missing before a verified-boot claim?
-
-Complete the integration identified under
-[current demo compatibility](#current-demo-compatibility), then resolve:
-
-- **Boot paths and write access.** Account for every writer of flash, RAM,
-  mappings and policy, and show that checked bytes survive through handoff.
-- **Service under final restrictions.** Qualify the unencrypted USB-to-UART
-  repair route for paired releases and interrupted writes. Decide how signing-key
-  loss or permanent service lockout affects repair.
-- **Remaining risks and evidence.** Select the additional product controls
-  above and execute the [acceptance checks](#8-intended-acceptance-checks) for
-  the exact configuration. Parser/resource and host-tool evidence retain
-  their separate scopes.
-
-Before using the term "verified boot", assess all eight
-[trust-chain requirements](../../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim)
-for the selected attacker capabilities. Record unresolved objectives as gaps
-or accepted risks rather than marking the whole threat model compliant.
-
-The [support and validation page](../../project/support-and-validation.md)
-owns existing evidence and its limits. It does not establish this proposed
-protected chain, full SUF2 conformance or independent security review.
+Before a [verified-boot claim](../../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim),
+qualify every ESP32-S3 entry path and writer of flash, RAM, mappings and policy
+against the chosen attacker scope. Resolve signing-key loss and service lockout,
+and complete the [integration](#required-integration-work) and
+[acceptance checks](#8-intended-acceptance-checks). The
+[support and validation page](../../project/support-and-validation.md) owns
+evidence; it does not establish this proposed protected chain.
 
 ## 10. References
 
