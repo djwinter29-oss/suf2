@@ -387,6 +387,28 @@ Irreversible operations are easier to review when separate from ordinary
 build or update commands. Repair and return policies also need to address
 restricted debug, customer-data erasure and unit replacement.
 
+### Provisioning safety gate
+
+Before any hardware write, record the exact part and silicon revision, board
+and flash configuration, source revision, SDK/tool versions, image hashes,
+public-key fingerprints and existing security settings. Use a read-only
+inspection procedure verified for those tool versions.
+
+An approved procedure specifies operation order, expected settings, readback,
+stop conditions and recovery/service policy. Authorization must identify the
+target and operation; a request to build a demo is not permission to flash or
+lock it. Qualify irreversible changes on designated, explicitly authorized
+units before applying them to products.
+
+OTP, eFuse, option-byte and RDP changes are not automated by the demo guides.
+Some security-enabled firmware provisions settings on first boot: flashing
+and resetting it is itself a provisioning operation. Ordinary demo flash
+commands are not secure-provisioning procedures, and `SUF2_PRODUCTION` is a
+build guard, not hardware protection.
+
+Keep private keys, AES secrets and generated secret headers out of repository
+records. Protect key-bearing backups and binaries outside published records.
+
 ## 6. Key lifecycle and compromise response
 
 Key rotation is difficult to add after shipment, and it affects both update
@@ -595,9 +617,13 @@ profile and expected key operations with manufacturing records. The final
 debug/lifecycle state is checked after reset. Qualification tests on
 designated units can provide evidence that:
 
+- A cold reset starts the authorized loader and application.
 - Production firmware is accepted, while packages signed by public development
   keys and other untrusted packages are rejected on every update and recovery
   path.
+- The verifier, its keys and policy cannot be replaced through attacker-reachable
+  debug, ROM, service or application writes. Include compromised application
+  code when that attacker is in scope.
 - ROM programming, alternate boot and service interfaces follow the claimed
   policy; a locked SWD interface alone does not establish that result.
 - **Verified-boot integrity:** A test starts with an accepted image and valid
@@ -643,6 +669,9 @@ designated units can provide evidence that:
 - Recovery testing confirms that firmware, credentials and customer data are
   retained or erased as the service policy states, without silently reopening
   debug or weakening trust.
+- Loader failure and signing-key loss reach the stated service outcome,
+  including unit replacement where necessary. No recovery promise relies on
+  a path removed by locking.
 
 Destructive recovery, irreversible lifecycle transitions and
 power-interruption testing are suited to designated qualification units.
@@ -652,3 +681,13 @@ include firmware revisions, provisioning state, tool versions, observed
 results and failure disposition. See
 [support and validation](../project/support-and-validation.md) for the
 project's implementation evidence, which is not product acceptance evidence.
+
+Board-specific criteria are in the
+[target hardening guides](../implementers/building-demos.md#7-plan-boot-chain-hardening).
+Put executable procedures in the matching [RP2](../tests/rp2-hardware-test-plan.md),
+[STM32](../tests/stm32-hardware-test-plan.md) or
+[ESP32-S3](../tests/esp32s3-hardware-test-plan.md) hardware plan. Existing demo
+procedures do not establish protected-boot qualification.
+Store observations in [dated test records](../tests/records/) named
+`YYYY-MM-DD-<purpose>[-<context>].md`, including failures, limitations and unrun
+checks. Builds, dry runs and portable-library tests are not hardware validation.

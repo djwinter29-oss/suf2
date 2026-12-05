@@ -360,7 +360,7 @@ protected chain. Assess C and Rust integrations separately.
 
 ## 6. Decisions before provisioning
 
-Use the [shared safety gate](README.md#provisioning-safety-gate) and
+Use the [shared safety gate](../../security/platform-security-considerations.md#provisioning-safety-gate) and
 [product security worksheet](../../security/platform-security-considerations.md).
 For this ESP32-S3 profile, resolve:
 
@@ -640,7 +640,7 @@ does not prove that ROM, SUF2 or recovery will enforce the intended policy.
 
 #### Procedure review and qualification
 
-Follow the [shared safety gate](README.md#provisioning-safety-gate) and vendor
+Follow the [shared safety gate](../../security/platform-security-considerations.md#provisioning-safety-gate) and vendor
 sequencing. The procedure must cover artifact placement, RSA digest allocation,
 Secure Boot enablement, unused digest slots, protection and the final
 download/debug settings. Include expected readback, stop conditions and
@@ -787,7 +787,7 @@ separate requirements; see [threat-model coverage](#9-threat-model-coverage-and-
 
 ## 8. Intended acceptance checks
 
-Add these ESP32-S3 outcomes to the [shared checks](README.md#validation-and-evidence).
+Add these ESP32-S3 outcomes to the [shared checks](../../security/platform-security-considerations.md#11-production-acceptance-and-evidence).
 These are intended criteria, not recorded results or a procedure. When extending
 the [hardware test plan](../../tests/esp32s3-hardware-test-plan.md), give each
 outcome its own case and record the observed result under the final settings.

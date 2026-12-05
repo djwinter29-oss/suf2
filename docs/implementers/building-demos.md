@@ -1,16 +1,13 @@
 # Build the firmware demos locally
 
-This walkthrough builds an RP2040, RP2350, STM32H753, Black Pill or ESP32-S3
-demo with your own local test keys. Start with signing-only firmware, then
-optionally enable encrypted updates. Building does not provision hardware
-security, and a successful build alone does not demonstrate hardware
-validation, conformance or product readiness.
+Build an RP2040, RP2350, STM32H753, Black Pill or ESP32-S3 demo with your own
+local test keys. Start with signing-only firmware, then optionally enable
+encrypted updates. Building neither flashes hardware nor enables platform
+security; it is not hardware validation or product qualification.
 
-Published firmware demos are signing-only: their loaders have no provisioned
-AES master keys. A local loader with an embedded master key contains a secret;
-do not publish that binary or its generated secret headers. Local compilation
-does not prevent extraction from a device. Product key management and platform
-protection remain separate responsibilities.
+Published demos are signing-only, without AES master keys. Keep any locally
+built key-bearing binary and generated secret headers private.
+For product adaptations, see [boot-chain hardening](#7-plan-boot-chain-hardening).
 
 ## 1. Prepare the checkout and Python
 
@@ -47,37 +44,18 @@ as part of this walkthrough.
 
 ## 2. Prepare the target SDK and dependencies
 
-Run only the block for your target.
+The runner downloads pinned dependencies when missing. Prepare only your
+target's additional tools:
 
-### RP2040 or RP2350
+| Target and board guide | Setup |
+| --- | --- |
+| [RP2040 / RP2350](../../firmware/boards/rp2/README.md) | pico-sdk and TinyUSB download automatically. RP2350 uses Arm, not RISC-V. |
+| [NUCLEO-H753ZI](../../firmware/boards/stm32h7/README.md) | Automatic CMSIS/TinyUSB download; OpenOCD or another ST-LINK tool for initial programming. |
+| [WeAct Black Pill V2, STM32F411CEU6](../../firmware/boards/blackpill/README.md) | Same dependencies/tools as H753; check the fitted part and V2 pinout. |
+| [ESP32-S3](../../firmware/boards/esp32s3/README.md#1-build-the-two-images) | Install ESP-IDF. Use at least 4 MiB flash and PSRAM; check PSRAM mode and native USB wiring. |
 
-The build downloads pico-sdk and its TinyUSB on first use.
-
-The [RP2 guide](../../firmware/boards/rp2/README.md) lists the supported default
-boards. RP2350 uses Arm, not RISC-V.
-
-### STM32H753
-
-The build downloads TinyUSB and the CMSIS sources on first use.
-
-The [STM32H7 guide](../../firmware/boards/stm32h7/README.md) targets the
-NUCLEO-H753ZI. Programming the loader needs OpenOCD or another ST-LINK tool.
-
-### WeAct Black Pill (STM32F411CEU6)
-
-The build downloads TinyUSB and the CMSIS sources on first use.
-
-The [Black Pill guide](../../firmware/boards/blackpill/README.md) documents
-the V2 pin mapping, flash layout and ST-LINK programming. See
-[hardware evidence](../project/support-and-validation.md#hardware-evidence).
-
-### ESP32-S3
-
-Follow the [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md#1-build-the-two-images)
-to fetch and install ESP-IDF; the build runner then exports it for its own process.
-Use a board with at least 4 MiB flash and PSRAM. Check PSRAM mode and native USB
-wiring in the [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md) before
-installing firmware.
+The ESP32-S3 runner exports ESP-IDF for its own process. Board guides own
+layout, output paths and installation details.
 
 ## 3. Select the target and generate signing keys
 
@@ -104,11 +82,10 @@ keys="$HOME/.local/share/suf2/demo-keys"
 tools/host/run_python.sh keygen --output "$keys" --signing-only
 ```
 
-Use a fresh key directory outside the repository. If you already generated a
-matching signing pair there, reuse it by skipping `keygen`; it refuses to
-overwrite existing keys. The command creates `signing-private.pem` and
-`signing-public.pem`, with owner-only Unix permissions. These are local test
-credentials, not product keys. Python and .NET provide equivalent
+Use a fresh directory outside the repository, or skip `keygen` to reuse an
+existing pair; it refuses overwrites. It creates `signing-private.pem` and
+`signing-public.pem` with owner-only Unix permissions. These are local test
+keys, not product credentials. Python and .NET provide equivalent
 [key-generation commands](../../host/command-line-guide.md#generate-local-test-keys).
 
 ## 4. Build a signing-only loader and blink package
@@ -121,29 +98,19 @@ tools/firmware/build.sh "$board" --key "$keys/signing-private.pem" -- \
   -DSUF2_PRODUCTION=OFF
 ```
 
-The `--` ends the options for `build.sh`. Arguments after it go to the
-target's build configuration: CMake for RP2 and STM32, or `idf.py` for
-ESP32-S3. Keep the `-D` settings after this separator.
+Keep `-D` settings after `--`; they go to CMake for RP2/STM32 or `idf.py`
+for ESP32-S3.
 
 The empty `SUF2_DECRYPTION_KEYS` setting disables the development build's
 public test master key. The loader trusts your public signing key under ID `1`;
 the private key stays on the host and signs blink.
-The product and family are shared by the loader and package.
-`SUF2_PRODUCTION=OFF` is intentional for this local test-key workflow. Turning
-on a production build guard does not, by itself, secure the platform or qualify
-the product.
+Product and family must match in the loader and package.
+`SUF2_PRODUCTION=OFF` is intentional for local test keys; the production guard
+does not enable hardware protection.
 
-The runner builds both loader and application. It automatically creates a
-signed, unencrypted `build/<board>/blink.suf2`; no separate signing command is
-needed. Initial provisioning images are:
-
-| Target | Initial provisioning image |
-| --- | --- |
-| RP2040 | `build/rp2040/rp2040.uf2` |
-| RP2350 | `build/rp2350/rp2350.uf2` |
-| STM32H753 | `build/stm32h753/stm32h753.elf` |
-| Black Pill | `build/blackpill/blackpill.bin` |
-| ESP32-S3 | `build/esp32s3/esp32s3.bin` |
+The runner builds both images and creates a signed, unencrypted
+`build/<board>/blink.suf2`. Use the matching board guide for the initial loader
+image; it is not the application package.
 
 Each target has its own cache. Do not mix RP2040 and RP2350 build directories.
 ESP32-S3 keeps separate `suf2-boot/` and `blink/` project caches under
@@ -164,10 +131,9 @@ tools/firmware/build.sh "$board" --key "$keys/signing-private.pem" -- \
   -DSUF2_PRODUCTION=OFF
 ```
 
-The master bundle is marked test-only. This rebuild embeds it in the RP2 or
-STM32 loader or ESP32-S3 recovery app. **Keep the resulting provisioning image and generated
-secret headers private.** The signing-only release loader cannot be used for
-this encrypted-update experiment.
+The test-only master bundle is embedded in the RP2/STM32 loader or ESP32-S3
+recovery app. **Keep the resulting binary and generated secret headers private.**
+A published signing-only loader cannot receive this encrypted-update experiment.
 
 Enabling decryption does not encrypt the automatically generated `blink.suf2`.
 Create a separate signed and encrypted package:
@@ -207,10 +173,33 @@ loader does not trust your newly generated signing key. Never flash the
 ESP32-S3 blink project's generated bootloader; subsequent application updates
 go through SUF2BOOT.
 
-Use the board guide to check status files, LED behavior and blink's `u` command
-for returning to update mode. This guide does not claim those checks pass
-on your board; run them on the target hardware and record the results. For a wider
-check, use the
-[manual bootloader checklist](../../firmware/README.md#manual-bootloader-validation).
-The demos do not provision OTP/eFuses, hardware secure boot or flash encryption;
-optional transit encryption does not protect installed plaintext at rest.
+Use the board guide to check status files, LEDs and blink's `u` recovery command.
+Record observations using the [manual bootloader checklist](../../firmware/README.md#manual-bootloader-validation)
+and matching hardware test plan. A copied file or successful build is not
+installation evidence. Optional transit encryption does not encrypt installed
+flash.
+
+## 7. Plan boot-chain hardening
+
+Define the claim and attacker using
+[platform security considerations](../security/platform-security-considerations.md),
+then choose a target guide. These are proposed adaptations, not enabled demo
+protections or qualification evidence.
+
+| Target guide | Design direction |
+| --- | --- |
+| [RP2040 / Pico](secure-boot/rp2040.md) | No hardware secure boot; bound the claim or change hardware. |
+| [RP2350 / Pico 2](secure-boot/rp2350.md) | OTP-anchored ROM authentication of the SUF2 verifier. |
+| [STM32H753 / NUCLEO-H753ZI](secure-boot/stm32h753.md) | RDP Level 1 plus WRP; address ECC recovery. Level 2 is optional and irreversible. |
+| [STM32F411 / Black Pill](secure-boot/stm32f411.md) | RDP Level 1 plus WRP and KEY recovery. Level 2 is optional and irreversible. |
+| [ESP32-S3](secure-boot/esp32s3.md) | Secure Boot V2 for custom boot, recovery and application. |
+
+STM32 uses flash protection, not ROM signature verification; Level 1 is not permanent.
+Resolve each guide's integration gaps before provisioning.
+
+Follow the [provisioning safety gate](../security/platform-security-considerations.md#provisioning-safety-gate)
+before any write and the [acceptance criteria](../security/platform-security-considerations.md#11-production-acceptance-and-evidence)
+for qualification. Build permission does not authorize flashing or locking.
+
+Qualify C and [Rust integrations](../../firmware-rs/boards/README.md) independently.
+The commands above build the C demos.

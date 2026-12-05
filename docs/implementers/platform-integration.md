@@ -16,7 +16,7 @@ The [support and validation page](../project/support-and-validation.md) owns
 current implementation status and project evidence. Individual board guides
 own build, storage-layout, provisioning and recovery instructions.
 For proposed protection settings, integration gaps and provisioning safety,
-see the [board boot-chain recommendations](secure-boot/README.md). Those
+see the [board boot-chain recommendations](building-demos.md#7-plan-boot-chain-hardening). Those
 advisory guides do not describe protections enabled by the demos.
 
 ## Current board integrations
