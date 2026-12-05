@@ -5,7 +5,7 @@
 //! writes to the loader, like the C demo's `usb/msc.c`.
 
 use suf2_receiver::disk::Disk;
-use suf2_receiver::disk_port::DiskWritePort;
+use suf2_receiver::port::disk::DiskWritePort;
 use suf2_receiver::{BLOCK_SIZE, DISK_SECTOR_COUNT};
 use usb_device::bus::UsbBusAllocator;
 use usbd_storage::subclass::scsi::{Scsi, ScsiCommand};

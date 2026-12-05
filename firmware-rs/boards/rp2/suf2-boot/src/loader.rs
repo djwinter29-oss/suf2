@@ -9,7 +9,7 @@ use crate::update::journal::MetaState;
 use crate::update::{Collector, Phase as CollectPhase, Policy, SectorResult, Target, PACKAGE_ID_SIZE};
 use crate::port::RustCryptoPort;
 use suf2_receiver::disk::DiskRenderer;
-use suf2_receiver::disk_port::DiskWritePort;
+use suf2_receiver::port::disk::DiskWritePort;
 use suf2_receiver::{Status, BLOCK_SIZE, DISK_SECTOR_COUNT};
 
 use crate::config::*;

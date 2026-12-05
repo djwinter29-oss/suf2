@@ -15,8 +15,8 @@ use serde_json::Value;
 #[path = "../port.rs"]
 mod port;
 use port::RustCryptoPort;
-use suf2_receiver::crypto_port::CryptoPort;
-use suf2_receiver::key_port::{KeyError, KeyPort};
+use suf2_receiver::port::crypto::CryptoPort;
+use suf2_receiver::port::key::{KeyError, KeyPort};
 use suf2_receiver::manifest::{self, ManifestError, ManifestPolicy};
 use suf2_receiver::region::Region;
 use suf2_receiver::session::{

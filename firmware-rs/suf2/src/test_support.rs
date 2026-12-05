@@ -8,8 +8,8 @@
 
 use core::cell::{Cell, RefCell};
 
-use crate::crypto_port::{CryptoPort, Sha256Hasher};
-use crate::key_port::{KeyError, KeyPort};
+use crate::port::crypto::{CryptoPort, Sha256Hasher};
+use crate::port::key::{KeyError, KeyPort};
 use crate::types::{
     Status, AES_KEY_SIZE, DIGEST_SIZE, NONCE_SIZE, PUBLIC_KEY_SIZE, SALT_SIZE, SIGNATURE_SIZE,
     TAG_SIZE,

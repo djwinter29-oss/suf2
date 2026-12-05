@@ -34,7 +34,7 @@ result codes are the same. The format itself is defined only by the
 | `suf2_region_*` | `Region`: `init`, `update`, `finish(Some(&mut digest))`, or `finish(None)` to cancel |
 | `suf2_disk_*` and the config callbacks | `Disk` with a `DiskRenderer` trait |
 | `port/*.h` link-time functions | `CryptoPort`, `KeyPort` and `DiskWritePort` traits |
-| `SUF2_MAX_REGIONS` build option | `SUF2_MAX_REGIONS` environment variable at build time (default 4) |
+| `SUF2_MAX_REGIONS` build option | Fixed `MAX_REGIONS` constant of 4 |
 
 Error enums keep the C numeric values through `code()`. The C session value
 `REJECTED` (2) is unused there and has no Rust variant.
@@ -57,9 +57,8 @@ tests/runner/run_rust_tests.sh
 ```
 
 This needs `cargo`. It runs the crate unit tests, which use mock ports, and the
-conformance crate, which runs every vector with real AES-GCM and ECDSA P-256,
-at `SUF2_MAX_REGIONS` 4 and 8. Vectors with more regions than the build allows
-must be refused.
+conformance crate, which runs every vector with real AES-GCM and ECDSA P-256.
+Vectors with more regions than `MAX_REGIONS` must be refused.
 
 The core has also been built for `thumbv7em-none-eabihf` to confirm it is
 `no_std`; that proves only that it compiles.

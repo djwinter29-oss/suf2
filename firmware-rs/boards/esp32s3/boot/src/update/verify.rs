@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-use suf2_receiver::crypto_port::{CryptoPort, Sha256Hasher};
-use suf2_receiver::key_port::KeyPort;
+use suf2_receiver::port::crypto::{CryptoPort, Sha256Hasher};
+use suf2_receiver::port::key::KeyPort;
 use suf2_receiver::manifest::{self, ManifestError, ManifestPolicy, VerifiedManifest};
 use suf2_receiver::region::Region;
 use suf2_receiver::Status;

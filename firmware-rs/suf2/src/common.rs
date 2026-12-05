@@ -3,7 +3,7 @@
 
 //! Shared private helpers, mirroring `suf2_common.h`.
 
-use crate::crypto_port::{CryptoPort, Sha256Hasher};
+use crate::port::crypto::{CryptoPort, Sha256Hasher};
 use crate::types::{Status, DIGEST_SIZE};
 
 /// Erase a byte range with volatile stores.

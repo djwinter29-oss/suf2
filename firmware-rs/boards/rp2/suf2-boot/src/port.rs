@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Ji Dong
 
 //! RP2040/RP2350 crypto port: software RustCrypto implementation of
-//! [`suf2_receiver::crypto_port::CryptoPort`].
+//! [`suf2_receiver::port::crypto::CryptoPort`].
 //!
 //! Each board owns its port so it can be replaced by a hardware-backed one
 //! without touching other boards. This one is software-only and has not been
@@ -17,7 +17,7 @@ use hkdf::Hkdf;
 use p256::ecdsa::signature::hazmat::PrehashVerifier;
 use p256::ecdsa::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
-use suf2_receiver::crypto_port::{CryptoPort, Sha256Hasher};
+use suf2_receiver::port::crypto::{CryptoPort, Sha256Hasher};
 use suf2_receiver::{
     Status, AES_KEY_SIZE, DIGEST_SIZE, NONCE_SIZE, PUBLIC_KEY_SIZE, SALT_SIZE, SIGNATURE_SIZE,
     TAG_SIZE,

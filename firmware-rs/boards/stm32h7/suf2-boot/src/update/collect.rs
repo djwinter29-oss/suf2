@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-use suf2_receiver::crypto_port::CryptoPort;
-use suf2_receiver::key_port::KeyPort;
+use suf2_receiver::port::crypto::CryptoPort;
+use suf2_receiver::port::key::KeyPort;
 use suf2_receiver::manifest::VerifiedManifest;
 use suf2_receiver::session::{BlockKind, BlockLocation, BlockMetadata, BlockPolicy, PackageCryptoSession, SessionError};
 use suf2_receiver::types::BLOCK_PLAINTEXT_MAX;

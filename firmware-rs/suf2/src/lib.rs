@@ -14,9 +14,9 @@
 //! | `suf2_manifest.h` | [`manifest`] |
 //! | `suf2_region.h` | [`region`] |
 //! | `suf2_disk.h` | [`disk`] |
-//! | `port/suf2_crypto_port.h` | [`crypto_port`] |
-//! | `port/suf2_key_port.h` | [`key_port`] |
-//! | `port/suf2_disk_port.h` | [`disk_port`] |
+//! | `port/suf2_crypto_port.h` | [`port::crypto`] |
+//! | `port/suf2_key_port.h` | [`port::key`] |
+//! | `port/suf2_disk_port.h` | [`port::disk`] |
 //!
 //! The crate has no dependencies and never allocates. Cryptography and key
 //! storage are supplied through the port traits; use an established
@@ -31,15 +31,14 @@
 mod common;
 mod format;
 
-pub mod crypto_port;
 pub mod disk;
-pub mod disk_port;
-pub mod key_port;
 pub mod manifest;
+pub mod port;
 pub mod region;
 pub mod session;
 pub mod types;
 
+pub use port::{crypto::CryptoPort, disk::DiskWritePort, key::KeyPort};
 pub use types::*;
 
 #[cfg(test)]

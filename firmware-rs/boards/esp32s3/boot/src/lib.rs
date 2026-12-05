@@ -18,8 +18,8 @@ use core::panic::PanicInfo;
 
 use update::journal::{self, MetaState, COMMIT_SIZE, JOURNAL_SIZE};
 use update::{package_id, verify_installed_length, Policy, Reader, Target};
-use suf2_receiver::crypto_port::{CryptoPort, Sha256Hasher};
-use suf2_receiver::key_port::{KeyError, KeyPort};
+use suf2_receiver::port::crypto::{CryptoPort, Sha256Hasher};
+use suf2_receiver::port::key::{KeyError, KeyPort};
 use suf2_receiver::types::{AES_KEY_SIZE, PUBLIC_KEY_SIZE, SALT_SIZE};
 use suf2_receiver::{Status, DIGEST_SIZE, NONCE_SIZE, SIGNATURE_SIZE, TAG_SIZE};
 

@@ -71,7 +71,7 @@ pub trait CryptoPort {
     ///
     /// Implement Extract and Expand and produce one output block. Key-port
     /// adapters may use this helper to implement
-    /// [`KeyPort::get_encryption_key`](crate::key_port::KeyPort::get_encryption_key);
+    /// [`KeyPort::get_encryption_key`](crate::port::key::KeyPort::get_encryption_key);
     /// the core does not call it directly.
     ///
     /// Returns [`Status::CryptoBackend`] if derivation fails.

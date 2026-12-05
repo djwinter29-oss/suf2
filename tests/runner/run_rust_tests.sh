@@ -11,10 +11,6 @@ command -v cargo >/dev/null || {
     exit 1
 }
 
-for regions in 4 8; do
-    echo "== SUF2_MAX_REGIONS=$regions =="
-    export SUF2_MAX_REGIONS=$regions
-    (cd "$repo/firmware-rs" && cargo test --locked --workspace)
-    (cd "$repo/tests/firmware/rust" && cargo test --locked)
-done
+(cd "$repo/firmware-rs" && cargo test --locked --workspace)
+(cd "$repo/tests/firmware/rust" && cargo test --locked)
 (cd "$repo/firmware-rs" && cargo build --locked --workspace --release)

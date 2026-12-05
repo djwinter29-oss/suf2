@@ -48,7 +48,7 @@ pub trait KeyPort {
     /// Follow the key derivation in specification section 7.2, including its
     /// domain-separation info, using an established provider. Software
     /// adapters may use
-    /// [`CryptoPort::hkdf_sha256`](crate::crypto_port::CryptoPort::hkdf_sha256).
+    /// [`CryptoPort::hkdf_sha256`](crate::port::crypto::CryptoPort::hkdf_sha256).
     /// Never return the master key or use another derivation.
     ///
     /// Leave `package_key` unchanged on failure and erase temporary secrets on

@@ -12,8 +12,8 @@ use core::ptr::{read_volatile, write_volatile};
 
 use crate::update::journal::{self, MetaState, COMMIT_SIZE, JOURNAL_SIZE};
 use crate::update::{package_id, verify_installed, Policy, Reader, Staging, Target};
-use suf2_receiver::crypto_port::CryptoPort;
-use suf2_receiver::key_port::KeyPort;
+use suf2_receiver::port::crypto::CryptoPort;
+use suf2_receiver::port::key::KeyPort;
 use suf2_receiver::Status;
 
 use crate::config::{APP_OFFSET, FLASH_BASE, FLASH_SIZE, META_OFFSET, SLOT_SIZE};
