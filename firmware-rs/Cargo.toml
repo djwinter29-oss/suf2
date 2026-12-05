@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["suf2"]
+exclude = ["boards"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "BSD-3-Clause"
+repository = "https://github.com/djwinter29-oss/suf2"
+authors = ["Ji Dong"]
+
+[workspace.lints.rust]
+missing_docs = "warn"

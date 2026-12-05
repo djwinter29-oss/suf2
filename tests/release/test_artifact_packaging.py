@@ -163,5 +163,55 @@ class ArtifactPackaging(unittest.TestCase):
                                  f"{hashlib.sha256(archive.read_bytes()).hexdigest()}  {archive.name}\n")
 
 
+    def test_rust_signing_uses_the_rust_board_settings_without_c_build_files(self):
+        commands = []
+        environment = {firmware.SECRET: "test signing material", "RUNNER_TEMP": str(self.directory)}
+        with patch.dict(os.environ, environment), \
+                patch.object(firmware, "package_settings", side_effect=AssertionError("C settings used")), \
+                patch.object(firmware.subprocess, "run", side_effect=lambda command, **kwargs: commands.append(command)):
+            firmware.sign(self.directory, "rp2040", "rust", "SUF2RELDEMO")
+            firmware.sign(self.directory, "esp32s3", "rust", "SUF2RELDEMO")
+        for command, image, base in zip(commands, ("blink.elf", "blink.bin"), (0x10041000, 0x42000000)):
+            self.assertEqual(command[command.index("--input") + 1], str(self.directory / image))
+            self.assertEqual(command[command.index("--base") + 1], str(base))
+            self.assertEqual(command[command.index("--product") + 1], "SUF2RELDEMO")
+            self.assertEqual(command[command.index("--creator") + 1], "suf2-rs")
+
+    def test_rust_firmware_archives_list_crates_and_keep_the_c_archive_names_apart(self):
+        repo = self.directory / "repo"
+        (repo / "firmware/lib/esp-idf").mkdir(parents=True)
+        (repo / "LICENSE").write_text("project license")
+        (repo / "firmware/lib/esp-idf/LICENSE").write_text("idf license")
+        crate = self.directory / "crate"
+        crate.mkdir()
+        (crate / "LICENSE-MIT").write_text("crate license")
+        crates = [("shipped", "1.0.0", "MIT", "https://example.invalid/shipped", crate),
+                  ("unshipped", "2.0.0", "MIT OR Apache-2.0", "", self.directory)]
+        public = self.directory / "public.pem"
+        public.write_text("public fixture")
+        for board, files in (("rp2040", ("rp2040.uf2",)), ("esp32s3", ("esp32s3.bin", "partition-table.bin"))):
+            with self.subTest(board=board):
+                build = self.directory / board
+                build.mkdir()
+                for name in (*files, "blink.suf2"):
+                    (build / name).write_bytes(b"fixture")
+                output = self.directory / "dist"
+                with patch.object(artifacts, "ROOT", repo), patch.object(artifacts, "validate_version"), \
+                        patch.object(artifacts, "rust_crates", return_value=crates):
+                    archive = artifacts.package_rust_firmware(build, board, "1.2.3", public, output, "SUF2RELDEMO")
+                self.assertEqual(archive.name, f"suf2-firmware-rust-v1.2.3-{board}.zip")
+                with ZipFile(archive) as package:
+                    names = package.namelist()
+                    for name in (*files, "blink.suf2", "signing-public.pem", "licenses/rust/shipped-1.0.0/LICENSE-MIT"):
+                        self.assertIn(name, names)
+                    self.assertIn(b"unshipped 2.0.0: MIT OR Apache-2.0", package.read("licenses/rust/CRATES.txt"))
+                    self.assertIn(b"Product: SUF2RELDEMO", package.read("DEMO.txt"))
+                    self.assertEqual("licenses/esp-idf/LICENSE" in names, board == "esp32s3")
+                self.assertTrue((output / f"SHA256SUMS-firmware-rust-{board}.txt").is_file())
+        with patch.object(artifacts, "rust_crates", return_value=[("bare", "1.0.0", None, "", crate)]):
+            with self.assertRaisesRegex(ValueError, "without a declared license"):
+                artifacts.copy_rust_notices("rp2040", self.directory / "stage")
+
+
 if __name__ == "__main__":
     unittest.main()

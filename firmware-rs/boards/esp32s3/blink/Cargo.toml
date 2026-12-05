@@ -1,0 +1,12 @@
+[package]
+name = "suf2-blink-esp32s3"
+description = "Experimental Rust blink application for the ESP32-S3 SUF2 recovery profile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+esp-hal = { version = "1.2", features = ["esp32s3", "unstable"] }
+esp-bootloader-esp-idf = { version = "0.6", features = ["esp32s3"] }
