@@ -59,6 +59,14 @@ copies or another format-summary file.
   drive, and tests. `include/suf2/` defines their APIs, storage callbacks, and
   crypto-port contract. Keep the
   core heap-free and independent of board/platform code and crypto libraries.
+- `firmware-rs/`: experimental Rust receiver. `suf2/` (`suf2-receiver`) mirrors
+  `firmware/suf2/` API, limits and result codes; it is `no_std`, heap-free and
+  dependency-free. Crypto ports live per board (`src/port.rs`), like the C boards; none is shared. Keep
+  the core free of crypto and board code; keep C and Rust behavior aligned and
+  document deliberate deviations in its README. Build outputs go to
+  `build/rust`. `firmware-rs/boards/` is a separate workspace of Rust board
+  demos (`rp2/`, `stm32h7/`, `blackpill/`, each with its own `src/update/` and `src/port.rs`; `esp32s3/` is a separate `esp`-toolchain workspace with a blink app and `boot/`, a staticlib linked into the Rust-only IDF project `esp32s3/idf/`, built by `tools/firmware/rust-build.sh esp32s3`); build outputs go to
+  `build/rust-boards`; `tools/firmware/rust-build.sh` and `rust-flash.sh` build and flash per-board results in `build/rust-<board>/`; keep the Rust and C builds independent. Like the C demos they get builds only, no unit tests.
 - `firmware/boards/rp2/`: one CMake project for both chips, with two application
   folders: `suf2-boot/` (boot flow, hardware adapters, app helper and ports)
   and `blink/` (example app). Keep reusable logic in
@@ -87,6 +95,8 @@ copies or another format-summary file.
 - `firmware/boards/cmake/`: shared board CMake support and internal key-header generators.
 - `tools/firmware/`: build/flash scripts; sourced ESP-IDF setup lives under `lib/`.
 - `tools/release/`: release version resolution, artifact packaging, notice generation and publication gates.
+- `tests/firmware/rust/`: standalone crate that runs the shared vectors through
+  the Rust receiver with its own test-only RustCrypto port; library evidence only.
 - `tests/`: Bash entry points under `runner/`, release artifact checks under `release/`
   and firmware system checks under `firmware/`. Firmware
   resource probes, reports and reporter tests belong in `tests/firmware/resources/`.
@@ -158,6 +168,9 @@ npm --prefix host/direct test
 
 # Full host checks (inspect output: missing dotnet/npm may be skipped)
 tests/runner/run_host_tests.sh
+
+# Rust receiver unit tests and shared vectors (needs cargo)
+tests/runner/run_rust_tests.sh
 
 # Ceedling unit tests (gem install ceedling --no-document first)
 tests/runner/run_unit_tests.sh

@@ -1,0 +1,14 @@
+[package]
+name = "suf2-blink-stm32h7"
+description = "Experimental Rust blink application for the NUCLEO-H753ZI SUF2 loader slot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+panic-halt = "1"
