@@ -156,7 +156,8 @@ takes the same options as `flash.sh` and reads `build/rust-<board>/`. The Rust
 ESP32-S3 build has no recovery app to receive packages.
 
 The bootloader links and fits its slot, and a limited manual test ran it on
-hardware with the C recovery app (see the record above). Only the first trusted key is passed to the crate;
+hardware with the C recovery app (see the record above).
+Only the first trusted key is passed to the crate;
 The boot check needs no AES key: the specification has the loader verify the
 retained signed manifest and the installed plaintext digests on every boot, and
 the installed image is stored decrypted. Encrypted packages are decrypted by the
@@ -188,6 +189,19 @@ pinned ESP-IDF source (top of RTC fast RAM minus the 24-byte retain structure).
 That address and the espflash image header are build-checked only; confirm them
 with the [hardware test plan](../../docs/tests/esp32s3-hardware-test-plan.md)
 before relying on them.
+
+## CI and releases
+
+[Firmware validation](../../.github/workflows/firmware-validation.yml) runs
+`tests/runner/run_rust_tests.sh` and builds every board's loader and signed
+blink with `SUF2_DECRYPTION_KEYS=none`. It checks that the signed package passes
+the native C verifier, that the loader embeds the trusted key and no AES master
+key, and that a production build refuses the published test key, then uploads
+`suf2-rust-dev-<board>`. The [release workflow](../../.github/workflows/release-firmware.yml)
+builds the same loaders trusting the release public key, signs blink with
+`tools/release/firmware_release.py sign --flavor rust` and publishes
+`suf2-firmware-rust-v<version>-<board>.zip` next to the C archives. CI builds are
+not hardware tests. The ESP32-S3 job installs the Xtensa toolchain with `espup`.
 
 ## Differences from the C demo
 

@@ -7,6 +7,7 @@ set -euo pipefail
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 tools=$repo/tools/firmware/lib
+export IDF_PATH=${IDF_PATH:-$repo/firmware/lib/esp-idf}
 
 usage() {
     cat <<'EOF'
@@ -111,7 +112,6 @@ build_cortex() {
 # build_esp32s3_boot BUILD_DIR: IDF second-stage bootloader whose SUF2 boot decision
 # is the Rust crate firmware-rs/boards/esp32s3/boot (IDF project: esp32s3/idf).
 build_esp32s3_boot() (
-    export IDF_PATH=${IDF_PATH:-$repo/firmware/lib/esp-idf}
     # shellcheck source=tools/firmware/lib/esp_idf_env.sh
     source "$tools/esp_idf_env.sh"
     suf2_esp32_environment "$repo"
@@ -146,7 +146,6 @@ build_esp32s3() {
     cp "$elf" "$out/blink.elf"
     # esptool comes from the ESP-IDF Python environment.
     (
-        export IDF_PATH=${IDF_PATH:-$repo/firmware/lib/esp-idf}
         set +u
         # shellcheck disable=SC1091
         source "$IDF_PATH/export.sh" >/dev/null

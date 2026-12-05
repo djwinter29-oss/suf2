@@ -1,0 +1,45 @@
+name: Set up Rust
+description: Install the pinned Rust toolchain, and optionally the Xtensa toolchain for the ESP32-S3.
+
+inputs:
+  targets:
+    description: Space-separated Rust targets to install.
+    default: ""
+  components:
+    description: Space-separated rustup components to install.
+    default: ""
+  esp:
+    description: Install the Xtensa (esp) toolchain with espup.
+    default: "false"
+  github-token:
+    description: Token espup uses to query releases; required when esp is true.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust toolchain
+      shell: bash
+      env:
+        RUST_TOOLCHAIN: "1.100.1"
+        TARGETS: ${{ inputs.targets }}
+        COMPONENTS: ${{ inputs.components }}
+      run: |
+        set -eu
+        args=()
+        for target in $TARGETS; do args+=(--target "$target"); done
+        for component in $COMPONENTS; do args+=(--component "$component"); done
+        rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal "${args[@]}"
+        rustup default "$RUST_TOOLCHAIN"
+        rustc --version
+        cargo --version
+
+    - name: Install Xtensa Rust toolchain
+      if: inputs.esp == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -eu
+        cargo install espup --locked --version 0.19.0
+        espup install --targets esp32s3 --export-file "$HOME/export-esp.sh"
