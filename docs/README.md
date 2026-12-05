@@ -23,6 +23,7 @@ release details.
 | Test Black Pill/NUCLEO update and recovery on hardware | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Design a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [receiver design guidelines](implementers/design-guidelines.md) |
 | Understand current board integration behavior and limits | [Platform integration notes](implementers/platform-integration.md) |
+| Plan boot-chain hardening for an example board | [Board boot-chain recommendations](implementers/secure-boot/README.md), then the matching target guide |
 | Plan product security decisions and evidence | [Platform security considerations](security/platform-security-considerations.md) |
 | Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [support and validation](project/support-and-validation.md) |
 | Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
@@ -50,6 +51,7 @@ guides should link to it rather than copy detailed requirements.
 | Product security decisions and evidence for a SUF2 platform | [Platform security considerations](security/platform-security-considerations.md) |
 | Reusable receiver implementation choices | [Design guidelines](implementers/design-guidelines.md) |
 | Current board integration behavior and limits | [Platform integration](implementers/platform-integration.md) |
+| Advisory boot-chain hardening and provisioning safety for the five example targets | [Board boot-chain recommendations](implementers/secure-boot/README.md) and its target guides; these are not enabled configurations or qualification evidence |
 | Portable C library integration, build configuration and automated checks | [Library guide](../firmware/suf2/README.md); individual API contracts remain in the [headers](../firmware/suf2/include/) |
 | Experimental Rust receiver, its C mapping and its checks | [Rust receiver guide](../firmware-rs/README.md) |
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |

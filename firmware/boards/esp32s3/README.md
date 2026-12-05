@@ -10,6 +10,10 @@ protect a replaceable loader or its trusted keys. See the
 [security limits](../../../README.md#building-on-this-for-a-product) and
 [hardware evidence](../../../docs/project/support-and-validation.md#hardware-evidence).
 
+For a proposed Secure Boot V2 integration and its unresolved compatibility
+checks, see the [ESP32-S3 boot-chain recommendations](../../../docs/implementers/secure-boot/esp32s3.md).
+They are advisory, not an enabled configuration or an eFuse provisioning recipe.
+
 ## 1. Build the two images
 
 You need:

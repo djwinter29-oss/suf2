@@ -13,6 +13,10 @@ the intentionally public test keys in [`secret/`](../../secret/) by default and
 are not for products. Platform protection of the loader is outside this demo,
 as in the C demo.
 
+The [board boot-chain recommendations](../../docs/implementers/secure-boot/README.md)
+cover both C and Rust targets. They are advisory; startup, image construction
+and protected recovery need separate qualification for each implementation.
+
 Each loader owns its `src/update/` (collection, journal and installed-image
 verification, mirroring the C demo's `receiver.c`, `image_verify` and journal;
 the journal layout is compatible) and its `src/port.rs`. Copies are intentional

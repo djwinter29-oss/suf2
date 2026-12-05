@@ -11,6 +11,11 @@ and its trusted keys is a separate platform responsibility. See the
 
 Test evidence and its limits: [support and validation](../../../docs/project/support-and-validation.md#hardware-evidence).
 
+For advisory boot-chain hardening, see the
+[RP2040 recommendations](../../../docs/implementers/secure-boot/rp2040.md) and
+[RP2350 recommendations](../../../docs/implementers/secure-boot/rp2350.md).
+They are not enabled demo configurations or OTP provisioning recipes.
+
 ## 1. Build the two images
 
 Install the [firmware prerequisites](../../README.md#getting-the-libraries),
