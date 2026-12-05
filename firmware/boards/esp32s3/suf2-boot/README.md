@@ -2,6 +2,13 @@
 
 See the [board guide](../README.md) for setup, image semantics, layout and limits.
 
+The custom SUF2 bootloader is the ESP32-S3 second stage, replacing ESP-IDF's
+default boot entry and selection policy while reusing IDF platform services.
+There is no additional ESP-IDF bootloader stage before it. The USB installer
+is a separate recovery application. See
+[SUF2 as the second-stage bootloader](../../../../docs/implementers/secure-boot/esp32s3.md#4-suf2-as-the-esp32-s3-second-stage-bootloader)
+for the proposed hardware-protected chain; the demo does not enable it.
+
 Recovery implementation files and shared private helpers live under [src/](src/),
 with the recovery entry point in [main.c](src/main.c).
 The second-stage entry and its component CMake file live under [boot/main/](boot/main/).
