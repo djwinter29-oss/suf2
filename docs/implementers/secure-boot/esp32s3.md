@@ -674,6 +674,10 @@ physical offsets. No offset defaults are supplied because the final signed
 layout may change. Keep the target in ROM download mode and suppress automatic
 resets:
 
+**This overwrites the loader and recovery regions.** Confirm the target, offsets
+and matching signed repair release first. A wrong write can leave SUF2BOOT
+unavailable until ROM UART repair.
+
 ```sh
 : "${PARTITION_BIN:?Set the reviewed partition-table BIN path}"
 : "${RECOVERY_BIN:?Set the recovery BIN authenticated by the loader}"
@@ -702,6 +706,10 @@ purpose from the reviewed allocation. This command takes the RSA **public PEM**,
 computes the vendor digest and burns it; do not pass the digest BIN as its key
 argument:
 
+**Irreversible:** this programs and write-protects the digest block and purpose.
+Confirm the approved unused allocation before writing; erasing flash cannot
+undo it.
+
 ```sh
 : "${BOOT_KEY_BLOCK:?Set the approved unused BLOCK_KEYn}"
 : "${BOOT_DIGEST_PURPOSE:?Set the approved SECURE_BOOT_DIGESTn}"
@@ -712,7 +720,6 @@ python -m espefuse --chip esp32s3 --port "$PORT" --before no_reset \
   summary "$BOOT_KEY_BLOCK" WR_DIS RD_DIS
 ```
 
-This permanently programs and write-protects the digest block and purpose.
 The public digest must remain readable. Compare the result with
 `boot-public-digest.bin` and check the complete protection/purpose state.
 The P-256 application public key is embedded in SUF2, not burned into a
@@ -722,18 +729,24 @@ native RSA digest slot.
 
 If the approved procedure uses manual Secure Boot enablement, its command is:
 
+**Irreversible:** ROM enforcement cannot be disabled afterward. Before writing,
+resolve key readability/protection, unused digest slots and secret-key
+sequencing, and confirm a bootable signed artifact set.
+
 ```sh
 python -m espefuse --chip esp32s3 --port "$PORT" --before no_reset \
   burn_efuse SECURE_BOOT_EN 1
 ```
 
-**That write is irreversible and is not the whole provisioning policy.**
-Before it, resolve key readability/protection, unused digest slots, secret-key
-sequencing and a bootable signed artifact set. Final debug, ROM-download,
-direct-boot and USB restrictions depend on the product. For this guide's service
+Secure Boot enablement is not the whole provisioning policy. Final debug,
+ROM-download, direct-boot and USB restrictions depend on the product. For this guide's service
 path, retain Secure UART Download mode; disabling UART download would prevent
 loader/key maintenance. Apply each reviewed field/value explicitly, retaining
 the tool's confirmation prompts:
+
+**Irreversible:** an incorrect field or value may permanently disable boot or
+service access. Confirm the target, approved setting and expected readback
+before writing.
 
 ```sh
 : "${APPROVED_EFUSE_FIELD:?Set one field from the approved device procedure}"
@@ -775,30 +788,68 @@ separate requirements; see [threat-model coverage](#9-threat-model-coverage-and-
 ## 8. Intended acceptance checks
 
 Add these ESP32-S3 outcomes to the [shared checks](README.md#validation-and-evidence).
-They are intended criteria, not recorded results:
+These are intended criteria, not recorded results or a procedure. When extending
+the [hardware test plan](../../tests/esp32s3-hardware-test-plan.md), give each
+outcome its own case and record the observed result under the final settings.
 
-- Under final eFuse policy, ROM rejects modified/wrong-key loaders; P-256 alone
-  cannot authorize a loader. A committed P-256 app needs no native RSA signature,
-  and a native RSA app signature alone cannot satisfy SUF2.
-- Check recovery against the embedded manifest on every start; reject modified
-  recovery and substitution of a normal app, even one validly signed by `K_app`.
-- Reject native segment, entry-point and MMU mappings outside permitted memory
-  or authenticated BIN coverage, including executable-page overreach.
-- Interrupt single-slot META/application writes. Loader/recovery remain intact,
-  ambiguous state stays ineligible, and lost PSRAM requires a fresh candidate
-  unless authenticated resumption is possible. Failed invalidation must leave
-  original application bytes unchanged.
-- Check BOOT hold/release, RTC one-shot clearing and GPIO0 held through reset.
-  If a dedicated input is fitted, test hung-app recovery, released normal boot,
-  bounded unstable-input fault reporting and stuck-asserted repeated recovery.
-  None may authorize invalid recovery.
-- Qualify native USB SUF2BOOT and the separate `--no-stub` ROM UART repair path
-  under final restrictions. Downloaded arbitrary code must not run. Restore
-  interrupted matching pairs; after `K_app` replacement, reject removed-key apps
-  and install the new-key app through SUF2BOOT.
+**Boot authorization**
 
-Extend the [hardware test plan](../../tests/esp32s3-hardware-test-plan.md) and
-record the exact configuration when integration is ready. Unprovisioned demo
+- Modified loader: ROM rejects it before SUF2 runs.
+- Wrong-RSA-key loader: ROM rejects it.
+- P-256-only loader authorization: ROM rejects it.
+- Valid committed P-256 application without a native RSA signature: it boots.
+- Native RSA application signature without SUF2 authorization: SUF2 rejects it.
+
+**Recovery authorization**
+
+- Each recovery start: verification against the embedded manifest precedes
+  execution.
+- Modified recovery: it does not execute.
+- A normal app validly signed by `K_app`: it cannot substitute for recovery.
+
+**Native image boundaries**
+
+- Segment destination outside permitted memory: reject the image.
+- Entry point outside permitted application memory: reject the image.
+- MMU mapping outside permitted memory or authenticated BIN coverage: reject it.
+- Executable-page overreach beyond authenticated bytes: reject the image.
+
+**Interrupted single-slot installation**
+
+- Interrupted META/application writes: loader and recovery remain intact.
+- Ambiguous saved state: the application remains ineligible to boot.
+- Lost PSRAM candidate: require a fresh transfer unless authenticated resumption
+  is possible.
+- Failed durable invalidation: original application bytes remain unchanged.
+
+**Recovery controls**
+
+- Running-app BOOT hold/release: request authenticated recovery through the RTC
+  path.
+- Consumed RTC request: the next reset does not repeat that request.
+- GPIO0 held through the board's ROM-entry reset procedure: select ROM download,
+  not SUF2 recovery.
+- Each recovery request path with invalid recovery: recovery does not execute.
+
+If a dedicated input is fitted:
+
+- Hung application: independent reset with the button held selects recovery.
+- Stable released input: preserve normal app/RTC selection.
+- Unstable input at the sampling deadline: select authenticated recovery.
+- Unstable input at the sampling deadline: boot diagnostics report the input fault.
+- Stuck-asserted input: select recovery on every reset until released or repaired.
+
+**USB updates and ROM service**
+
+- Valid recovery under final restrictions: native USB SUF2BOOT is usable.
+- Retained Secure UART Download mode: `--no-stub` ROM repair works.
+- Arbitrary downloaded code: it cannot execute through that ROM service path.
+- Interrupted loader/recovery replacement: restore the matching signed repair
+  release through ROM UART service.
+- After `K_app` replacement: removed-key applications are rejected.
+- After `K_app` replacement: a new-key application installs through SUF2BOOT.
+
+Record the exact configuration when integration is ready. Unprovisioned demo
 tests do not qualify these protected-device outcomes.
 
 ## 9. Threat-model coverage and remaining gaps
@@ -813,8 +864,9 @@ are design intent, not verified compliance.
 [signed security version](../../spec/suf2-specification.md#63-signed-security-version)
 with approved product release records before packaging, then supply the approved
 value with `--security-version`. That can reduce accidental release downgrades,
-but older signed packages remain replayable. Device enforcement needs protected
-minimum/advancement state and install, boot and recovery rules.
+but older signed packages remain replayable. If devices must reject older
+releases, separately design protected minimum/advancement state and enforce it
+during installation, boot and recovery.
 
 **P-256 replacement is partial key-lifecycle support (O5).** It changes trust
 on a serviced device, not across a fleet. An older RSA-signed loader can restore
