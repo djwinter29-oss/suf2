@@ -16,12 +16,12 @@
 use core::ffi::c_void;
 use core::panic::PanicInfo;
 
-use update::journal::{self, MetaState, COMMIT_SIZE, JOURNAL_SIZE};
-use update::{package_id, verify_installed_length, Policy, Reader, Target};
 use suf2_receiver::port::crypto::{CryptoPort, Sha256Hasher};
 use suf2_receiver::port::key::{KeyError, KeyPort};
 use suf2_receiver::types::{AES_KEY_SIZE, PUBLIC_KEY_SIZE, SALT_SIZE};
 use suf2_receiver::{Status, DIGEST_SIZE, NONCE_SIZE, SIGNATURE_SIZE, TAG_SIZE};
+use update::journal::{self, MetaState, COMMIT_SIZE, JOURNAL_SIZE};
+use update::{package_id, verify_installed_length, Policy, Reader, Target};
 
 #[allow(dead_code)]
 mod update;
@@ -30,7 +30,10 @@ mod signing {
     include!(concat!(env!("OUT_DIR"), "/signing_keys.rs"));
 }
 
-const _: () = assert!(signing::TRUSTED_KEYS.len() == 1, "this loader requires one signing public key");
+const _: () = assert!(
+    signing::TRUSTED_KEYS.len() == 1,
+    "this loader requires one signing public key"
+);
 
 // META is one erase sector (the region alignment); the commit record fills its last page.
 const PAGE_SIZE: u32 = 256;
@@ -39,7 +42,12 @@ type EspErr = i32;
 const ESP_OK: EspErr = 0;
 
 extern "C" {
-    fn bootloader_flash_read(src_addr: usize, dest: *mut c_void, size: usize, allow_decrypt: bool) -> EspErr;
+    fn bootloader_flash_read(
+        src_addr: usize,
+        dest: *mut c_void,
+        size: usize,
+        allow_decrypt: bool,
+    ) -> EspErr;
     fn bootloader_sha256_start() -> *mut c_void;
     fn bootloader_sha256_data(handle: *mut c_void, data: *const c_void, data_len: usize);
     fn bootloader_sha256_finish(handle: *mut c_void, digest: *mut u8);
@@ -163,7 +171,11 @@ impl CryptoPort for Crypto {
 struct Keys;
 
 impl KeyPort for Keys {
-    fn get_public_key(&self, key_id: u32, public_key: &mut [u8; PUBLIC_KEY_SIZE]) -> Result<(), KeyError> {
+    fn get_public_key(
+        &self,
+        key_id: u32,
+        public_key: &mut [u8; PUBLIC_KEY_SIZE],
+    ) -> Result<(), KeyError> {
         if key_id == 0 {
             return Err(KeyError::InvalidArgument);
         }
@@ -174,7 +186,12 @@ impl KeyPort for Keys {
         Ok(())
     }
 
-    fn get_encryption_key(&self, _: u32, _: &[u8; SALT_SIZE], _: &mut [u8; AES_KEY_SIZE]) -> Result<(), KeyError> {
+    fn get_encryption_key(
+        &self,
+        _: u32,
+        _: &[u8; SALT_SIZE],
+        _: &mut [u8; AES_KEY_SIZE],
+    ) -> Result<(), KeyError> {
         Err(KeyError::NotFound)
     }
 }
@@ -182,7 +199,9 @@ impl KeyPort for Keys {
 /// Flash reads through the bootloader's ROM-backed reader, which needs
 /// word-aligned addresses, buffers and lengths.
 fn read_flash(flash_size: u32, offset: u32, buf: &mut [u8]) -> Result<(), Status> {
-    let end = offset.checked_add(buf.len() as u32).ok_or(Status::Storage)?;
+    let end = offset
+        .checked_add(buf.len() as u32)
+        .ok_or(Status::Storage)?;
     if end > flash_size {
         return Err(Status::Storage);
     }
@@ -194,7 +213,9 @@ fn read_flash(flash_size: u32, offset: u32, buf: &mut [u8]) -> Result<(), Status
         let n = (buf.len() - done).min(core::mem::size_of_val(&words) - lead);
         let aligned = (lead + n + 3) & !3;
         // SAFETY: `words` is a live, word-aligned buffer of at least `aligned` bytes.
-        let result = unsafe { bootloader_flash_read(offset - lead, words.as_mut_ptr().cast(), aligned, false) };
+        let result = unsafe {
+            bootloader_flash_read(offset - lead, words.as_mut_ptr().cast(), aligned, false)
+        };
         if result != ESP_OK {
             return Err(Status::Storage);
         }
@@ -211,7 +232,9 @@ struct AppReader<'a>(&'a BootConfig);
 
 impl Reader for AppReader<'_> {
     fn read(&self, offset: u32, buf: &mut [u8]) -> Result<(), Status> {
-        let end = offset.checked_add(buf.len() as u32).ok_or(Status::Storage)?;
+        let end = offset
+            .checked_add(buf.len() as u32)
+            .ok_or(Status::Storage)?;
         if end > self.0.slot_size {
             return Err(Status::Storage);
         }
@@ -226,12 +249,20 @@ fn check(config: &BootConfig) -> Result<Option<u32>, Status> {
         return Ok(None);
     };
     let mut commit = [0u8; COMMIT_SIZE];
-    read_flash(config.flash_size, config.meta_offset + config.region_alignment - PAGE_SIZE, &mut commit)?;
+    read_flash(
+        config.flash_size,
+        config.meta_offset + config.region_alignment - PAGE_SIZE,
+        &mut commit,
+    )?;
     let manifest = &journal_bytes[12..12 + length];
     let Some(committed) = journal::decode_commit(&commit) else {
         return Ok(None);
     };
-    let state = if package_id(&Crypto, manifest)? == committed { MetaState::Committed } else { MetaState::Pending };
+    let state = if package_id(&Crypto, manifest)? == committed {
+        MetaState::Committed
+    } else {
+        MetaState::Pending
+    };
     if state != MetaState::Committed {
         return Ok(None);
     }
@@ -247,7 +278,15 @@ fn check(config: &BootConfig) -> Result<Option<u32>, Status> {
         max_image_size: config.slot_size,
         region_alignment: config.region_alignment,
     };
-    verify_installed_length(&Crypto, &Keys, manifest, &policy, &target, &AppReader(config)).map(Some)
+    verify_installed_length(
+        &Crypto,
+        &Keys,
+        manifest,
+        &policy,
+        &target,
+        &AppReader(config),
+    )
+    .map(Some)
 }
 
 /// Authenticate the committed application against its retained manifest.
@@ -259,7 +298,10 @@ fn check(config: &BootConfig) -> Result<Option<u32>, Status> {
 /// # Safety
 /// `config` and `image_length` must be valid for reads and writes.
 #[no_mangle]
-pub unsafe extern "C" fn suf2_rs_boot_check(config: *const BootConfig, image_length: *mut u32) -> i32 {
+pub unsafe extern "C" fn suf2_rs_boot_check(
+    config: *const BootConfig,
+    image_length: *mut u32,
+) -> i32 {
     let (config, image_length) = (&*config, &mut *image_length);
     match check(config) {
         Ok(Some(length)) => {

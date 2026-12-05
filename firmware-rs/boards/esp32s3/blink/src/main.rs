@@ -68,7 +68,10 @@ fn main() -> ! {
         .unwrap()
         .with_rx(peripherals.GPIO44)
         .with_tx(peripherals.GPIO43);
-    let button = Input::new(peripherals.GPIO0, InputConfig::default().with_pull(Pull::Up));
+    let button = Input::new(
+        peripherals.GPIO0,
+        InputConfig::default().with_pull(Pull::Up),
+    );
 
     let rmt = Rmt::new(peripherals.RMT, Rate::from_mhz(80)).unwrap();
     let mut led = Some(

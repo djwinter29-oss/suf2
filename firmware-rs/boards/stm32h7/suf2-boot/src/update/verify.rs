@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
+use suf2_receiver::manifest::{self, ManifestError, ManifestPolicy, VerifiedManifest};
 use suf2_receiver::port::crypto::{CryptoPort, Sha256Hasher};
 use suf2_receiver::port::key::KeyPort;
-use suf2_receiver::manifest::{self, ManifestError, ManifestPolicy, VerifiedManifest};
 use suf2_receiver::region::Region;
 use suf2_receiver::Status;
 
@@ -12,7 +12,10 @@ use super::{Policy, Reader, Target};
 pub const PACKAGE_ID_SIZE: usize = 16;
 
 /// First 16 bytes of the SHA-256 of the signed manifest.
-pub fn package_id<C: CryptoPort>(crypto: &C, manifest: &[u8]) -> Result<[u8; PACKAGE_ID_SIZE], Status> {
+pub fn package_id<C: CryptoPort>(
+    crypto: &C,
+    manifest: &[u8],
+) -> Result<[u8; PACKAGE_ID_SIZE], Status> {
     let mut hasher = crypto.sha256_start()?;
     hasher.update(manifest)?;
     let mut digest = [0u8; 32];
@@ -49,7 +52,8 @@ pub(crate) fn verify_manifest<'a, C: CryptoPort, K: KeyPort>(
         product_name: Some(&policy.product_name),
         min_security_version: None,
     };
-    let info = manifest::verify(crypto, keys, manifest, &manifest_policy).map_err(manifest_status)?;
+    let info =
+        manifest::verify(crypto, keys, manifest, &manifest_policy).map_err(manifest_status)?;
     let window_end = u64::from(target.execution_base) + u64::from(target.max_image_size);
     for region in info.regions() {
         let start = u64::from(region.start());

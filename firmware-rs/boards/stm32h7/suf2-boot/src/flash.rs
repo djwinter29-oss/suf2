@@ -27,9 +27,16 @@ const COMMIT_OFFSET: usize = SECTOR - WORD;
 const JOURNAL_PROGRAM_SIZE: usize = JOURNAL_SIZE.div_ceil(WORD) * WORD;
 const OPERATION_TIMEOUT_MS: u32 = 10_000;
 
-const _: () = assert!(JOURNAL_PROGRAM_SIZE <= COMMIT_OFFSET, "journal must not reach the commit word");
+const _: () = assert!(
+    JOURNAL_PROGRAM_SIZE <= COMMIT_OFFSET,
+    "journal must not reach the commit word"
+);
 const _: () = assert!(COMMIT_SIZE <= WORD);
-const _: () = assert!(META_OFFSET as usize % SECTOR == 0 && APP_OFFSET as usize % SECTOR == 0 && SLOT_SIZE as usize % SECTOR == 0);
+const _: () = assert!(
+    META_OFFSET as usize % SECTOR == 0
+        && APP_OFFSET as usize % SECTOR == 0
+        && SLOT_SIZE as usize % SECTOR == 0
+);
 
 const FLASH_REGS: u32 = 0x5200_2000;
 const KEYR: u32 = 0x04;
@@ -61,7 +68,9 @@ fn flash(offset: u32, len: usize) -> &'static [u8] {
 }
 
 fn writable(offset: u32, len: usize) -> bool {
-    offset >= META_OFFSET && len <= FLASH_SIZE as usize && offset as usize <= FLASH_SIZE as usize - len
+    offset >= META_OFFSET
+        && len <= FLASH_SIZE as usize
+        && offset as usize <= FLASH_SIZE as usize - len
 }
 
 /// Unlocks the bank for one operation and always locks it again.
@@ -83,7 +92,10 @@ fn operation(offset: u32, body: impl FnOnce(bool) -> Result<(), Status>) -> Resu
     unsafe {
         write_volatile(reg(CCR, bank2), CCR_CLEAR_ALL);
         let cr = read_volatile(reg(CR, bank2));
-        write_volatile(reg(CR, bank2), (cr & !(CR_PG | CR_SER | CR_START)) | CR_LOCK);
+        write_volatile(
+            reg(CR, bank2),
+            (cr & !(CR_PG | CR_SER | CR_START)) | CR_LOCK,
+        );
     }
     result
 }
@@ -110,8 +122,14 @@ fn erase_sector(offset: u32) -> Result<(), Status> {
         let sector = (offset % BANK_SIZE) / SECTOR as u32;
         // SAFETY: range checked above.
         unsafe {
-            write_volatile(reg(CR, bank2), CR_SER | CR_PSIZE_X32 | (sector << CR_SNB_SHIFT));
-            write_volatile(reg(CR, bank2), CR_SER | CR_PSIZE_X32 | (sector << CR_SNB_SHIFT) | CR_START);
+            write_volatile(
+                reg(CR, bank2),
+                CR_SER | CR_PSIZE_X32 | (sector << CR_SNB_SHIFT),
+            );
+            write_volatile(
+                reg(CR, bank2),
+                CR_SER | CR_PSIZE_X32 | (sector << CR_SNB_SHIFT) | CR_START,
+            );
         }
         wait(bank2)?;
         if flash(offset, SECTOR).iter().all(|&b| b == 0xff) {
@@ -161,12 +179,18 @@ pub struct FlashStore {
 
 impl FlashStore {
     pub const fn new() -> Self {
-        Self { cache: [0; SECTOR], cached: None, dirty: false }
+        Self {
+            cache: [0; SECTOR],
+            cached: None,
+            dirty: false,
+        }
     }
 
     /// Write the cached sector back, erasing only when a word must gain set bits.
     fn flush(&mut self) -> Result<(), Status> {
-        let Some(slot_sector) = self.cached else { return Ok(()) };
+        let Some(slot_sector) = self.cached else {
+            return Ok(());
+        };
         if !self.dirty {
             return Ok(());
         }
@@ -198,7 +222,8 @@ impl FlashStore {
             return Ok(());
         }
         self.flush()?;
-        self.cache.copy_from_slice(flash(APP_OFFSET + slot_sector, SECTOR));
+        self.cache
+            .copy_from_slice(flash(APP_OFFSET + slot_sector, SECTOR));
         self.cached = Some(slot_sector);
         Ok(())
     }
@@ -235,7 +260,14 @@ impl FlashStore {
             return Ok((MetaState::Pending, length));
         };
         let id = package_id(crypto, &manifest[..length])?;
-        Ok((if id == committed { MetaState::Committed } else { MetaState::Pending }, length))
+        Ok((
+            if id == committed {
+                MetaState::Committed
+            } else {
+                MetaState::Pending
+            },
+            length,
+        ))
     }
 
     /// Finish an interrupted install if the slot still verifies against the journaled manifest.
@@ -278,7 +310,8 @@ impl Reader for FlashStore {
             let (cache_start, cache_end) = (sector as usize, sector as usize + SECTOR);
             let (from, to) = (start.max(cache_start), end.min(cache_end));
             if from < to {
-                buf[from - start..to - start].copy_from_slice(&self.cache[from - cache_start..to - cache_start]);
+                buf[from - start..to - start]
+                    .copy_from_slice(&self.cache[from - cache_start..to - cache_start]);
             }
         }
         Ok(())
@@ -293,7 +326,10 @@ impl Staging for FlashStore {
     }
 
     fn write(&mut self, offset: u32, data: &[u8]) -> Result<(), Status> {
-        if data.is_empty() || data.len() > SLOT_SIZE as usize || offset as usize > SLOT_SIZE as usize - data.len() {
+        if data.is_empty()
+            || data.len() > SLOT_SIZE as usize
+            || offset as usize > SLOT_SIZE as usize - data.len()
+        {
             return Err(Status::Storage);
         }
         let mut done = 0;

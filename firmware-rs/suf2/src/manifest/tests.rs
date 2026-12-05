@@ -55,7 +55,10 @@ fn valid_manifest_exposes_its_fields() {
     assert_eq!(v.security_version(), 5);
     assert_eq!(v.region_count(), 2);
     let r = v.region(1).unwrap();
-    assert_eq!((r.start(), r.length(), r.digest()), (0x2000, 32, &[2u8; 32]));
+    assert_eq!(
+        (r.start(), r.length(), r.digest()),
+        (0x2000, 32, &[2u8; 32])
+    );
     assert!(v.region(2).is_none());
     assert_eq!(v.regions().count(), 2);
 }
@@ -78,9 +81,18 @@ fn signature_is_over_the_domain_and_body() {
 fn invalid_policy_is_rejected_first() {
     let m = manifest(&[(0, 1)]);
     for bad in [
-        ManifestPolicy { max_regions: 0, ..policy() },
-        ManifestPolicy { max_regions: MAX_REGIONS as u32 + 1, ..policy() },
-        ManifestPolicy { product_name: Some(b"bad\x01\0\0\0\0\0\0\0\0"), ..policy() },
+        ManifestPolicy {
+            max_regions: 0,
+            ..policy()
+        },
+        ManifestPolicy {
+            max_regions: MAX_REGIONS as u32 + 1,
+            ..policy()
+        },
+        ManifestPolicy {
+            product_name: Some(b"bad\x01\0\0\0\0\0\0\0\0"),
+            ..policy()
+        },
     ] {
         assert_eq!(
             verify(&MockCrypto::default(), &MockKeys::default(), &m, &bad).err(),
@@ -98,17 +110,47 @@ fn structure_errors() {
         check(&m).err()
     };
     assert_eq!(check(&ok[..100]).err(), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| m[0] = b'X'), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| put(m, 20, 0)), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| put(m, 20, 3)), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| put(m, 20, MAX_REGIONS as u32 + 1)), Some(ManifestError::TooLarge));
+    assert_eq!(
+        mutated(&|m| m[0] = b'X'),
+        Some(ManifestError::InvalidFormat)
+    );
+    assert_eq!(
+        mutated(&|m| put(m, 20, 0)),
+        Some(ManifestError::InvalidFormat)
+    );
+    assert_eq!(
+        mutated(&|m| put(m, 20, 3)),
+        Some(ManifestError::InvalidFormat)
+    );
+    assert_eq!(
+        mutated(&|m| put(m, 20, MAX_REGIONS as u32 + 1)),
+        Some(ManifestError::TooLarge)
+    );
     assert_eq!(mutated(&|m| m.push(0)), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| m[4] = 0x01), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| m[32..48].fill(b'a')), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| m[40] = b'x'), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| put(m, 60, 0)), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| put(m, 96, 0x1010)), Some(ManifestError::InvalidFormat));
-    assert_eq!(mutated(&|m| put(m, 96, 0x0F00)), Some(ManifestError::InvalidFormat));
+    assert_eq!(
+        mutated(&|m| m[4] = 0x01),
+        Some(ManifestError::InvalidFormat)
+    );
+    assert_eq!(
+        mutated(&|m| m[32..48].fill(b'a')),
+        Some(ManifestError::InvalidFormat)
+    );
+    assert_eq!(
+        mutated(&|m| m[40] = b'x'),
+        Some(ManifestError::InvalidFormat)
+    );
+    assert_eq!(
+        mutated(&|m| put(m, 60, 0)),
+        Some(ManifestError::InvalidFormat)
+    );
+    assert_eq!(
+        mutated(&|m| put(m, 96, 0x1010)),
+        Some(ManifestError::InvalidFormat)
+    );
+    assert_eq!(
+        mutated(&|m| put(m, 96, 0x0F00)),
+        Some(ManifestError::InvalidFormat)
+    );
     assert_eq!(
         check(&vec![0u8; MAX_MANIFEST_SIZE + 1]).err(),
         Some(ManifestError::TooLarge)
@@ -178,18 +220,36 @@ fn key_and_backend_errors_map() {
     let mut m = manifest(&[(0, 1)]);
     let (crypto, keys) = (MockCrypto::default(), MockKeys::default());
     keys.public.set(Some(KeyError::NotFound));
-    assert_eq!(verify(&crypto, &keys, &m, &policy()).err(), Some(ManifestError::KeyUnavailable));
+    assert_eq!(
+        verify(&crypto, &keys, &m, &policy()).err(),
+        Some(ManifestError::KeyUnavailable)
+    );
     keys.public.set(Some(KeyError::BackendFailed));
-    assert_eq!(verify(&crypto, &keys, &m, &policy()).err(), Some(ManifestError::BackendFailed));
+    assert_eq!(
+        verify(&crypto, &keys, &m, &policy()).err(),
+        Some(ManifestError::BackendFailed)
+    );
     keys.public.set(None);
     crypto.verify_result.set(Some(Status::Signature));
-    assert_eq!(verify(&crypto, &keys, &m, &policy()).err(), Some(ManifestError::InvalidSignature));
+    assert_eq!(
+        verify(&crypto, &keys, &m, &policy()).err(),
+        Some(ManifestError::InvalidSignature)
+    );
     crypto.verify_result.set(Some(Status::CryptoBackend));
-    assert_eq!(verify(&crypto, &keys, &m, &policy()).err(), Some(ManifestError::BackendFailed));
+    assert_eq!(
+        verify(&crypto, &keys, &m, &policy()).err(),
+        Some(ManifestError::BackendFailed)
+    );
     crypto.verify_result.set(None);
     crypto.fail_hash_update.set(true);
-    assert_eq!(verify(&crypto, &keys, &m, &policy()).err(), Some(ManifestError::BackendFailed));
+    assert_eq!(
+        verify(&crypto, &keys, &m, &policy()).err(),
+        Some(ManifestError::BackendFailed)
+    );
     put(&mut m, 16, 0);
     crypto.fail_hash_update.set(false);
-    assert_eq!(verify(&crypto, &keys, &m, &policy()).err(), Some(ManifestError::KeyUnavailable));
+    assert_eq!(
+        verify(&crypto, &keys, &m, &policy()).err(),
+        Some(ManifestError::KeyUnavailable)
+    );
 }

@@ -11,6 +11,7 @@
 // Included with `include!` from each build.rs.
 
 const SECTOR: u32 = 4096;
+#[allow(dead_code)] // Used by the blink build script only.
 const XIP_BASE: u32 = 0x1000_0000;
 
 #[allow(dead_code)]

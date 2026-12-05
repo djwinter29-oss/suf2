@@ -96,7 +96,10 @@ fn clock_init() -> bool {
     write(FLASH_ACR, (1 << 8) | (1 << 9) | (1 << 10) | 2);
     // APB1 /2 while still on HSI
     modify(RCC_CFGR, 0xf0 | (7 << 10) | (7 << 13) | 3, 0b100 << 10);
-    write(RCC_PLLCFGR, 25 | (336 << 6) | (1 << 22) | (1 << 16) | (7 << 24));
+    write(
+        RCC_PLLCFGR,
+        25 | (336 << 6) | (1 << 22) | (1 << 16) | (7 << 24),
+    );
     modify(RCC_CR, 0, 1 << 24);
     if !wait_for(RCC_CR, 1 << 25, 1 << 25) {
         return false;
@@ -171,7 +174,10 @@ pub fn led(led: Led, on: bool) {
     } else {
         LED_STATES.fetch_and(!bit, Ordering::Relaxed) & !bit
     };
-    write(GPIOC + 0x18, 1 << (LED_PIN + if states != 0 { 16 } else { 0 }));
+    write(
+        GPIOC + 0x18,
+        1 << (LED_PIN + if states != 0 { 16 } else { 0 }),
+    );
 }
 
 pub fn button_pressed() -> bool {
@@ -201,7 +207,10 @@ pub fn console_init() {
     gpio_alternate(GPIOA, 3, 7);
     write(USART2 + 0x0c, 0);
     // APB1 runs at half the core clock
-    write(USART2 + 0x08, (CORE_CLOCK_HZ / 2 + CONSOLE_BAUD / 2) / CONSOLE_BAUD);
+    write(
+        USART2 + 0x08,
+        (CORE_CLOCK_HZ / 2 + CONSOLE_BAUD / 2) / CONSOLE_BAUD,
+    );
     write(USART2 + 0x0c, (1 << 13) | (1 << 3) | (1 << 2));
 }
 
@@ -251,7 +260,8 @@ pub fn request_update() {
 #[allow(dead_code)]
 pub fn take_update_request() -> bool {
     backup_access(true);
-    let requested = read(RTC_BKP0R) == UPDATE_REQUEST_MAGIC && read(RTC_BKP1R) == !UPDATE_REQUEST_MAGIC;
+    let requested =
+        read(RTC_BKP0R) == UPDATE_REQUEST_MAGIC && read(RTC_BKP1R) == !UPDATE_REQUEST_MAGIC;
     write(RTC_BKP0R, 0);
     write(RTC_BKP1R, 0);
     backup_access(false);

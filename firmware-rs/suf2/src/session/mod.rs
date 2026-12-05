@@ -8,12 +8,14 @@
 //! specification, section 7.
 
 use crate::common::{all_zero, equal_ct, erase, rd32};
-use crate::port::crypto::CryptoPort;
 use crate::format::{
     ADDRESS_LIMIT, BLOCK_FLAGS, CONTENT_OFFSET, ENVELOPE_SIZE, MAGIC_END, MAGIC_START0,
-    MAGIC_START1, MANIFEST_FIXED_SIZE, REGION_ENTRY_SIZE, TRANSPORT_IMAGE,
+    MAGIC_START1, MANIFEST_FIXED_SIZE, OFF_ADDRESS, OFF_BLOCK_NO, OFF_FAMILY, OFF_KEY_ID,
+    OFF_MAGIC_END, OFF_MAGIC_START1, OFF_NUM_BLOCKS, OFF_PAYLOAD_SIZE, OFF_SALT, OFF_TAG,
+    OFF_TRANSPORT_FLAGS, OFF_UF2_FLAGS, OFF_USEFUL, REGION_ENTRY_SIZE, TRANSPORT_IMAGE,
     TRANSPORT_MANIFEST_ENCRYPTED, UF2_FLAG_FAMILY_ID,
 };
+use crate::port::crypto::CryptoPort;
 use crate::port::key::{KeyError, KeyPort};
 use crate::types::{
     Status, AES_KEY_SIZE, BLOCK_PLAINTEXT_MAX, BLOCK_SIZE, MAX_MANIFEST_SIZE, NONCE_SIZE,
@@ -137,6 +139,73 @@ impl Drop for PackageCryptoSession {
     }
 }
 
+/// Validated, parsed block header fields.
+struct Header {
+    useful: u32,
+    count: u32,
+    number: u32,
+    address: u32,
+    encrypted: bool,
+    manifest: bool,
+}
+
+impl Header {
+    /// Framing, padding, envelope and bounds checks, in the C library's order.
+    fn parse(p: &[u8; BLOCK_SIZE], policy: &BlockPolicy) -> Result<Self, SessionError> {
+        let flags = rd32(p, OFF_TRANSPORT_FLAGS);
+        let h = Self {
+            useful: rd32(p, OFF_USEFUL),
+            count: rd32(p, OFF_NUM_BLOCKS),
+            number: rd32(p, OFF_BLOCK_NO),
+            address: rd32(p, OFF_ADDRESS),
+            encrypted: flags & 1 != 0,
+            manifest: flags & 2 != 0,
+        };
+        if rd32(p, OFF_UF2_FLAGS) != BLOCK_FLAGS
+            || !(TRANSPORT_IMAGE..=TRANSPORT_MANIFEST_ENCRYPTED).contains(&flags)
+            || !(1..=BLOCK_PLAINTEXT_MAX as u32).contains(&h.useful)
+            || rd32(p, OFF_PAYLOAD_SIZE) != 4 * (ENVELOPE_SIZE as u32 + h.useful).div_ceil(4)
+        {
+            return Err(SessionError::InvalidFormat);
+        }
+        if !all_zero(&p[CONTENT_OFFSET + h.useful as usize..OFF_MAGIC_END]) {
+            return Err(SessionError::InvalidPadding);
+        }
+        let envelope_ok = if h.encrypted {
+            rd32(p, OFF_KEY_ID) != 0
+        } else {
+            all_zero(&p[OFF_KEY_ID..OFF_KEY_ID + 4 + SALT_SIZE + TAG_SIZE])
+        };
+        if !envelope_ok {
+            return Err(SessionError::InvalidFormat);
+        }
+        let capacity = if h.manifest {
+            policy.manifest_capacity
+        } else {
+            policy.image_capacity
+        };
+        let limit = if h.manifest {
+            u64::from(policy.max_manifest_size)
+        } else {
+            ADDRESS_LIMIT
+        };
+        if h.count < 2
+            || h.count > policy.max_blocks
+            || h.number >= h.count
+            || h.useful > capacity
+            || u64::from(h.address) + u64::from(h.useful) > limit
+        {
+            return Err(SessionError::OutOfBounds);
+        }
+        Ok(h)
+    }
+
+    /// Image blocks must be encrypted when the policy demands it.
+    fn violates_encryption_policy(&self, policy: &BlockPolicy) -> bool {
+        !self.manifest && !self.encrypted && policy.require_encryption
+    }
+}
+
 impl PackageCryptoSession {
     /// Create a cleared session.
     pub const fn new() -> Self {
@@ -174,8 +243,9 @@ impl PackageCryptoSession {
         useful: usize,
         plaintext: &mut [u8; BLOCK_PLAINTEXT_MAX],
     ) -> Result<(), SessionError> {
-        let id = rd32(b, 40);
-        let block_salt: &[u8; SALT_SIZE] = b[44..44 + SALT_SIZE].try_into().expect("fixed");
+        let id = rd32(b, OFF_KEY_ID);
+        let block_salt: &[u8; SALT_SIZE] =
+            b[OFF_SALT..OFF_SALT + SALT_SIZE].try_into().expect("fixed");
         if self.bound {
             if id != self.key_id || !equal_ct(block_salt, &self.salt) {
                 return Err(SessionError::PackageMismatch);
@@ -193,17 +263,18 @@ impl PackageCryptoSession {
 
         let mut aad = [0u8; 68];
         aad[..24].copy_from_slice(AAD_DOMAIN);
-        aad[24..28].copy_from_slice(&b[28..32]);
-        aad[28..36].copy_from_slice(&b[36..44]);
-        aad[36..40].copy_from_slice(&b[24..28]);
-        aad[40..44].copy_from_slice(&b[20..24]);
-        aad[44..48].copy_from_slice(&b[12..16]);
-        aad[48..52].copy_from_slice(&b[32..36]);
+        aad[24..28].copy_from_slice(&b[OFF_FAMILY..OFF_FAMILY + 4]);
+        aad[28..36].copy_from_slice(&b[OFF_TRANSPORT_FLAGS..OFF_TRANSPORT_FLAGS + 8]);
+        aad[36..40].copy_from_slice(&b[OFF_NUM_BLOCKS..OFF_NUM_BLOCKS + 4]);
+        aad[40..44].copy_from_slice(&b[OFF_BLOCK_NO..OFF_BLOCK_NO + 4]);
+        aad[44..48].copy_from_slice(&b[OFF_ADDRESS..OFF_ADDRESS + 4]);
+        aad[48..52].copy_from_slice(&b[OFF_USEFUL..OFF_USEFUL + 4]);
         aad[52..68].copy_from_slice(block_salt);
         let mut nonce = [0u8; NONCE_SIZE];
-        nonce[..4].copy_from_slice(&b[20..24]);
-        let tag: &[u8; TAG_SIZE] = b[60..60 + TAG_SIZE].try_into().expect("fixed");
+        nonce[..4].copy_from_slice(&b[OFF_BLOCK_NO..OFF_BLOCK_NO + 4]);
+        let tag: &[u8; TAG_SIZE] = b[OFF_TAG..OFF_TAG + TAG_SIZE].try_into().expect("fixed");
 
+        // Decrypt into scratch so the caller's buffer changes only on success.
         let mut output = [0u8; BLOCK_PLAINTEXT_MAX];
         let result = crypto.gcm_decrypt(
             &self.key,
@@ -251,10 +322,10 @@ impl PackageCryptoSession {
         }
         let p = packet;
         if rd32(p, 0) != MAGIC_START0
-            || rd32(p, 4) != MAGIC_START1
-            || rd32(p, 508) != MAGIC_END
-            || rd32(p, 8) & UF2_FLAG_FAMILY_ID == 0
-            || rd32(p, 28) != policy.family_id
+            || rd32(p, OFF_MAGIC_START1) != MAGIC_START1
+            || rd32(p, OFF_MAGIC_END) != MAGIC_END
+            || rd32(p, OFF_UF2_FLAGS) & UF2_FLAG_FAMILY_ID == 0
+            || rd32(p, OFF_FAMILY) != policy.family_id
         {
             return Ok(None);
         }
@@ -278,57 +349,37 @@ impl PackageCryptoSession {
         p: &[u8; BLOCK_SIZE],
         plaintext: &mut [u8; BLOCK_PLAINTEXT_MAX],
     ) -> Result<BlockMetadata, SessionError> {
-        let flags = rd32(p, 36);
-        let useful = rd32(p, 32);
-        let count = rd32(p, 24);
-        let number = rd32(p, 20);
-        let address = rd32(p, 12);
-        let encrypted = flags & 1 != 0;
-        let manifest = flags & 2 != 0;
-        if rd32(p, 8) != BLOCK_FLAGS
-            || !(TRANSPORT_IMAGE..=TRANSPORT_MANIFEST_ENCRYPTED).contains(&flags)
-            || !(1..=BLOCK_PLAINTEXT_MAX as u32).contains(&useful)
-            || rd32(p, 16) != 4 * ((ENVELOPE_SIZE as u32 + useful + 3) / 4)
-        {
-            return Err(SessionError::InvalidFormat);
-        }
-        let useful_len = useful as usize;
-        if !all_zero(&p[CONTENT_OFFSET + useful_len..508]) {
-            return Err(SessionError::InvalidPadding);
-        }
-        let envelope_ok = if encrypted {
-            rd32(p, 40) != 0
-        } else {
-            all_zero(&p[40..40 + 4 + SALT_SIZE + TAG_SIZE])
-        };
-        if !envelope_ok {
-            return Err(SessionError::InvalidFormat);
-        }
-        let capacity = if manifest { policy.manifest_capacity } else { policy.image_capacity };
-        let limit = if manifest { u64::from(policy.max_manifest_size) } else { ADDRESS_LIMIT };
-        if count < 2
-            || count > policy.max_blocks
-            || number >= count
-            || useful > capacity
-            || u64::from(address) + u64::from(useful) > limit
-        {
-            return Err(SessionError::OutOfBounds);
-        }
-        if !manifest && !encrypted && policy.require_encryption {
+        let h = Header::parse(p, policy)?;
+        if h.violates_encryption_policy(policy) {
             return Err(SessionError::EncryptionRequired);
         }
-        if self.count != 0 && (self.count != count || self.family != policy.family_id) {
+        if self.count != 0 && (self.count != h.count || self.family != policy.family_id) {
             return Err(SessionError::PackageMismatch);
         }
+        let Header {
+            count,
+            number,
+            address,
+            encrypted,
+            manifest,
+            useful,
+            ..
+        } = h;
+        let useful_len = useful as usize;
         self.count = count;
         self.family = policy.family_id;
         if encrypted {
             self.decrypt(crypto, keys, p, useful_len, plaintext)?;
         } else {
-            plaintext[..useful_len].copy_from_slice(&p[CONTENT_OFFSET..CONTENT_OFFSET + useful_len]);
+            plaintext[..useful_len]
+                .copy_from_slice(&p[CONTENT_OFFSET..CONTENT_OFFSET + useful_len]);
         }
         Ok(BlockMetadata {
-            kind: if manifest { BlockKind::Manifest } else { BlockKind::Image },
+            kind: if manifest {
+                BlockKind::Manifest
+            } else {
+                BlockKind::Image
+            },
             location: if manifest {
                 BlockLocation::Manifest(address)
             } else {

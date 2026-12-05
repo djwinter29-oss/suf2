@@ -8,10 +8,8 @@
 //! integration does that after verification.
 
 use crate::common::{all_zero, rd32, sha256};
+use crate::format::{ADDRESS_LIMIT, MANIFEST_FIXED_SIZE, MANIFEST_HEADER_SIZE, REGION_ENTRY_SIZE};
 use crate::port::crypto::CryptoPort;
-use crate::format::{
-    ADDRESS_LIMIT, MANIFEST_FIXED_SIZE, MANIFEST_HEADER_SIZE, REGION_ENTRY_SIZE,
-};
 use crate::port::key::{KeyError, KeyPort};
 use crate::types::{
     Status, CREATOR_NAME_SIZE, DIGEST_SIZE, MAX_MANIFEST_SIZE, MAX_REGIONS, PRODUCT_NAME_SIZE,
@@ -181,7 +179,14 @@ pub fn verify<'a, C: CryptoPort, K: KeyPort>(
     {
         return Err(ManifestError::InvalidArgument);
     }
-    let m = manifest;
+    let count = check_structure(manifest, max_regions)?;
+    check_policy(manifest, policy)?;
+    check_signature(crypto, keys, manifest)?;
+    Ok(VerifiedManifest { manifest, count })
+}
+
+/// Size, magic, region count, names and region geometry. Returns the count.
+fn check_structure(m: &[u8], max_regions: usize) -> Result<usize, ManifestError> {
     let length = m.len();
     if length > MAX_MANIFEST_SIZE {
         return Err(ManifestError::TooLarge);
@@ -218,17 +223,36 @@ pub fn verify<'a, C: CryptoPort, K: KeyPort>(
     if total > u64::from(u32::MAX) {
         return Err(ManifestError::InvalidFormat);
     }
+    Ok(count)
+}
+
+/// Family, product and security-version floor from the trusted local policy.
+fn check_policy(m: &[u8], policy: &ManifestPolicy<'_>) -> Result<(), ManifestError> {
     if rd32(m, 52) != policy.family_id {
         return Err(ManifestError::WrongFamily);
     }
-    if policy.product_name.is_some_and(|n| m[4..4 + PRODUCT_NAME_SIZE] != n[..]) {
+    if policy
+        .product_name
+        .is_some_and(|n| m[4..4 + PRODUCT_NAME_SIZE] != n[..])
+    {
         return Err(ManifestError::WrongProduct);
     }
-    if policy.min_security_version.is_some_and(|floor| rd32(m, 48) < floor) {
+    if policy
+        .min_security_version
+        .is_some_and(|floor| rd32(m, 48) < floor)
+    {
         return Err(ManifestError::VersionTooOld);
     }
+    Ok(())
+}
 
-    let body_len = length - SIGNATURE_SIZE;
+/// Low-S scalar ranges, key lookup, then the ECDSA check over the domain hash.
+fn check_signature<C: CryptoPort, K: KeyPort>(
+    crypto: &C,
+    keys: &K,
+    m: &[u8],
+) -> Result<(), ManifestError> {
+    let body_len = m.len() - SIGNATURE_SIZE;
     let signature: &[u8; SIGNATURE_SIZE] = m[body_len..].try_into().expect("length checked");
     let (r, s) = signature.split_at(32);
     if all_zero(r) || r > &N_MINUS_1[..] || all_zero(s) || s > &HALF_N[..] {
@@ -251,8 +275,7 @@ pub fn verify<'a, C: CryptoPort, K: KeyPort>(
         .map_err(|e| match e {
             Status::Signature => ManifestError::InvalidSignature,
             _ => ManifestError::BackendFailed,
-        })?;
-    Ok(VerifiedManifest { manifest: m, count })
+        })
 }
 
 #[cfg(test)]

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
+use suf2_receiver::manifest::VerifiedManifest;
 use suf2_receiver::port::crypto::CryptoPort;
 use suf2_receiver::port::key::KeyPort;
-use suf2_receiver::manifest::VerifiedManifest;
-use suf2_receiver::session::{BlockKind, BlockLocation, BlockMetadata, BlockPolicy, PackageCryptoSession, SessionError};
+use suf2_receiver::session::{
+    BlockKind, BlockLocation, BlockMetadata, BlockPolicy, PackageCryptoSession, SessionError,
+};
 use suf2_receiver::types::BLOCK_PLAINTEXT_MAX;
 use suf2_receiver::{Status, BLOCK_SIZE, MAX_MANIFEST_SIZE};
 
@@ -42,7 +44,12 @@ struct Block {
     encrypted: bool,
 }
 
-const EMPTY: Block = Block { target: 0, useful: 0, kind: None, encrypted: false };
+const EMPTY: Block = Block {
+    target: 0,
+    useful: 0,
+    kind: None,
+    encrypted: false,
+};
 
 /// Receives one package at a time, like the C `boot_session_t`.
 ///
@@ -93,7 +100,8 @@ impl<const N: usize> Collector<N> {
             block_policy: BlockPolicy {
                 family_id: policy.family_id,
                 max_blocks: N as u32,
-                max_manifest_size: (FIXED_SIZE + REGION_ENTRY_SIZE * policy.max_regions as usize) as u32,
+                max_manifest_size: (FIXED_SIZE + REGION_ENTRY_SIZE * policy.max_regions as usize)
+                    as u32,
                 image_capacity: BLOCK_PLAINTEXT_MAX as u32,
                 manifest_capacity: BLOCK_PLAINTEXT_MAX as u32,
                 require_encryption: policy.require_encryption,
@@ -193,7 +201,11 @@ impl<const N: usize> Collector<N> {
         new: &Block,
         data: &[u8],
     ) -> Result<(), Status> {
-        if old.target != new.target || old.useful != new.useful || old.kind != new.kind || old.encrypted != new.encrypted {
+        if old.target != new.target
+            || old.useful != new.useful
+            || old.kind != new.kind
+            || old.encrypted != new.encrypted
+        {
             return Err(Status::ConflictingDuplicate);
         }
         let useful = new.useful as usize;
@@ -210,7 +222,10 @@ impl<const N: usize> Collector<N> {
         while offset < useful {
             let n = (useful - offset).min(previous.len());
             staging
-                .read(new.target - self.target.execution_base + offset as u32, &mut previous[..n])
+                .read(
+                    new.target - self.target.execution_base + offset as u32,
+                    &mut previous[..n],
+                )
                 .map_err(|_| Status::Storage)?;
             if previous[..n] != data[offset..offset + n] {
                 return Err(Status::ConflictingDuplicate);
@@ -248,9 +263,14 @@ impl<const N: usize> Collector<N> {
             }
             _ => {}
         }
-        match self.crypto.process(crypto, keys, &self.block_policy, packet, plaintext) {
+        match self
+            .crypto
+            .process(crypto, keys, &self.block_policy, packet, plaintext)
+        {
             Ok(None) => SectorResult::Ignored,
-            Err(error) => SectorResult::Rejected(session_status(error, self.policy.has_decryption_key)),
+            Err(error) => {
+                SectorResult::Rejected(session_status(error, self.policy.has_decryption_key))
+            }
             Ok(Some(meta)) => match self.store(staging, &meta, plaintext) {
                 Ok(true) => SectorResult::Duplicate,
                 Ok(false) => SectorResult::Staged,
@@ -270,10 +290,18 @@ impl<const N: usize> Collector<N> {
             BlockLocation::Manifest(offset) => (offset, BlockKind::Manifest),
         };
         let useful = meta.plaintext_length as usize;
-        let block = Block { target: location, useful: useful as u16, kind: Some(kind), encrypted: meta.encrypted };
+        let block = Block {
+            target: location,
+            useful: useful as u16,
+            kind: Some(kind),
+            encrypted: meta.encrypted,
+        };
         if kind == BlockKind::Image {
-            let window_end = u64::from(self.target.execution_base) + u64::from(self.target.max_image_size);
-            if location < self.target.execution_base || u64::from(location) + useful as u64 > window_end {
+            let window_end =
+                u64::from(self.target.execution_base) + u64::from(self.target.max_image_size);
+            if location < self.target.execution_base
+                || u64::from(location) + useful as u64 > window_end
+            {
                 return Err(Status::PolicyAddress);
             }
         }
@@ -335,10 +363,15 @@ impl<const N: usize> Collector<N> {
     }
 
     fn check_image_map(&self, info: &VerifiedManifest<'_>) -> Result<(), Status> {
-        let region_end = |i: usize| info.region(i).map(|r| u64::from(r.start()) + u64::from(r.length()));
+        let region_end = |i: usize| {
+            info.region(i)
+                .map(|r| u64::from(r.start()) + u64::from(r.length()))
+        };
         let mut region = 0usize;
         let mut cursor = u64::from(info.region(0).ok_or(Status::Coverage)?.start());
-        let images = self.blocks[..self.num_blocks as usize].iter().filter(|b| b.kind == Some(BlockKind::Image));
+        let images = self.blocks[..self.num_blocks as usize]
+            .iter()
+            .filter(|b| b.kind == Some(BlockKind::Image));
         for block in images {
             let mut end = region_end(region).ok_or(Status::Coverage)?;
             if cursor == end {
@@ -388,7 +421,13 @@ impl<const N: usize> Collector<N> {
         if self.manifest_length == 0 || self.manifest_covered != self.manifest_length {
             return Err(Status::Coverage);
         }
-        let info = verify_manifest(crypto, keys, &self.manifest[..self.manifest_length], &self.policy, &self.target)?;
+        let info = verify_manifest(
+            crypto,
+            keys,
+            &self.manifest[..self.manifest_length],
+            &self.policy,
+            &self.target,
+        )?;
         let included: u64 = info.regions().map(|r| u64::from(r.length())).sum();
         let max = BLOCK_PLAINTEXT_MAX as u64;
         if (self.manifest_length as u64) < u64::from(self.manifest_blocks)

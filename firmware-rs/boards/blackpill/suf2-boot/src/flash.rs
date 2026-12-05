@@ -25,9 +25,16 @@ const COMMIT_PROGRAM_SIZE: usize = COMMIT_SIZE.div_ceil(WORD) * WORD;
 const COMMIT_OFFSET: usize = SECTOR - COMMIT_PROGRAM_SIZE;
 const APP_SECTORS: usize = SLOT_SIZE as usize / SECTOR;
 
-const _: () = assert!(JOURNAL_PROGRAM_SIZE <= COMMIT_OFFSET, "journal must not reach the commit word");
+const _: () = assert!(
+    JOURNAL_PROGRAM_SIZE <= COMMIT_OFFSET,
+    "journal must not reach the commit word"
+);
 const _: () = assert!(APP_SECTORS <= 32, "app-sector erase bitmap is too small");
-const _: () = assert!(META_OFFSET as usize % SECTOR == 0 && APP_OFFSET as usize % SECTOR == 0 && SLOT_SIZE as usize % SECTOR == 0);
+const _: () = assert!(
+    META_OFFSET as usize % SECTOR == 0
+        && APP_OFFSET as usize % SECTOR == 0
+        && SLOT_SIZE as usize % SECTOR == 0
+);
 
 const FLASH_REGS: u32 = 0x4002_3c00;
 const ACR: *mut u32 = FLASH_REGS as *mut u32;
@@ -54,7 +61,9 @@ fn flash(offset: u32, len: usize) -> &'static [u8] {
 }
 
 fn writable(offset: u32, len: usize) -> bool {
-    offset >= META_OFFSET && len <= FLASH_SIZE as usize && offset as usize <= FLASH_SIZE as usize - len
+    offset >= META_OFFSET
+        && len <= FLASH_SIZE as usize
+        && offset as usize <= FLASH_SIZE as usize - len
 }
 
 /// F411 sectors: four of 16 KiB, one of 64 KiB, then 128 KiB each.
@@ -154,7 +163,10 @@ fn program_word(offset: u32, bytes: [u8; WORD]) -> Result<(), Status> {
 
 fn program(offset: u32, data: &[u8]) -> Result<(), Status> {
     for (index, word) in data.chunks_exact(WORD).enumerate() {
-        program_word(offset + (index * WORD) as u32, [word[0], word[1], word[2], word[3]])?;
+        program_word(
+            offset + (index * WORD) as u32,
+            [word[0], word[1], word[2], word[3]],
+        )?;
     }
     Ok(())
 }
@@ -167,7 +179,10 @@ pub struct FlashStore {
 
 impl FlashStore {
     pub const fn new() -> Self {
-        Self { erased_app_sectors: 0, scratch: [0; JOURNAL_PROGRAM_SIZE] }
+        Self {
+            erased_app_sectors: 0,
+            scratch: [0; JOURNAL_PROGRAM_SIZE],
+        }
     }
 
     fn ensure_app_sector(&mut self, slot_offset: usize) -> Result<(), Status> {
@@ -214,7 +229,14 @@ impl FlashStore {
             return Ok((MetaState::Pending, length));
         };
         let id = package_id(crypto, &manifest[..length])?;
-        Ok((if id == committed { MetaState::Committed } else { MetaState::Pending }, length))
+        Ok((
+            if id == committed {
+                MetaState::Committed
+            } else {
+                MetaState::Pending
+            },
+            length,
+        ))
     }
 
     /// Finish an interrupted install if the slot still verifies against the journaled manifest.

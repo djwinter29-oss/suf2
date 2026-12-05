@@ -22,15 +22,15 @@ pub mod config {
 
 use cortex_m::peripheral::SCB;
 use panic_halt as _;
-#[cfg(rp2350)]
-use rp235x_hal as hal;
 #[cfg(not(rp2350))]
 use rp2040_hal as hal;
+#[cfg(rp2350)]
+use rp235x_hal as hal;
 
-use hal::{clocks::init_clocks_and_plls, pac};
-use static_cell::StaticCell;
 use crate::update::journal::MetaState;
 use crate::update::{package_id, verify_installed, Phase as CollectPhase};
+use hal::{clocks::init_clocks_and_plls, pac};
+use static_cell::StaticCell;
 use suf2_receiver::disk::Disk;
 use suf2_receiver::MAX_MANIFEST_SIZE;
 use usb_device::bus::UsbBusAllocator;
@@ -82,7 +82,11 @@ fn take_update_request() -> bool {
 
 fn set_pullup(on: bool) {
     // SAFETY: only the USB pull-up is toggled; the controller is owned by this loader.
-    unsafe { (*USB_REGS::ptr()).sie_ctrl().modify(|_, w| w.pullup_en().bit(on)) };
+    unsafe {
+        (*USB_REGS::ptr())
+            .sie_ctrl()
+            .modify(|_, w| w.pullup_en().bit(on))
+    };
 }
 
 /// Returns the reason to stay in update mode, or never returns when the application starts.
@@ -96,7 +100,10 @@ fn boot(loader: &mut Loader, requested: bool) -> &'static str {
     match state {
         MetaState::Empty => "no application installed",
         MetaState::Pending => {
-            let finished = loader.flash.commit(&CRYPTO, &KEYS, &manifest[..length], &POLICY, &TARGET);
+            let finished =
+                loader
+                    .flash
+                    .commit(&CRYPTO, &KEYS, &manifest[..length], &POLICY, &TARGET);
             if finished.is_ok() {
                 SCB::sys_reset();
             }
@@ -107,8 +114,21 @@ fn boot(loader: &mut Loader, requested: bool) -> &'static str {
             if requested {
                 return "requested by the application";
             }
-            let verified = verify_installed(&CRYPTO, &KEYS, &manifest[..length], &POLICY, &TARGET, &loader.flash);
-            if verified.is_ok() && handoff::vector_table_ok(TARGET.execution_base, TARGET.execution_base, TARGET.execution_base + SLOT_SIZE) {
+            let verified = verify_installed(
+                &CRYPTO,
+                &KEYS,
+                &manifest[..length],
+                &POLICY,
+                &TARGET,
+                &loader.flash,
+            );
+            if verified.is_ok()
+                && handoff::vector_table_ok(
+                    TARGET.execution_base,
+                    TARGET.execution_base,
+                    TARGET.execution_base + SLOT_SIZE,
+                )
+            {
                 handoff::jump(TARGET.execution_base);
             }
             "the installed application failed verification"
@@ -125,15 +145,28 @@ fn main() -> ! {
     let reason = boot(loader, requested);
     loader.texts.entry_reason = reason;
 
-    let clocks = init_clocks_and_plls(XTAL_HZ, pac.XOSC, pac.CLOCKS, pac.PLL_SYS, pac.PLL_USB, &mut pac.RESETS, &mut watchdog)
-        .ok()
-        .unwrap();
+    let clocks = init_clocks_and_plls(
+        XTAL_HZ,
+        pac.XOSC,
+        pac.CLOCKS,
+        pac.PLL_SYS,
+        pac.PLL_USB,
+        &mut pac.RESETS,
+        &mut watchdog,
+    )
+    .ok()
+    .unwrap();
     #[cfg(rp2350)]
     let timer = hal::Timer::new_timer0(pac.TIMER0, &mut pac.RESETS, &clocks);
     #[cfg(not(rp2350))]
     let timer = hal::Timer::new(pac.TIMER, &mut pac.RESETS, &clocks);
     let sio = hal::Sio::new(pac.SIO);
-    let pins = hal::gpio::Pins::new(pac.IO_BANK0, pac.PADS_BANK0, sio.gpio_bank0, &mut pac.RESETS);
+    let pins = hal::gpio::Pins::new(
+        pac.IO_BANK0,
+        pac.PADS_BANK0,
+        sio.gpio_bank0,
+        &mut pac.RESETS,
+    );
     let mut led = pins.gpio25.into_push_pull_output();
 
     let bus = USB_ALLOC.init(UsbBusAllocator::new(hal::usb::UsbBus::new(
@@ -159,7 +192,9 @@ fn main() -> ! {
         .unwrap()
         .device_class(0)
         .build();
-    let mut disk = Disk::new(Renderer { texts: loader.texts });
+    let mut disk = Disk::new(Renderer {
+        texts: loader.texts,
+    });
     let mut transfer = usb::Transfer::default();
 
     use embedded_hal::digital::OutputPin;
@@ -178,9 +213,14 @@ fn main() -> ! {
         }
         was_configured = configured;
 
-        if loader.collector.phase() == CollectPhase::Complete && loader.texts.phase == Phase::Receiving {
+        if loader.collector.phase() == CollectPhase::Complete
+            && loader.texts.phase == Phase::Receiving
+        {
             loader.texts.phase = Phase::Committing;
-            let outcome = loader.flash.finish(&CRYPTO, &KEYS, &mut loader.collector, &POLICY, &TARGET);
+            let outcome =
+                loader
+                    .flash
+                    .finish(&CRYPTO, &KEYS, &mut loader.collector, &POLICY, &TARGET);
             match outcome {
                 Ok(()) => SCB::sys_reset(),
                 Err(cause) => {
@@ -190,7 +230,9 @@ fn main() -> ! {
             }
         }
 
-        if loader.texts.phase == Phase::Failed && loader.now_ms.wrapping_sub(loader.last_write_ms) >= FAILURE_QUIET_MS {
+        if loader.texts.phase == Phase::Failed
+            && loader.now_ms.wrapping_sub(loader.last_write_ms) >= FAILURE_QUIET_MS
+        {
             set_pullup(false);
             let start = ms();
             while ms().wrapping_sub(start) < REENUMERATE_MS {}

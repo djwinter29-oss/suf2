@@ -27,11 +27,11 @@ pub mod config {
 
 use core::ptr::{read_volatile, write_volatile};
 
+use crate::update::journal::MetaState;
+use crate::update::{package_id, verify_installed, Phase as CollectPhase};
 use cortex_m_rt::entry;
 use panic_halt as _;
 use static_cell::StaticCell;
-use crate::update::journal::MetaState;
-use crate::update::{package_id, verify_installed, Phase as CollectPhase};
 use suf2_receiver::disk::Disk;
 use suf2_receiver::MAX_MANIFEST_SIZE;
 use synopsys_usb_otg::{UsbBus, UsbPeripheral};
@@ -84,7 +84,14 @@ fn set_connected(connected: bool) {
     // SAFETY: only the soft-disconnect bit of the device control register is changed.
     unsafe {
         let dctl = read_volatile(OTG_DCTL);
-        write_volatile(OTG_DCTL, if connected { dctl & !DCTL_SDIS } else { dctl | DCTL_SDIS });
+        write_volatile(
+            OTG_DCTL,
+            if connected {
+                dctl & !DCTL_SDIS
+            } else {
+                dctl | DCTL_SDIS
+            },
+        );
     }
 }
 
@@ -99,7 +106,10 @@ fn boot(loader: &mut Loader, requested: bool, button: bool) -> &'static str {
     match state {
         MetaState::Empty => "no application installed",
         MetaState::Pending => {
-            let finished = loader.flash.commit(&CRYPTO, &KEYS, &manifest[..length], &POLICY, &TARGET);
+            let finished =
+                loader
+                    .flash
+                    .commit(&CRYPTO, &KEYS, &manifest[..length], &POLICY, &TARGET);
             if finished.is_ok() {
                 board::reset();
             }
@@ -114,7 +124,14 @@ fn boot(loader: &mut Loader, requested: bool, button: bool) -> &'static str {
                 return "KEY button held at reset";
             }
             let base = TARGET.execution_base;
-            let verified = verify_installed(&CRYPTO, &KEYS, &manifest[..length], &POLICY, &TARGET, &loader.flash);
+            let verified = verify_installed(
+                &CRYPTO,
+                &KEYS,
+                &manifest[..length],
+                &POLICY,
+                &TARGET,
+                &loader.flash,
+            );
             if verified.is_ok() && handoff::vector_table_ok(base, base, base + SLOT_SIZE) {
                 handoff::jump(base);
             }
@@ -143,7 +160,9 @@ fn main() -> ! {
         .unwrap()
         .device_class(0)
         .build();
-    let mut disk = Disk::new(Renderer { texts: loader.texts });
+    let mut disk = Disk::new(Renderer {
+        texts: loader.texts,
+    });
     let mut transfer = usb::Transfer::default();
 
     let mut was_configured = false;
@@ -158,9 +177,14 @@ fn main() -> ! {
         }
         was_configured = configured;
 
-        if loader.collector.phase() == CollectPhase::Complete && loader.texts.phase == Phase::Receiving {
+        if loader.collector.phase() == CollectPhase::Complete
+            && loader.texts.phase == Phase::Receiving
+        {
             loader.texts.phase = Phase::Committing;
-            let outcome = loader.flash.finish(&CRYPTO, &KEYS, &mut loader.collector, &POLICY, &TARGET);
+            let outcome =
+                loader
+                    .flash
+                    .finish(&CRYPTO, &KEYS, &mut loader.collector, &POLICY, &TARGET);
             match outcome {
                 Ok(()) => board::reset(),
                 Err(cause) => {
@@ -170,7 +194,9 @@ fn main() -> ! {
             }
         }
 
-        if loader.texts.phase == Phase::Failed && loader.now_ms.wrapping_sub(loader.last_write_ms) >= FAILURE_QUIET_MS {
+        if loader.texts.phase == Phase::Failed
+            && loader.now_ms.wrapping_sub(loader.last_write_ms) >= FAILURE_QUIET_MS
+        {
             set_connected(false);
             let start = board::millis();
             while board::millis().wrapping_sub(start) < REENUMERATE_MS {}
@@ -186,6 +212,9 @@ fn main() -> ! {
             _ => (t / 500) & 1 == 1,
         };
         board::led(Led::Green, green);
-        board::led(Led::Red, loader.texts.phase == Phase::Failed && matches!((t / 100) % 10, 0 | 2));
+        board::led(
+            Led::Red,
+            loader.texts.phase == Phase::Failed && matches!((t / 100) % 10, 0 | 2),
+        );
     }
 }

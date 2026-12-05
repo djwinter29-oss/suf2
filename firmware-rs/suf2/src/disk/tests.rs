@@ -83,8 +83,14 @@ fn multi_sector_reads_match_single_sector_reads() {
 fn out_of_range_reads_are_rejected() {
     let mut d = Disk::new(Text);
     let mut one = [0; 1];
-    assert_eq!(d.read(DISK_SECTOR_COUNT, 0, &mut one), Err(Status::Argument));
-    assert_eq!(d.read(DISK_SECTOR_COUNT - 1, 512, &mut one), Err(Status::Argument));
+    assert_eq!(
+        d.read(DISK_SECTOR_COUNT, 0, &mut one),
+        Err(Status::Argument)
+    );
+    assert_eq!(
+        d.read(DISK_SECTOR_COUNT - 1, 512, &mut one),
+        Err(Status::Argument)
+    );
     assert_eq!(d.read(0, u32::MAX, &mut one), Err(Status::Argument));
     assert_eq!(d.read(DISK_SECTOR_COUNT - 1, 511, &mut one), Ok(()));
     assert_eq!(d.read(DISK_SECTOR_COUNT, 0, &mut []), Err(Status::Argument));

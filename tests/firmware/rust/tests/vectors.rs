@@ -15,9 +15,9 @@ use serde_json::Value;
 #[path = "../port.rs"]
 mod port;
 use port::RustCryptoPort;
+use suf2_receiver::manifest::{self, ManifestError, ManifestPolicy};
 use suf2_receiver::port::crypto::CryptoPort;
 use suf2_receiver::port::key::{KeyError, KeyPort};
-use suf2_receiver::manifest::{self, ManifestError, ManifestPolicy};
 use suf2_receiver::region::Region;
 use suf2_receiver::session::{
     BlockKind, BlockLocation, BlockMetadata, BlockPolicy, PackageCryptoSession, SessionError,
@@ -85,9 +85,17 @@ struct Fixture {
 fn fixture() -> Fixture {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../vectors/dashboard.json");
     let json: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let public = unhex(json["public_key_hex"].as_str().unwrap()).try_into().unwrap();
-    let master = unhex(json["test_master_hex"].as_str().unwrap()).try_into().unwrap();
-    Fixture { json, public, master }
+    let public = unhex(json["public_key_hex"].as_str().unwrap())
+        .try_into()
+        .unwrap();
+    let master = unhex(json["test_master_hex"].as_str().unwrap())
+        .try_into()
+        .unwrap();
+    Fixture {
+        json,
+        public,
+        master,
+    }
 }
 
 fn keys_for(f: &Fixture, vector: &Value) -> TestKeys {
@@ -140,27 +148,42 @@ fn process_package(
             plaintext: plaintext[..metadata.plaintext_length as usize].to_vec(),
         });
     }
-    Ok(slots.into_iter().map(|s| s.expect("every block index present")).collect())
+    Ok(slots
+        .into_iter()
+        .map(|s| s.expect("every block index present"))
+        .collect())
 }
 
 fn assemble_manifest(blocks: &[Accepted]) -> Vec<u8> {
+    try_assemble_manifest(blocks).expect("manifest fragments must tile exactly")
+}
+
+/// `None` when manifest fragments overlap or leave a gap.
+fn try_assemble_manifest(blocks: &[Accepted]) -> Option<Vec<u8>> {
     let mut manifest = [0u8; MAX_MANIFEST_SIZE];
     let mut covered = [false; MAX_MANIFEST_SIZE];
     let mut length = 0;
-    for block in blocks.iter().filter(|b| b.metadata.kind == BlockKind::Manifest) {
+    for block in blocks
+        .iter()
+        .filter(|b| b.metadata.kind == BlockKind::Manifest)
+    {
         let BlockLocation::Manifest(offset) = block.metadata.location else {
             panic!("manifest block without a manifest offset");
         };
         let offset = offset as usize;
         for (j, &byte) in block.plaintext.iter().enumerate() {
-            assert!(!covered[offset + j], "overlapping manifest fragments");
+            if covered[offset + j] {
+                return None;
+            }
             covered[offset + j] = true;
             manifest[offset + j] = byte;
         }
         length = length.max(offset + block.plaintext.len());
     }
-    assert!(covered[..length].iter().all(|&c| c), "incomplete manifest coverage");
-    manifest[..length].to_vec()
+    covered[..length]
+        .iter()
+        .all(|&c| c)
+        .then(|| manifest[..length].to_vec())
 }
 
 fn manifest_policy() -> ManifestPolicy<'static> {
@@ -197,7 +220,9 @@ fn verify_regions(blocks: &[Accepted], verified: &manifest::VerifiedManifest<'_>
         let mut next = start;
         let mut image = Vec::new();
         for (index, block) in covering {
-            let BlockLocation::Image(address) = block.metadata.location else { unreachable!() };
+            let BlockLocation::Image(address) = block.metadata.location else {
+                unreachable!()
+            };
             assert_eq!(address, next, "gap or overlap inside a signed region");
             hash.update(&block.plaintext).unwrap();
             image.extend_from_slice(&block.plaintext);
@@ -205,12 +230,16 @@ fn verify_regions(blocks: &[Accepted], verified: &manifest::VerifiedManifest<'_>
             next += block.plaintext.len() as u32;
         }
         let mut digest = [0u8; 32];
-        hash.finish(Some(&mut digest)).expect("exact region coverage");
+        hash.finish(Some(&mut digest))
+            .expect("exact region coverage");
         assert_eq!(&digest, region.digest(), "region digest mismatch");
         images.push(image);
     }
     for (block, used) in blocks.iter().zip(used) {
-        assert!(used || block.metadata.kind == BlockKind::Manifest, "image bytes outside regions");
+        assert!(
+            used || block.metadata.kind == BlockKind::Manifest,
+            "image bytes outside regions"
+        );
     }
     images
 }
@@ -250,7 +279,11 @@ fn all_vectors_behave_as_expected() {
         let blocks = process_package(&keys, &package)
             .unwrap_or_else(|(i, e)| panic!("{name}: block {i} rejected: {e:?}"));
         let manifest_bytes = assemble_manifest(&blocks);
-        assert_eq!(manifest_bytes, unhex(vector["manifest_hex"].as_str().unwrap()), "{name}");
+        assert_eq!(
+            manifest_bytes,
+            unhex(vector["manifest_hex"].as_str().unwrap()),
+            "{name}"
+        );
         let verified =
             manifest::verify(&RustCryptoPort, &keys, &manifest_bytes, &manifest_policy())
                 .unwrap_or_else(|e| panic!("{name}: manifest rejected: {e:?}"));
@@ -259,8 +292,16 @@ fn all_vectors_behave_as_expected() {
         let expected = vector["regions"].as_array().unwrap();
         assert_eq!(images.len(), expected.len(), "{name}");
         for ((image, region), want) in images.iter().zip(verified.regions()).zip(expected) {
-            assert_eq!(region.start() as u64, want["address"].as_u64().unwrap(), "{name}");
-            assert_eq!(*image, unhex(want["plaintext_hex"].as_str().unwrap()), "{name}");
+            assert_eq!(
+                region.start() as u64,
+                want["address"].as_u64().unwrap(),
+                "{name}"
+            );
+            assert_eq!(
+                *image,
+                unhex(want["plaintext_hex"].as_str().unwrap()),
+                "{name}"
+            );
         }
         // Decryption runs once per package, never once per block.
         assert!(keys.derivations.get() <= 1, "{name}");
@@ -281,17 +322,35 @@ fn tampered_manifest_is_rejected() {
 
     let mut body = good.clone();
     body[60] ^= 1; // region length
-    assert_eq!(check(&body, &manifest_policy()), Some(ManifestError::InvalidSignature));
+    assert_eq!(
+        check(&body, &manifest_policy()),
+        Some(ManifestError::InvalidSignature)
+    );
 
     let mut signature = good.clone();
     let last = signature.len() - 1;
     signature[last] ^= 1;
-    assert_eq!(check(&signature, &manifest_policy()), Some(ManifestError::InvalidSignature));
+    assert_eq!(
+        check(&signature, &manifest_policy()),
+        Some(ManifestError::InvalidSignature)
+    );
 
-    let wrong_family = ManifestPolicy { family_id: FAMILY + 1, ..manifest_policy() };
-    assert_eq!(check(&good, &wrong_family), Some(ManifestError::WrongFamily));
-    let wrong_product = ManifestPolicy { product_name: Some(b"other\0\0\0\0\0\0\0"), ..manifest_policy() };
-    assert_eq!(check(&good, &wrong_product), Some(ManifestError::WrongProduct));
+    let wrong_family = ManifestPolicy {
+        family_id: FAMILY + 1,
+        ..manifest_policy()
+    };
+    assert_eq!(
+        check(&good, &wrong_family),
+        Some(ManifestError::WrongFamily)
+    );
+    let wrong_product = ManifestPolicy {
+        product_name: Some(b"other\0\0\0\0\0\0\0"),
+        ..manifest_policy()
+    };
+    assert_eq!(
+        check(&good, &wrong_product),
+        Some(ManifestError::WrongProduct)
+    );
 }
 
 #[test]
@@ -348,4 +407,73 @@ fn encrypted_package_without_a_master_key_fails_closed() {
         .unwrap();
     assert_eq!(error, SessionError::KeyUnavailable);
     assert_eq!(keys.derivations.get(), 1);
+}
+
+/// Bit-flip robustness: no mutated block may panic the receiver, and a
+/// manifest that still verifies must be byte-identical to the original.
+#[test]
+fn mutated_blocks_never_panic_or_change_a_verified_manifest() {
+    let f = fixture();
+    let mut checked = 0;
+    for vector in f.json["vectors"].as_array().unwrap() {
+        if vector["expected_result"].as_str() == Some("reject")
+            || vector["regions"].as_array().unwrap().len() > MAX_REGIONS
+        {
+            continue;
+        }
+        let package = unhex(vector["package_hex"].as_str().unwrap());
+        let original = unhex(vector["manifest_hex"].as_str().unwrap());
+        let keys = keys_for(&f, vector);
+        for block in 0..package.len() / BLOCK_SIZE {
+            let base = block * BLOCK_SIZE;
+            let header = 0..80;
+            let payload = (80..BLOCK_SIZE).step_by(37);
+            for offset in header.chain(payload) {
+                for bit in [0u8, 7] {
+                    let mut mutated = package.clone();
+                    mutated[base + offset] ^= 1 << bit;
+                    checked += 1;
+                    let Ok(blocks) = process_package_lenient(&keys, &mutated) else {
+                        continue;
+                    };
+                    let Some(manifest_bytes) = try_assemble_manifest(&blocks) else {
+                        continue;
+                    };
+                    if manifest::verify(&RustCryptoPort, &keys, &manifest_bytes, &manifest_policy())
+                        .is_ok()
+                    {
+                        assert_eq!(manifest_bytes, original, "{}", vector["name"]);
+                    }
+                }
+            }
+        }
+    }
+    assert!(checked > 1000);
+}
+
+/// Like [`process_package`], but a mutation that duplicates or drops a block
+/// index is a rejection rather than a test failure.
+fn process_package_lenient(keys: &TestKeys, package: &[u8]) -> Result<Vec<Accepted>, ()> {
+    let count = package.len() / BLOCK_SIZE;
+    let policy = policy(count);
+    let mut session = PackageCryptoSession::new();
+    let mut slots: Vec<Option<Accepted>> = (0..count).map(|_| None).collect();
+    for chunk in package.chunks_exact(BLOCK_SIZE) {
+        let packet: &[u8; BLOCK_SIZE] = chunk.try_into().unwrap();
+        let mut plaintext = [0u8; BLOCK_PLAINTEXT_MAX];
+        let Ok(Some(metadata)) =
+            session.process(&RustCryptoPort, keys, &policy, packet, &mut plaintext)
+        else {
+            return Err(());
+        };
+        let slot = slots.get_mut(metadata.block_no as usize).ok_or(())?;
+        if slot.is_some() {
+            return Err(());
+        }
+        *slot = Some(Accepted {
+            metadata,
+            plaintext: plaintext[..metadata.plaintext_length as usize].to_vec(),
+        });
+    }
+    slots.into_iter().collect::<Option<Vec<_>>>().ok_or(())
 }

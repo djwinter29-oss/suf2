@@ -5,9 +5,11 @@
 
 use core::fmt::{self, Write};
 
-use crate::update::journal::MetaState;
-use crate::update::{Collector, Phase as CollectPhase, Policy, SectorResult, Target, PACKAGE_ID_SIZE};
 use crate::port::RustCryptoPort;
+use crate::update::journal::MetaState;
+use crate::update::{
+    Collector, Phase as CollectPhase, Policy, SectorResult, Target, PACKAGE_ID_SIZE,
+};
 use suf2_receiver::disk::DiskRenderer;
 use suf2_receiver::port::disk::DiskWritePort;
 use suf2_receiver::{Status, BLOCK_SIZE, DISK_SECTOR_COUNT};
@@ -26,10 +28,16 @@ pub const POLICY: Policy = Policy {
 
 pub const APP_BASE: u32 = FLASH_BASE + APP_OFFSET;
 
-pub const TARGET: Target = Target { execution_base: APP_BASE, max_image_size: MAX_IMAGE_SIZE, region_alignment: REGION_ALIGNMENT };
+pub const TARGET: Target = Target {
+    execution_base: APP_BASE,
+    max_image_size: MAX_IMAGE_SIZE,
+    region_alignment: REGION_ALIGNMENT,
+};
 
 pub const CRYPTO: RustCryptoPort = RustCryptoPort;
-pub const KEYS: Keys = Keys { crypto: RustCryptoPort };
+pub const KEYS: Keys = Keys {
+    crypto: RustCryptoPort,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -108,7 +116,9 @@ impl Loader {
     }
 
     fn on_sector(&mut self, sector: &[u8; BLOCK_SIZE]) {
-        let result = self.collector.write_sector(&CRYPTO, &KEYS, &mut self.flash, sector);
+        let result = self
+            .collector
+            .write_sector(&CRYPTO, &KEYS, &mut self.flash, sector);
         if result == SectorResult::Ignored {
             return;
         }
@@ -193,7 +203,10 @@ impl DiskRenderer for Renderer {
     fn info_text(&mut self, buf: &mut [u8]) -> usize {
         let size = buf.len();
         let mut out = Cursor { buf, used: 0 };
-        let name = PRODUCT_NAME.iter().position(|&b| b == 0).unwrap_or(PRODUCT_NAME.len());
+        let name = PRODUCT_NAME
+            .iter()
+            .position(|&b| b == 0)
+            .unwrap_or(PRODUCT_NAME.len());
         let product = core::str::from_utf8(&PRODUCT_NAME[..name]).unwrap_or("");
         let result = write!(
             out,
@@ -206,29 +219,55 @@ impl DiskRenderer for Renderer {
             FAMILY_ID,
             APP_BASE,
             MAX_IMAGE_SIZE,
-            if HAS_DECRYPTION_KEY { "AES-256-GCM packages accepted" } else { "no decryption keys, plaintext only" },
+            if HAS_DECRYPTION_KEY {
+                "AES-256-GCM packages accepted"
+            } else {
+                "no decryption keys, plaintext only"
+            },
             SIGNING_KEY_ID,
-            if PRODUCTION { "" } else { "DEVELOPMENT BUILD: not for production devices\r\n" },
+            if PRODUCTION {
+                ""
+            } else {
+                "DEVELOPMENT BUILD: not for production devices\r\n"
+            },
         );
-        if result.is_err() { size } else { out.used }
+        if result.is_err() {
+            size
+        } else {
+            out.used
+        }
     }
 
     fn status_text(&mut self, buf: &mut [u8]) -> usize {
         let size = buf.len();
         let capacity = size.min(BLOCK_SIZE);
         let t = self.texts;
-        let mut out = Cursor { buf: &mut buf[..capacity], used: 0 };
+        let mut out = Cursor {
+            buf: &mut buf[..capacity],
+            used: 0,
+        };
         let result = (|| -> fmt::Result {
             match t.phase {
                 Phase::Waiting => write!(out, "Ready: copy a .suf2 file to this drive\r\n")?,
-                Phase::Receiving => write!(out, "Receiving: {} of {} blocks\r\n", t.received, t.num_blocks)?,
+                Phase::Receiving => write!(
+                    out,
+                    "Receiving: {} of {} blocks\r\n",
+                    t.received, t.num_blocks
+                )?,
                 Phase::Committing => write!(out, "Verifying and committing\r\n")?,
-                Phase::Failed => write!(out, "Failed: copy the file again after the drive reappears\r\n")?,
+                Phase::Failed => write!(
+                    out,
+                    "Failed: copy the file again after the drive reappears\r\n"
+                )?,
             }
             if let Some((status, location)) = t.last_error {
                 write!(out, "Last error: {} during {}\r\n", status.name(), location)?;
             }
-            write!(out, "Update mode reason: {}\r\nInstalled package: ", t.entry_reason)?;
+            write!(
+                out,
+                "Update mode reason: {}\r\nInstalled package: ",
+                t.entry_reason
+            )?;
             match &t.installed_id {
                 Some(id) => write!(out, "{}\r\n", Hex(id)),
                 None => write!(out, "none\r\n"),

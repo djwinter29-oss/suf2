@@ -28,10 +28,16 @@ fn main() {
         .args(["--key-type", "signing", "--output"])
         .arg(out.join("signing_keys.rs"));
     if production {
-        command.arg("--production").arg("--forbid-dir").arg(repo.join("secret"));
+        command
+            .arg("--production")
+            .arg("--forbid-dir")
+            .arg(repo.join("secret"));
     }
     command.arg(&signing);
-    assert!(command.status().expect("python3 is required").success(), "key table generation failed");
+    assert!(
+        command.status().expect("python3 is required").success(),
+        "key table generation failed"
+    );
     println!("cargo:rerun-if-changed={}", script.display());
     if let Some((_, path)) = signing.split_once(':') {
         println!("cargo:rerun-if-changed={path}");

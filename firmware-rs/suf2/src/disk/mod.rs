@@ -71,7 +71,9 @@ fn put16(p: &mut [u8], v: u16) {
 }
 
 fn boot_sector(s: &mut [u8; BLOCK_SIZE]) {
-    s[..11].copy_from_slice(&[0xEB, 0x3C, 0x90, b'M', b'S', b'W', b'I', b'N', b'4', b'.', b'1']);
+    s[..11].copy_from_slice(&[
+        0xEB, 0x3C, 0x90, b'M', b'S', b'W', b'I', b'N', b'4', b'.', b'1',
+    ]);
     put16(&mut s[11..], SECTOR_SIZE as u16);
     s[13] = SECTORS_PER_CLUSTER as u8;
     put16(&mut s[14..], RESERVED_SECTORS as u16);
@@ -119,7 +121,10 @@ fn info_name_entry(e: &mut [u8]) {
 impl<R: DiskRenderer> Disk<R> {
     /// Create a disk that renders text through `renderer`.
     pub const fn new(renderer: R) -> Self {
-        Self { renderer, text: [0; DISK_TEXT_SIZE] }
+        Self {
+            renderer,
+            text: [0; DISK_TEXT_SIZE],
+        }
     }
 
     /// Borrow the renderer, for example to update its state.
@@ -187,7 +192,11 @@ impl<R: DiskRenderer> Disk<R> {
             return Ok(());
         }
         let (in_scratch, len) = self.file_content(cluster)?;
-        let content: &[u8] = if in_scratch { &self.text } else { Self::static_content(cluster) };
+        let content: &[u8] = if in_scratch {
+            &self.text
+        } else {
+            Self::static_content(cluster)
+        };
         if within < len {
             let n = (len - within).min(BLOCK_SIZE);
             s[..n].copy_from_slice(&content[within..within + n]);

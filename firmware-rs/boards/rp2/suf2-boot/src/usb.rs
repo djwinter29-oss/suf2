@@ -25,7 +25,10 @@ const ASC_INVALID_FIELD: u8 = 0x24;
 const OP_START_STOP_UNIT: u8 = 0x1b;
 const OP_PREVENT_ALLOW_MEDIUM_REMOVAL: u8 = 0x1e;
 
-pub fn new_class(bus: &'static UsbBusAllocator<crate::UsbBusType>, buffer: &'static mut [u8]) -> Class {
+pub fn new_class(
+    bus: &'static UsbBusAllocator<crate::UsbBusType>,
+    buffer: &'static mut [u8],
+) -> Class {
     Scsi::new(bus, 64, 0, buffer).expect("SCSI buffer holds one sector")
 }
 
@@ -65,7 +68,9 @@ pub fn handle(
             command.try_write_data_all(&data)?;
             command.pass(data.len() as u32);
         }
-        ScsiCommand::Inquiry { .. } => transfer.reject(command, SENSE_ILLEGAL_REQUEST, ASC_INVALID_FIELD),
+        ScsiCommand::Inquiry { .. } => {
+            transfer.reject(command, SENSE_ILLEGAL_REQUEST, ASC_INVALID_FIELD)
+        }
         ScsiCommand::RequestSense { .. } => {
             let (key, asc, ascq) = core::mem::take(&mut transfer.sense);
             let mut data = [0u8; 18];
@@ -106,7 +111,10 @@ pub fn handle(
             if transfer.offset < total {
                 let n = (total - transfer.offset).min(BLOCK_SIZE as u32) as usize;
                 let mut chunk = [0u8; BLOCK_SIZE];
-                if disk.read(lba as u32, transfer.offset, &mut chunk[..n]).is_err() {
+                if disk
+                    .read(lba, transfer.offset, &mut chunk[..n])
+                    .is_err()
+                {
                     transfer.reject(command, SENSE_ILLEGAL_REQUEST, ASC_INVALID_FIELD);
                     return Ok(());
                 }
@@ -120,7 +128,10 @@ pub fn handle(
             let total = u32::from(len) * BLOCK_SIZE as u32;
             let mut chunk = [0u8; BLOCK_SIZE];
             let n = command.read_data(&mut chunk)?;
-            if loader.disk_write(lba as u32, transfer.offset, &chunk[..n]).is_err() {
+            if loader
+                .disk_write(lba, transfer.offset, &chunk[..n])
+                .is_err()
+            {
                 transfer.reject(command, SENSE_ILLEGAL_REQUEST, ASC_INVALID_FIELD);
                 return Ok(());
             }
@@ -130,7 +141,9 @@ pub fn handle(
                 command.pass(total);
             }
         }
-        ScsiCommand::Unknown { cmd: OP_PREVENT_ALLOW_MEDIUM_REMOVAL | OP_START_STOP_UNIT } => command.pass(0),
+        ScsiCommand::Unknown {
+            cmd: OP_PREVENT_ALLOW_MEDIUM_REMOVAL | OP_START_STOP_UNIT,
+        } => command.pass(0),
         _ => transfer.reject(command, SENSE_ILLEGAL_REQUEST, ASC_INVALID_COMMAND),
     }
     Ok(())

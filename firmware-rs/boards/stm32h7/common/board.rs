@@ -189,7 +189,10 @@ pub fn console_init() {
     gpio_alternate(GPIOD, 8, 7);
     gpio_alternate(GPIOD, 9, 7);
     write(USART3, 0);
-    write(USART3 + 0x0c, (CORE_CLOCK_HZ + CONSOLE_BAUD / 2) / CONSOLE_BAUD);
+    write(
+        USART3 + 0x0c,
+        (CORE_CLOCK_HZ + CONSOLE_BAUD / 2) / CONSOLE_BAUD,
+    );
     write(USART3, (1 << 3) | (1 << 2) | 1);
 }
 
@@ -240,7 +243,8 @@ pub fn request_update() {
 #[allow(dead_code)]
 pub fn take_update_request() -> bool {
     backup_access(true);
-    let requested = read(RTC_BKP0R) == UPDATE_REQUEST_MAGIC && read(RTC_BKP1R) == !UPDATE_REQUEST_MAGIC;
+    let requested =
+        read(RTC_BKP0R) == UPDATE_REQUEST_MAGIC && read(RTC_BKP1R) == !UPDATE_REQUEST_MAGIC;
     write(RTC_BKP0R, 0);
     write(RTC_BKP1R, 0);
     backup_access(false);

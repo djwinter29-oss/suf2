@@ -30,7 +30,10 @@ fn vectors(vtor: u32) -> (u32, u32) {
 /// The stack must top a RAM region, 8-byte aligned; the reset handler is a Thumb address in the slot.
 pub fn vector_table_ok(vtor: u32, slot_start: u32, slot_end: u32) -> bool {
     let (sp, pc) = vectors(vtor);
-    let sp_ok = sp & 7 == 0 && RAM_RANGES.iter().any(|&(start, end)| sp > start && sp <= end);
+    let sp_ok = sp & 7 == 0
+        && RAM_RANGES
+            .iter()
+            .any(|&(start, end)| sp > start && sp <= end);
     let pc_ok = pc & 1 != 0 && (pc & !1) >= slot_start && (pc & !1) < slot_end;
     vtor % VTOR_ALIGNMENT == 0 && sp_ok && pc_ok
 }

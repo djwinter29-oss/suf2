@@ -11,10 +11,10 @@ use cortex_m::peripheral::SCB;
 use embedded_hal::delay::DelayNs;
 use embedded_hal::digital::OutputPin;
 use panic_halt as _;
-#[cfg(rp2350)]
-use rp235x_hal as hal;
 #[cfg(not(rp2350))]
 use rp2040_hal as hal;
+#[cfg(rp2350)]
+use rp235x_hal as hal;
 
 /// One-shot update request: watchdog scratch[0] magic, scratch[1] inverse.
 const UPDATE_REQUEST_MAGIC: u32 = 0x5355_4632;
@@ -36,12 +36,14 @@ fn bootsel_pressed() -> bool {
             let io = &*hal::pac::IO_QSPI::ptr();
             let ctrl = io.gpio_qspiss().gpio_ctrl();
             let normal = ctrl.read().bits();
-            let forced = (normal & !(3 << IO_QSPI_SS_CTRL_OEOVER_SHIFT)) | (2 << IO_QSPI_SS_CTRL_OEOVER_SHIFT);
+            let forced = (normal & !(3 << IO_QSPI_SS_CTRL_OEOVER_SHIFT))
+                | (2 << IO_QSPI_SS_CTRL_OEOVER_SHIFT);
             ctrl.write(|w| w.bits(forced));
             for _ in 0..1000 {
                 core::hint::spin_loop();
             }
-            let pressed = (*hal::pac::SIO::ptr()).gpio_hi_in().read().bits() & SIO_HI_IN_QSPI_CSN == 0;
+            let pressed =
+                (*hal::pac::SIO::ptr()).gpio_hi_in().read().bits() & SIO_HI_IN_QSPI_CSN == 0;
             ctrl.write(|w| w.bits(normal));
             pressed
         }
@@ -87,7 +89,12 @@ fn main() -> ! {
     #[cfg(not(rp2350))]
     let mut timer = hal::Timer::new(pac.TIMER, &mut pac.RESETS, &clocks);
     let sio = hal::Sio::new(pac.SIO);
-    let pins = hal::gpio::Pins::new(pac.IO_BANK0, pac.PADS_BANK0, sio.gpio_bank0, &mut pac.RESETS);
+    let pins = hal::gpio::Pins::new(
+        pac.IO_BANK0,
+        pac.PADS_BANK0,
+        sio.gpio_bank0,
+        &mut pac.RESETS,
+    );
     let mut led = pins.gpio25.into_push_pull_output();
 
     let mut held_ms = 0;

@@ -54,7 +54,11 @@ impl CryptoPort for MockCrypto {
     type Sha256 = MockHasher;
 
     fn sha256_start(&self) -> Result<MockHasher, Status> {
-        Ok(MockHasher { acc: [0; DIGEST_SIZE], index: 0, fail_update: self.fail_hash_update.get() })
+        Ok(MockHasher {
+            acc: [0; DIGEST_SIZE],
+            index: 0,
+            fail_update: self.fail_hash_update.get(),
+        })
     }
 
     fn p256_verify(

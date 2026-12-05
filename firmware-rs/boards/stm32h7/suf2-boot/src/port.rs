@@ -57,7 +57,8 @@ impl CryptoPort for RustCryptoPort {
     ) -> Result<(), Status> {
         let key = VerifyingKey::from_sec1_bytes(public_key).map_err(|_| Status::CryptoBackend)?;
         let signature = Signature::from_slice(signature).map_err(|_| Status::Signature)?;
-        key.verify_prehash(hash, &signature).map_err(|_| Status::Signature)
+        key.verify_prehash(hash, &signature)
+            .map_err(|_| Status::Signature)
     }
 
     fn hkdf_sha256(

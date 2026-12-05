@@ -24,8 +24,15 @@ const BLOCK_ERASE_CMD: u8 = 0xd8;
 const COMMIT_OFFSET: usize = SECTOR - PAGE;
 const JOURNAL_PROGRAM_SIZE: usize = JOURNAL_SIZE.div_ceil(PAGE) * PAGE;
 
-const _: () = assert!(JOURNAL_PROGRAM_SIZE <= COMMIT_OFFSET, "journal must not reach the commit page");
-const _: () = assert!(META_OFFSET as usize % SECTOR == 0 && APP_OFFSET as usize % SECTOR == 0 && SLOT_SIZE as usize % SECTOR == 0);
+const _: () = assert!(
+    JOURNAL_PROGRAM_SIZE <= COMMIT_OFFSET,
+    "journal must not reach the commit page"
+);
+const _: () = assert!(
+    META_OFFSET as usize % SECTOR == 0
+        && APP_OFFSET as usize % SECTOR == 0
+        && SLOT_SIZE as usize % SECTOR == 0
+);
 
 fn xip(offset: u32, len: usize) -> &'static [u8] {
     // SAFETY: flash is memory mapped read-only at XIP_BASE; callers keep offset + len inside flash.
@@ -33,7 +40,9 @@ fn xip(offset: u32, len: usize) -> &'static [u8] {
 }
 
 fn writable(offset: u32, len: usize) -> bool {
-    offset >= META_OFFSET && len <= FLASH_SIZE as usize && offset as usize <= FLASH_SIZE as usize - len
+    offset >= META_OFFSET
+        && len <= FLASH_SIZE as usize
+        && offset as usize <= FLASH_SIZE as usize - len
 }
 
 #[inline(never)]
@@ -95,10 +104,17 @@ pub struct FlashStore {
 
 impl FlashStore {
     pub const fn new() -> Self {
-        Self { scratch: [0; SECTOR] }
+        Self {
+            scratch: [0; SECTOR],
+        }
     }
 
-    fn update_sector(&mut self, slot_sector: usize, in_sector: usize, data: &[u8]) -> Result<(), Status> {
+    fn update_sector(
+        &mut self,
+        slot_sector: usize,
+        in_sector: usize,
+        data: &[u8],
+    ) -> Result<(), Status> {
         if slot_sector % SECTOR != 0
             || slot_sector > SLOT_SIZE as usize - SECTOR
             || in_sector >= SECTOR
@@ -109,7 +125,10 @@ impl FlashStore {
         }
         let physical = APP_OFFSET + slot_sector as u32;
         self.scratch.copy_from_slice(xip(physical, SECTOR));
-        let erase_required = data.iter().zip(&self.scratch[in_sector..]).any(|(&new, &old)| old & new != new);
+        let erase_required = data
+            .iter()
+            .zip(&self.scratch[in_sector..])
+            .any(|(&new, &old)| old & new != new);
         self.scratch[in_sector..in_sector + data.len()].copy_from_slice(data);
 
         let mut first = in_sector / PAGE * PAGE;
@@ -159,7 +178,14 @@ impl FlashStore {
             return Ok((MetaState::Pending, length));
         };
         let id = package_id(crypto, &manifest[..length])?;
-        Ok((if id == committed { MetaState::Committed } else { MetaState::Pending }, length))
+        Ok((
+            if id == committed {
+                MetaState::Committed
+            } else {
+                MetaState::Pending
+            },
+            length,
+        ))
     }
 
     /// Finish an interrupted install if the slot still verifies against the journaled manifest.
@@ -206,7 +232,10 @@ impl Staging for FlashStore {
     }
 
     fn write(&mut self, offset: u32, data: &[u8]) -> Result<(), Status> {
-        if data.is_empty() || data.len() > SLOT_SIZE as usize || offset as usize > SLOT_SIZE as usize - data.len() {
+        if data.is_empty()
+            || data.len() > SLOT_SIZE as usize
+            || offset as usize > SLOT_SIZE as usize - data.len()
+        {
             return Err(Status::Storage);
         }
         let mut done = 0;

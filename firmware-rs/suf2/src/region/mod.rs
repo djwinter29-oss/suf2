@@ -32,7 +32,11 @@ impl<H: Sha256Hasher> Default for Region<H> {
 impl<H: Sha256Hasher> Region<H> {
     /// Create an inactive context.
     pub const fn new() -> Self {
-        Self { hasher: None, remaining: 0, status: None }
+        Self {
+            hasher: None,
+            remaining: 0,
+            status: None,
+        }
     }
 
     /// Whether a calculation is in progress.
@@ -54,11 +58,19 @@ impl<H: Sha256Hasher> Region<H> {
         }
         match crypto.sha256_start() {
             Ok(hasher) => {
-                *self = Self { hasher: Some(hasher), remaining: length, status: None };
+                *self = Self {
+                    hasher: Some(hasher),
+                    remaining: length,
+                    status: None,
+                };
                 Ok(())
             }
             Err(status) => {
-                *self = Self { hasher: None, remaining: length, status: Some(status) };
+                *self = Self {
+                    hasher: None,
+                    remaining: length,
+                    status: Some(status),
+                };
                 Err(status)
             }
         }

@@ -7,7 +7,6 @@ use std::{env, fs};
 
 include!("../layout.rs");
 
-
 fn env_string(name: &str) -> Option<String> {
     println!("cargo:rerun-if-env-changed={name}");
     env::var(name).ok()
@@ -20,10 +19,15 @@ fn generate_keys(repo: &Path, out: &Path, key_type: &str, specs: &[String], prod
         .args(["--key-type", key_type, "--output"])
         .arg(out.join(format!("{key_type}_keys.rs")));
     if production {
-        command.arg("--production").arg("--forbid-dir").arg(repo.join("secret"));
+        command
+            .arg("--production")
+            .arg("--forbid-dir")
+            .arg(repo.join("secret"));
     }
     command.args(specs);
-    let status = command.status().expect("python3 is required to generate key tables");
+    let status = command
+        .status()
+        .expect("python3 is required to generate key tables");
     assert!(status.success(), "key table generation failed");
 }
 
@@ -38,13 +42,28 @@ fn main() {
         .unwrap_or_else(|| format!("1:{}", repo.join("secret/signing-public.pem").display()));
     let decryption = env_string("SUF2_DECRYPTION_KEYS")
         .unwrap_or_else(|| format!("1:{}", repo.join("secret/master-key.pem").display()));
-    let master: Vec<String> = decryption.split_whitespace().filter(|s| *s != "none").map(String::from).collect();
-    assert!(master.len() <= 1, "this loader supports at most one SUF2_DECRYPTION_KEYS entry");
-    let signing_id: u32 = signing.split(':').next().unwrap().parse().expect("SUF2_SIGNING_KEY must be ID:PATH");
+    let master: Vec<String> = decryption
+        .split_whitespace()
+        .filter(|s| *s != "none")
+        .map(String::from)
+        .collect();
+    assert!(
+        master.len() <= 1,
+        "this loader supports at most one SUF2_DECRYPTION_KEYS entry"
+    );
+    let signing_id: u32 = signing
+        .split(':')
+        .next()
+        .unwrap()
+        .parse()
+        .expect("SUF2_SIGNING_KEY must be ID:PATH");
 
-    generate_keys(&repo, &out, "signing", &[signing.clone()], production);
+    generate_keys(&repo, &out, "signing", std::slice::from_ref(&signing), production);
     generate_keys(&repo, &out, "master", &master, production);
-    println!("cargo:rerun-if-changed={}", repo.join("tools/firmware/lib/suf2_keys_rust.py").display());
+    println!(
+        "cargo:rerun-if-changed={}",
+        repo.join("tools/firmware/lib/suf2_keys_rust.py").display()
+    );
     for spec in master.iter().chain([&signing]) {
         if let Some((_, path)) = spec.split_once(':') {
             println!("cargo:rerun-if-changed={path}");
@@ -52,9 +71,16 @@ fn main() {
     }
 
     let rp2350 = env::var("TARGET").unwrap().starts_with("thumbv8m");
-    let (default_product, default_family) = if rp2350 { ("SUF2RP2350", 0xe48b_ff59) } else { ("SUF2RP2040", 0xe48b_ff56) };
+    let (default_product, default_family) = if rp2350 {
+        ("SUF2RP2350", 0xe48b_ff59)
+    } else {
+        ("SUF2RP2040", 0xe48b_ff56)
+    };
     let product = env_string("SUF2_PRODUCT_NAME").unwrap_or_else(|| default_product.into());
-    assert!(product.len() <= 12 && product.is_ascii(), "SUF2_PRODUCT_NAME must be at most 12 ASCII characters");
+    assert!(
+        product.len() <= 12 && product.is_ascii(),
+        "SUF2_PRODUCT_NAME must be at most 12 ASCII characters"
+    );
     let mut name = [0u8; 12];
     name[..product.len()].copy_from_slice(product.as_bytes());
     let family = env_u32("SUF2_FAMILY_ID", default_family);

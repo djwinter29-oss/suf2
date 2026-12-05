@@ -14,6 +14,21 @@ pub(crate) const BLOCK_FLAGS: u32 = 0x0000_2001;
 pub(crate) const ENVELOPE_SIZE: usize = 44;
 pub(crate) const CONTENT_OFFSET: usize = 32 + ENVELOPE_SIZE;
 
+// Byte offsets inside a 512-byte UF2 block.
+pub(crate) const OFF_MAGIC_START1: usize = 4;
+pub(crate) const OFF_UF2_FLAGS: usize = 8;
+pub(crate) const OFF_ADDRESS: usize = 12;
+pub(crate) const OFF_PAYLOAD_SIZE: usize = 16;
+pub(crate) const OFF_BLOCK_NO: usize = 20;
+pub(crate) const OFF_NUM_BLOCKS: usize = 24;
+pub(crate) const OFF_FAMILY: usize = 28;
+pub(crate) const OFF_USEFUL: usize = 32;
+pub(crate) const OFF_TRANSPORT_FLAGS: usize = 36;
+pub(crate) const OFF_KEY_ID: usize = 40;
+pub(crate) const OFF_SALT: usize = 44;
+pub(crate) const OFF_TAG: usize = 60;
+pub(crate) const OFF_MAGIC_END: usize = 508;
+
 pub(crate) const TRANSPORT_IMAGE: u32 = 8;
 pub(crate) const TRANSPORT_MANIFEST_ENCRYPTED: u32 = 11;
 

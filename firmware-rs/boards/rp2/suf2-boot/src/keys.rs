@@ -15,8 +15,14 @@ mod master {
     include!(concat!(env!("OUT_DIR"), "/master_keys.rs"));
 }
 
-const _: () = assert!(signing::TRUSTED_KEYS.len() == 1, "this loader requires one signing public key");
-const _: () = assert!(master::MASTER_KEYS.len() <= 1, "this loader supports at most one master key");
+const _: () = assert!(
+    signing::TRUSTED_KEYS.len() == 1,
+    "this loader requires one signing public key"
+);
+const _: () = assert!(
+    master::MASTER_KEYS.len() <= 1,
+    "this loader supports at most one master key"
+);
 
 pub const HAS_DECRYPTION_KEY: bool = !master::MASTER_KEYS.is_empty();
 
@@ -25,7 +31,11 @@ pub struct Keys {
 }
 
 impl KeyPort for Keys {
-    fn get_public_key(&self, key_id: u32, public_key: &mut [u8; PUBLIC_KEY_SIZE]) -> Result<(), KeyError> {
+    fn get_public_key(
+        &self,
+        key_id: u32,
+        public_key: &mut [u8; PUBLIC_KEY_SIZE],
+    ) -> Result<(), KeyError> {
         if key_id == 0 {
             return Err(KeyError::InvalidArgument);
         }
@@ -52,7 +62,9 @@ impl KeyPort for Keys {
             return Err(KeyError::NotFound);
         }
         let mut derived = [0u8; AES_KEY_SIZE];
-        let result = self.crypto.hkdf_sha256(salt, master_key, b"SUF2-PACKAGE-AEAD-v1", &mut derived);
+        let result =
+            self.crypto
+                .hkdf_sha256(salt, master_key, b"SUF2-PACKAGE-AEAD-v1", &mut derived);
         if result.is_ok() {
             package_key.copy_from_slice(&derived);
         }
