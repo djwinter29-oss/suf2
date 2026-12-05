@@ -78,3 +78,6 @@ build/
 # Third-party sources downloaded on demand by firmware/boards/cmake/suf2_dependencies.cmake
 /firmware/lib/*
 !/firmware/lib/README.md
+
+# Qwen
+.qwen/

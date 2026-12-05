@@ -1,0 +1,73 @@
+# SUF2 Rust receiver (experimental)
+
+A pure-Rust implementation of the portable SUF2 receiver, written to mirror
+the C library in [`firmware/suf2/`](../firmware/suf2/). It is a second,
+independent implementation of the same contract, not a replacement for the C
+code and not a bootloader.
+
+Status: experimental. It passes the shared test vectors on a host with real
+cryptography (see [Testing](#testing)). It has not been run on any board and has
+no independent security review. The board demos under [`boards/`](boards/) are
+build-verified only. Do not treat host results or builds as bootloader or
+hardware validation.
+
+## Layout
+
+| Path | Purpose |
+| --- | --- |
+| [`suf2/`](suf2/) | `suf2-receiver`: block sessions, manifest verification, region hashing and the virtual FAT16 drive. `no_std`, no heap, no dependencies. |
+| [`boards/`](boards/README.md) | Experimental Rust board demos (separate workspace). RP2040, RP2350, STM32H753 and Black Pill loader and blink apps, plus an ESP32-S3 blink app and a Rust boot check linked into the IDF bootloader (own workspace). |
+| [`../tests/firmware/rust/`](../tests/firmware/rust/) | Runs the frozen [shared vectors](../tests/firmware/vectors/dashboard.json) through the library. |
+| [`../tools/firmware/rust-build.sh`](../tools/firmware/rust-build.sh), [`rust-flash.sh`](../tools/firmware/rust-flash.sh) | Build the board demos into `build/rust-<board>/` and flash them, with the options of the C `build.sh` and `flash.sh`. |
+
+## Mapping from the C API
+
+Module names follow the C headers, and validation order, limits and numeric
+result codes are the same. The format itself is defined only by the
+[specification](../docs/spec/suf2-specification.md).
+
+| C | Rust |
+| --- | --- |
+| `suf2_status_t`, `suf2_status_name` | `Status`, `status_name`; success is `Ok(())` |
+| `suf2_session_process` and its result enum | `PackageCryptoSession::process`: `Ok(Some(metadata))` is ready, `Ok(None)` is ignored, `Err(SessionError)` is a failure |
+| `suf2_manifest_verify` and its result enum | `manifest::verify` returning `VerifiedManifest` or `ManifestError` |
+| `suf2_region_*` | `Region`: `init`, `update`, `finish(Some(&mut digest))`, or `finish(None)` to cancel |
+| `suf2_disk_*` and the config callbacks | `Disk` with a `DiskRenderer` trait |
+| `port/*.h` link-time functions | `CryptoPort`, `KeyPort` and `DiskWritePort` traits |
+| `SUF2_MAX_REGIONS` build option | `SUF2_MAX_REGIONS` environment variable at build time (default 4) |
+
+Error enums keep the C numeric values through `code()`. The C session value
+`REJECTED` (2) is unused there and has no Rust variant.
+
+### Deliberate differences
+
+- **One-shot GCM.** The C crypto port decrypts with start, update and finish.
+  `CryptoPort::gcm_decrypt` is a single call, because the core only decrypts
+  one block of at most 432 bytes and some Rust backends cannot stream. The tag
+  is verified before plaintext is released.
+- **Typed contexts.** SHA-256 contexts are an associated type owned by the
+  caller, so there are no storage-size macros.
+- **Plaintext and metadata outputs** are returned or written only on success,
+  as in C.
+
+## Testing
+
+```sh
+tests/runner/run_rust_tests.sh
+```
+
+This needs `cargo`. It runs the crate unit tests, which use mock ports, and the
+conformance crate, which runs every vector with real AES-GCM and ECDSA P-256,
+at `SUF2_MAX_REGIONS` 4 and 8. Vectors with more regions than the build allows
+must be refused.
+
+The core has also been built for `thumbv7em-none-eabihf` to confirm it is
+`no_std`; that proves only that it compiles.
+
+## Building a loader
+
+A Rust loader provides the three ports, collects and de-duplicates blocks,
+verifies the manifest and every region digest, and writes flash only after
+that. Follow the [platform integration guide](../docs/implementers/platform-integration.md)
+and the [C library guide](../firmware/suf2/README.md#apis-and-integration); the
+responsibilities are the same.

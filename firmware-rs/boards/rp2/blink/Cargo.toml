@@ -1,0 +1,22 @@
+[package]
+name = "suf2-blink-rp2"
+description = "Experimental Rust blink application for the RP2040 and RP2350 SUF2 loader slot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish = false
+
+[dependencies]
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+panic-halt = "1"
+embedded-hal = "1"
+critical-section = "1"
+
+[target.'thumbv8m.main-none-eabihf'.dependencies]
+rp235x-hal = { version = "0.4", features = ["rt", "critical-section-impl"] }
+
+[target.thumbv6m-none-eabi.dependencies]
+rp2040-hal = { version = "0.12", features = ["rt", "critical-section-impl"] }
