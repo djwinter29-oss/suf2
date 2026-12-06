@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-# Experimental ESP32-S3 second stage whose SUF2 boot decision is made by the Rust
+# ESP32-S3 second stage whose SUF2 boot decision is made by the Rust
 # crate in ../boot. Builds only bootloader.bin and the partition table; the C
 # recovery application is built separately by tools/firmware/build.sh.
 get_filename_component(SUF2_REPO_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../.." REALPATH)

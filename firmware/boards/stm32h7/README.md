@@ -11,6 +11,10 @@ debug port stays open. Protecting the loader and its trusted keys is a
 separate platform responsibility. See the
 [security limits](../../../README.md#building-on-this-for-a-product).
 
+For proposed loader protection and post-lock recovery considerations, see the
+[STM32H753 boot-chain recommendations](../../../docs/implementers/secure-boot/stm32h753.md).
+They are advisory, not enabled option-byte settings or a provisioning recipe.
+
 The register-level port uses CMSIS device headers only, not STM32Cube HAL.
 It reuses the RP2 demo's platform-independent receiver, image verification,
 USB mass-storage glue and example Mbed TLS crypto/key ports.

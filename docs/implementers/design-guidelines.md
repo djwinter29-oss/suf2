@@ -219,7 +219,8 @@ later package data cannot choose a new boundary, though malformed or
 conflicting input can fail collection. A filesystem flush is not a boundary;
 it reports storage activity, not package authenticity or completeness. The
 product's recovery promise and access assumptions belong in the
-[platform security considerations](../security/platform-security-considerations.md#8-installation-power-loss-and-trusted-recovery).
+[platform security
+considerations](../security/platform-security-considerations.md#8-installation-power-loss-and-trusted-recovery).
 Package metadata must not choose a destructive recovery policy or weaken
 trusted recovery.
 

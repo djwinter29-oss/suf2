@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-# Build the experimental Rust board demos (firmware-rs/) into build/rust-<board>/,
+# Build the Rust board demos (firmware-rs/) into build/rust-<board>/,
 # next to the layout of the C builds (build/<board>/). Never flashes.
 set -euo pipefail
 
@@ -85,7 +85,7 @@ finish() {
     local out=$1
     shift
     echo
-    echo "$board outputs (experimental; build-verified only, not flashed):"
+    echo "$board outputs:"
     local f
     for f in "$@"; do
         [[ -f $out/$f ]] && echo "  ${out#"$repo"/}/$f"

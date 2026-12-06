@@ -47,8 +47,13 @@ copies or another format-summary file.
 ## Repository layout
 
 - `host/python/`: Python CLI.
-- `host/dotnet/`: `src/Suf2.Core/` is the dependency-light reusable .NET library; `src/Suf2.App/` is one native Avalonia desktop/CLI executable named `suf2`, independent of the Direct Dashboard. No arguments open the desktop builder; CLI arguments run the packer. Matching projects under `tests/` cover core internals, app behavior and the public API; `Suf2.Api.Tests` has a Core-only reference. Shared compiler settings and package versions live in the root props files. `Suf2.Core` is published to NuGet by `publish-nuget.yml` after a final-tag release.
-- `host/direct/`: static browser dashboard; browser UI in `web/ui/`, UI-free library in `web/core/{input,keys,output}/`, Node tests in `test/`.
+- `host/dotnet/`: `src/Suf2.Core/` is the dependency-light reusable .NET library; `src/Suf2.App/` is one native
+  Avalonia desktop/CLI executable named `suf2`, independent of the Direct Dashboard. No arguments open the desktop
+  builder; CLI arguments run the packer. Matching projects under `tests/` cover core internals, app behavior and the
+  public API; `Suf2.Api.Tests` has a Core-only reference. Shared compiler settings and package versions live in the
+  root props files. `Suf2.Core` is published to NuGet by `publish-nuget.yml` after a final-tag release.
+- `host/direct/`: static browser dashboard; browser UI in `web/ui/`, UI-free library in
+  `web/core/{input,keys,output}/`, Node tests in `test/`.
   `dashboard_site.py` is a local-serving/release-staging convenience tool;
   do not add a separate test suite or CI test-site build for it.
 - `secret/`: intentionally published signing and AES test keys used by default
@@ -59,14 +64,17 @@ copies or another format-summary file.
   drive, and tests. `include/suf2/` defines their APIs, storage callbacks, and
   crypto-port contract. Keep the
   core heap-free and independent of board/platform code and crypto libraries.
-- `firmware-rs/`: experimental Rust receiver. `suf2/` (`suf2-receiver`) mirrors
+- `firmware-rs/`: Rust receiver. `suf2/` (`suf2-receiver`) mirrors
   `firmware/suf2/` API, limits and result codes; it is `no_std`, heap-free and
   dependency-free. Crypto ports live per board (`src/port.rs`), like the C boards; none is shared. Keep
   the core free of crypto and board code; keep C and Rust behavior aligned and
   document deliberate deviations in its README. Build outputs go to
   `build/rust`. `firmware-rs/boards/` is a separate workspace of Rust board
-  demos (`rp2/`, `stm32h7/`, `blackpill/`, each with its own `src/update/` and `src/port.rs`; `esp32s3/` is a separate `esp`-toolchain workspace with a blink app and `boot/`, a staticlib linked into the Rust-only IDF project `esp32s3/idf/`, built by `tools/firmware/rust-build.sh esp32s3`); build outputs go to
-  `build/rust-boards`; `tools/firmware/rust-build.sh` and `rust-flash.sh` build and flash per-board results in `build/rust-<board>/`; keep the Rust and C builds independent. Like the C demos they get builds only, no unit tests.
+  demos (`rp2/`, `stm32h7/`, `blackpill/`, each with its own `src/update/` and `src/port.rs`; `esp32s3/` is a separate
+  `esp`-toolchain workspace with a blink app and `boot/`, a staticlib linked into the Rust-only IDF project
+  `esp32s3/idf/`, built by `tools/firmware/rust-build.sh esp32s3`); build outputs go to
+  `build/rust-boards`; `tools/firmware/rust-build.sh` and `rust-flash.sh` build and flash per-board results in
+  `build/rust-<board>/`; keep the Rust and C builds independent. Like the C demos they get builds only, no unit tests.
 - `firmware/boards/rp2/`: one CMake project for both chips, with two application
   folders: `suf2-boot/` (boot flow, hardware adapters, app helper and ports)
   and `blink/` (example app). Keep reusable logic in

@@ -165,12 +165,14 @@ These controls address related risks but are not equivalent security levels.
 A part-specific review compares what an unauthenticated operator can do after
 reset, what an authorized technician can do, and what data survives recovery.
 
-- **[STM32F4 (RM0090 V22.0, 28 May 2026, §3.7.3)](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf):**
+- **[STM32F4 (RM0090 V22.0, 28 May 2026,
+  §3.7.3)](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf):**
   For the STM32F405xx/407xx, F415xx/417xx, F42xxx and F43xxx parts covered by
   RM0090, readout protection (RDP) Level 1 to Level 0 regression triggers
   mass erase; Level 2 is irreversible. The protection choice therefore depends
   on whether erase-before-reuse is acceptable.
-- **[Renesas RA6M5 Security Manual (dated August 25, 2025; PBPS/PBPS_SEC)](https://www.renesas.com/en/document/apn/ra6m5-mcu-group-security-manual):**
+- **[Renesas RA6M5 Security Manual (dated August 25, 2025;
+  PBPS/PBPS_SEC)](https://www.renesas.com/en/document/apn/ra6m5-mcu-group-security-manual):**
   TrustZone's Implementation Defined Attribution Unit (IDAU) sets which code
   flash and static random-access memory (SRAM) are Secure or Non-secure.
   Its permanent block-protection discussion says programming PBPS/PBPS_SEC
@@ -179,13 +181,15 @@ reset, what an authorized technician can do, and what data survives recovery.
   erased during the described return material authorization (RMA) process and
   may be visible to Renesas. These settings affect update, recovery and
   data-retention decisions.
-- **[NXP RW61x (AN13814 Rev. 4.0, November 14, 2024, §§4.2.3 and 6)](https://www.nxp.com/docs/en/application-note/AN13814.pdf):**
+- **[NXP RW61x (AN13814 Rev. 4.0, November 14, 2024, §§4.2.3 and
+  6)](https://www.nxp.com/docs/en/application-note/AN13814.pdf):**
   Debug Authentication can restrict debug features and Secure/Non-secure
   domains. The note's DCFG_UUID setting (section 4.2.3) can require a debug
   credential to match the device UUID. This protects the debug interface, not
   software access to memory. RW61x also supports [on-the-fly decryption of
   external XIP flash](https://www.nxp.com/docs/en/application-note/AN13869.pdf).
-- **[TI MSPM0G3507 (SLAU846F Rev. F, revised November 2026, §§1.4.2 and 7.6)](https://www.ti.com/lit/ug/slau846f/slau846f.pdf):**
+- **[TI MSPM0G3507 (SLAU846F Rev. F, revised November 2026, §§1.4.2 and
+  7.6)](https://www.ti.com/lit/ug/slau846f/slau846f.pdf):**
   Section 1.4.2 covers the Boot Configuration Routine; section 7.6 lists
   G350x flash-controller registers. Flash program/erase protection and debug
   readout policy are separate controls; the configured behavior, including
@@ -221,6 +225,13 @@ about managing impact, not eliminating every risk. For example:
 - Irreversible debug or flash locks can narrow physical access, but can turn a
   provisioning mistake into an unrecoverable unit or make legitimate repair
   destructive.
+
+The example boot-chain guides show this trade-off. The
+[STM32F411](../implementers/secure-boot/stm32f411.md) and
+[STM32H753](../implementers/secure-boot/stm32h753.md) guides keep one public key
+in a loader protected by RDP Level 1 and write protection. Replacing it means
+erasing and reprogramming each device, which suits one board but not a fleet, so
+a product needs its own key management plan.
 
 Asymmetric signatures let devices verify packages with public keys without
 receiving the signing private key. This simplifies secret distribution, but
@@ -280,14 +291,16 @@ replacement components.
 
 Examples to evaluate include:
 
-- **[Microchip ATECC608C Trust Platform](https://onlinedocs.microchip.com/oxy/GUID-37C348DA-53FC-45CB-A3A3-9163D81C42E4-en-US-2/GUID-67185155-9838-416B-8F46-33923D075394.html):**
+- **[Microchip ATECC608C Trust
+  Platform](https://onlinedocs.microchip.com/oxy/GUID-37C348DA-53FC-45CB-A3A3-9163D81C42E4-en-US-2/GUID-67185155-9838-416B-8F46-33923D075394.html):**
   Trust&GO, TrustFLEX and TrustCUSTOM use different provisioning models.
   Slot permissions, supported operations, credential ownership and locked
   settings vary by profile.
 - **[NXP EdgeLock SE050](https://www.nxp.com/docs/en/data-sheet/SE050-DATASHEET.pdf):**
   Offers protected credential storage and cryptographic operations. Derivation
   support and boot/recovery access depend on the selected variant.
-- **[Infineon OPTIGA Trust M Express](https://www.infineon.com/assets/row/public/documents/30/39/infineon-one-pager-optiga-trust-m-express-productbrochure-en.pdf):**
+- **[Infineon OPTIGA Trust M
+  Express](https://www.infineon.com/assets/row/public/documents/30/39/infineon-one-pager-optiga-trust-m-express-productbrochure-en.pdf):**
   Pre-provisioned device identity can simplify onboarding. A Transport Layer
   Security (TLS) identity does not establish support for a separate SUF2
   update master key or its required derivation.
@@ -386,6 +399,28 @@ A typical provisioning flow covers:
 Irreversible operations are easier to review when separate from ordinary
 build or update commands. Repair and return policies also need to address
 restricted debug, customer-data erasure and unit replacement.
+
+### Provisioning safety gate
+
+Before any hardware write, record the exact part and silicon revision, board
+and flash configuration, source revision, SDK/tool versions, image hashes,
+public-key fingerprints and existing security settings. Use a read-only
+inspection procedure verified for those tool versions.
+
+An approved procedure specifies operation order, expected settings, readback,
+stop conditions and recovery/service policy. Authorization must identify the
+target and operation; a request to build a demo is not permission to flash or
+lock it. Qualify irreversible changes on designated, explicitly authorized
+units before applying them to products.
+
+OTP, eFuse, option-byte and RDP changes are not automated by the demo guides.
+Some security-enabled firmware provisions settings on first boot: flashing
+and resetting it is itself a provisioning operation. Ordinary demo flash
+commands are not secure-provisioning procedures, and `SUF2_PRODUCTION` is a
+build guard, not hardware protection.
+
+Keep private keys, AES secrets and generated secret headers out of repository
+records. Protect key-bearing backups and binaries outside published records.
 
 ## 6. Key lifecycle and compromise response
 
@@ -595,9 +630,13 @@ profile and expected key operations with manufacturing records. The final
 debug/lifecycle state is checked after reset. Qualification tests on
 designated units can provide evidence that:
 
+- A cold reset starts the authorized loader and application.
 - Production firmware is accepted, while packages signed by public development
   keys and other untrusted packages are rejected on every update and recovery
   path.
+- The verifier, its keys and policy cannot be replaced through attacker-reachable
+  debug, ROM, service or application writes. Include compromised application
+  code when that attacker is in scope.
 - ROM programming, alternate boot and service interfaces follow the claimed
   policy; a locked SWD interface alone does not establish that result.
 - **Verified-boot integrity:** A test starts with an accepted image and valid
@@ -643,6 +682,9 @@ designated units can provide evidence that:
 - Recovery testing confirms that firmware, credentials and customer data are
   retained or erased as the service policy states, without silently reopening
   debug or weakening trust.
+- Loader failure and signing-key loss reach the stated service outcome,
+  including unit replacement where necessary. No recovery promise relies on
+  a path removed by locking.
 
 Destructive recovery, irreversible lifecycle transitions and
 power-interruption testing are suited to designated qualification units.
@@ -652,3 +694,13 @@ include firmware revisions, provisioning state, tool versions, observed
 results and failure disposition. See
 [support and validation](../project/support-and-validation.md) for the
 project's implementation evidence, which is not product acceptance evidence.
+
+Board-specific criteria are in the
+[target hardening guides](../implementers/building-demos.md#7-plan-boot-chain-hardening).
+Put executable procedures in the matching [RP2](../tests/rp2-hardware-test-plan.md),
+[STM32](../tests/stm32-hardware-test-plan.md) or
+[ESP32-S3](../tests/esp32s3-hardware-test-plan.md) hardware plan. Existing demo
+procedures do not establish protected-boot qualification.
+Store observations in [dated test records](../tests/records/) named
+`YYYY-MM-DD-<purpose>[-<context>].md`, including failures, limitations and unrun
+checks. Builds, dry runs and portable-library tests are not hardware validation.

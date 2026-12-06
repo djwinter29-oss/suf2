@@ -15,7 +15,7 @@ release details.
 | Build a firmware demo with your own keys | [Developer build walkthrough](implementers/building-demos.md) |
 | Install or adapt a board demo | [RP2](../firmware/boards/rp2/README.md), [STM32H7](../firmware/boards/stm32h7/README.md), [Black Pill](../firmware/boards/blackpill/README.md) or [ESP32-S3](../firmware/boards/esp32s3/README.md) |
 | Use the portable C library | [APIs and integration](../firmware/suf2/README.md#apis-and-integration) and [build configuration](../firmware/suf2/README.md#build-configuration-and-compatibility) |
-| Try the experimental Rust receiver library and board demos | [Rust receiver guide](../firmware-rs/README.md) |
+| Try the Rust receiver library and board demos | [Rust receiver guide](../firmware-rs/README.md) |
 | Run library tests | [Test commands and scope](../firmware/suf2/README.md#testing): mocked unit tests, real-crypto native checks and independent consumers |
 | Qualify a crypto backend or measure resources | [Provider checks](../firmware/suf2/README.md#qualifying-a-crypto-provider) and [resource guidance](../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates) |
 | Validate ESP32-S3 USB update and recovery on hardware | [ESP32-S3 hardware test plan](tests/esp32s3-hardware-test-plan.md) and [dated test records](tests/records/) |
@@ -23,6 +23,7 @@ release details.
 | Test Black Pill/NUCLEO update and recovery on hardware | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Design a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [receiver design guidelines](implementers/design-guidelines.md) |
 | Understand current board integration behavior and limits | [Platform integration notes](implementers/platform-integration.md) |
+| Plan boot-chain hardening for an example board | [Target guide selection](implementers/building-demos.md#7-plan-boot-chain-hardening), then [RP2040](implementers/secure-boot/rp2040.md), [RP2350](implementers/secure-boot/rp2350.md), [STM32H753](implementers/secure-boot/stm32h753.md), [STM32F411](implementers/secure-boot/stm32f411.md) or [ESP32-S3](implementers/secure-boot/esp32s3.md) |
 | Plan product security decisions and evidence | [Platform security considerations](security/platform-security-considerations.md) |
 | Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [support and validation](project/support-and-validation.md) |
 | Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
@@ -50,8 +51,9 @@ guides should link to it rather than copy detailed requirements.
 | Product security decisions and evidence for a SUF2 platform | [Platform security considerations](security/platform-security-considerations.md) |
 | Reusable receiver implementation choices | [Design guidelines](implementers/design-guidelines.md) |
 | Current board integration behavior and limits | [Platform integration](implementers/platform-integration.md) |
+| Advisory boot-chain hardening for the five example targets | [Target guide selection](implementers/building-demos.md#7-plan-boot-chain-hardening) and its target guides; shared provisioning safety and qualification criteria belong to [platform security considerations](security/platform-security-considerations.md) |
 | Portable C library integration, build configuration and automated checks | [Library guide](../firmware/suf2/README.md); individual API contracts remain in the [headers](../firmware/suf2/include/) |
-| Experimental Rust receiver, its C mapping and its checks | [Rust receiver guide](../firmware-rs/README.md) |
+| Rust receiver, its C mapping and its checks | [Rust receiver guide](../firmware-rs/README.md) |
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |
 | Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](../host/command-line-guide.md) |
 | Implementation support, validation evidence and known limits | [Support and validation](project/support-and-validation.md) |

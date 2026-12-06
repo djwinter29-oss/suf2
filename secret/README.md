@@ -40,7 +40,8 @@ For local tests, the Python and .NET CLIs provide
 marked test-only. For your own product, generate and manage signing and dedicated
 master keys through a protected process, not this test-key command.
 Pass the matching signing private key to the packer and provision its public key
-with `SUF2_TRUSTED_KEYS=ID:PATH`, and master keys with `SUF2_DECRYPTION_KEYS=ID:PATH`. Keep product keys outside this repository
+with `SUF2_TRUSTED_KEYS=ID:PATH`, and master keys with `SUF2_DECRYPTION_KEYS=ID:PATH`. Keep product keys outside this
+repository
 and do not commit them. `SUF2_PRODUCTION=ON` rejects key material from this
 directory.
 

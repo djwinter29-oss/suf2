@@ -1,6 +1,6 @@
 [package]
 name = "suf2-boot-rp2"
-description = "Experimental Rust SUF2 loader for RP2040 and RP2350"
+description = "Rust SUF2 loader for RP2040 and RP2350"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

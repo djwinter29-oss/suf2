@@ -5,6 +5,10 @@ builds an authenticated-update loader and a blink application; the KEY button
 can request SUF2 update mode. For test evidence and its limits, see
 [Hardware evidence](../../../docs/project/support-and-validation.md#hardware-evidence).
 
+For proposed loader protection and post-lock recovery considerations, see the
+[STM32F411 boot-chain recommendations](../../../docs/implementers/secure-boot/stm32f411.md).
+They are advisory, not enabled option-byte settings or a provisioning recipe.
+
 The loader uses the chip's 25 MHz HSE for an 84 MHz system clock and the
 48 MHz USB clock. It uses CMSIS register definitions, not STM32Cube HAL, and
 keeps its boot flow in this board's `suf2-boot/src/main.c`. That entry point is
@@ -107,5 +111,6 @@ builds, package checks and dry runs are not hardware validation.
   publisher authorization.
 - Flash operations, USB retries, timing and reset behavior require validation
   on the exact board revision before product use.
-- The SUF2 format is stable, but this demo is not product-qualified. See the [security design](../../../docs/security/security-design.md)
+- The SUF2 format is stable, but this demo is not product-qualified. See the [security
+  design](../../../docs/security/security-design.md)
   and [support and validation](../../../docs/project/support-and-validation.md) for broader assurance limits.

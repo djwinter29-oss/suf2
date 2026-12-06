@@ -222,7 +222,7 @@ def package_rust_firmware(build, board, version, public, output, product):
             shutil.copy2(source, stage / source.name)
         shutil.copy2(public, stage / "signing-public.pem")
         (stage / "DEMO.txt").write_text(
-            f"SUF2 {version}: experimental Rust {board} signing-only workflow demo\n\n"
+            f"SUF2 {version}: Rust {board} signing-only workflow demo\n\n"
             "Not production-ready, independently security-reviewed or fully hardware-validated. "
             "This is the Rust counterpart of the C demo of the same release.\n"
             f"Product: {settings['product']}; signing-key ID: {settings['signing_key_id']}; "

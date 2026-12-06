@@ -1,6 +1,6 @@
 [package]
 name = "suf2-blink-blackpill"
-description = "Experimental Rust blink application for the WeAct STM32F411 Black Pill SUF2 loader slot"
+description = "Rust blink application for the WeAct STM32F411 Black Pill SUF2 loader slot"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

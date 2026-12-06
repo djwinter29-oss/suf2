@@ -1,22 +1,24 @@
-# SUF2 Rust receiver (experimental)
+# SUF2 Rust receiver
 
 A pure-Rust implementation of the portable SUF2 receiver, written to mirror
 the C library in [`firmware/suf2/`](../firmware/suf2/). It is a second,
 independent implementation of the same contract, not a replacement for the C
 code and not a bootloader.
 
-Status: experimental. It passes the shared test vectors on a host with real
-cryptography (see [Testing](#testing)). It has not been run on any board and has
-no independent security review. The board demos under [`boards/`](boards/) are
-build-verified only. Do not treat host results or builds as bootloader or
-hardware validation.
+Status: the library passes the shared test vectors on a host with real
+cryptography (see [Testing](#testing)). Some board demos under
+[`boards/`](boards/README.md) have functional hardware tests and the others are
+build-verified only; that page lists which, with links to the test records.
+Nothing has had an independent security review. The hardware tests are
+functional checks on one board each, not product validation. Host results and
+builds are not hardware evidence.
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
 | [`suf2/`](suf2/) | `suf2-receiver`: block sessions, manifest verification, region hashing and the virtual FAT16 drive. `no_std`, no heap, no dependencies. |
-| [`boards/`](boards/README.md) | Experimental Rust board demos (separate workspace). RP2040, RP2350, STM32H753 and Black Pill loader and blink apps, plus an ESP32-S3 blink app and a Rust boot check linked into the IDF bootloader (own workspace). |
+| [`boards/`](boards/README.md) | Rust board demos (separate workspace). RP2040, RP2350, STM32H753 and Black Pill loader and blink apps, plus an ESP32-S3 blink app and a Rust boot check linked into the IDF bootloader (own workspace). |
 | [`../tests/firmware/rust/`](../tests/firmware/rust/) | Runs the frozen [shared vectors](../tests/firmware/vectors/dashboard.json) through the library. |
 | [`../tools/firmware/rust-build.sh`](../tools/firmware/rust-build.sh), [`rust-flash.sh`](../tools/firmware/rust-flash.sh) | Build the board demos into `build/rust-<board>/` and flash them, with the options of the C `build.sh` and `flash.sh`. |
 

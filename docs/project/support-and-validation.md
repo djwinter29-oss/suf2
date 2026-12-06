@@ -30,6 +30,7 @@ Earlier experimental profiles are incompatible.
 | Browser dashboard | Local browser packaging; firmware and selected keys are not uploaded | [Dashboard guide](../../host/direct/README.md) |
 | Python CLI and .NET desktop/CLI | Current-profile packaging; .NET opens its desktop builder without arguments, while Python shows help | [CLI guide](../../host/command-line-guide.md), [Python setup](../../host/python/README.md), [.NET guide](../../host/dotnet/README.md) |
 | Portable C library | Block processing, manifest authentication, exact-length region hashing and optional FAT16 reads; cryptographic and key providers are required parts of the platform integration | [Library integration](../../firmware/suf2/README.md#apis-and-integration) |
+| Rust receiver and board demos | Second implementation of the portable receiver with its own board demos for RP2040, RP2350, STM32H753, Black Pill and ESP32-S3; not independently reviewed | [Rust receiver guide](../../firmware-rs/README.md), [board demo status](../../firmware-rs/boards/README.md) |
 | RP2040/RP2350 demos | Stream candidate bytes into the application slot, then verify before commit; recovery and every boot reverify | [RP2 guide](../../firmware/boards/rp2/README.md) |
 | STM32H753 and Black Pill demos | Reuse the RP2 receiver with board-specific flash stores and a shared STM32 boot flow; Black Pill remains experimental | [STM32H7 guide](../../firmware/boards/stm32h7/README.md), [Black Pill guide](../../firmware/boards/blackpill/README.md) |
 | ESP32-S3 demo | Verifies a PSRAM-buffered candidate before copying, then verifies installed bytes; experimental native-container profile for a complete ESP-IDF application BIN, not flat-image conformance | [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md) |
@@ -47,6 +48,7 @@ instructions.
 | Portable unit tests | API contracts, policy rejection, error propagation, output preservation and cleanup with mocked crypto | [Unit-test guide](../../firmware/suf2/README.md#unit-tests-with-ceedling); mocks do not verify cryptographic algorithms |
 | Native package and provider checks | Real-crypto package verification, frozen vectors, selected mutations, fragmentation and arrival orders; example Mbed TLS adapter checks | [Native tests](../../firmware/suf2/README.md#native-crypto-tests) and [provider qualification](../../firmware/suf2/README.md#qualifying-a-crypto-provider); no installation, boot or ESP32-S3 ROM-provider validation |
 | Consumer, sanitizer, fuzz and resource checks | C/C++ integration, configured layouts, bounded robustness campaigns and partial resource measurements | [Testing](../../firmware/suf2/README.md#testing) and [resource guidance](../../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates); not exhaustive coverage or MCU RAM budgets |
+| Rust receiver checks | Crate unit tests and the shared vectors run through the Rust receiver with a test-only RustCrypto port | [Rust receiver guide](../../firmware-rs/README.md#testing); library evidence only, not hardware or board-port evidence |
 | Board builds and artifact checks | Loader/partition bounds, signed-package bytes and ESP32-S3 provisioning-image consistency | [Build guidance](../implementers/building-demos.md); builds do not execute installation or boot |
 
 The host record owns commands, versions, source identities and per-suite
@@ -78,7 +80,8 @@ These are limited manual runs on locally built loaders with published
 development keys. Each run covered signed-only and fully encrypted packages:
 installation through SUF2BOOT, application start (LED), absence of SUF2BOOT
 while the application ran, and button/BOOT recovery to a mountable SUF2BOOT.
-All recorded cases passed; the records describe provenance and capture gaps.
+All recorded cases passed except one failed first attempt, noted below; the
+records describe provenance and capture gaps.
 
 | Board | Record | Limitations or follow-up |
 | --- | --- | --- |
@@ -86,8 +89,14 @@ All recorded cases passed; the records describe provenance and capture gaps.
 | NUCLEO-H753ZI (STM32H753) | [2026-12-02](../tests/records/2026-12-02-stm32-update-hardware.md) | Tester-reported; hashes, versions and USB IDs not recorded |
 | WeAct Black Pill V2 (STM32F411CEU6) | [2026-12-03](../tests/records/2026-12-03-stm32-update-hardware.md) | First attempt failed on the application vector table; fixed and retested with SWD observation |
 | ESP32-S3 N16R8 | [2026-12-03](../tests/records/2026-12-03-esp32s3-usb-update-hardware.md) | Carrier-board model and UART transcript not captured |
+| Rust: Black Pill V2 | [2026-12-05](../tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md) | Rust loader and blink app; no application-side SWD observation |
+| Rust: ESP32-S3 | [2026-12-05](../tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md) | Rust boot decision only; the USB recovery app was the C one |
+| Rust: Pico (RP2040) | [2026-12-06](../tests/records/2026-12-06-rp2-update-hardware-rust-rp2040.md) | Rust loader and blink app; no USB-serial or SWD observation |
+| Rust: Pico 2 (RP2350) | [2026-12-06](../tests/records/2026-12-06-rp2-update-hardware-rust-rp2350.md) | First attempt failed: the blink app's BOOTSEL read drove flash CS on RP2350. Fixed and retested; the fix was not committed at test time |
 
-These runs do not establish power-loss recovery, rejection of invalid packages
+The Rust STM32H753 demo has no hardware record yet; it is build-verified only.
+These runs are functional checks on one board each, not product validation. They
+do not establish power-loss recovery, rejection of invalid packages
 on hardware, other board revisions, ESP32-S3 ROM crypto-port qualification or
 full conformance. Encrypted runs used local test master keys; release loaders
 contain no AES master key. Follow the

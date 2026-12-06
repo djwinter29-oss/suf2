@@ -8,8 +8,8 @@
 //! `flash_store.c` / `image_verify.c` boot path: it reads the retained
 //! manifest, authenticates it and rehashes the installed image through the
 //! shared `suf2-receiver` crate and its own `update` module, using the IDF ROM SHA
-//! and micro-ecc as the crypto backend like the C loader. It is experimental
-//! and has not been run on hardware.
+//! and micro-ecc as the crypto backend like the C loader. Its boot decision has a
+//! functional hardware check; see `firmware-rs/boards/README.md`.
 
 #![no_std]
 

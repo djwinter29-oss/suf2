@@ -1,6 +1,7 @@
 ---
 name: manual-hardware-test
-description: Guide a user through an existing SUF2 board hardware test plan one manual step at a time, and record only the evidence they report.
+description: Guide a user through an existing SUF2 board hardware test plan one manual step at a time, and record only
+the evidence they report.
 ---
 
 # Manual SUF2 hardware testing

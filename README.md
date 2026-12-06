@@ -1,10 +1,14 @@
 # SUF2 (Secured UF2)
 
-[![Main checks](https://github.com/djwinter29-oss/suf2/actions/workflows/pr-check.yml/badge.svg?branch=main&event=push)](https://github.com/djwinter29-oss/suf2/actions/workflows/pr-check.yml?query=branch%3Amain)
-[![Release workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/badge.svg)](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml)
+[![Main
+checks](https://github.com/djwinter29-oss/suf2/actions/workflows/pr-check.yml/badge.svg?branch=main&event=push)](https://github.com/djwinter29-oss/suf2/actions/workflows/pr-check.yml?query=branch%3Amain)
+[![Release
+workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/badge.svg)](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-**Quick links:** [Releases](https://github.com/djwinter29-oss/suf2/releases) · [PyPI](https://pypi.org/project/suf2/) · [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Dashboard](https://djwinter29-oss.github.io/suf2/) · [Threat model](docs/security/security-design.md#how-each-threat-is-treated) · [Specification](docs/spec/suf2-specification.md)
+**Quick links:** [Releases](https://github.com/djwinter29-oss/suf2/releases) · [PyPI](https://pypi.org/project/suf2/)
+· [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Dashboard](https://djwinter29-oss.github.io/suf2/) · [Threat
+model](docs/security/security-design.md#how-each-threat-is-treated) · [Specification](docs/spec/suf2-specification.md)
 
 **Keep the UF2 update experience. Add mandatory firmware authentication.**
 
@@ -58,8 +62,10 @@ cannot install it. Provision a SUF2-aware loader first, then copy updates to its
 | Install Python tools | [Python setup guide](host/python/README.md) |
 | Try a board demo | [Downloads and board guides](#try-the-bootloader-demos) · [Build with your own keys](docs/implementers/building-demos.md) |
 | Use the portable C library | [APIs and integration](firmware/suf2/README.md#apis-and-integration) |
+| Try the Rust receiver and board demos | [Rust receiver guide](firmware-rs/README.md) |
 | Run library tests | [Test commands and scope](firmware/suf2/README.md#testing) |
 | Design a receiver | [Design guidelines](docs/implementers/design-guidelines.md) · [Platform integration](docs/implementers/platform-integration.md) |
+| Plan boot-chain hardening for a board | [Target guide selection](docs/implementers/building-demos.md#7-plan-boot-chain-hardening) |
 | Contribute from a checkout | [Source-tree instructions](host/README.md#running-from-the-source-tree) |
 
 ### Why build around USB file copying?
@@ -179,7 +185,8 @@ The project has three parts:
 1. **Design and specification:** shared package and receiver rules, with
    explicit security assumptions rather than board-specific guarantees.
 2. **SUF2 library and host tools:** reusable verification building blocks and
-   tools for producing signed firmware packages.
+   tools for producing signed firmware packages. The library comes as a portable
+   C implementation and a Rust one.
 3. **Board demos:** small starting points for quickly porting and testing a
    SUF2-aware bootloader as part of your own secure-boot integration.
 
@@ -187,6 +194,14 @@ The [portable C library](firmware/suf2/README.md#apis-and-integration) provides 
 processing, manifest authentication, image hashing in chunks and optional
 virtual FAT16 drive reads. It stays independent of board code and cryptographic
 libraries; integrations supply the crypto, key and disk-write ports.
+
+The [Rust receiver](firmware-rs/README.md) mirrors the C library's
+API, limits and result codes as a second, independent implementation. It is
+`no_std` and heap-free, passes the shared test vectors on a host, and has Rust
+board demos for the RP2040, RP2350, STM32H753, Black Pill and ESP32-S3. Some of
+those demos have functional hardware tests and the rest are build-verified; the
+[board demo status](firmware-rs/boards/README.md) lists which. Nothing has had an
+independent review, so don't treat the Rust code as a production bootloader.
 
 Your bootloader still owns collection, allowed flash ranges, storage,
 installation, commit/recovery and the final boot decision. The library is not
@@ -200,7 +215,10 @@ a complete bootloader or a hardware root of trust. Start with the
   in [secret/](secret/README.md).
 - **Protect the platform trust chain.** RP2040 has no hardware secure boot, and
   the demos do not configure hardware security settings or lock recovery/debug
-  paths. See the [platform integration guide](docs/implementers/platform-integration.md).
+  paths. See the [platform integration guide](docs/implementers/platform-integration.md)
+  and the [boot-chain hardening guides](docs/implementers/building-demos.md#7-plan-boot-chain-hardening).
+  The STM32 guides describe a per-device example, not a fleet design, so a
+  product also needs its own key management plan.
 - **Plan for the limits.** Transit encryption is optional, demo firmware is
   plaintext, and anti-rollback and encryption at rest are outside the design.
   Validate conformance, recovery, and platform enforcement separately, and

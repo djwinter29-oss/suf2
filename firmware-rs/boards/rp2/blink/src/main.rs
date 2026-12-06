@@ -20,6 +20,10 @@ use rp235x_hal as hal;
 const UPDATE_REQUEST_MAGIC: u32 = 0x5355_4632;
 const XTAL_FREQ_HZ: u32 = 12_000_000;
 const BOOTSEL_HOLD_MS: u32 = 1000;
+// OEOVER sits at bits 13:12 on RP2040 but 15:14 on RP2350 (OUTOVER is 13:12 there).
+#[cfg(rp2350)]
+const IO_QSPI_SS_CTRL_OEOVER_SHIFT: u32 = 14;
+#[cfg(not(rp2350))]
 const IO_QSPI_SS_CTRL_OEOVER_SHIFT: u32 = 12;
 #[cfg(rp2350)]
 const SIO_HI_IN_QSPI_CSN: u32 = 1 << 27;

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-# Test the experimental Rust receiver: crate unit tests and the shared vectors,
+# Test the Rust receiver: crate unit tests and the shared vectors,
 # each with the default and the 8-region build, as the C library is checked.
 set -euo pipefail
 

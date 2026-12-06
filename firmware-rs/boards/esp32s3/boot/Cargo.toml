@@ -1,6 +1,6 @@
 [package]
 name = "suf2-boot-esp32s3"
-description = "Experimental Rust SUF2 boot-time check for the ESP32-S3 second stage, linked into the ESP-IDF bootloader"
+description = "Rust SUF2 boot-time check for the ESP32-S3 second stage, linked into the ESP-IDF bootloader"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

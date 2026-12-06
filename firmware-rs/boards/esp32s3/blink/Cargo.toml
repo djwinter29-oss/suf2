@@ -1,6 +1,6 @@
 [package]
 name = "suf2-blink-esp32s3"
-description = "Experimental Rust blink application for the ESP32-S3 SUF2 recovery profile"
+description = "Rust blink application for the ESP32-S3 SUF2 recovery profile"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

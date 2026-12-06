@@ -1,17 +1,24 @@
-# SUF2 Rust board demos (experimental)
+# SUF2 Rust board demos
 
 Rust mirrors of the C board demos in [`firmware/boards/`](../../firmware/boards/),
 built on the [`suf2-receiver`](../suf2/) library. This is a separate Cargo
 workspace so the host-testable library stays free of board dependencies.
 
 Status: **build-verified, with limited manual hardware tests.** Only the Black
-Pill and the ESP32-S3 boot check have run on hardware; the
-[Black Pill](../../docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md)
+Pill, the RP2040, the RP2350 and the ESP32-S3 boot check have run on hardware;
+the
+[Black Pill](../../docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md),
+[RP2040](../../docs/tests/records/2026-12-06-rp2-update-hardware-rust-rp2040.md),
+[RP2350](../../docs/tests/records/2026-12-06-rp2-update-hardware-rust-rp2350.md)
 and [ESP32-S3](../../docs/tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md)
 records give the exact scope. There are no host simulations or unit tests, as for the C demos. The demos use
 the intentionally public test keys in [`secret/`](../../secret/) by default and
 are not for products. Platform protection of the loader is outside this demo,
 as in the C demo.
+
+The [board boot-chain recommendations](../../docs/implementers/building-demos.md#7-plan-boot-chain-hardening)
+cover both C and Rust targets. They are advisory; startup, image construction
+and protected recovery need separate qualification for each implementation.
 
 Each loader owns its `src/update/` (collection, journal and installed-image
 verification, mirroring the C demo's `receiver.c`, `image_verify` and journal;
@@ -29,7 +36,11 @@ so a board can change them independently.
 | [`esp32s3/boot/`](esp32s3/boot/) | `suf2-boot-esp32s3`: staticlib holding the Rust SUF2 boot decision, linked into the ESP-IDF second-stage bootloader; a separate workspace (`esp` Rust toolchain). |
 | [`esp32s3/blink/`](esp32s3/blink/) | `suf2-blink-esp32s3`: example application for the ESP32-S3 profile. |
 
-The RP2 crates select the chip by build target. On ESP32-S3 the second stage is a hybrid: the ESP-IDF C bootloader still does chip initialization, partition-table parsing, image-format checks and mapping/starting the application, and the Rust staticlib authenticates the committed image with the shared receiver and update crates. The USB recovery app stays in C.
+The RP2 crates select the chip by build target. On ESP32-S3 the second stage is
+a hybrid: the ESP-IDF C bootloader still does chip initialization, partition-table
+parsing, image-format checks and mapping/starting the application, and the
+Rust staticlib authenticates the committed image with the shared receiver and
+update crates. The USB recovery app stays in C.
 
 ## Build everything like the C demos
 
@@ -129,11 +140,11 @@ Layout matches the [C demo](../../firmware/boards/blackpill/README.md): 128 KiB
 loader, a 128 KiB journal sector and the application slot at `0x08040000`. Sign
 with `--product BLACKPILL --family 0x6db66083 --base 0x08040000`. As in the C
 demo there is no RAM sector cache: a slot sector is erased when a session first
-writes to it and then programmed by word. Build-verified only; the OTG_FS FIFO
+writes to it and then programmed by word. The OTG_FS FIFO
 depth (320 words) and endpoint count (4) come from the reference manual and the
 USB serial is fixed (`SUF2-BLACKPILL`).
 
-## Build the ESP32-S3 Rust boot check (experimental)
+## Build the ESP32-S3 Rust boot check
 
 A Rust-only ESP-IDF project in [`esp32s3/idf/`](esp32s3/idf/) builds a
 second-stage bootloader whose SUF2 boot decision is the Rust crate in
