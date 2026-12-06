@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-//! Experimental Rust SUF2 loader for WeAct STM32F411 Black Pill, mirroring the C demo's boot flow.
+//! Rust SUF2 loader for WeAct STM32F411 Black Pill, mirroring the C demo's boot flow.
 //!
 //! Build-verified only; it has not been run on hardware.
 

@@ -22,7 +22,7 @@ SUF2 leaves these implementation choices to your bootloader:
 - **Where to store the image.** Use unencrypted temporary storage, a second application slot or overwrite the active slot. Overwriting saves storage but can destroy the old application after an interruption, so recovery must be available independently.
 - **Which encryption to require.** Your device can accept any mix of encrypted and unencrypted blocks, require the firmware image to be encrypted, require every block to be encrypted, or accept signed packages with no encryption. It can choose separately whether to require encryption for the manifest. These are local settings; a package cannot loosen them.
 
-See the [design guidelines](../implementers/design-guidelines.md#2-receive-verify-then-commit) for the trade-offs.
+See the [design guidelines](../implementers/design-guidelines.md#2-choose-a-processing-and-storage-strategy) for the trade-offs.
 
 ## Why use UF2?
 

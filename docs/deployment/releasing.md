@@ -92,7 +92,7 @@ release tag; check the selected release for its actual assets.
 - `suf2-firmware-v<version>-esp32s3.zip`: ESP32-S3 merged provisioning BIN
   and signed native-container blink update.
 
-**Experimental Rust demo firmware**
+**Rust demo firmware**
 
 A second set of the same five boards, built from `firmware-rs/` with the same
 release public key, product name and no AES keys. Each archive also lists the

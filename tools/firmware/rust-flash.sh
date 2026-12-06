@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: BSD-3-Clause
 # Copyright (c) 2026 Ji Dong
-# Flash the experimental Rust SUF2 loader (build/rust-<board>/), or copy a signed app to the loader's drive.
+# Flash the Rust SUF2 loader (build/rust-<board>/), or copy a signed app to the loader's drive.
 set -euo pipefail
 
 usage() {

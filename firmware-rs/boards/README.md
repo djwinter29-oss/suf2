@@ -1,4 +1,4 @@
-# SUF2 Rust board demos (experimental)
+# SUF2 Rust board demos
 
 Rust mirrors of the C board demos in [`firmware/boards/`](../../firmware/boards/),
 built on the [`suf2-receiver`](../suf2/) library. This is a separate Cargo
@@ -36,7 +36,11 @@ so a board can change them independently.
 | [`esp32s3/boot/`](esp32s3/boot/) | `suf2-boot-esp32s3`: staticlib holding the Rust SUF2 boot decision, linked into the ESP-IDF second-stage bootloader; a separate workspace (`esp` Rust toolchain). |
 | [`esp32s3/blink/`](esp32s3/blink/) | `suf2-blink-esp32s3`: example application for the ESP32-S3 profile. |
 
-The RP2 crates select the chip by build target. On ESP32-S3 the second stage is a hybrid: the ESP-IDF C bootloader still does chip initialization, partition-table parsing, image-format checks and mapping/starting the application, and the Rust staticlib authenticates the committed image with the shared receiver and update crates. The USB recovery app stays in C.
+The RP2 crates select the chip by build target. On ESP32-S3 the second stage is
+a hybrid: the ESP-IDF C bootloader still does chip initialization, partition-table
+parsing, image-format checks and mapping/starting the application, and the
+Rust staticlib authenticates the committed image with the shared receiver and
+update crates. The USB recovery app stays in C.
 
 ## Build everything like the C demos
 
@@ -136,11 +140,11 @@ Layout matches the [C demo](../../firmware/boards/blackpill/README.md): 128 KiB
 loader, a 128 KiB journal sector and the application slot at `0x08040000`. Sign
 with `--product BLACKPILL --family 0x6db66083 --base 0x08040000`. As in the C
 demo there is no RAM sector cache: a slot sector is erased when a session first
-writes to it and then programmed by word. Build-verified only; the OTG_FS FIFO
+writes to it and then programmed by word. The OTG_FS FIFO
 depth (320 words) and endpoint count (4) come from the reference manual and the
 USB serial is fixed (`SUF2-BLACKPILL`).
 
-## Build the ESP32-S3 Rust boot check (experimental)
+## Build the ESP32-S3 Rust boot check
 
 A Rust-only ESP-IDF project in [`esp32s3/idf/`](esp32s3/idf/) builds a
 second-stage bootloader whose SUF2 boot decision is the Rust crate in

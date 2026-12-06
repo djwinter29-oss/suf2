@@ -1,6 +1,6 @@
 [package]
 name = "suf2-boot-blackpill"
-description = "Experimental Rust SUF2 loader for WeAct STM32F411 Black Pill"
+description = "Rust SUF2 loader for WeAct STM32F411 Black Pill"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

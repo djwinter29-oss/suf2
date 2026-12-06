@@ -115,7 +115,7 @@ The generic [secure boot lifecycle](../reference/secure-boot-lifecycle.md) separ
 - **Authorization covers every stored region.** Verify the manifest, policy and exact reception coverage, then hash each region's actual stored plaintext. Verify all final destinations after any copy.
 - **Commit is durable.** Store every verified region, the exact signed region manifest and destination association before eligibility. Verify again on every boot.
 
-Processing and storage trade-offs are described in [design guidelines section 2](../implementers/design-guidelines.md#2-receive-verify-then-commit).
+Processing and storage trade-offs are described in [design guidelines section 2](../implementers/design-guidelines.md#2-choose-a-processing-and-storage-strategy).
 
 ## Responsibility allocation
 

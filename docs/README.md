@@ -15,7 +15,7 @@ release details.
 | Build a firmware demo with your own keys | [Developer build walkthrough](implementers/building-demos.md) |
 | Install or adapt a board demo | [RP2](../firmware/boards/rp2/README.md), [STM32H7](../firmware/boards/stm32h7/README.md), [Black Pill](../firmware/boards/blackpill/README.md) or [ESP32-S3](../firmware/boards/esp32s3/README.md) |
 | Use the portable C library | [APIs and integration](../firmware/suf2/README.md#apis-and-integration) and [build configuration](../firmware/suf2/README.md#build-configuration-and-compatibility) |
-| Try the experimental Rust receiver library and board demos | [Rust receiver guide](../firmware-rs/README.md) |
+| Try the Rust receiver library and board demos | [Rust receiver guide](../firmware-rs/README.md) |
 | Run library tests | [Test commands and scope](../firmware/suf2/README.md#testing): mocked unit tests, real-crypto native checks and independent consumers |
 | Qualify a crypto backend or measure resources | [Provider checks](../firmware/suf2/README.md#qualifying-a-crypto-provider) and [resource guidance](../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates) |
 | Validate ESP32-S3 USB update and recovery on hardware | [ESP32-S3 hardware test plan](tests/esp32s3-hardware-test-plan.md) and [dated test records](tests/records/) |
@@ -53,7 +53,7 @@ guides should link to it rather than copy detailed requirements.
 | Current board integration behavior and limits | [Platform integration](implementers/platform-integration.md) |
 | Advisory boot-chain hardening for the five example targets | [Target guide selection](implementers/building-demos.md#7-plan-boot-chain-hardening) and its target guides; shared provisioning safety and qualification criteria belong to [platform security considerations](security/platform-security-considerations.md) |
 | Portable C library integration, build configuration and automated checks | [Library guide](../firmware/suf2/README.md); individual API contracts remain in the [headers](../firmware/suf2/include/) |
-| Experimental Rust receiver, its C mapping and its checks | [Rust receiver guide](../firmware-rs/README.md) |
+| Rust receiver, its C mapping and its checks | [Rust receiver guide](../firmware-rs/README.md) |
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |
 | Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](../host/command-line-guide.md) |
 | Implementation support, validation evidence and known limits | [Support and validation](project/support-and-validation.md) |

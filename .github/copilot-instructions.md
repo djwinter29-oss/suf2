@@ -59,7 +59,7 @@ copies or another format-summary file.
   drive, and tests. `include/suf2/` defines their APIs, storage callbacks, and
   crypto-port contract. Keep the
   core heap-free and independent of board/platform code and crypto libraries.
-- `firmware-rs/`: experimental Rust receiver. `suf2/` (`suf2-receiver`) mirrors
+- `firmware-rs/`: Rust receiver. `suf2/` (`suf2-receiver`) mirrors
   `firmware/suf2/` API, limits and result codes; it is `no_std`, heap-free and
   dependency-free. Crypto ports live per board (`src/port.rs`), like the C boards; none is shared. Keep
   the core free of crypto and board code; keep C and Rust behavior aligned and

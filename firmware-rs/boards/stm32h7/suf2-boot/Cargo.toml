@@ -1,6 +1,6 @@
 [package]
 name = "suf2-boot-stm32h7"
-description = "Experimental Rust SUF2 loader for NUCLEO-H753ZI"
+description = "Rust SUF2 loader for NUCLEO-H753ZI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
