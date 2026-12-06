@@ -6,10 +6,15 @@ independent implementation of the same contract, not a replacement for the C
 code and not a bootloader.
 
 Status: experimental. It passes the shared test vectors on a host with real
-cryptography (see [Testing](#testing)). It has not been run on any board and has
-no independent security review. The board demos under [`boards/`](boards/) are
-build-verified only. Do not treat host results or builds as bootloader or
-hardware validation.
+cryptography (see [Testing](#testing)). The Black Pill loader has been tested on
+hardware (see the
+[2026-12-05 record](../docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md)),
+as has the ESP32-S3 boot decision (see the
+[2026-12-05 record](../docs/tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md)),
+which used the C recovery app. The RP2040, RP2350 and STM32H753 demos under
+[`boards/`](boards/) are build-verified only, and nothing has had an independent
+security review. The hardware tests are functional checks on one board each, not
+product validation. Host results and builds are not hardware evidence.
 
 ## Layout
 

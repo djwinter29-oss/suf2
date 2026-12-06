@@ -188,14 +188,16 @@ protections or qualification evidence.
 
 | Target guide | Design direction |
 | --- | --- |
-| [RP2040 / Pico](secure-boot/rp2040.md) | No hardware secure boot; bound the claim or change hardware. |
-| [RP2350 / Pico 2](secure-boot/rp2350.md) | OTP-anchored ROM authentication of the SUF2 verifier. |
-| [STM32H753 / NUCLEO-H753ZI](secure-boot/stm32h753.md) | RDP Level 1 plus WRP; address ECC recovery. Level 2 is optional and irreversible. |
+| [RP2040 / Pico](secure-boot/rp2040.md) | No hardware secure boot, so the loader and root of trust can be replaced. Bound the claim or change hardware. |
+| [RP2350 / Pico 2](secure-boot/rp2350.md) | OTP-anchored ROM authentication of the SUF2 loader. The demo doesn't use TrustZone. |
+| [STM32H753 / NUCLEO-H753ZI](secure-boot/stm32h753.md) | RDP Level 1 plus WRP; address ECC recovery and bank swap. Level 2 is optional and irreversible. |
 | [STM32F411 / Black Pill](secure-boot/stm32f411.md) | RDP Level 1 plus WRP and KEY recovery. Level 2 is optional and irreversible. |
 | [ESP32-S3](secure-boot/esp32s3.md) | Secure Boot V2 for custom boot, recovery and application. |
 
-STM32 uses flash protection, not ROM signature verification; Level 1 is not permanent.
-Resolve each guide's integration gaps before provisioning.
+STM32 uses flash protection, not ROM signature verification. Level 1 isn't permanent, and replacing the loader or key
+at Level 1 means erasing and reprogramming each device. The STM32 guides therefore describe a per-device example, not a
+fleet design, and a real product needs its own key management plan. Resolve each guide's integration gaps before
+provisioning.
 
 Follow the [provisioning safety gate](../security/platform-security-considerations.md#provisioning-safety-gate)
 before any write and the [acceptance criteria](../security/platform-security-considerations.md#11-production-acceptance-and-evidence)

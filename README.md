@@ -58,8 +58,10 @@ cannot install it. Provision a SUF2-aware loader first, then copy updates to its
 | Install Python tools | [Python setup guide](host/python/README.md) |
 | Try a board demo | [Downloads and board guides](#try-the-bootloader-demos) · [Build with your own keys](docs/implementers/building-demos.md) |
 | Use the portable C library | [APIs and integration](firmware/suf2/README.md#apis-and-integration) |
+| Try the Rust receiver and board demos | [Rust receiver guide](firmware-rs/README.md) |
 | Run library tests | [Test commands and scope](firmware/suf2/README.md#testing) |
 | Design a receiver | [Design guidelines](docs/implementers/design-guidelines.md) · [Platform integration](docs/implementers/platform-integration.md) |
+| Plan boot-chain hardening for a board | [Target guide selection](docs/implementers/building-demos.md#7-plan-boot-chain-hardening) |
 | Contribute from a checkout | [Source-tree instructions](host/README.md#running-from-the-source-tree) |
 
 ### Why build around USB file copying?
@@ -179,7 +181,8 @@ The project has three parts:
 1. **Design and specification:** shared package and receiver rules, with
    explicit security assumptions rather than board-specific guarantees.
 2. **SUF2 library and host tools:** reusable verification building blocks and
-   tools for producing signed firmware packages.
+   tools for producing signed firmware packages. The library comes as a portable
+   C implementation and a Rust one.
 3. **Board demos:** small starting points for quickly porting and testing a
    SUF2-aware bootloader as part of your own secure-boot integration.
 
@@ -187,6 +190,18 @@ The [portable C library](firmware/suf2/README.md#apis-and-integration) provides 
 processing, manifest authentication, image hashing in chunks and optional
 virtual FAT16 drive reads. It stays independent of board code and cryptographic
 libraries; integrations supply the crypto, key and disk-write ports.
+
+The [Rust receiver](firmware-rs/README.md) mirrors the C library's
+API, limits and result codes as a second, independent implementation. It is
+`no_std` and heap-free, passes the shared test vectors on a host, and has Rust
+board demos for the RP2040, RP2350, STM32H753, Black Pill and ESP32-S3. The
+[Black Pill](docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md)
+loader and the
+[ESP32-S3](docs/tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md)
+boot decision have recorded hardware tests; the RP2040, RP2350 and STM32H753 demos
+are build-verified, and nothing has had an independent review. The hardware tests
+are functional checks, not product validation, so don't treat the Rust code as a
+production bootloader.
 
 Your bootloader still owns collection, allowed flash ranges, storage,
 installation, commit/recovery and the final boot decision. The library is not
@@ -200,7 +215,10 @@ a complete bootloader or a hardware root of trust. Start with the
   in [secret/](secret/README.md).
 - **Protect the platform trust chain.** RP2040 has no hardware secure boot, and
   the demos do not configure hardware security settings or lock recovery/debug
-  paths. See the [platform integration guide](docs/implementers/platform-integration.md).
+  paths. See the [platform integration guide](docs/implementers/platform-integration.md)
+  and the [boot-chain hardening guides](docs/implementers/building-demos.md#7-plan-boot-chain-hardening).
+  The STM32 guides describe a per-device example, not a fleet design, so a
+  product also needs its own key management plan.
 - **Plan for the limits.** Transit encryption is optional, demo firmware is
   plaintext, and anti-rollback and encryption at rest are outside the design.
   Validate conformance, recovery, and platform enforcement separately, and

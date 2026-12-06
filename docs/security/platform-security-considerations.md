@@ -222,6 +222,13 @@ about managing impact, not eliminating every risk. For example:
   provisioning mistake into an unrecoverable unit or make legitimate repair
   destructive.
 
+The example boot-chain guides show this trade-off. The
+[STM32F411](../implementers/secure-boot/stm32f411.md) and
+[STM32H753](../implementers/secure-boot/stm32h753.md) guides keep one public key
+in a loader protected by RDP Level 1 and write protection. Replacing it means
+erasing and reprogramming each device, which suits one board but not a fleet, so
+a product needs its own key management plan.
+
 Asymmetric signatures let devices verify packages with public keys without
 receiving the signing private key. This simplifies secret distribution, but
 the public-key trust policy still needs protection. Signature verification can

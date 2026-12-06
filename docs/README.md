@@ -23,7 +23,7 @@ release details.
 | Test Black Pill/NUCLEO update and recovery on hardware | [STM32 hardware test plan](tests/stm32-hardware-test-plan.md) and [dated test records](tests/records/) |
 | Design a receiver | [Threat model](reference/threat-model.md), [trust chain](reference/trust-chain.md), [specification](spec/suf2-specification.md), then the [receiver design guidelines](implementers/design-guidelines.md) |
 | Understand current board integration behavior and limits | [Platform integration notes](implementers/platform-integration.md) |
-| Plan boot-chain hardening for an example board | [Target guide selection](implementers/building-demos.md#7-plan-boot-chain-hardening), then the matching target guide |
+| Plan boot-chain hardening for an example board | [Target guide selection](implementers/building-demos.md#7-plan-boot-chain-hardening), then [RP2040](implementers/secure-boot/rp2040.md), [RP2350](implementers/secure-boot/rp2350.md), [STM32H753](implementers/secure-boot/stm32h753.md), [STM32F411](implementers/secure-boot/stm32f411.md) or [ESP32-S3](implementers/secure-boot/esp32s3.md) |
 | Plan product security decisions and evidence | [Platform security considerations](security/platform-security-considerations.md) |
 | Check intended conformance cases | [Conformance catalogue](spec/conformance.md) and [support and validation](project/support-and-validation.md) |
 | Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
