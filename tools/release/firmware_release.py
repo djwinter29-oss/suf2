@@ -76,8 +76,7 @@ def sign(build, board, flavor="c", product=None):
     environment["PYTHONPATH"] = str(ROOT / "host/python/src")
     with tempfile.TemporaryDirectory(prefix="suf2-signing-", dir=environment.get("RUNNER_TEMP")) as directory:
         key = Path(directory) / "signing.pem"
-        with key.open("xb") as file:
-            key.chmod(0o600)
+        with os.fdopen(os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
             file.write(secret.encode())
         subprocess.run(
             [sys.executable, "-m", "suf2", "pack", *(["--creator", "suf2-rs"] if flavor == "rust" else []),
