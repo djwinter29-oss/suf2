@@ -5,8 +5,9 @@ built on the [`suf2-receiver`](../suf2/) library. This is a separate Cargo
 workspace so the host-testable library stays free of board dependencies.
 
 Status: **build-verified, with limited manual hardware tests.** Only the Black
-Pill and the ESP32-S3 boot check have run on hardware; the
-[Black Pill](../../docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md)
+Pill, the RP2040 and the ESP32-S3 boot check have run on hardware; the
+[Black Pill](../../docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md),
+[RP2040](../../docs/tests/records/2026-12-06-rp2-update-hardware-rust-rp2040.md)
 and [ESP32-S3](../../docs/tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md)
 records give the exact scope. There are no host simulations or unit tests, as for the C demos. The demos use
 the intentionally public test keys in [`secret/`](../../secret/) by default and

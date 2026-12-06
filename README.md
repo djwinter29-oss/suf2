@@ -194,14 +194,10 @@ libraries; integrations supply the crypto, key and disk-write ports.
 The [Rust receiver](firmware-rs/README.md) mirrors the C library's
 API, limits and result codes as a second, independent implementation. It is
 `no_std` and heap-free, passes the shared test vectors on a host, and has Rust
-board demos for the RP2040, RP2350, STM32H753, Black Pill and ESP32-S3. The
-[Black Pill](docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md)
-loader and the
-[ESP32-S3](docs/tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md)
-boot decision have recorded hardware tests; the RP2040, RP2350 and STM32H753 demos
-are build-verified, and nothing has had an independent review. The hardware tests
-are functional checks, not product validation, so don't treat the Rust code as a
-production bootloader.
+board demos for the RP2040, RP2350, STM32H753, Black Pill and ESP32-S3. Some of
+those demos have functional hardware tests and the rest are build-verified; the
+[board demo status](firmware-rs/boards/README.md) lists which. Nothing has had an
+independent review, so don't treat the Rust code as a production bootloader.
 
 Your bootloader still owns collection, allowed flash ranges, storage,
 installation, commit/recovery and the final boot decision. The library is not
