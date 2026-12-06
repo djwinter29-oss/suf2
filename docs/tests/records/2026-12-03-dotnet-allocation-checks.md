@@ -36,7 +36,8 @@ SHA-256 identities for the measured test and benchmark sources:
 | `host/dotnet/src/Suf2.Core/Input/Formats/IntelHexImageReader.cs` | `b8755b4f4775af1c0f938129bac3e62d6aaa2db14acace13e2f67654e1b4f058` |
 | `host/dotnet/benchmarks/Suf2.Performance/Program.cs` | `76c963bd57051bfdda5012e9bf234c42b4017ad44b8350b5cb7cadc8cead421b` |
 
-This is a follow-up to the [2026-12-02 host functional test record](2026-12-02-host-functional-tests.md), not a change to that run's results.
+This is a follow-up to the [2026-12-02 host functional test record](2026-12-02-host-functional-tests.md), not a change
+to that run's results.
 
 ## Commands
 

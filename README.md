@@ -1,10 +1,14 @@
 # SUF2 (Secured UF2)
 
-[![Main checks](https://github.com/djwinter29-oss/suf2/actions/workflows/pr-check.yml/badge.svg?branch=main&event=push)](https://github.com/djwinter29-oss/suf2/actions/workflows/pr-check.yml?query=branch%3Amain)
-[![Release workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/badge.svg)](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml)
+[![Main
+checks](https://github.com/djwinter29-oss/suf2/actions/workflows/pr-check.yml/badge.svg?branch=main&event=push)](https://github.com/djwinter29-oss/suf2/actions/workflows/pr-check.yml?query=branch%3Amain)
+[![Release
+workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/badge.svg)](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml)
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
-**Quick links:** [Releases](https://github.com/djwinter29-oss/suf2/releases) · [PyPI](https://pypi.org/project/suf2/) · [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Dashboard](https://djwinter29-oss.github.io/suf2/) · [Threat model](docs/security/security-design.md#how-each-threat-is-treated) · [Specification](docs/spec/suf2-specification.md)
+**Quick links:** [Releases](https://github.com/djwinter29-oss/suf2/releases) · [PyPI](https://pypi.org/project/suf2/)
+· [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Dashboard](https://djwinter29-oss.github.io/suf2/) · [Threat
+model](docs/security/security-design.md#how-each-threat-is-treated) · [Specification](docs/spec/suf2-specification.md)
 
 **Keep the UF2 update experience. Add mandatory firmware authentication.**
 

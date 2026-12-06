@@ -1,22 +1,33 @@
 # Firmware update and secure boot threat model
 
-Secure boot decides which code a device may run. Firmware updates must also decide which code to accept and how to install it safely.
+Secure boot decides which code a device may run. Firmware updates must also decide which code to accept and how to
+install it safely.
 
-This model covers both. It considers hostile update files, compromised delivery systems, stolen keys, interrupted updates and attacks on the device itself. It describes what can go wrong, not which problems SUF2 solves. SUF2's response is in its [security design](../security/security-design.md).
+This model covers both. It considers hostile update files, compromised delivery systems, stolen keys, interrupted
+updates and attacks on the device itself. It describes what can go wrong, not which problems SUF2 solves. SUF2's
+response is in its [security design](../security/security-design.md).
 
 ## Scope
 
-This model is for microcontroller-class devices with one application image. It covers the path from preparing and delivering firmware through the device's decision to install and run it. The device may use staging, inactive slots, streaming installation, execute-in-place or another design; this document does not require a particular layout.
+This model is for microcontroller-class devices with one application image. It covers the path from preparing and
+delivering firmware through the device's decision to install and run it. The device may use staging, inactive slots,
+streaming installation, execute-in-place or another design; this document does not require a particular layout.
 
-Delivery may use USB, serial, network or radio. The delivery path is treated as untrusted. Provisioning, bootloader updates and recovery paths are included when they can affect what the device accepts or runs.
+Delivery may use USB, serial, network or radio. The delivery path is treated as untrusted. Provisioning, bootloader
+updates and recovery paths are included when they can affect what the device accepts or runs.
 
-This model does not cover the application's general behavior or data security, multi-image or multi-processor update orchestration, update campaign management, or the security of general-purpose network protocols such as TLS and device pairing. A compromised application is considered only where it can affect update or boot security.
+This model does not cover the application's general behavior or data security, multi-image or multi-processor update
+orchestration, update campaign management, or the security of general-purpose network protocols such as TLS and device
+pairing. A compromised application is considered only where it can affect update or boot security.
 
 ## How update and boot fit together
 
-A **bootloader** is the code that runs before the application and decides whether the application may start. It uses a trusted key or equivalent information to decide which firmware is authorized. The package may pass through a build system, a download service and a computer before reaching the device.
+A **bootloader** is the code that runs before the application and decides whether the application may start. It uses a
+trusted key or equivalent information to decide which firmware is authorized. The package may pass through a build
+system, a download service and a computer before reaching the device.
 
-The diagram shows the main parts and where trust can break. It is a reference model, not a required installation sequence. In particular, verification may happen before, during or after writing an inactive image.
+The diagram shows the main parts and where trust can break. It is a reference model, not a required installation
+sequence. In particular, verification may happen before, during or after writing an inactive image.
 
 ```mermaid
 flowchart LR
@@ -58,15 +69,19 @@ flowchart LR
     Provisioning -->|TB7: device identity and settings| State
 ```
 
-For example, someone who can send data over an exposed USB update port can feed malformed input to the receiver (U5). That access alone does not mean they can write arbitrary flash or replace the bootloader (P2, P9).
+For example, someone who can send data over an exposed USB update port can feed malformed input to the receiver (U5).
+That access alone does not mean they can write arbitrary flash or replace the bootloader (P2, P9).
 
-The threat tables use short codes for attackers and security goals. Select the [Attacker/source](#attackers-and-failure-sources) or [Objective(s)](#security-objectives) column heading to see what those codes mean. Each threat also has a stable ID for discussion and cross-reference.
+The threat tables use short codes for attackers and security goals. Select the
+[Attacker/source](#attackers-and-failure-sources) or [Objective(s)](#security-objectives) column heading to see what
+those codes mean. Each threat also has a stable ID for discussion and cross-reference.
 
 ## Threats
 
 ### Update input and receiver
 
-An update file does not have to be valid to be dangerous: malformed input can target the receiver itself. Even well-formed data can be risky if it points to the wrong memory or changes after it has been checked.
+An update file does not have to be valid to be dangerous: malformed input can target the receiver itself. Even
+well-formed data can be risky if it points to the wrong memory or changes after it has been checked.
 
 | ID | What could go wrong? | [Objective(s)](#security-objectives) | [Attacker/source](#attackers-and-failure-sources) | Impact if it succeeds |
 | --- | --- | --- | --- | --- |
@@ -86,7 +101,9 @@ An update file does not have to be valid to be dangerous: malformed input can ta
 
 ### Distribution and host tools
 
-A download service can replay a genuine old package just as easily as it can supply a modified one. A malicious package can also exploit a bug in the tool that opens or inspects it. The device's signature checks do not protect that computer.
+A download service can replay a genuine old package just as easily as it can supply a modified one. A malicious
+package can also exploit a bug in the tool that opens or inspects it. The device's signature checks do not protect
+that computer.
 
 | ID | What could go wrong? | [Objective(s)](#security-objectives) | [Attacker/source](#attackers-and-failure-sources) | Impact if it succeeds |
 | --- | --- | --- | --- | --- |
@@ -99,7 +116,8 @@ A download service can replay a genuine old package just as easily as it can sup
 
 ### Signing and keys
 
-A stolen signing key or compromised release pipeline can put malicious firmware inside a correctly signed package. A key may also remain trusted after the authority responsible for it has retired it.
+A stolen signing key or compromised release pipeline can put malicious firmware inside a correctly signed package. A
+key may also remain trusted after the authority responsible for it has retired it.
 
 | ID | What could go wrong? | [Objective(s)](#security-objectives) | [Attacker/source](#attackers-and-failure-sources) | Impact if it succeeds |
 | --- | --- | --- | --- | --- |
@@ -115,7 +133,8 @@ A stolen signing key or compromised release pipeline can put malicious firmware 
 
 ### Application and bootloader
 
-Passing boot checks does not guarantee safe behavior after the application starts. Bugs or malicious behavior in an authorized application can still target update and boot state.
+Passing boot checks does not guarantee safe behavior after the application starts. Bugs or malicious behavior in an
+authorized application can still target update and boot state.
 
 | ID | What could go wrong? | [Objective(s)](#security-objectives) | [Attacker/source](#attackers-and-failure-sources) | Impact if it succeeds |
 | --- | --- | --- | --- | --- |
@@ -125,7 +144,8 @@ Passing boot checks does not guarantee safe behavior after the application start
 
 ### Stored firmware, provisioning and physical access
 
-Power can fail during an update, and stored data can change after it has been checked. Recovery and debug features may also provide a route around the normal boot checks.
+Power can fail during an update, and stored data can change after it has been checked. Recovery and debug features may
+also provide a route around the normal boot checks.
 
 | ID | What could go wrong? | [Objective(s)](#security-objectives) | [Attacker/source](#attackers-and-failure-sources) | Impact if it succeeds |
 | --- | --- | --- | --- | --- |
@@ -163,7 +183,8 @@ Power can fail during an update, and stored data can change after it has been ch
 
 ### Attackers and failure sources
 
-Access varies by device. A product-specific assessment should list the capabilities an attacker could realistically have. Physical access labels PH1–PH3 are separate, not cumulative.
+Access varies by device. A product-specific assessment should list the capabilities an attacker could realistically
+have. Physical access labels PH1–PH3 are separate, not cumulative.
 
 | ID | Attacker or source | Capability |
 | --- | --- | --- |
@@ -180,9 +201,12 @@ Access varies by device. A product-specific assessment should list the capabilit
 
 ### Security objectives
 
-These are goals for a secure update and boot design. A design should say which it meets, depends on the platform to meet, or does not address.
+These are goals for a secure update and boot design. A design should say which it meets, depends on the platform to
+meet, or does not address.
 
-The responsible trust-policy authority may be the manufacturer, product owner or device owner, depending on the deployment. A valid signature shows that a trusted key signed the package; it does not prove that the authority approved its contents. K2 covers a compromised release process.
+The responsible trust-policy authority may be the manufacturer, product owner or device owner, depending on the
+deployment. A valid signature shows that a trusted key signed the package; it does not prove that the authority
+approved its contents. K2 covers a compromised release process.
 
 | ID | Objective |
 | --- | --- |
@@ -203,19 +227,28 @@ The responsible trust-policy authority may be the manufacturer, product owner or
 
 ### Impact ratings
 
-Ratings describe the consequence if a threat succeeds on a general-purpose device. A safety-critical or high-availability product may rate availability threats more severely.
+Ratings describe the consequence if a threat succeeds on a general-purpose device. A safety-critical or
+high-availability product may rate availability threats more severely.
 
-- **High (H):** unauthorized firmware runs; boot checks, trusted keys or security settings are compromised; secrets are exposed; or the device is permanently lost. Exposure of a product- or fleet-shared key can be high impact when it exposes packages across many devices.
-- **Medium (M):** the device or update process is disrupted but can be recovered, or disclosure reveals sensitive information or confirms a guessed image.
+- **High (H):** unauthorized firmware runs; boot checks, trusted keys or security settings are compromised; secrets
+  are exposed; or the device is permanently lost. Exposure of a product- or fleet-shared key can be high impact when
+  it exposes packages across many devices.
+- **Medium (M):** the device or update process is disrupted but can be recovered, or disclosure reveals sensitive
+  information or confirms a guessed image.
 - **Low (L):** the result is bounded resource use, brief inconvenience or exposure of non-sensitive package metadata.
 
-Firmware disclosure from one device is medium by default; rate it high if the image contains secrets or highly sensitive material.
+Firmware disclosure from one device is medium by default; rate it high if the image contains secrets or highly
+sensitive material.
 
 Likelihood is not rated because it depends on the product, its exposure and the attacker's capabilities.
 
 ### How the threat list was checked
 
-The threats were gathered by looking at each trust boundary and asset, then checking the list against STRIDE: **S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure, **D**enial of service and **E**levation of privilege. This check helps reveal gaps; it does not prove the list is complete. Repudiation matters when a product needs audit trails or attribution. This model does not define those requirements, so it has no separate repudiation threat.
+The threats were gathered by looking at each trust boundary and asset, then checking the list against STRIDE:
+**S**poofing, **T**ampering, **R**epudiation, **I**nformation disclosure, **D**enial of service and **E**levation of
+privilege. This check helps reveal gaps; it does not prove the list is complete. Repudiation matters when a product
+needs audit trails or attribution. This model does not define those requirements, so it has no separate repudiation
+threat.
 
 | ID | Trust boundary |
 | --- | --- |
@@ -239,4 +272,5 @@ The threats were gathered by looking at each trust boundary and asset, then chec
 
 ## Keeping this model useful
 
-If a threat is missing or unclear, open an issue or pull request. Give each new threat a new ID; do not reuse existing IDs. Update the reference material when a threat or trust boundary changes.
+If a threat is missing or unclear, open an issue or pull request. Give each new threat a new ID; do not reuse existing
+IDs. Update the reference material when a threat or trust boundary changes.

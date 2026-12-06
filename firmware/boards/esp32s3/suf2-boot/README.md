@@ -6,7 +6,8 @@ The custom SUF2 bootloader is the ESP32-S3 second stage, replacing ESP-IDF's
 default boot entry and selection policy while reusing IDF platform services.
 There is no additional ESP-IDF bootloader stage before it. The USB installer
 is a separate recovery application. See
-[SUF2 as the second-stage bootloader](../../../../docs/implementers/secure-boot/esp32s3.md#4-suf2-as-the-esp32-s3-second-stage-bootloader)
+[SUF2 as the second-stage
+bootloader](../../../../docs/implementers/secure-boot/esp32s3.md#4-suf2-as-the-esp32-s3-second-stage-bootloader)
 for the proposed hardware-protected chain; the demo does not enable it.
 
 Recovery implementation files and shared private helpers live under [src/](src/),
@@ -29,7 +30,8 @@ the project CMake entry point and this guide stay at the top level.
   signed image length. There is no deep-sleep fast-boot path.
 - [main.c](src/main.c) coordinates the USB MSC recovery application. Its private
   [receiver](src/update/receiver.c) uses the SUF2 block and manifest APIs, caches the
-  candidate in PSRAM, and exposes the optional `suf2_disk` drive. It resumes pending installs, serializes receiver/store access with a
+  candidate in PSRAM, and exposes the optional `suf2_disk` drive. It resumes pending installs, serializes
+  receiver/store access with a
   FreeRTOS mutex, and reports errors on UART and the virtual drive.
 - [usb/](src/usb/) groups TinyUSB configuration, descriptors, mass-storage
   integration and callbacks other than disk writes. [msc.c](src/usb/msc.c) implements the

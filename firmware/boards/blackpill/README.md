@@ -111,5 +111,6 @@ builds, package checks and dry runs are not hardware validation.
   publisher authorization.
 - Flash operations, USB retries, timing and reset behavior require validation
   on the exact board revision before product use.
-- The SUF2 format is stable, but this demo is not product-qualified. See the [security design](../../../docs/security/security-design.md)
+- The SUF2 format is stable, but this demo is not product-qualified. See the [security
+  design](../../../docs/security/security-design.md)
   and [support and validation](../../../docs/project/support-and-validation.md) for broader assurance limits.

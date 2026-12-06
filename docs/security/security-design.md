@@ -1,8 +1,14 @@
 # SUF2 security design
 
-SUF2 separates three decisions: whether a transport block is well formed, whether its image was authorized by a trusted signing key, and whether the platform can safely run that image. Passing the first check does not imply either of the others.
+SUF2 separates three decisions: whether a transport block is well formed, whether its image was authorized by a
+trusted signing key, and whether the platform can safely run that image. Passing the first check does not imply either
+of the others.
 
-The tables below map the [threat model](../reference/threat-model.md) to the [specification](../spec/suf2-specification.md). They describe design intent, not demonstrated protection. Platform assumptions are in [trust-chain.md](../reference/trust-chain.md), practical receiver choices in [design-guidelines.md](../implementers/design-guidelines.md), and planned checks in [conformance.md](../spec/conformance.md).
+The tables below map the [threat model](../reference/threat-model.md) to the
+[specification](../spec/suf2-specification.md). They describe design intent, not demonstrated protection. Platform
+assumptions are in [trust-chain.md](../reference/trust-chain.md), practical receiver choices in
+[design-guidelines.md](../implementers/design-guidelines.md), and planned checks in
+[conformance.md](../spec/conformance.md).
 
 **At a glance:**
 
@@ -108,14 +114,20 @@ for current tool behavior and qualification evidence.
 
 ## Update lifecycle for SUF2
 
-The generic [secure boot lifecycle](../reference/secure-boot-lifecycle.md) separates authorization, installation and boot eligibility. SUF2 requires the same outcomes under every processing strategy:
+The generic [secure boot lifecycle](../reference/secure-boot-lifecycle.md) separates authorization, installation and
+boot eligibility. SUF2 requires the same outcomes under every processing strategy:
 
-- **Receipt is provisional.** Check transport structure and local bounds before retaining input. Recheck cached blocks when processing them; a full package buffer is not an authorized image.
-- **Plaintext processing is controlled.** Enforce encryption policy and block tags before releasing decrypted bytes or parsing a decrypted manifest. Keep modified destinations ineligible.
-- **Authorization covers every stored region.** Verify the manifest, policy and exact reception coverage, then hash each region's actual stored plaintext. Verify all final destinations after any copy.
-- **Commit is durable.** Store every verified region, the exact signed region manifest and destination association before eligibility. Verify again on every boot.
+- **Receipt is provisional.** Check transport structure and local bounds before retaining input. Recheck cached blocks
+  when processing them; a full package buffer is not an authorized image.
+- **Plaintext processing is controlled.** Enforce encryption policy and block tags before releasing decrypted bytes or
+  parsing a decrypted manifest. Keep modified destinations ineligible.
+- **Authorization covers every stored region.** Verify the manifest, policy and exact reception coverage, then hash
+  each region's actual stored plaintext. Verify all final destinations after any copy.
+- **Commit is durable.** Store every verified region, the exact signed region manifest and destination association
+  before eligibility. Verify again on every boot.
 
-Processing and storage trade-offs are described in [design guidelines section 2](../implementers/design-guidelines.md#2-choose-a-processing-and-storage-strategy).
+Processing and storage trade-offs are described in [design guidelines section
+2](../implementers/design-guidelines.md#2-choose-a-processing-and-storage-strategy).
 
 ## Responsibility allocation
 
@@ -182,7 +194,13 @@ Treatment values:
 - **Accepted:** known and not addressed by SUF2.
 - **External:** belongs to systems outside the bootloader, such as the signing pipeline or delivery service.
 
-References are sections of [suf2-specification.md](../spec/suf2-specification.md), [design-guidelines.md](../implementers/design-guidelines.md) (DG) or the generic [trust-chain requirements](../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim) (TC), and cases in [conformance.md](../spec/conformance.md). Use these tables as a lookup, not as prose to read straight through. Threat IDs are grouped by the headings below: U for update input, H for distribution and host, K for signing and keys, X for application and bootloader, and P for storage and physical access. The final column names intended cases, not test results; see [support and validation](../project/support-and-validation.md) for executed evidence.
+References are sections of [suf2-specification.md](../spec/suf2-specification.md),
+[design-guidelines.md](../implementers/design-guidelines.md) (DG) or the generic [trust-chain
+requirements](../reference/trust-chain.md#2-requirements-for-a-verified-boot-claim) (TC), and cases in
+[conformance.md](../spec/conformance.md). Use these tables as a lookup, not as prose to read straight through. Threat
+IDs are grouped by the headings below: U for update input, H for distribution and host, K for signing and keys, X for
+application and bootloader, and P for storage and physical access. The final column names intended cases, not test
+results; see [support and validation](../project/support-and-validation.md) for executed evidence.
 
 ### Update input
 
@@ -256,17 +274,21 @@ References are sections of [suf2-specification.md](../spec/suf2-specification.md
 
 ## Outcomes by platform class
 
-SUF2 does not provide a hardware root of trust, so the outcome depends on the platform. The classes are defined in [trust-chain.md](../reference/trust-chain.md#3-assurance-labels):
+SUF2 does not provide a hardware root of trust, so the outcome depends on the platform. The classes are defined in
+[trust-chain.md](../reference/trust-chain.md#3-assurance-labels):
 
 These are assurance claims, not alternative SUF2 conformance profiles. A
 platform that provides only authenticated update without per-boot verification
 may make that narrower claim, but it does not meet the full SUF2 receiver
 requirements.
 
-- **Authenticated update:** the update path accepts packages authorized by a trusted key and local policy. This does not promise per-boot image checks or equivalent guarantees across other boot paths.
-- **Verified boot:** every boot path reachable to the stated attacker ends at a trusted verifier, which checks the installed image against protected local policy on each boot and ensures the checked bytes are the bytes executed.
+- **Authenticated update:** the update path accepts packages authorized by a trusted key and local policy. This does
+  not promise per-boot image checks or equivalent guarantees across other boot paths.
+- **Verified boot:** every boot path reachable to the stated attacker ends at a trusted verifier, which checks the
+  installed image against protected local policy on each boot and ensures the checked bytes are the bytes executed.
 
-"Holds" means the objective is intended to hold if the platform requirements are met; it is not an assurance claim for a particular device.
+"Holds" means the objective is intended to hold if the platform requirements are met; it is not an assurance claim for
+a particular device.
 
 | Attacker | Authenticated update | Verified boot |
 | --- | --- | --- |
@@ -316,13 +338,17 @@ platform walkthroughs. B14 covers the normal update-mode request in U12.
 
 Current design:
 
-- Signed metadata can inform platform rollback policy, but SUF2 provides no anti-rollback enforcement or protected counter management (H2, P14); no key revocation or rotation (K1, K8, K9). At-rest encryption may be supplied by the platform, not SUF2 (P4).
+- Signed metadata can inform platform rollback policy, but SUF2 provides no anti-rollback enforcement or protected
+  counter management (H2, P14); no key revocation or rotation (K1, K8, K9). At-rest encryption may be supplied by the
+  platform, not SUF2 (P4).
 - Encryption is optional and protects selected image and manifest content in transit only (H6).
-- The root of trust, security-policy protection, runtime containment, recovery-path protection and bootloader-update policy are the platform's or integrator's job (P2, P3, P9–P12, U10, X2, X3).
+- The root of trust, security-policy protection, runtime containment, recovery-path protection and bootloader-update
+  policy are the platform's or integrator's job (P2, P3, P9–P12, U10, X2, X3).
 
 Candidates for later work:
 
-- Protected monotonic state and interruption-safe rollback enforcement using the existing signed metadata, without changing its manifest layout (H2).
+- Protected monotonic state and interruption-safe rollback enforcement using the existing signed metadata, without
+  changing its manifest layout (H2).
 - A key revocation, retirement or rotation mechanism (K1, K8), with a recoverable key-transition protocol (K9).
 - A verified-boot profile in which the loader restricts application flash access on hardware that supports it (X2).
 
@@ -335,4 +361,5 @@ the derived-key profile does not require a shared block-invocation ledger.
 
 ## Keeping this current
 
-Update this page whenever the specification, a platform integration, or the threat model changes. External review is required before the profile is frozen.
+Update this page whenever the specification, a platform integration, or the threat model changes. External review is
+required before the profile is frozen.

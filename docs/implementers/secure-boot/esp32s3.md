@@ -50,7 +50,8 @@ digest in eFuse. The public key and signature are in the appended native
 signature block, not a key partition. Once Secure Boot is on, a loader signed by any other key is refused, even if
 it is a perfectly good build.
 
-Use the [vendor digest and signing construction](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/secure-boot-v2.html),
+Use the [vendor digest and signing
+construction](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/secure-boot-v2.html),
 not a hash of PEM contents. SUF2's embedded P-256 public key authorizes
 applications and recovery. Stock IDF instead expects RSA-signed applications;
 the [custom loading path](#where-stock-esp-idf-needs-adaptation) reconciles that
@@ -65,7 +66,8 @@ confidentiality, provided software access to the key is also controlled.
 A leaked transit key gives an attacker no signing authority; see the
 [encryption and authorization distinction](../../security/security-design.md#security-implications-for-integrators).
 
-ESP32-S3 [hardware flash encryption](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/flash-encryption.html)
+ESP32-S3 [hardware flash
+encryption](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/flash-encryption.html)
 uses XTS-AES with eFuse-held secrets. It protects storage but changes programming
 and repair requirements; that service branch is outside this profile.
 
@@ -107,12 +109,14 @@ reflash.
 
 ESP32-S3 has six 256-bit key blocks, `BLOCK_KEY0` through `BLOCK_KEY5`, with
 assigned key purposes. Secure Boot V2 supports up to three logical trusted
-digest slots. The [eFuse manager guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/efuse.html)
+digest slots. The [eFuse manager
+guide](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-reference/system/efuse.html)
 states that `BLOCK_KEY5` can't hold a flash-encryption key because of a
 hardware erratum. Confirm the silicon revision and applicable errata before
 allocating blocks.
 
-The [ESP32-S3 eFuse field table](https://raw.githubusercontent.com/espressif/esp-idf/v5.5.6/components/efuse/esp32s3/esp_efuse_table.csv)
+The [ESP32-S3 eFuse field
+table](https://raw.githubusercontent.com/espressif/esp-idf/v5.5.6/components/efuse/esp32s3/esp_efuse_table.csv)
 provides the exact field names used below.
 
 | Policy | Fields or purpose | Question to answer |
@@ -149,12 +153,14 @@ IDF's default factory-app map.
 Size the final RSA-signed loader against that layout, including padding, signature storage and the embedded
 recovery manifest. The manifest makes the loader bigger, so check the signed result still fits before the next
 region starts. Check application alignment
-and partition bounds using the [IDF rules](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-guides/partition-tables.html).
+and partition bounds using the [IDF
+rules](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/api-guides/partition-tables.html).
 The partition-table checksum only detects damage, so the authenticated loader
 must enforce its permitted layout.
 
 Sign applications at the execution-window address, not at their physical partition offset, and package the
-complete native BIN using the [execution-window profile](../../../firmware/boards/esp32s3/README.md#application-signing-address-is-not-a-flash-offset).
+complete native BIN using the [execution-window
+profile](../../../firmware/boards/esp32s3/README.md#application-signing-address-is-not-a-flash-offset).
 
 ## 4. SUF2 as the ESP32-S3 second-stage bootloader
 
@@ -232,7 +238,8 @@ Keep the vendor's Secure UART Download mode if this service path is
 required. It permits basic flash writes but blocks arbitrary downloaded code
 from executing; Espressif tools need `--no-stub` in that mode. ROM still checks
 the RSA-signed loader on flash boot, and SUF2 checks applications and recovery.
-See the [UART download policy](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/security.html#uart-download-mode).
+See the [UART download
+policy](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32s3/security/security.html#uart-download-mode).
 
 Replacement is a service operation with downtime, and the two parts aren't swapped atomically. If the pair is
 incomplete or mismatched, you may lose SUF2BOOT. Before starting, test ROM UART restoration under the final policy
@@ -241,7 +248,8 @@ old-key applications are rejected, provided you removed the old trust.
 
 This replaces a key on one device; it isn't fleet key management. Per-device UART service is impractical for a
 large or remote fleet, so rollout, trust-state tracking and coordinated recovery need another design.
-Retiring the old key for good also depends on the [rollback protections discussed below](#9-threat-model-coverage-and-remaining-gaps).
+Retiring the old key for good also depends on the [rollback protections discussed
+below](#9-threat-model-coverage-and-remaining-gaps).
 
 If you disable UART download, you lose this replacement and repair route. Immutable ROM and a loader that never
 writes itself also can't stop some other writer from damaging flash.
@@ -937,7 +945,8 @@ separate requirements; see [threat-model coverage](#9-threat-model-coverage-and-
 
 ## 8. Intended acceptance checks
 
-Add these ESP32-S3 outcomes to the [shared checks](../../security/platform-security-considerations.md#11-production-acceptance-and-evidence).
+Add these ESP32-S3 outcomes to the [shared
+checks](../../security/platform-security-considerations.md#11-production-acceptance-and-evidence).
 These are intended criteria, not recorded results or a procedure. For a first provisioning, boot and recovery
 authorization matter most; the dedicated-button group applies only if you fit one. When extending
 the [hardware test plan](../../tests/esp32s3-hardware-test-plan.md), give each

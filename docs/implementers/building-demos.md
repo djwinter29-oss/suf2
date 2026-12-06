@@ -200,7 +200,8 @@ fleet design, and a real product needs its own key management plan. Resolve each
 provisioning.
 
 Follow the [provisioning safety gate](../security/platform-security-considerations.md#provisioning-safety-gate)
-before any write and the [acceptance criteria](../security/platform-security-considerations.md#11-production-acceptance-and-evidence)
+before any write and the [acceptance
+criteria](../security/platform-security-considerations.md#11-production-acceptance-and-evidence)
 for qualification. Build permission does not authorize flashing or locking.
 
 Qualify C and [Rust integrations](../../firmware-rs/boards/README.md) independently.

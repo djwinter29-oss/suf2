@@ -9,7 +9,8 @@ does not enable hardware secure boot or provision OTP. Protecting the loader
 and its trusted keys is a separate platform responsibility. See the
 [security limits](../../../README.md#building-on-this-for-a-product).
 
-Test evidence and its limits: [support and validation](../../../docs/project/support-and-validation.md#hardware-evidence).
+Test evidence and its limits: [support and
+validation](../../../docs/project/support-and-validation.md#hardware-evidence).
 
 For advisory boot-chain hardening, see the
 [RP2040 recommendations](../../../docs/implementers/secure-boot/rp2040.md) and
@@ -178,7 +179,8 @@ For example, select decryption keys with:
 tools/firmware/build.sh rp2040 -- -DSUF2_DECRYPTION_KEYS=1:/protected/device-master-key.pem
 ```
 
-The other boards use the same option names. Use the Python or .NET CLI's [keygen command](../../../host/command-line-guide.md#generate-local-test-keys)
+The other boards use the same option names. Use the Python or .NET CLI's [keygen
+command](../../../host/command-line-guide.md#generate-local-test-keys)
 to generate local test keys. Its master bundles are marked test-only. Production defaults
 never pick up test AES keys. Generated headers and loader/recovery binaries with
 AES keys contain secrets: do not commit or publish them. CI published artifacts

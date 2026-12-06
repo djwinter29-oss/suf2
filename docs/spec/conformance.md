@@ -253,7 +253,9 @@ Report V51 as `V51[record-order=ascending]` and
 
 ## 2. Signature and manifest
 
-Send the manifest first for the named-stage checks unless stated otherwise. Expect Reject without authorization/commit. Repeat with manifest-last delivery under each supported strategy; provisional writes may already have occurred in incremental receivers. Transport bounds may reject an impossible count before manifest checks.
+Send the manifest first for the named-stage checks unless stated otherwise. Expect Reject without
+authorization/commit. Repeat with manifest-last delivery under each supported strategy; provisional writes may already
+have occurred in incremental receivers. Transport bounds may reject an impossible count before manifest checks.
 
 The signature cases cover key selection, manifest structure and signed
 metadata. S30 and S31 use malformed name fields; parsing must remain bounded
@@ -750,8 +752,10 @@ block; do not reuse old ciphertext or tags.
 These are activity areas, not individually identified cases. Do not assign
 case-level results until an activity is defined as a test case.
 
-- Fuzz block/manifest parsing and sessions under fixed limits; no crash, unchecked writes, unauthorized commit or unbounded state.
-- Exercise filesystem partial writes, rewrites and unrelated sectors; only complete validated sectors enter block processing.
+- Fuzz block/manifest parsing and sessions under fixed limits; no crash, unchecked writes, unauthorized commit or
+  unbounded state.
+- Exercise filesystem partial writes, rewrites and unrelated sectors; only complete validated sectors enter block
+  processing.
 - Exercise real flash alignment and interruption under each declared storage policy.
 
 ## 9. Published vectors

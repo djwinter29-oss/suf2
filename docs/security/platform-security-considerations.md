@@ -165,12 +165,14 @@ These controls address related risks but are not equivalent security levels.
 A part-specific review compares what an unauthenticated operator can do after
 reset, what an authorized technician can do, and what data survives recovery.
 
-- **[STM32F4 (RM0090 V22.0, 28 May 2026, §3.7.3)](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf):**
+- **[STM32F4 (RM0090 V22.0, 28 May 2026,
+  §3.7.3)](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf):**
   For the STM32F405xx/407xx, F415xx/417xx, F42xxx and F43xxx parts covered by
   RM0090, readout protection (RDP) Level 1 to Level 0 regression triggers
   mass erase; Level 2 is irreversible. The protection choice therefore depends
   on whether erase-before-reuse is acceptable.
-- **[Renesas RA6M5 Security Manual (dated August 25, 2025; PBPS/PBPS_SEC)](https://www.renesas.com/en/document/apn/ra6m5-mcu-group-security-manual):**
+- **[Renesas RA6M5 Security Manual (dated August 25, 2025;
+  PBPS/PBPS_SEC)](https://www.renesas.com/en/document/apn/ra6m5-mcu-group-security-manual):**
   TrustZone's Implementation Defined Attribution Unit (IDAU) sets which code
   flash and static random-access memory (SRAM) are Secure or Non-secure.
   Its permanent block-protection discussion says programming PBPS/PBPS_SEC
@@ -179,13 +181,15 @@ reset, what an authorized technician can do, and what data survives recovery.
   erased during the described return material authorization (RMA) process and
   may be visible to Renesas. These settings affect update, recovery and
   data-retention decisions.
-- **[NXP RW61x (AN13814 Rev. 4.0, November 14, 2024, §§4.2.3 and 6)](https://www.nxp.com/docs/en/application-note/AN13814.pdf):**
+- **[NXP RW61x (AN13814 Rev. 4.0, November 14, 2024, §§4.2.3 and
+  6)](https://www.nxp.com/docs/en/application-note/AN13814.pdf):**
   Debug Authentication can restrict debug features and Secure/Non-secure
   domains. The note's DCFG_UUID setting (section 4.2.3) can require a debug
   credential to match the device UUID. This protects the debug interface, not
   software access to memory. RW61x also supports [on-the-fly decryption of
   external XIP flash](https://www.nxp.com/docs/en/application-note/AN13869.pdf).
-- **[TI MSPM0G3507 (SLAU846F Rev. F, revised November 2026, §§1.4.2 and 7.6)](https://www.ti.com/lit/ug/slau846f/slau846f.pdf):**
+- **[TI MSPM0G3507 (SLAU846F Rev. F, revised November 2026, §§1.4.2 and
+  7.6)](https://www.ti.com/lit/ug/slau846f/slau846f.pdf):**
   Section 1.4.2 covers the Boot Configuration Routine; section 7.6 lists
   G350x flash-controller registers. Flash program/erase protection and debug
   readout policy are separate controls; the configured behavior, including
@@ -287,14 +291,16 @@ replacement components.
 
 Examples to evaluate include:
 
-- **[Microchip ATECC608C Trust Platform](https://onlinedocs.microchip.com/oxy/GUID-37C348DA-53FC-45CB-A3A3-9163D81C42E4-en-US-2/GUID-67185155-9838-416B-8F46-33923D075394.html):**
+- **[Microchip ATECC608C Trust
+  Platform](https://onlinedocs.microchip.com/oxy/GUID-37C348DA-53FC-45CB-A3A3-9163D81C42E4-en-US-2/GUID-67185155-9838-416B-8F46-33923D075394.html):**
   Trust&GO, TrustFLEX and TrustCUSTOM use different provisioning models.
   Slot permissions, supported operations, credential ownership and locked
   settings vary by profile.
 - **[NXP EdgeLock SE050](https://www.nxp.com/docs/en/data-sheet/SE050-DATASHEET.pdf):**
   Offers protected credential storage and cryptographic operations. Derivation
   support and boot/recovery access depend on the selected variant.
-- **[Infineon OPTIGA Trust M Express](https://www.infineon.com/assets/row/public/documents/30/39/infineon-one-pager-optiga-trust-m-express-productbrochure-en.pdf):**
+- **[Infineon OPTIGA Trust M
+  Express](https://www.infineon.com/assets/row/public/documents/30/39/infineon-one-pager-optiga-trust-m-express-productbrochure-en.pdf):**
   Pre-provisioned device identity can simplify onboarding. A Transport Layer
   Security (TLS) identity does not establish support for a separate SUF2
   update master key or its required derivation.

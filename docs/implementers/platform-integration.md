@@ -94,6 +94,7 @@ The repository's test plans describe manual procedures; the
 [support and validation page](../project/support-and-validation.md) summarizes
 the evidence currently available and its limits. Product-specific claims and
 qualification records belong to the product team; use the
-[platform security considerations](../security/platform-security-considerations.md#11-production-acceptance-and-evidence)
+[platform security
+considerations](../security/platform-security-considerations.md#11-production-acceptance-and-evidence)
 for the decision record and evidence guidance. Distinguish host or build checks
 from tests performed on target hardware.

@@ -3,7 +3,7 @@
 
 //! Rust SUF2 loader for RP2040 and RP2350, mirroring the C demo's boot flow.
 //!
-//! Build-verified only; it has not been run on hardware.
+//! Functional hardware tests are recorded; see `firmware-rs/boards/README.md`.
 
 #![no_std]
 #![no_main]

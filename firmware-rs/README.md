@@ -5,7 +5,7 @@ the C library in [`firmware/suf2/`](../firmware/suf2/). It is a second,
 independent implementation of the same contract, not a replacement for the C
 code and not a bootloader.
 
-Status: it passes the shared test vectors on a host with real
+Status: the library passes the shared test vectors on a host with real
 cryptography (see [Testing](#testing)). Some board demos under
 [`boards/`](boards/README.md) have functional hardware tests and the others are
 build-verified only; that page lists which, with links to the test records.
