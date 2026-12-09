@@ -90,6 +90,7 @@ records describe provenance and capture gaps.
 | WeAct Black Pill V2 (STM32F411CEU6) | [2026-12-03](../tests/records/2026-12-03-stm32-update-hardware.md) | First attempt failed on the application vector table; fixed and retested with SWD observation |
 | ESP32-S3 N16R8 | [2026-12-03](../tests/records/2026-12-03-esp32s3-usb-update-hardware.md) | Carrier-board model and UART transcript not captured |
 | Rust: Black Pill V2 | [2026-12-05](../tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md) | Rust loader and blink app; no application-side SWD observation |
+| Rust: NUCLEO-H753ZI | [2026-12-09](../tests/records/2026-12-09-stm32-update-hardware-rust-h753.md) | Rust loader and blink app; first attempt failed: USB core reset hung without the FS PHY enabled. Fixed and retested; the fix was not committed at test time |
 | Rust: ESP32-S3 | [2026-12-05](../tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md) | Rust boot decision only; the USB recovery app was the C one |
 | Rust: Pico (RP2040) | [2026-12-06](../tests/records/2026-12-06-rp2-update-hardware-rust-rp2040.md) | Rust loader and blink app; no USB-serial or SWD observation |
 | Rust: Pico 2 (RP2350) | [2026-12-06](../tests/records/2026-12-06-rp2-update-hardware-rust-rp2350.md) | First attempt failed: the blink app's BOOTSEL read drove flash CS on RP2350. Fixed and retested; the fix was not committed at test time |
