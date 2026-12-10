@@ -152,7 +152,8 @@ evidence, not conformance or hardware-validation results.
    Record the browser and results.
 
 To try the Pages or PyPI step without a release, run the workflow manually
-with **test_publish** selected. A PyPI test publish uploads a development
+from the default branch with **test_publish** selected; manual runs from other
+branches are skipped. A PyPI test publish uploads a development
 prerelease; published versions cannot be reused or deleted.
 
 ### Reference: build and package details
