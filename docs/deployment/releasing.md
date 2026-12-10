@@ -143,15 +143,28 @@ repository and API links to the release tag and crate version.
 The package job tests and packages that staged crate without publishing
 credentials. A separate `crates-io` environment job rechecks the release after
 approval and publishes the verified sources without executing package builds.
-There is no manual publishing trigger.
+Only the publishing job has `id-token: write`. It uses the pinned
+`rust-lang/crates-io-auth-action` to exchange GitHub's OIDC token for a
+short-lived crates.io token; the action revokes that token when the job ends.
+No long-lived `CARGO_REGISTRY_TOKEN` secret is required, and there is no manual
+publishing trigger.
 
 Before enabling publication:
 
 1. Confirm the publishing account owns the `suf2` crate on crates.io.
 2. Create the GitHub environment `crates-io`, restrict it to the default branch
    and configure required reviewers.
-3. Add environment secret `CARGO_REGISTRY_TOKEN`, using a crates.io token
-   restricted to publishing `suf2`. Keep the token out of source and logs.
+3. In the `suf2` crate's settings on crates.io, add a GitHub
+   [Trusted Publisher](https://crates.io/docs/trusted-publishing) with:
+   - Repository owner: `djwinter29-oss`
+   - Repository name: `suf2`
+   - Workflow filename: `publish-rust.yml`
+   - Environment: `crates-io`
+
+The workflow filename is the publishing workflow, not `release.yml`, and the
+environment must match exactly. The crate must already exist before configuring
+Trusted Publishing. After changing the workflow, rerunning an older failed run
+still uses that run's original workflow revision.
 
 Versions cannot be overwritten. Version `0.1.0` has already been published;
 the next release must use a new version. A duplicate-version publication fails
