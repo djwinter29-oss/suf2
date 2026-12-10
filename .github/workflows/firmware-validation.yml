@@ -10,6 +10,7 @@ jobs:
   library:
     name: Library system checks
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,6 +28,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Install test dependencies
@@ -84,6 +86,7 @@ jobs:
   boards:
     name: Loader (${{ matrix.board }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -111,6 +114,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Install Python dependencies
@@ -163,6 +167,7 @@ jobs:
   stm32h753:
     name: Loader (${{ matrix.board == 'stm32h753' && 'STM32H753' || 'Black Pill' }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -190,6 +195,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Install Python dependencies
@@ -248,6 +254,7 @@ jobs:
   esp32s3:
     name: Loader (ESP32-S3)
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -261,6 +268,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Install build tools
@@ -317,6 +325,7 @@ jobs:
   rust-library:
     name: Rust receiver checks
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -334,6 +343,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Install test dependencies
@@ -351,6 +361,7 @@ jobs:
   rust-boards:
     name: Rust loader (${{ matrix.board }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -382,6 +393,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Install build tools

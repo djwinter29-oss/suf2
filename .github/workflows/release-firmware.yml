@@ -19,6 +19,7 @@ jobs:
   firmware:
     name: Signed demo (${{ matrix.board }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     environment: firmware-release
     strategy:
       fail-fast: false
@@ -33,6 +34,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Install build tools and Python host packer
@@ -119,6 +121,7 @@ jobs:
   rust-firmware:
     name: Signed Rust demo (${{ matrix.board }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     environment: firmware-release
     strategy:
       fail-fast: false
@@ -143,6 +146,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Install build tools and Python host packer

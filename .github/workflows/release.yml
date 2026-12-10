@@ -19,7 +19,10 @@ permissions:
 jobs:
   version:
     name: Resolve version
-    runs-on: ubuntu-latest
+    # Rehearsals use the signing-key environment, so run them from the default branch only.
+    if: github.event_name == 'push' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
@@ -68,7 +71,8 @@ jobs:
   python-package:
     name: Python wheel
     needs: [version, host-validation]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,6 +82,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
+          package-manager-cache: false
           python-version: "3.12"
 
       - name: Build wheel
@@ -113,7 +118,8 @@ jobs:
   dashboard-package:
     name: Dashboard archive
     needs: [version, host-validation]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -138,7 +144,7 @@ jobs:
     needs: [version, firmware-validation, host-validation, firmware-packages, dotnet-packages, python-package, dashboard-package]
     # A manual run is a rehearsal; only a pushed tag publishes.
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
       contents: write
