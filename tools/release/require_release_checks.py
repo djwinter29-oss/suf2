@@ -30,15 +30,16 @@ def require_successful_run(repository: str, workflow: str, sha: str, tag: str | 
                 if run["head_sha"] == sha and run["event"] in ("push", "pull_request")
                 and (tag is None or (run["event"] == "push" and run["head_branch"] == tag))]
         if not runs:
-            raise RuntimeError(f"{workflow}: no required test run found for {sha}")
-        latest = max(runs, key=lambda run: (run["run_number"], run["run_attempt"]))
-        if latest["status"] == "completed" and latest["conclusion"] == "success":
-            print(f"Passed {workflow}: {latest['html_url']}")
-            return
-        message = (f"{workflow}: latest run is {latest['status']}/{latest['conclusion']}; "
-                   f"publication blocked: {latest['html_url']}")
-        if latest["status"] not in ("queued", "in_progress", "waiting", "pending", "requested"):
-            raise RuntimeError(message)
+            message = f"{workflow}: no required test run found for {sha}"
+        else:
+            latest = max(runs, key=lambda run: (run["run_number"], run["run_attempt"]))
+            if latest["status"] == "completed" and latest["conclusion"] == "success":
+                print(f"Passed {workflow}: {latest['html_url']}")
+                return
+            message = (f"{workflow}: latest run is {latest['status']}/{latest['conclusion']}; "
+                       f"publication blocked: {latest['html_url']}")
+            if latest["status"] not in ("queued", "in_progress", "waiting", "pending", "requested"):
+                raise RuntimeError(message)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             if wait_seconds:
