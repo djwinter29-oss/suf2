@@ -1,14 +1,17 @@
 # suf2
 
-A portable Rust receiver for SUF2 authenticated firmware packages. This
+A portable Rust firmware authentication library for SUF2 updates, with
+platform-supplied cryptography and key storage. This
 `no_std`, heap-free, dependency-free library implements block processing,
 signed-manifest verification, exact-length region hashing and a virtual
 FAT16 drive.
 
-It is a receiver library, not a complete bootloader. Ordinary UF2 packages
+It is not a complete bootloader or a hardware root of trust. Ordinary UF2 packages
 are not authenticated SUF2 updates.
 
 ## Use
+
+For example, to use the published 0.1.0 release:
 
 ```toml
 [dependencies]
@@ -62,11 +65,16 @@ Board examples and crypto backends remain in the repository, outside this crate.
 
 ## Status and compatibility
 
-Version 0.1.0 is pre-1.0; the public API may change. Crate versions describe
+The crate is currently pre-1.0; the public API may change. Crate versions describe
 library releases, not wire-format versions. Consult the specification and
 release notes for package compatibility.
 
-The minimum supported Rust version is 1.82. The receiver is tested with
+Automated publication uses the final SUF2 release tag's version, not the
+checked-in workspace's development version. See
+[Rust crate publishing](https://github.com/djwinter29-oss/suf2/blob/main/docs/deployment/releasing.md#rust-crate-publishing)
+for the release procedure.
+
+The minimum supported Rust version is 1.82. The library is tested with
 mock ports, shared real-crypto vectors and C/Rust differential checks.
 These are library checks, not full format conformance or hardware qualification.
 SUF2 has not had an independent security review and is not a product-qualified

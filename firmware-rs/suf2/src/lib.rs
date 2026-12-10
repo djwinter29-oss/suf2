@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-//! Portable, heap-free SUF2 receiver library.
+//! Portable, heap-free SUF2 firmware authentication library.
 //!
 //! This crate mirrors the C library in `firmware/suf2/`: the same operations,
 //! limits, result codes and validation order. Collection, duplicate tracking,

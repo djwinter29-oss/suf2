@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-//! Runs the frozen shared vectors through the Rust receiver with real crypto.
+//! Runs the frozen shared vectors through the Rust authentication library with real crypto.
 //!
 //! Mirrors `tests/firmware/native/verify_package.c`: process every block,
 //! reject duplicates, assemble the manifest, verify it, then hash each region

@@ -1,7 +1,9 @@
-# Portable SUF2 C library
+# SUF2 C firmware authentication library
 
-The library provides block processing, manifest authentication, exact-length
-region hashing and optional FAT16 reads. It is not a complete bootloader.
+A portable, heap-free C library for authenticating SUF2 firmware updates,
+with platform-supplied cryptography and key storage. It provides block
+processing, manifest authentication, exact-length region hashing and optional
+FAT16 reads. It is not a complete bootloader or a hardware root of trust.
 See [support and validation](../../docs/project/support-and-validation.md) for
 current support, evidence and limitations.
 

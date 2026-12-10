@@ -1,6 +1,6 @@
 [package]
 name = "suf2-rust-conformance"
-description = "Runs the shared SUF2 vectors through the Rust receiver"
+description = "Runs the shared SUF2 vectors through the Rust firmware authentication library"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.82"

@@ -1,9 +1,10 @@
-# SUF2 Rust receiver
+# SUF2 Rust firmware authentication library
 
-A pure-Rust implementation of the portable SUF2 receiver, written to mirror
-the C library in [`firmware/suf2/`](../firmware/suf2/). It is a second,
+A portable, heap-free Rust library for authenticating SUF2 firmware updates,
+with platform-supplied cryptography and key storage. It mirrors the
+C firmware authentication library in [`firmware/suf2/`](../firmware/suf2/). It is a second,
 independent implementation of the same contract, not a replacement for the C
-code and not a bootloader.
+code, not a complete bootloader or a hardware root of trust.
 
 Status: the library passes the shared test vectors on a host with real
 cryptography (see [Testing](#testing)). Some board demos under
@@ -108,5 +109,5 @@ The core has also been built for `thumbv7em-none-eabihf` to confirm it is
 A Rust loader provides the three ports, collects and de-duplicates blocks,
 verifies the manifest and every region digest, and writes flash only after
 that. Follow the [platform integration guide](../docs/implementers/platform-integration.md)
-and the [C library guide](../firmware/suf2/README.md#apis-and-integration); the
+and the [C authentication library guide](../firmware/suf2/README.md#apis-and-integration); the
 responsibilities are the same.
