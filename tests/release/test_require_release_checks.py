@@ -99,11 +99,29 @@ class ReleaseChecks(unittest.TestCase):
         self.sleep.assert_not_called()
         self.assertIn("Passed release.yml", self.output.getvalue())
 
-    def test_missing_required_run_still_blocks_immediately(self):
+    def test_missing_required_run_blocks_immediately_without_waiting(self):
         self.api.return_value = response(dict(self.passed_run, head_sha="b" * 40))
         with self.assertRaisesRegex(RuntimeError, "no required test run found"):
-            gate.require_successful_run(REPOSITORY, "pr-check.yml", SHA, wait_seconds=60)
+            gate.require_successful_run(REPOSITORY, "pr-check.yml", SHA)
         self.sleep.assert_not_called()
+
+    def test_waits_for_tag_workflow_to_appear(self):
+        tagged = dict(self.passed_run, head_branch="v1.2.3")
+        self.api.side_effect = [response(self.passed_run), response(tagged)]
+        gate.require_successful_run(REPOSITORY, "release.yml", SHA, "v1.2.3", wait_seconds=60)
+        self.assertEqual(self.api.call_count, 2)
+        self.sleep.assert_called_once_with(30)
+        self.assertIn("no required test run found", self.output.getvalue())
+        self.assertIn("Passed release.yml", self.output.getvalue())
+
+    def test_missing_required_run_times_out_without_passing(self):
+        self.api.return_value = response()
+        self.clock.side_effect = [0, 0, 1]
+        with self.assertRaisesRegex(RuntimeError, "Timed out after 1s.*no required test run found"):
+            gate.require_successful_run(REPOSITORY, "release.yml", SHA, "v1.2.3", wait_seconds=1)
+        self.assertEqual(self.api.call_count, 2)
+        self.sleep.assert_called_once_with(1)
+        self.assertNotIn("Passed", self.output.getvalue())
 
     def test_cli_passes_wait_budget_to_each_required_workflow(self):
         self.api.return_value = subprocess.CompletedProcess([], 0, stdout=json.dumps({"sha": SHA}))

@@ -116,7 +116,9 @@ Changes to the release workflow do not add assets to or republish an existing
 
 ### Follow-up publishing
 
-When the release is published, follow-up workflows start:
+PyPI, dashboard and NuGet publishing start after **Release** succeeds.
+Rust publishing starts on the same tag push and waits for the required
+workflows before checking the published release:
 
 - [publish-pypi.yml](../../.github/workflows/publish-pypi.yml) downloads the
   wheel from the release, checks its checksum, name and version, and uploads
@@ -133,6 +135,13 @@ They require a final published release and successful checks.
 ### Rust crate publishing
 
 The final tag `vMAJOR.MINOR.PATCH` supplies the crates.io package version.
+The workflow uses a tag `push` trigger because crates.io Trusted Publishing
+rejects `workflow_run`. A `release` trigger would not reliably start here:
+the GitHub release is created using `GITHUB_TOKEN`, whose release events do
+not trigger other workflows.
+The package job waits up to one hour per required workflow for the tagged
+commit's PR Check and Release runs to appear and succeed. Failed runs block
+immediately. It then requires the final published release before building.
 The checked-in Rust workspace version is only a development value.
 [stage_rust_crate.py](../../tools/release/stage_rust_crate.py) resolves workspace
 metadata into a standalone crate under ignored `build/`, replacing its version
@@ -152,8 +161,9 @@ publishing trigger.
 Before enabling publication:
 
 1. Confirm the publishing account owns the `suf2` crate on crates.io.
-2. Create the GitHub environment `crates-io`, restrict it to the default branch
-   and configure required reviewers.
+2. Create the GitHub environment `crates-io`, allow only release tags matching
+   `v*` using a tag deployment rule, and configure required reviewers. A
+   default-branch-only rule blocks this tag-triggered workflow.
 3. In the `suf2` crate's settings on crates.io, add a GitHub
    [Trusted Publisher](https://crates.io/docs/trusted-publishing) with:
    - Repository owner: `djwinter29-oss`
@@ -292,10 +302,11 @@ branch rules allow one.
 
 ## Maintainer reference: workflow security and maintenance
 
-- **Trigger separation.** The publishing workflows (`publish-nuget.yml`,
-  `publish-pypi.yml`, `publish-rust.yml`, `publish-dashboard.yml`) run only on `workflow_run`
-  after a successful **Release**, never on manual dispatch, so no branch code
-  runs next to publishing permissions. The only manual runs are the Release
+- **Trigger separation.** `publish-nuget.yml`, `publish-pypi.yml` and
+  `publish-dashboard.yml` run on `workflow_run` after a successful **Release**.
+  `publish-rust.yml` runs on release-tag pushes and waits for passing PR Check
+  and Release runs and a final published release; crates.io Trusted Publishing
+  rejects `workflow_run`. None has a manual publishing trigger. The only manual runs are the Release
   rehearsal and the .NET app build, and both are skipped on branches other than
   the default branch.
 - **Privileged jobs run trusted scripts.** Jobs with `id-token: write` check
