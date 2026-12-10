@@ -7,7 +7,7 @@ workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/b
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
 **Quick links:** [Releases](https://github.com/djwinter29-oss/suf2/releases) · [PyPI](https://pypi.org/project/suf2/)
-· [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Rust crate](https://crates.io/crates/suf2)
+· [NuGet](https://www.nuget.org/packages/Suf2.Core) · [crates.io](https://crates.io/crates/suf2)
 · [Dashboard](https://djwinter29-oss.github.io/suf2/) · [Threat
 model](docs/security/security-design.md#how-each-threat-is-treated) · [Specification](docs/spec/suf2-specification.md)
 
