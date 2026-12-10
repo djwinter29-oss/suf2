@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- Avalonia requires this opt-in to implement storage-provider test doubles. -->
+    <!-- Test storage-provider doubles implement Avalonia's unstable platform interfaces. -->
     <AvaloniaAccessUnstablePrivateApis>true</AvaloniaAccessUnstablePrivateApis>
   </PropertyGroup>
   <ItemGroup>
