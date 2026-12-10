@@ -27,7 +27,8 @@ jobs:
   package:
     name: Build and verify Core package
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
       (github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.head_repository.full_name == github.repository)
@@ -61,7 +62,6 @@ jobs:
           INPUT_PUBLISH: ${{ inputs.publish }}
           RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
           RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           if [[ "$EVENT" == "workflow_run" ]]; then
@@ -69,10 +69,6 @@ jobs:
             echo "sha=$RELEASE_SHA" >> "$GITHUB_OUTPUT"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
-            if [[ "$INPUT_PUBLISH" == "true" && "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
-              echo "Publication must run from the default branch." >&2
-              exit 1
-            fi
             VERSION=$(python tools/release/release_version.py --nuget-version "$INPUT_VERSION")
             echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
             echo "publish=$INPUT_PUBLISH" >> "$GITHUB_OUTPUT"
@@ -97,6 +93,7 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
+          cache: false
 
       - name: Test .NET and Python interoperability
         env:
@@ -138,10 +135,9 @@ jobs:
       actions: read
       id-token: write
     steps:
-      - name: Checkout the verified commit
+      - name: Checkout trusted workflow scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.package.outputs.sha }}
           persist-credentials: false
 
       - name: Setup Python
@@ -173,6 +169,7 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "10.0.x"
+          cache: false
 
       - name: NuGet login with trusted publishing
         id: login
