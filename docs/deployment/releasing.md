@@ -137,6 +137,8 @@ The checked-in Rust workspace version is only a development value.
 [stage_rust_crate.py](../../tools/release/stage_rust_crate.py) resolves workspace
 metadata into a standalone crate under ignored `build/`, replacing its version
 without changing the source workspace or its consumers' lockfiles.
+It also updates the README's dependency example to that version and pins its
+repository and API links to the release tag and crate version.
 
 The package job tests and packages that staged crate without publishing
 credentials. A separate `crates-io` environment job rechecks the release after

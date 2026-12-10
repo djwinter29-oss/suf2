@@ -41,10 +41,23 @@ def stage_crate(tag: str, output: Path) -> str:
     if (source / "LICENSE").read_bytes() != (ROOT / "LICENSE").read_bytes():
         raise ValueError("Rust crate license does not match the repository license")
 
+    readme, dependency_count = re.subn(
+        r'^suf2 = "[^"]+"$',
+        f'suf2 = "{version}"',
+        (source / "README.md").read_text(),
+        flags=re.MULTILINE,
+    )
+    if dependency_count != 1:
+        raise ValueError("Rust README must contain exactly one suf2 dependency example")
+    readme = readme.replace(
+        f'{package["repository"]}/blob/main/',
+        f'{package["repository"]}/blob/{tag}/',
+    ).replace("https://docs.rs/suf2/latest/", f"https://docs.rs/suf2/{version}/")
+
     output.mkdir(parents=True, exist_ok=False)
     shutil.copytree(source / "src", output / "src")
-    for name in ("README.md", "LICENSE"):
-        shutil.copyfile(source / name, output / name)
+    shutil.copyfile(source / "LICENSE", output / "LICENSE")
+    (output / "README.md").write_text(readme, encoding="utf-8")
     (output / "Cargo.toml").write_text(manifest, encoding="utf-8")
     return version
 

@@ -1,85 +1,120 @@
 # suf2
 
-A portable Rust firmware authentication library for SUF2 updates, with
-platform-supplied cryptography and key storage. This
-`no_std`, heap-free, dependency-free library implements block processing,
-signed-manifest verification, exact-length region hashing and a virtual
-FAT16 drive.
+SUF2 is an authenticated firmware-update format based on UF2.
 
-It is not a complete bootloader or a hardware root of trust. Ordinary UF2 packages
-are not authenticated SUF2 updates.
+`suf2` helps a bootloader check that a firmware update was signed by an
+authorized key and that the installed bytes match the signed image.
+It is a portable Rust firmware authentication library: `no_std`, no heap
+allocation and no dependencies.
+
+Use it when building a SUF2-aware updater. You supply the crypto backend,
+key access and board integration; the library handles SUF2 block processing,
+manifest verification and region hashing. It also includes a virtual FAT16
+drive for file-copy updates.
+
+Ordinary UF2 packages are not supported.
+It is not a complete bootloader and does not protect the platform's boot chain.
 
 ## Use
 
-For example, to use the published 0.1.0 release:
+Add the crate to your application:
 
 ```toml
 [dependencies]
 suf2 = "0.1.0"
 ```
 
-Implement `CryptoPort` and `KeyPort` using an established cryptographic
-library or compatible platform service. The crate supplies no cryptographic
-backend or key store. Master keys may be hardware-held, but the current port
-contract returns derived package keys as bytes; it does not accept opaque
-AES key handles.
-
-For example, hash one region's exact plaintext length with your backend:
+Implement
+[`CryptoPort`](https://docs.rs/suf2/latest/suf2/port/crypto/trait.CryptoPort.html)
+and [`KeyPort`](https://docs.rs/suf2/latest/suf2/port/key/trait.KeyPort.html)
+with an established cryptographic library or a compatible platform service.
+The example below assumes you have implemented those ports and assembled the
+manifest from incoming blocks. It verifies the manifest against your board's
+policy, requiring a matching family and product and using the library's
+region-count limit. For the collection code, see the linked RP2 demo below.
 
 ```rust
-use suf2::{CryptoPort, Status, DIGEST_SIZE, region::Region};
+use suf2::{
+    manifest::{self, ManifestError, ManifestPolicy, VerifiedManifest},
+    CryptoPort, KeyPort, MAX_REGIONS, PRODUCT_NAME_SIZE,
+};
 
-fn hash_region<C: CryptoPort>(
+fn verify_manifest<'a, C: CryptoPort, K: KeyPort>(
     crypto: &C,
-    signed_length: u32,
-    plaintext: &[u8],
-) -> Result<[u8; DIGEST_SIZE], Status> {
-    let mut region = Region::<C::Sha256>::new();
-    region.init(crypto, signed_length)?;
-    region.update(plaintext)?;
-    let mut digest = [0; DIGEST_SIZE];
-    region.finish(Some(&mut digest))?;
-    Ok(digest)
+    keys: &K,
+    bytes: &'a [u8],
+    family_id: u32,
+    product_name: &[u8; PRODUCT_NAME_SIZE],
+) -> Result<VerifiedManifest<'a>, ManifestError> {
+    let policy = ManifestPolicy {
+        family_id,
+        max_regions: MAX_REGIONS as u32,
+        product_name: Some(product_name),
+        min_security_version: None,
+    };
+    manifest::verify(crypto, keys, bytes, &policy)
 }
 ```
 
-This calculates a digest; it does not authorize an image. Compare it with
-the region digest from an authenticated manifest after checking the
-destination mapping.
+The family and zero-padded product name must come from trusted local
+configuration, not the incoming package. Key authorization comes from
+`KeyPort`. Verification errors are returned to the caller; they must prevent
+acceptance of the update.
 
-## Integration responsibilities
+The returned
+[`VerifiedManifest`](https://docs.rs/suf2/latest/suf2/manifest/struct.VerifiedManifest.html)
+lets you read each region's destination, length and expected digest. It does
+not verify the installed bytes. The
+[update flow below](#what-your-bootloader-still-needs-to-do) shows where this
+call fits.
 
-- Enforce protected family, product, key and address policies.
-- Collect one package, detect conflicting duplicates and verify exact coverage.
-- Treat processed plaintext as provisional until the manifest signature and
-  every stored region digest have been verified.
-- Keep destinations ineligible during installation, retain the signed
-  manifest durably, and verify installed bytes before commit and on every boot.
-- Provide trusted recovery and protect the loader, keys and boot policy.
+## What your bootloader still needs to do
 
-See the [API documentation](https://docs.rs/suf2), the
-[SUF2 specification](https://github.com/djwinter29-oss/suf2/blob/main/docs/spec/suf2-specification.md)
-and the
-[integration guide](https://github.com/djwinter29-oss/suf2/blob/main/docs/implementers/platform-integration.md).
-Board examples and crypto backends remain in the repository, outside this crate.
+1. Process incoming blocks with
+   [`PackageCryptoSession`](https://docs.rs/suf2/latest/suf2/session/struct.PackageCryptoSession.html).
+   Collect one package and reject conflicting duplicates. Its plaintext output
+   is provisional, not permission to install or boot an image.
+2. Assemble and verify the manifest as above. Check each authenticated region's
+   address and length against your board's allowed destinations and image limits.
+   Check that all required image bytes were received.
+3. Read back each stored region and hash exactly the number of bytes specified
+   in the signed manifest with
+   [`Region`](https://docs.rs/suf2/latest/suf2/region/struct.Region.html).
+   Compare the digest with the manifest's digest in constant time. Reject the
+   update if any region differs.
+4. Store the signed manifest so it survives a reset and commit only after all
+   checks pass. Keep the destination image unbootable until then, and verify
+   the stored manifest and image again on every boot.
+
+If you write provisional data to flash, follow the specification's storage
+and recovery requirements. Protect the loader, keys and boot policy, and
+provide a trusted recovery path if installation fails.
+
+Master keys may stay in hardware. The current key port returns derived package
+keys as bytes, though; it does not accept opaque AES key handles.
+
+For a concrete implementation, follow the RP2 demo's
+[block collection](https://github.com/djwinter29-oss/suf2/blob/main/firmware-rs/boards/rp2/suf2-boot/src/update/collect.rs)
+and [installed-image verification](https://github.com/djwinter29-oss/suf2/blob/main/firmware-rs/boards/rp2/suf2-boot/src/update/verify.rs).
+The [board guide](https://github.com/djwinter29-oss/suf2/blob/main/firmware-rs/boards/README.md)
+explains how to build the demos. They use public test keys, not product keys.
+The demos and their crypto backends are not bundled with this crate. The
+[API documentation](https://docs.rs/suf2/latest/suf2/),
+[specification](https://github.com/djwinter29-oss/suf2/blob/main/docs/spec/suf2-specification.md)
+and [integration guide](https://github.com/djwinter29-oss/suf2/blob/main/docs/implementers/platform-integration.md)
+describe the contracts.
 
 ## Status and compatibility
 
-The crate is currently pre-1.0; the public API may change. Crate versions describe
-library releases, not wire-format versions. Consult the specification and
-release notes for package compatibility.
+Requires Rust 1.82 or newer. The crate is pre-1.0 and its public API may change.
+Crate versions identify library releases, not wire-format versions; consult
+the specification and release notes for compatibility.
 
-Automated publication uses the final SUF2 release tag's version, not the
-checked-in workspace's development version. See
-[Rust crate publishing](https://github.com/djwinter29-oss/suf2/blob/main/docs/deployment/releasing.md#rust-crate-publishing)
-for the release procedure.
-
-The minimum supported Rust version is 1.82. The library is tested with
-mock ports, shared real-crypto vectors and C/Rust differential checks.
-These are library checks, not full format conformance or hardware qualification.
-SUF2 has not had an independent security review and is not a product-qualified
-bootloader. See
+Tests cover mock crypto ports, shared real-crypto vectors and C/Rust
+differential checks. Full conformance and product qualification are not
+established, and SUF2 has not had an independent security review. See
 [support and validation](https://github.com/djwinter29-oss/suf2/blob/main/docs/project/support-and-validation.md)
 for evidence and remaining limits.
 
-Licensed under BSD-3-Clause; see LICENSE.
+Licensed under BSD-3-Clause; see
+[LICENSE](https://github.com/djwinter29-oss/suf2/blob/main/firmware-rs/suf2/LICENSE).
