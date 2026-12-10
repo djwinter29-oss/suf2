@@ -4,9 +4,9 @@
 //! Trusted keys generated at build time by `tools/firmware/lib/suf2_keys_rust.py`.
 
 use crate::port::RustCryptoPort;
-use suf2_receiver::port::crypto::CryptoPort;
-use suf2_receiver::port::key::{KeyError, KeyPort};
-use suf2_receiver::types::{AES_KEY_SIZE, PUBLIC_KEY_SIZE, SALT_SIZE};
+use suf2::port::crypto::CryptoPort;
+use suf2::port::key::{KeyError, KeyPort};
+use suf2::types::{AES_KEY_SIZE, PUBLIC_KEY_SIZE, SALT_SIZE};
 
 mod signing {
     include!(concat!(env!("OUT_DIR"), "/signing_keys.rs"));

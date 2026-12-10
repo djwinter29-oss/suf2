@@ -6,7 +6,7 @@
 //! The META sector holds the manifest, followed by a commit record in its
 //! last page. A manifest without a matching commit record is `Pending`.
 
-use suf2_receiver::{Status, MAX_MANIFEST_SIZE};
+use suf2::{Status, MAX_MANIFEST_SIZE};
 
 pub const JOURNAL_MAGIC: u32 = 0x4C4A_3253;
 pub const COMMIT_MAGIC: u32 = 0x4B4F_3253;

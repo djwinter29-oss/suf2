@@ -1,12 +1,16 @@
 [package]
-name = "suf2-receiver"
-description = "Portable, heap-free SUF2 receiver library: block sessions, manifest verification, region hashing and a virtual FAT16 drive"
+name = "suf2"
+description = "Portable, heap-free SUF2 firmware authentication library with platform-supplied cryptography and key storage"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
+readme = "README.md"
+documentation = "https://docs.rs/suf2"
+keywords = ["firmware", "embedded", "uf2", "no-std"]
+categories = ["embedded", "no-std"]
 
 [dependencies]
 

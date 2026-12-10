@@ -4,9 +4,9 @@
 //! USB mass-storage glue: serves the virtual FAT16 volume and forwards host
 //! writes to the loader, like the C demo's `usb/msc.c`.
 
-use suf2_receiver::disk::Disk;
-use suf2_receiver::port::disk::DiskWritePort;
-use suf2_receiver::{BLOCK_SIZE, DISK_SECTOR_COUNT};
+use suf2::disk::Disk;
+use suf2::port::disk::DiskWritePort;
+use suf2::{BLOCK_SIZE, DISK_SECTOR_COUNT};
 use usb_device::bus::UsbBusAllocator;
 use usbd_storage::subclass::scsi::{Scsi, ScsiCommand};
 use usbd_storage::subclass::Command;

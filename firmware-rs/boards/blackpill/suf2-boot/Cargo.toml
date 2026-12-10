@@ -9,7 +9,7 @@ authors.workspace = true
 publish = false
 
 [dependencies]
-suf2-receiver = { path = "../../../suf2" }
+suf2 = { path = "../../../suf2" }
 sha2 = { version = "0.10", default-features = false }
 p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
 aes-gcm = { version = "0.10", default-features = false, features = ["aes"] }

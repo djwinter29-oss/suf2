@@ -7,8 +7,8 @@
 
 use std::process::Command;
 
-use suf2_receiver::disk::{Disk, DiskRenderer};
-use suf2_receiver::{BLOCK_SIZE, DISK_SECTOR_COUNT};
+use suf2::disk::{Disk, DiskRenderer};
+use suf2::{BLOCK_SIZE, DISK_SECTOR_COUNT};
 
 struct Text;
 

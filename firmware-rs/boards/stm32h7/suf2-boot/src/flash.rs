@@ -13,9 +13,9 @@ use core::ptr::{read_volatile, write_volatile};
 
 use crate::update::journal::{self, MetaState, COMMIT_SIZE, JOURNAL_SIZE};
 use crate::update::{package_id, verify_installed, Policy, Reader, Staging, Target};
-use suf2_receiver::port::crypto::CryptoPort;
-use suf2_receiver::port::key::KeyPort;
-use suf2_receiver::Status;
+use suf2::port::crypto::CryptoPort;
+use suf2::port::key::KeyPort;
+use suf2::Status;
 
 use crate::board::millis;
 use crate::config::{APP_OFFSET, FLASH_BASE, FLASH_SIZE, META_OFFSET, SLOT_SIZE};
@@ -246,7 +246,7 @@ impl FlashStore {
     /// Read the journal into `manifest`; returns the state and its length.
     pub fn read_meta<C: CryptoPort>(
         crypto: &C,
-        manifest: &mut [u8; suf2_receiver::MAX_MANIFEST_SIZE],
+        manifest: &mut [u8; suf2::MAX_MANIFEST_SIZE],
     ) -> Result<(MetaState, usize), Status> {
         let mut journal = [0u8; JOURNAL_SIZE];
         journal.copy_from_slice(flash(META_OFFSET, JOURNAL_SIZE));

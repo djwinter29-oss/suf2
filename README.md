@@ -7,7 +7,8 @@ workflow](https://github.com/djwinter29-oss/suf2/actions/workflows/release.yml/b
 [![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue.svg)](LICENSE)
 
 **Quick links:** [Releases](https://github.com/djwinter29-oss/suf2/releases) · [PyPI](https://pypi.org/project/suf2/)
-· [NuGet](https://www.nuget.org/packages/Suf2.Core) · [Dashboard](https://djwinter29-oss.github.io/suf2/) · [Threat
+· [NuGet](https://www.nuget.org/packages/Suf2.Core) · [crates.io](https://crates.io/crates/suf2)
+· [Dashboard](https://djwinter29-oss.github.io/suf2/) · [Threat
 model](docs/security/security-design.md#how-each-threat-is-treated) · [Specification](docs/spec/suf2-specification.md)
 
 **Keep the UF2 update experience. Add mandatory firmware authentication.**
@@ -61,8 +62,9 @@ cannot install it. Provision a SUF2-aware loader first, then copy updates to its
 | Use the desktop app or command line | [Desktop app](#desktop-app) · [Pack your first image](host/command-line-guide.md#pack-your-first-image) |
 | Install Python tools | [Python setup guide](host/python/README.md) |
 | Try a board demo | [Downloads and board guides](#try-the-bootloader-demos) · [Build with your own keys](docs/implementers/building-demos.md) |
-| Use the portable C library | [APIs and integration](firmware/suf2/README.md#apis-and-integration) |
-| Try the Rust receiver and board demos | [Rust receiver guide](firmware-rs/README.md) |
+| Use the C firmware authentication library | [APIs and integration](firmware/suf2/README.md#apis-and-integration) |
+| Use the Rust firmware authentication library | [`suf2` crate guide](firmware-rs/suf2/README.md) · [API documentation](https://docs.rs/suf2) |
+| Try the Rust library and board demos | [Rust authentication library guide](firmware-rs/README.md) |
 | Run library tests | [Test commands and scope](firmware/suf2/README.md#testing) |
 | Design a receiver | [Design guidelines](docs/implementers/design-guidelines.md) · [Platform integration](docs/implementers/platform-integration.md) |
 | Plan boot-chain hardening for a board | [Target guide selection](docs/implementers/building-demos.md#7-plan-boot-chain-hardening) |
@@ -190,12 +192,12 @@ The project has three parts:
 3. **Board demos:** small starting points for quickly porting and testing a
    SUF2-aware bootloader as part of your own secure-boot integration.
 
-The [portable C library](firmware/suf2/README.md#apis-and-integration) provides block
+The [C firmware authentication library](firmware/suf2/README.md#apis-and-integration) provides block
 processing, manifest authentication, image hashing in chunks and optional
 virtual FAT16 drive reads. It stays independent of board code and cryptographic
 libraries; integrations supply the crypto, key and disk-write ports.
 
-The [Rust receiver](firmware-rs/README.md) mirrors the C library's
+The [Rust firmware authentication library](firmware-rs/README.md) mirrors the C library's
 API, limits and result codes as a second, independent implementation. It is
 `no_std` and heap-free, passes the shared test vectors on a host, and has Rust
 board demos for the RP2040, RP2350, STM32H753, Black Pill and ESP32-S3. Some of

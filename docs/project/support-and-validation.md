@@ -11,7 +11,7 @@ hardware reliability or product readiness.
 
 | Area | Status |
 | --- | --- |
-| Implementations | Runnable host tools, a portable C library and board-porting demos |
+| Implementations | Runnable host tools, C and Rust firmware authentication libraries and board-porting demos |
 | Full conformance | Not established; existing assertion mappings provide partial coverage |
 | Independent security review | Not performed; SUF2 is not an independently reviewed standard |
 | Hardware validation | Limited manual runs on one board per demo target; see [hardware evidence](#hardware-evidence) |
@@ -29,8 +29,8 @@ Earlier experimental profiles are incompatible.
 | --- | --- | --- |
 | Browser dashboard | Local browser packaging; firmware and selected keys are not uploaded | [Dashboard guide](../../host/direct/README.md) |
 | Python CLI and .NET desktop/CLI | Current-profile packaging; .NET opens its desktop builder without arguments, while Python shows help | [CLI guide](../../host/command-line-guide.md), [Python setup](../../host/python/README.md), [.NET guide](../../host/dotnet/README.md) |
-| Portable C library | Block processing, manifest authentication, exact-length region hashing and optional FAT16 reads; cryptographic and key providers are required parts of the platform integration | [Library integration](../../firmware/suf2/README.md#apis-and-integration) |
-| Rust receiver and board demos | Second implementation of the portable receiver with its own board demos for RP2040, RP2350, STM32H753, Black Pill and ESP32-S3; not independently reviewed | [Rust receiver guide](../../firmware-rs/README.md), [board demo status](../../firmware-rs/boards/README.md) |
+| C firmware authentication library | Block processing, manifest authentication, exact-length region hashing and optional FAT16 reads; cryptographic and key providers are required parts of the platform integration | [Library integration](../../firmware/suf2/README.md#apis-and-integration) |
+| Rust firmware authentication library and board demos | Second implementation of the authentication library with its own board demos for RP2040, RP2350, STM32H753, Black Pill and ESP32-S3; not independently reviewed | [Rust authentication library guide](../../firmware-rs/README.md), [board demo status](../../firmware-rs/boards/README.md) |
 | RP2040/RP2350 demos | Stream candidate bytes into the application slot, then verify before commit; recovery and every boot reverify | [RP2 guide](../../firmware/boards/rp2/README.md) |
 | STM32H753 and Black Pill demos | Reuse the RP2 receiver with board-specific flash stores and a shared STM32 boot flow; Black Pill remains experimental | [STM32H7 guide](../../firmware/boards/stm32h7/README.md), [Black Pill guide](../../firmware/boards/blackpill/README.md) |
 | ESP32-S3 demo | Verifies a PSRAM-buffered candidate before copying, then verifies installed bytes; experimental native-container profile for a complete ESP-IDF application BIN, not flat-image conformance | [ESP32-S3 guide](../../firmware/boards/esp32s3/README.md) |
@@ -48,7 +48,7 @@ instructions.
 | Portable unit tests | API contracts, policy rejection, error propagation, output preservation and cleanup with mocked crypto | [Unit-test guide](../../firmware/suf2/README.md#unit-tests-with-ceedling); mocks do not verify cryptographic algorithms |
 | Native package and provider checks | Real-crypto package verification, frozen vectors, selected mutations, fragmentation and arrival orders; example Mbed TLS adapter checks | [Native tests](../../firmware/suf2/README.md#native-crypto-tests) and [provider qualification](../../firmware/suf2/README.md#qualifying-a-crypto-provider); no installation, boot or ESP32-S3 ROM-provider validation |
 | Consumer, sanitizer, fuzz and resource checks | C/C++ integration, configured layouts, bounded robustness campaigns and partial resource measurements | [Testing](../../firmware/suf2/README.md#testing) and [resource guidance](../../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates); not exhaustive coverage or MCU RAM budgets |
-| Rust receiver checks | Crate unit tests and the shared vectors run through the Rust receiver with a test-only RustCrypto port | [Rust receiver guide](../../firmware-rs/README.md#testing); library evidence only, not hardware or board-port evidence |
+| Rust authentication library checks | Crate unit tests and the shared vectors run through the Rust library with a test-only RustCrypto port | [Rust authentication library guide](../../firmware-rs/README.md#testing); library evidence only, not hardware or board-port evidence |
 | Board builds and artifact checks | Loader/partition bounds, signed-package bytes and ESP32-S3 provisioning-image consistency | [Build guidance](../implementers/building-demos.md); builds do not execute installation or boot |
 
 The host record owns commands, versions, source identities and per-suite
@@ -157,9 +157,16 @@ alone does not establish a protected platform trust chain.
 
 Use [GitHub Releases](https://github.com/djwinter29-oss/suf2/releases) for
 published host tools, dashboard downloads and board demo assets,
-[PyPI](https://pypi.org/project/suf2/) for the Python package, or the
+[PyPI](https://pypi.org/project/suf2/) for the Python package,
+[crates.io](https://crates.io/crates/suf2) for the Rust `suf2` firmware authentication library, or the
 [hosted dashboard](https://djwinter29-oss.github.io/suf2/). Release pages own
 current versions and asset availability; this page is not a live release list.
+
+The Rust crate contains the portable authentication library, not board demos or crypto
+backends. Its [crate guide](../../firmware-rs/suf2/README.md) describes the
+platform ports and integration responsibilities. Automated crate publication
+uses the final release tag's version; see
+[Rust crate publishing](../deployment/releasing.md#rust-crate-publishing).
 
 Release automation produces signing-only demo archives with matched
 provisioning and signed blink images, a public verification key, licenses and

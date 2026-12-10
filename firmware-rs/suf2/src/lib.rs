@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-//! Portable, heap-free SUF2 receiver library.
+//! Portable, heap-free SUF2 firmware authentication library.
 //!
 //! This crate mirrors the C library in `firmware/suf2/`: the same operations,
 //! limits, result codes and validation order. Collection, duplicate tracking,
@@ -25,6 +25,8 @@
 //! Authenticated output is not authorized output. Plaintext returned by
 //! [`session::PackageCryptoSession::process`] is a candidate until the
 //! manifest signature and every region digest have been verified.
+//!
+#![doc = include_str!("../README.md")]
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 

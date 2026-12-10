@@ -1,6 +1,6 @@
 # SUF2 firmware
 
-This folder contains the [portable C library](suf2/README.md) and board
+This folder contains the [C firmware authentication library](suf2/README.md) and board
 bootloader demos. The library supplies verification building blocks, not a
 complete bootloader. The demos are development examples, not ready-to-ship
 products. See [support and validation](../docs/project/support-and-validation.md)
@@ -10,7 +10,7 @@ for current support, hardware evidence and limitations.
 
 | If you want to... | Go directly to |
 | --- | --- |
-| Use the portable C library | [APIs and integration](suf2/README.md#apis-and-integration) |
+| Use the C firmware authentication library | [APIs and integration](suf2/README.md#apis-and-integration) |
 | Run library tests | [Unit, native and consumer checks](suf2/README.md#testing) |
 | Configure or replace a crypto backend | [Build configuration](suf2/README.md#build-configuration-and-compatibility) and [provider checks](suf2/README.md#qualifying-a-crypto-provider) |
 | Build a demo with your own keys | [Developer build walkthrough](../docs/implementers/building-demos.md) |

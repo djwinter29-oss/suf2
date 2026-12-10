@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-use suf2_receiver::manifest::VerifiedManifest;
-use suf2_receiver::port::crypto::CryptoPort;
-use suf2_receiver::port::key::KeyPort;
-use suf2_receiver::session::{
+use suf2::manifest::VerifiedManifest;
+use suf2::port::crypto::CryptoPort;
+use suf2::port::key::KeyPort;
+use suf2::session::{
     BlockKind, BlockLocation, BlockMetadata, BlockPolicy, PackageCryptoSession, SessionError,
 };
-use suf2_receiver::types::BLOCK_PLAINTEXT_MAX;
-use suf2_receiver::{Status, BLOCK_SIZE, MAX_MANIFEST_SIZE};
+use suf2::types::BLOCK_PLAINTEXT_MAX;
+use suf2::{Status, BLOCK_SIZE, MAX_MANIFEST_SIZE};
 
 use super::verify::{verify_manifest, verify_regions};
 use super::{Policy, Staging, Target};

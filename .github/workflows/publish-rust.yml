@@ -1,0 +1,129 @@
+name: Publish Rust to crates.io
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crates-io-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and verify Rust crate
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      sha: ${{ steps.release.outputs.sha }}
+    steps:
+      - name: Checkout trusted release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate published release
+        id: release
+        env:
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/release/require_release_checks.py --published \
+            --tag "$RELEASE_TAG" --expected-sha "$SOURCE_SHA"
+
+      - name: Checkout released source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Stage and verify tag-versioned crate
+        env:
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          CARGO_TARGET_DIR: ${{ github.workspace }}/build/rust-release-target
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          python3 tools/release/stage_rust_crate.py --tag "$RELEASE_TAG" --output build/rust-release
+          cargo test --manifest-path build/rust-release/Cargo.toml
+          cargo doc --manifest-path build/rust-release/Cargo.toml --no-deps
+          cargo package --manifest-path build/rust-release/Cargo.toml --allow-dirty
+
+      - name: Upload verified crate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rust-crate
+          path: build/rust-release-target/package/suf2-${{ steps.release.outputs.version }}.crate
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified Rust crate
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/suf2
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout trusted release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Recheck release after approval
+        env:
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          SOURCE_SHA: ${{ needs.package.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/release/require_release_checks.py --published \
+            --tag "$RELEASE_TAG" --expected-sha "$SOURCE_SHA"
+
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Download verified crate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rust-crate
+          path: incoming
+
+      - name: Unpack verified crate
+        env:
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          tar -xzf "incoming/suf2-$VERSION.crate" -C incoming
+          # Cargo regenerates this reserved file when repackaging the verified sources.
+          rm -- "incoming/suf2-$VERSION/Cargo.toml.orig"
+
+      - name: Publish without executing package builds
+        env:
+          VERSION: ${{ needs.package.outputs.version }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          CARGO_TARGET_DIR: ${{ github.workspace }}/build/rust-publish
+        run: |
+          set -euo pipefail
+          if [[ -z "$CARGO_REGISTRY_TOKEN" ]]; then
+            echo "Configure CARGO_REGISTRY_TOKEN in the crates-io environment." >&2
+            exit 1
+          fi
+          cargo publish --manifest-path "incoming/suf2-$VERSION/Cargo.toml" \
+            --registry crates-io --allow-dirty --no-verify

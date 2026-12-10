@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 Ji Dong
 
-//! Runs the frozen shared vectors through the Rust receiver with real crypto.
+//! Runs the frozen shared vectors through the Rust authentication library with real crypto.
 //!
 //! Mirrors `tests/firmware/native/verify_package.c`: process every block,
 //! reject duplicates, assemble the manifest, verify it, then hash each region
@@ -15,14 +15,14 @@ use serde_json::Value;
 #[path = "../port.rs"]
 mod port;
 use port::RustCryptoPort;
-use suf2_receiver::manifest::{self, ManifestError, ManifestPolicy};
-use suf2_receiver::port::crypto::CryptoPort;
-use suf2_receiver::port::key::{KeyError, KeyPort};
-use suf2_receiver::region::Region;
-use suf2_receiver::session::{
+use suf2::manifest::{self, ManifestError, ManifestPolicy};
+use suf2::port::crypto::CryptoPort;
+use suf2::port::key::{KeyError, KeyPort};
+use suf2::region::Region;
+use suf2::session::{
     BlockKind, BlockLocation, BlockMetadata, BlockPolicy, PackageCryptoSession, SessionError,
 };
-use suf2_receiver::{
+use suf2::{
     AES_KEY_SIZE, BLOCK_PLAINTEXT_MAX, BLOCK_SIZE, MAX_MANIFEST_SIZE, MAX_REGIONS, PUBLIC_KEY_SIZE,
     SALT_SIZE,
 };

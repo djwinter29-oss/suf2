@@ -31,8 +31,8 @@ use crate::update::journal::MetaState;
 use crate::update::{package_id, verify_installed, Phase as CollectPhase};
 use hal::{clocks::init_clocks_and_plls, pac};
 use static_cell::StaticCell;
-use suf2_receiver::disk::Disk;
-use suf2_receiver::MAX_MANIFEST_SIZE;
+use suf2::disk::Disk;
+use suf2::MAX_MANIFEST_SIZE;
 use usb_device::bus::UsbBusAllocator;
 use usb_device::device::{StringDescriptors, UsbDeviceBuilder, UsbDeviceState, UsbVidPid};
 

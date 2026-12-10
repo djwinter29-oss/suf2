@@ -11,4 +11,4 @@ publish = false
 crate-type = ["staticlib"]
 
 [dependencies]
-suf2-receiver = { path = "../../../suf2" }
+suf2 = { path = "../../../suf2" }

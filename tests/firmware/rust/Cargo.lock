@@ -410,7 +410,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
-name = "suf2-receiver"
+name = "suf2"
 version = "0.1.0"
 
 [[package]]
@@ -422,7 +422,7 @@ dependencies = [
  "p256",
  "serde_json",
  "sha2",
- "suf2-receiver",
+ "suf2",
 ]
 
 [[package]]

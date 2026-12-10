@@ -10,9 +10,9 @@ use crate::update::journal::MetaState;
 use crate::update::{
     Collector, Phase as CollectPhase, Policy, SectorResult, Target, PACKAGE_ID_SIZE,
 };
-use suf2_receiver::disk::DiskRenderer;
-use suf2_receiver::port::disk::DiskWritePort;
-use suf2_receiver::{Status, BLOCK_SIZE, DISK_SECTOR_COUNT};
+use suf2::disk::DiskRenderer;
+use suf2::port::disk::DiskWritePort;
+use suf2::{Status, BLOCK_SIZE, DISK_SECTOR_COUNT};
 
 use crate::config::*;
 use crate::flash::FlashStore;
@@ -21,7 +21,7 @@ use crate::keys::{Keys, HAS_DECRYPTION_KEY};
 pub const POLICY: Policy = Policy {
     product_name: PRODUCT_NAME,
     family_id: FAMILY_ID,
-    max_regions: suf2_receiver::MAX_REGIONS as u32,
+    max_regions: suf2::MAX_REGIONS as u32,
     require_encryption: false,
     has_decryption_key: HAS_DECRYPTION_KEY,
 };

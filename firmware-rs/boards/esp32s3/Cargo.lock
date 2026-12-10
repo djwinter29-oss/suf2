@@ -1261,11 +1261,11 @@ dependencies = [
 name = "suf2-boot-esp32s3"
 version = "0.1.0"
 dependencies = [
- "suf2-receiver",
+ "suf2",
 ]
 
 [[package]]
-name = "suf2-receiver"
+name = "suf2"
 version = "0.1.0"
 
 [[package]]

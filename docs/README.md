@@ -14,8 +14,8 @@ release details.
 | Package firmware from the command line | [Pack your first image](../host/command-line-guide.md#pack-your-first-image); installation: [Python](../host/python/README.md) or [.NET](../host/dotnet/README.md#use-the-standalone-application) |
 | Build a firmware demo with your own keys | [Developer build walkthrough](implementers/building-demos.md) |
 | Install or adapt a board demo | [RP2](../firmware/boards/rp2/README.md), [STM32H7](../firmware/boards/stm32h7/README.md), [Black Pill](../firmware/boards/blackpill/README.md) or [ESP32-S3](../firmware/boards/esp32s3/README.md) |
-| Use the portable C library | [APIs and integration](../firmware/suf2/README.md#apis-and-integration) and [build configuration](../firmware/suf2/README.md#build-configuration-and-compatibility) |
-| Try the Rust receiver library and board demos | [Rust receiver guide](../firmware-rs/README.md) |
+| Use the C firmware authentication library | [APIs and integration](../firmware/suf2/README.md#apis-and-integration) and [build configuration](../firmware/suf2/README.md#build-configuration-and-compatibility) |
+| Try the Rust firmware authentication library and board demos | [Rust authentication library guide](../firmware-rs/README.md) |
 | Run library tests | [Test commands and scope](../firmware/suf2/README.md#testing): mocked unit tests, real-crypto native checks and independent consumers |
 | Qualify a crypto backend or measure resources | [Provider checks](../firmware/suf2/README.md#qualifying-a-crypto-provider) and [resource guidance](../firmware/suf2/README.md#resource-evidence-and-remaining-platform-gates) |
 | Validate ESP32-S3 USB update and recovery on hardware | [ESP32-S3 hardware test plan](tests/esp32s3-hardware-test-plan.md) and [dated test records](tests/records/) |
@@ -29,6 +29,8 @@ release details.
 | Run shared host functional checks | [Host functional test plan](tests/host-functional-test-plan.md) and [dated test records](tests/records/) |
 | Understand current support and evidence | [Support and validation](project/support-and-validation.md) |
 | Prepare a tagged release | [Release guide](deployment/releasing.md) |
+| Use the Rust firmware authentication library from crates.io | [`suf2` crate guide](../firmware-rs/suf2/README.md) and [API documentation](https://docs.rs/suf2) |
+| Publish the Rust crate | [Rust crate publishing](deployment/releasing.md#rust-crate-publishing) |
 | Publish the Core library to NuGet | [Core NuGet publishing](deployment/publishing-core-nuget.md) |
 | Review signed demo firmware releases | [Signed demo firmware](deployment/signed-demo-firmware.md) |
 
@@ -52,8 +54,9 @@ guides should link to it rather than copy detailed requirements.
 | Reusable receiver implementation choices | [Design guidelines](implementers/design-guidelines.md) |
 | Current board integration behavior and limits | [Platform integration](implementers/platform-integration.md) |
 | Advisory boot-chain hardening for the five example targets | [Target guide selection](implementers/building-demos.md#7-plan-boot-chain-hardening) and its target guides; shared provisioning safety and qualification criteria belong to [platform security considerations](security/platform-security-considerations.md) |
-| Portable C library integration, build configuration and automated checks | [Library guide](../firmware/suf2/README.md); individual API contracts remain in the [headers](../firmware/suf2/include/) |
-| Rust receiver, its C mapping and its checks | [Rust receiver guide](../firmware-rs/README.md) |
+| C firmware authentication library integration, build configuration and automated checks | [Library guide](../firmware/suf2/README.md); individual API contracts remain in the [headers](../firmware/suf2/include/) |
+| Rust firmware authentication library, its C mapping and its checks | [Rust authentication library guide](../firmware-rs/README.md) |
+| Rust crate usage and platform-port responsibilities | [`suf2` crate guide](../firmware-rs/suf2/README.md) |
 | Local demo builds with custom keys and optional encryption | [Developer build guide](implementers/building-demos.md) |
 | Shared Python/.NET CLI commands and packaging behavior | [CLI user guide](../host/command-line-guide.md) |
 | Implementation support, validation evidence and known limits | [Support and validation](project/support-and-validation.md) |
