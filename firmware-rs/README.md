@@ -15,9 +15,15 @@ builds are not hardware evidence.
 
 ## Layout
 
+The portable crate is published as
+[`suf2`](https://crates.io/crates/suf2); see its
+[crate README](suf2/README.md) and [API documentation](https://docs.rs/suf2)
+for dependency usage and integration boundaries.
+Board demos and crypto providers are not included in the crate.
+
 | Path | Purpose |
 | --- | --- |
-| [`suf2/`](suf2/) | `suf2-receiver`: block sessions, manifest verification, region hashing and the virtual FAT16 drive. `no_std`, no heap, no dependencies. |
+| [`suf2/`](suf2/) | `suf2`: block sessions, manifest verification, region hashing and the virtual FAT16 drive. `no_std`, no heap, no dependencies. |
 | [`boards/`](boards/README.md) | Rust board demos (separate workspace). RP2040, RP2350, STM32H753 and Black Pill loader and blink apps, plus an ESP32-S3 blink app and a Rust boot check linked into the IDF bootloader (own workspace). |
 | [`../tests/firmware/rust/`](../tests/firmware/rust/) | Runs the frozen [shared vectors](../tests/firmware/vectors/dashboard.json) through the library. |
 | [`../tools/firmware/rust-build.sh`](../tools/firmware/rust-build.sh), [`rust-flash.sh`](../tools/firmware/rust-flash.sh) | Build the board demos into `build/rust-<board>/` and flash them, with the options of the C `build.sh` and `flash.sh`. |
@@ -86,7 +92,7 @@ present, runs `differential.py`: it feeds thousands of mutated packages to the
 Rust and C verifiers and fails if their accept/reject decisions differ.
 
 Unit tests alone cover about 93% of the receiver's lines
-(`cargo llvm-cov -p suf2-receiver`, measured once; not enforced in CI). The code
+(`cargo llvm-cov -p suf2`, measured once; not enforced in CI). The code
 is formatted with `cargo fmt` and is clean under `cargo clippy`; the runner enforces both.
 
 The core has also been built for `thumbv7em-none-eabihf` to confirm it is

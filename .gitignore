@@ -75,6 +75,10 @@ host/shared/local/
 build/
 .bundle/
 
+# Rust build and package output
+target/
+*.crate
+
 # Third-party sources downloaded on demand by firmware/boards/cmake/suf2_dependencies.cmake
 /firmware/lib/*
 !/firmware/lib/README.md

@@ -9,14 +9,12 @@
 mod port;
 
 use port::RustCryptoPort;
-use suf2_receiver::manifest::{self, ManifestPolicy};
-use suf2_receiver::port::crypto::CryptoPort;
-use suf2_receiver::port::key::{KeyError, KeyPort};
-use suf2_receiver::region::Region;
-use suf2_receiver::session::{
-    BlockKind, BlockLocation, BlockMetadata, BlockPolicy, PackageCryptoSession,
-};
-use suf2_receiver::{
+use suf2::manifest::{self, ManifestPolicy};
+use suf2::port::crypto::CryptoPort;
+use suf2::port::key::{KeyError, KeyPort};
+use suf2::region::Region;
+use suf2::session::{BlockKind, BlockLocation, BlockMetadata, BlockPolicy, PackageCryptoSession};
+use suf2::{
     AES_KEY_SIZE, BLOCK_PLAINTEXT_MAX, BLOCK_SIZE, MAX_MANIFEST_SIZE, MAX_REGIONS, PUBLIC_KEY_SIZE,
     SALT_SIZE,
 };

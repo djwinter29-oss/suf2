@@ -1,7 +1,7 @@
 # SUF2 Rust board demos
 
 Rust mirrors of the C board demos in [`firmware/boards/`](../../firmware/boards/),
-built on the [`suf2-receiver`](../suf2/) library. This is a separate Cargo
+built on the [`suf2`](../suf2/) library. This is a separate Cargo
 workspace so the host-testable library stays free of board dependencies.
 
 Status: **build-verified, with limited manual hardware tests.** Only the Black

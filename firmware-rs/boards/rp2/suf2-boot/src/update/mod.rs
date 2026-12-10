@@ -5,7 +5,7 @@
 //!
 //! This mirrors the C demo's `update/` code (`receiver.c`, `image_verify.c`)
 //! and the install journal layout of `flash_store.c`. It is demo code built on
-//! the portable `suf2-receiver` library, not part of that library, and has no
+//! the portable `suf2` library, not part of that library, and has no
 //! unit tests: validate it by building and by testing on real hardware.
 
 mod collect;
@@ -15,7 +15,7 @@ mod verify;
 pub use collect::{Collector, Phase, SectorResult};
 pub use verify::{package_id, verify_installed, PACKAGE_ID_SIZE};
 
-use suf2_receiver::Status;
+use suf2::Status;
 
 /// Trusted local acceptance policy, like the C `boot_policy_t`.
 #[derive(Clone, Copy)]

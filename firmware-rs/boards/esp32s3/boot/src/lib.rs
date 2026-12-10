@@ -7,7 +7,7 @@
 //! and loads the application image. This static library replaces the C
 //! `flash_store.c` / `image_verify.c` boot path: it reads the retained
 //! manifest, authenticates it and rehashes the installed image through the
-//! shared `suf2-receiver` crate and its own `update` module, using the IDF ROM SHA
+//! shared `suf2` crate and its own `update` module, using the IDF ROM SHA
 //! and micro-ecc as the crypto backend like the C loader. Its boot decision has a
 //! functional hardware check; see `firmware-rs/boards/README.md`.
 
@@ -16,10 +16,10 @@
 use core::ffi::c_void;
 use core::panic::PanicInfo;
 
-use suf2_receiver::port::crypto::{CryptoPort, Sha256Hasher};
-use suf2_receiver::port::key::{KeyError, KeyPort};
-use suf2_receiver::types::{AES_KEY_SIZE, PUBLIC_KEY_SIZE, SALT_SIZE};
-use suf2_receiver::{Status, DIGEST_SIZE, NONCE_SIZE, SIGNATURE_SIZE, TAG_SIZE};
+use suf2::port::crypto::{CryptoPort, Sha256Hasher};
+use suf2::port::key::{KeyError, KeyPort};
+use suf2::types::{AES_KEY_SIZE, PUBLIC_KEY_SIZE, SALT_SIZE};
+use suf2::{Status, DIGEST_SIZE, NONCE_SIZE, SIGNATURE_SIZE, TAG_SIZE};
 use update::journal::{self, MetaState, COMMIT_SIZE, JOURNAL_SIZE};
 use update::{package_id, verify_installed_length, Policy, Reader, Target};
 
@@ -293,7 +293,7 @@ fn check(config: &BootConfig) -> Result<Option<u32>, Status> {
 ///
 /// Returns 0 and the signed image length when the installed image is
 /// authentic, [`NO_COMMITTED_IMAGE`] when there is nothing to boot, or a
-/// positive `suf2_receiver::Status` code on failure.
+/// positive `suf2::Status` code on failure.
 ///
 /// # Safety
 /// `config` and `image_length` must be valid for reads and writes.

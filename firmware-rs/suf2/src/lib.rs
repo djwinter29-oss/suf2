@@ -25,6 +25,8 @@
 //! Authenticated output is not authorized output. Plaintext returned by
 //! [`session::PackageCryptoSession::process`] is a candidate until the
 //! manifest signature and every region digest have been verified.
+//!
+#![doc = include_str!("../README.md")]
 #![cfg_attr(not(test), no_std)]
 #![deny(unsafe_code)]
 

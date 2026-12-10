@@ -8,7 +8,7 @@ license = "BSD-3-Clause"
 publish = false
 
 [dev-dependencies]
-suf2-receiver = { path = "../../../firmware-rs/suf2" }
+suf2 = { path = "../../../firmware-rs/suf2" }
 sha2 = { version = "0.10", default-features = false }
 p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
 aes-gcm = { version = "0.10", default-features = false, features = ["aes"] }
