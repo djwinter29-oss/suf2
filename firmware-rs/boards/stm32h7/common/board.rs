@@ -27,6 +27,8 @@ const PWR_CR1: u32 = 0x5802_4800;
 const PWR_CR3: u32 = 0x5802_480c;
 const CRS_CR: u32 = 0x4000_8400;
 const CRS_CFGR: u32 = 0x4000_8404;
+const OTG_FS_GUSBCFG: u32 = 0x4008_000c;
+const OTG_FS_GCCFG: u32 = 0x4008_0038;
 const RTC_BKP0R: u32 = 0x5800_4050;
 const RTC_BKP1R: u32 = 0x5800_4054;
 const USART3: u32 = 0x4000_4800;
@@ -140,6 +142,11 @@ pub fn usb_init() {
 
     modify(RCC_AHB1ENR, 0, 1 << 27);
     read(RCC_AHB1ENR);
+
+    // The core soft reset in the USB driver never completes unless the on-chip
+    // FS PHY is selected (GUSBCFG.PHYSEL) and enabled (GCCFG.PWRDWN) first, as in the C loader's TinyUSB.
+    modify(OTG_FS_GUSBCFG, 0, 1 << 6);
+    modify(OTG_FS_GCCFG, 0, 1 << 16);
 }
 
 /// Undo `init` before handing the CPU to an application.

@@ -5,9 +5,10 @@ built on the [`suf2-receiver`](../suf2/) library. This is a separate Cargo
 workspace so the host-testable library stays free of board dependencies.
 
 Status: **build-verified, with limited manual hardware tests.** Only the Black
-Pill, the RP2040, the RP2350 and the ESP32-S3 boot check have run on hardware;
-the
+Pill, the NUCLEO-H753ZI, the RP2040, the RP2350 and the ESP32-S3 boot check
+have run on hardware; the
 [Black Pill](../../docs/tests/records/2026-12-05-stm32-update-hardware-rust-blackpill.md),
+[NUCLEO-H753ZI](../../docs/tests/records/2026-12-09-stm32-update-hardware-rust-h753.md),
 [RP2040](../../docs/tests/records/2026-12-06-rp2-update-hardware-rust-rp2040.md),
 [RP2350](../../docs/tests/records/2026-12-06-rp2-update-hardware-rust-rp2350.md)
 and [ESP32-S3](../../docs/tests/records/2026-12-05-esp32s3-usb-update-hardware-rust-boot.md)
