@@ -4,36 +4,24 @@ on:
   workflow_run:
     workflows: [Release]
     types: [completed]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Published release tag, for example v1.2.3"
-        required: false
-        type: string
-      test_publish:
-        description: "Publish a public, permanent development version from the default-branch commit"
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: pypi-${{ inputs.test_publish && github.ref || github.event.workflow_run.head_branch || inputs.tag }}
+  group: pypi-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 jobs:
   verify:
     name: Verify released wheel
     if: >-
-      (github.event_name != 'workflow_dispatch' || !inputs.test_publish) &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_repository.full_name == github.repository))
-    runs-on: ubuntu-latest
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout release tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,7 +32,7 @@ jobs:
       - name: Validate published release and download wheel
         id: release
         env:
-          RELEASE_TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
           SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -56,7 +44,6 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          package-manager-cache: false
           python-version: "3.12"
 
       - name: Verify wheel checksum and metadata
@@ -76,7 +63,8 @@ jobs:
   publish:
     name: Publish verified wheel
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       id-token: write
     environment:
@@ -87,68 +75,6 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pypi-distribution
-          path: dist
-
-      - name: Publish with Trusted Publishing
-        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with:
-          packages-dir: dist
-
-  test-package:
-    name: Build development wheel
-    if: >-
-      github.event_name == 'workflow_dispatch' && inputs.test_publish &&
-      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
-    runs-on: ubuntu-latest
-    env:
-      VERSION: 0.0.0.dev${{ github.run_id }}
-    steps:
-      - name: Checkout selected commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          package-manager-cache: false
-          python-version: "3.12"
-
-      - name: Run Python tests
-        run: |
-          python -m pip install ./host/python
-          python -m unittest discover -s host/python/tests
-
-      - name: Build and check development wheel
-        run: |
-          set -eu
-          SETUPTOOLS_SCM_PRETEND_VERSION_FOR_SUF2="$VERSION" python -m pip wheel --no-deps host/python --wheel-dir dist
-          python tests/release/check_python_wheel.py dist/*.whl
-          python -m venv build/development-check
-          build/development-check/bin/pip install dist/*.whl
-          build/development-check/bin/python tests/release/check_installed_wheel.py --version "$VERSION"
-
-      - name: Upload development wheel
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pypi-development-distribution
-          path: dist/*.whl
-          if-no-files-found: error
-
-  publish-test:
-    name: Publish development wheel
-    needs: test-package
-    runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-    environment:
-      name: pypi
-      url: https://pypi.org/project/suf2/
-    steps:
-      - name: Download development wheel
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: pypi-development-distribution
           path: dist
 
       - name: Publish with Trusted Publishing

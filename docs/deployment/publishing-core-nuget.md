@@ -12,28 +12,12 @@ This guide covers the separate workflow for publishing the reusable
 successful final-tag **Release** run. It builds and publishes `Suf2.Core` at
 the tag's version and commit, subject to approval in the `nuget` environment.
 
-### Manual run
-
-You can run the workflow from **Actions > Publish Core to NuGet > Run workflow**.
-By default, it tests the .NET solution and CLI interoperability, packs only
-`Suf2.Core`, runs the isolated consumer and uploads a `nuget-package` artifact.
-This build-only run creates no tag or GitHub release. Select **publish**
-explicitly to publish a manually run package.
-
 ### Version selection
 
 Use the same planned version for App and Core, not a separate library version
 sequence. The workflow applies one `MinVerVersionOverride` to solution tests
-and the package build. Manual runs accept these version forms:
-
-- `MAJOR.MINOR.PATCH`
-- `MAJOR.MINOR.PATCH-alpha.N`
-- `MAJOR.MINOR.PATCH-beta.N`
-- `MAJOR.MINOR.PATCH-rc.N`
-
-Do not use leading zeroes or build metadata. For example, use `0.1.0-alpha.1`
-when testing a shared App/Core version. Automatic releases use the existing
-`vMAJOR.MINOR.PATCH` tag policy.
+and the package build. Releases use the existing `vMAJOR.MINOR.PATCH` tag
+policy; the workflow does not publish prereleases.
 
 ## Set up a NuGet account and trusted publisher
 
@@ -83,28 +67,17 @@ publishing.
    on the exact commit being published. Account setup and repository
    protection are manual prerequisites; the workflow does not configure them.
 
-## Rehearse, then publish
+## Publish
 
-Steps 1 and 2 build and inspect a package without publishing. Continue with
-steps 3 through 5 only when you are ready to publish it. The optional local
-rehearsal below is a preflight from a repository checkout; it does not publish.
-
-1. In **Actions > Publish Core to NuGet > Run workflow**, select `main`,
-   enter the shared prerelease version and leave **publish** unchecked.
-2. Inspect the successful checks and download the `nuget-package` artifact.
-   It contains the library assembly, XML API documentation, consumer README
-   and BSD license, without app binaries, runtime dependencies or key fixtures.
-
-3. When ready for a public release, dispatch the workflow again from `main`
-   with the intended version and **publish** checked. Approve the `nuget`
-   environment only after reviewing the selected commit and package results.
-4. Publication requires successful PR Check results for the exact workflow
+1. Push the final release tag. Approve the `nuget` environment only after
+   reviewing the tagged commit and the package results.
+2. Publication requires successful PR Check results for the exact workflow
    commit, rechecked after approval. The publish job pushes the verified
    artifact from that run without rebuilding. It requests a short-lived
    NuGet key immediately before the push.
-5. Check the package listing and indexing status on NuGet.org, then install
-   the exact prerelease into a fresh consumer. For example:
-   `dotnet add package Suf2.Core --version 0.1.0-alpha.1`.
+3. Check the package listing and indexing status on NuGet.org, then install
+   the exact version into a fresh consumer. For example:
+   `dotnet add package Suf2.Core --version 0.1.0`.
 
 NuGet publication is public. Versions cannot be overwritten, and unlisting
 does not make a version reusable. An existing version causes the workflow to
@@ -113,6 +86,8 @@ and workflow result. Describe the draft profile and prototype limitations.
 Publishing a package does not establish receiver conformance or product readiness.
 
 ## Optional local rehearsal
+
+This preflight from a repository checkout does not publish.
 
 From the repository root, run:
 

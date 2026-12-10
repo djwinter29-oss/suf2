@@ -151,10 +151,9 @@ evidence, not conformance or hardware-validation results.
    replace the current preview, reopen a result or interfere with a new build.
    Record the browser and results.
 
-To try the Pages or PyPI step without a release, run the workflow manually
-from the default branch with **test_publish** selected; manual runs from other
-branches are skipped. A PyPI test publish uploads a development
-prerelease; published versions cannot be reused or deleted.
+PyPI, NuGet and Pages publish only after a release. To retry a failed
+publication, re-run the failed workflow from the Actions tab. To check changes
+without publishing, use the Release rehearsal above.
 
 ### Reference: build and package details
 
@@ -248,6 +247,30 @@ Recheck the required status-check names when workflow jobs change. The release
 gate depends on these rules; it cannot prevent an unreviewed direct push if the
 branch rules allow one.
 
+## Maintainer reference: workflow security and maintenance
+
+- **Trigger separation.** The publishing workflows (`publish-nuget.yml`,
+  `publish-pypi.yml`, `publish-dashboard.yml`) run only on `workflow_run`
+  after a successful **Release**, never on manual dispatch, so no branch code
+  runs next to publishing permissions. The only manual runs are the Release
+  rehearsal and the .NET app build, and both are skipped on branches other than
+  the default branch.
+- **Privileged jobs run trusted scripts.** Jobs with `id-token: write` check
+  out the default branch for tooling and take the release commit as a verified
+  artifact or SHA, not as code to run.
+- **No build caches.** The `setup-*` actions in release and publishing
+  workflows disable caching. The NuGet publish job repeats the release-gate
+  check after environment approval.
+- **Bounded runs and pinned runners.** Every job has `timeout-minutes` and
+  Linux jobs use `ubuntu-24.04`, not `ubuntu-latest`, so a runner image change
+  does not break installs unannounced. The exception is the `host-apps` matrix
+  in `host-validation.yml`: its job names include the runner label and are
+  required status checks, so renaming the label means updating branch protection. Move the pin deliberately; Playwright's
+  browser dependencies, for example, lagged behind a new Ubuntu release.
+- **Main runs are not cancelled.** [PR Check](../../.github/workflows/pr-check.yml)
+  cancels superseded pull-request runs only. A cancelled `main` run would leave
+  a commit without the passing check the release gate requires.
+
 ## Maintainer reference: dependency updates
 
 Dependabot ([dependabot.yml](../../.github/dependabot.yml)) proposes weekly
@@ -257,3 +280,9 @@ pinned to a full commit SHA, with the version in a comment.
 The `pico-sdk`, Mbed TLS, ESP-IDF, TinyUSB, CMSIS and STM32 device-header
 dependencies are pinned in `firmware/boards/cmake/suf2_dependencies.cmake` and
 updated by hand. Move them to a release tag's commit, never a branch head, and note the change in the pull request.
+
+Test and validation tooling, such as Ceedling, mypy, Ruff and the `pip`
+packages the tests use, is deliberately not pinned. A new release can then fail
+CI early, before it reaches a release. This is acceptable because those tools do
+not build, sign or ship release artifacts. Pin anything that does: the fetched
+firmware libraries, toolchains and the signing path.

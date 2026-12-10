@@ -19,6 +19,7 @@ jobs:
   firmware:
     name: Signed demo (${{ matrix.board }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     environment: firmware-release
     strategy:
       fail-fast: false
@@ -119,6 +120,7 @@ jobs:
   rust-firmware:
     name: Signed Rust demo (${{ matrix.board }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     environment: firmware-release
     strategy:
       fail-fast: false
