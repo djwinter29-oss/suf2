@@ -21,6 +21,11 @@ The portable crate is published as
 for dependency usage and integration boundaries.
 Board demos and crypto providers are not included in the crate.
 
+Published crate versions come from the final SUF2 release tag: `v1.2.3`
+publishes `suf2` version `1.2.3`. The checked-in workspace version is a local
+development value; the release workflow stages a separate manifest rather than
+editing it. See the [release guide](../docs/deployment/releasing.md#rust-crate-publishing).
+
 | Path | Purpose |
 | --- | --- |
 | [`suf2/`](suf2/) | `suf2`: block sessions, manifest verification, region hashing and the virtual FAT16 drive. `no_std`, no heap, no dependencies. |

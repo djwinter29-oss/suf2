@@ -21,7 +21,7 @@ demo firmware.
    PR Check run on the tagged commit; a newer failed or pending run blocks
    publication.
 4. Once the GitHub release appears, check its files and confirm the follow-up
-   PyPI and Pages workflows completed.
+   PyPI, NuGet, crates.io and Pages workflows completed.
 
 The [detailed publication procedure](#detailed-publication-procedure) explains
 the release gate and how to handle a blocked run. The separate publishing
@@ -47,7 +47,7 @@ configured and that its required checks match the current workflows.
    completed run or timeout blocks publication; an older successful run does
    not override a newer pending or failed one.
 4. After publication, check the release files and confirm that the follow-up
-   PyPI and Pages workflows completed.
+   PyPI, NuGet, crates.io and Pages workflows completed.
 
 When PR Check is queued, wait for PR Check to finish. If PR Check fails, fix
 the issue and release from a corrected commit after its checks pass. If PR
@@ -116,16 +116,44 @@ Changes to the release workflow do not add assets to or republish an existing
 
 ### Follow-up publishing
 
-When the release is published, two follow-up workflows start:
+When the release is published, follow-up workflows start:
 
 - [publish-pypi.yml](../../.github/workflows/publish-pypi.yml) downloads the
   wheel from the release, checks its checksum, name and version, and uploads
   it to PyPI as `suf2`.
 - [publish-dashboard.yml](../../.github/workflows/publish-dashboard.yml)
   deploys the dashboard from the tagged commit to GitHub Pages.
+- [publish-nuget.yml](../../.github/workflows/publish-nuget.yml) builds and
+  publishes `Suf2.Core`; see the [NuGet guide](publishing-core-nuget.md).
+- [publish-rust.yml](../../.github/workflows/publish-rust.yml) stages, tests and
+  publishes the Rust `suf2` crate with the tag-derived version.
 
-Both re-check that the release is final and that its tests passed, so a
-failed or draft release never reaches PyPI or Pages.
+They require a final published release and successful checks.
+
+### Rust crate publishing
+
+The final tag `vMAJOR.MINOR.PATCH` supplies the crates.io package version.
+The checked-in Rust workspace version is only a development value.
+[stage_rust_crate.py](../../tools/release/stage_rust_crate.py) resolves workspace
+metadata into a standalone crate under ignored `build/`, replacing its version
+without changing the source workspace or its consumers' lockfiles.
+
+The package job tests and packages that staged crate without publishing
+credentials. A separate `crates-io` environment job rechecks the release after
+approval and publishes the verified sources without executing package builds.
+There is no manual publishing trigger.
+
+Before enabling publication:
+
+1. Confirm the publishing account owns the `suf2` crate on crates.io.
+2. Create the GitHub environment `crates-io`, restrict it to the default branch
+   and configure required reviewers.
+3. Add environment secret `CARGO_REGISTRY_TOKEN`, using a crates.io token
+   restricted to publishing `suf2`. Keep the token out of source and logs.
+
+Versions cannot be overwritten. Version `0.1.0` has already been published;
+the next release must use a new version. A duplicate-version publication fails
+explicitly rather than silently skipping it.
 
 ### Rehearsing a release
 
@@ -151,7 +179,7 @@ evidence, not conformance or hardware-validation results.
    replace the current preview, reopen a result or interfere with a new build.
    Record the browser and results.
 
-PyPI, NuGet and Pages publish only after a release. To retry a failed
+PyPI, NuGet, crates.io and Pages publish only after a release. To retry a failed
 publication, re-run the failed workflow from the Actions tab. To check changes
 without publishing, use the Release rehearsal above.
 
@@ -250,7 +278,7 @@ branch rules allow one.
 ## Maintainer reference: workflow security and maintenance
 
 - **Trigger separation.** The publishing workflows (`publish-nuget.yml`,
-  `publish-pypi.yml`, `publish-dashboard.yml`) run only on `workflow_run`
+  `publish-pypi.yml`, `publish-rust.yml`, `publish-dashboard.yml`) run only on `workflow_run`
   after a successful **Release**, never on manual dispatch, so no branch code
   runs next to publishing permissions. The only manual runs are the Release
   rehearsal and the .NET app build, and both are skipped on branches other than
