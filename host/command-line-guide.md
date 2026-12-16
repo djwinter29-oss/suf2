@@ -45,7 +45,7 @@ python -m suf2 --cli --help
 `--help`, `-h`, `pack --help` and `keygen --help` show the same help; command
 help also accepts `-h`, and each form accepts
 the leading `--cli`. `--cli` alone shows help. The intentional launch difference
-is **no arguments**: Python prints help, while .NET opens its desktop dashboard.
+is **no arguments**: Python prints help, while .NET opens its desktop builder.
 The native desktop UI uses the same C# packer as the .NET CLI, independently
 of the browser dashboard. Its build/review/save flow, automatic timestamp and
 1-10 key-ID dropdowns are desktop conveniences, not CLI defaults or limits.

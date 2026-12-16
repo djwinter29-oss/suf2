@@ -1,10 +1,8 @@
 # Host firmware tools
 
-The host tools include a Python CLI, a .NET Avalonia desktop app with CLI mode,
-and a browser dashboard. The .NET desktop UI embeds the same local dashboard
-assets as the browser version. Its UI therefore uses the dashboard's region
-manifest and optional encryption implementation. The .NET CLI is an independent
-implementation of the same current region-table profile.
+The native Avalonia desktop builder and .NET CLI share the same C# packer
+in one executable. The Python CLI and JavaScript browser dashboard implement
+the same package format independently.
 
 The Python CLI, .NET CLI and dashboard support optional package encryption.
 The [specification](../docs/spec/suf2-specification.md) defines the contract;
@@ -18,12 +16,12 @@ not the complete receiver/platform catalogue.
 | Application | Use |
 | --- | --- |
 | [python/](python/) | Python CLI for build scripts and automation |
-| [dotnet/](dotnet/) | Avalonia desktop app using the Direct Dashboard, plus its existing .NET CLI |
+| [dotnet/](dotnet/) | Native Avalonia desktop builder, .NET CLI and reusable packaging library |
 | [direct/](direct/) | Static browser dashboard, deployable to GitHub Pages |
 | [../secret/](../secret/README.md) | Published development-only signing and AES keys |
 
-Python and the .NET CLI accept BIN, Intel HEX and little-endian ELF32/ELF64;
-all produce the current profile. The dashboard also accepts ordinary UF2 input.
+All three packers accept BIN, Intel HEX, little-endian ELF32/ELF64 and
+ordinary main-flash UF2 input.
 Authentication is mandatory; no tool offers an unsigned option.
 
 Use the [local dashboard launcher](#running-from-the-source-tree) to try
@@ -38,7 +36,7 @@ Each script works from any directory and needs no install step:
 | Script | Runs |
 | --- | --- |
 | `tools/host/run_python.sh ARGS` | the Python CLI (needs the `cryptography` package) |
-| `tools/host/run_dotnet.sh [ARGS]` | the .NET Avalonia dashboard with no arguments, or the CLI; runs an incremental MSBuild build first |
+| `tools/host/run_dotnet.sh [ARGS]` | the native desktop builder with no arguments, or the CLI; runs an incremental MSBuild build first |
 | `tools/host/run_dashboard.sh [PORT]` | serves a temporary dashboard copy with its Git-derived version at `http://127.0.0.1:8000/` |
 | `tests/runner/run_host_tests.sh` | every check listed under [Checks](#checks) |
 
