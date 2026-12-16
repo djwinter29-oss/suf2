@@ -2,7 +2,7 @@
 
 The .NET host provides the `Suf2.Core` packaging library and a standalone
 `suf2` application with both a native desktop builder and a command-line
-interface. SUF2 is a draft profile; these tools are prototype software and
+interface. The SUF2 package format is stable; these tools are prototypes and
 have not undergone independent security review.
 
 ## Use the standalone application

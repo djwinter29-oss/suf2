@@ -7,7 +7,7 @@ produces signed `.suf2` packages with optional transit encryption. Use it in
 build tools, desktop applications or local packaging pipelines. The library
 has no Avalonia or browser dependency.
 
-> SUF2 is a draft profile and this library is prototype software. It has not
+> The SUF2 format is stable, but this library is a prototype. It has not
 > undergone independent security review. Use a compatible SUF2 receiver;
 > ordinary UF2 loaders cannot install these packages.
 

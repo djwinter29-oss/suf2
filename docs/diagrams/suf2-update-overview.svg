@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="1650" viewBox="0 0 680 1020" role="img" aria-labelledby="title desc">
+  <title id="title">SUF2 update flow and platform trust boundary</title>
+  <desc id="desc">A vertically arranged overview: a developer packages firmware, a user transfers it to a SUF2-aware device, and the receiver verifies the update and installed image. The vendor separately protects the loader, recovery path, and trust anchors.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#64748b"/>
+    </marker>
+    <marker id="trust-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#b45309"/>
+    </marker>
+    <style>
+      .bg { fill: #f8fafc; }
+      .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .heading { font: 700 28px Arial,sans-serif; fill: #0f172a; }
+      .subtitle { font: 18px Arial,sans-serif; fill: #475569; }
+      .section { font: 700 22px Arial,sans-serif; fill: #0f172a; }
+      .card-title { font: 700 20px Arial,sans-serif; fill: #0f172a; }
+      .body { font: 18px Arial,sans-serif; fill: #334155; }
+      .small { font: 18px Arial,sans-serif; fill: #475569; }
+      .white-title { font: 700 20px Arial,sans-serif; fill: #ffffff; }
+      .white-body { font: 17px Arial,sans-serif; fill: #ffffff; }
+      .flow { fill: none; stroke: #64748b; stroke-width: 2.5; marker-end: url(#arrow); }
+      .trust { fill: none; stroke: #b45309; stroke-width: 2.5; stroke-dasharray: 4 4; marker-end: url(#trust-arrow); }
+      .compact { display: none; }
+      @media (max-width: 680px) {
+        /* Offset viewBox scaling gradually between 680px and 430px. */
+        svg { --boost: clamp(0px, 13.6px - 2vw, 5px); }
+        .heading { font-size: calc(28px + var(--boost)); }
+        .section { font-size: calc(22px + var(--boost)); }
+        .card-title, .white-title { font-size: calc(20px + var(--boost)); }
+        .subtitle, .small, .body { font-size: calc(18px + var(--boost)); }
+        .white-body { font-size: calc(17px + 1.2 * var(--boost)); }
+        .lock { transform: translateX(calc(-12 * var(--boost))); }
+        .file { transform: translateX(calc(-4 * var(--boost))); }
+      }
+      @media (max-width: 620px) {
+        .wide { display: none; }
+        .compact { display: inline; }
+      }
+      @media (prefers-color-scheme: dark) {
+        .bg { fill: #0f172a; }
+        .panel { fill: #1e293b; stroke: #475569; }
+        .heading, .section, .card-title { fill: #f8fafc; }
+        .subtitle, .small, .body { fill: #e2e8f0; }
+        .signed { fill: #352759; stroke: #a78bfa; }
+        .receive { fill: #134e4a; stroke: #2dd4bf; }
+        .boot { fill: #14532d; stroke: #4ade80; }
+        .boundary { fill: #422d13; }
+        .lock, .file-icon, .authorize-icon { stroke: #c4b5fd; }
+        .receive-icon { stroke: #5eead4; }
+        .boot-icon { stroke: #86efac; }
+        .flow { stroke: #94a3b8; }
+        #arrow path { fill: #94a3b8; }
+        .trust { stroke: #fbbf24; }
+        #trust-arrow path { fill: #fbbf24; }
+      }
+    </style>
+  </defs>
+
+  <rect class="bg" width="680" height="1020"/>
+  <text x="340" y="44" text-anchor="middle" class="heading">SUF2 | Signed Update Flow</text>
+  <text x="340" y="76" text-anchor="middle" class="subtitle">Keep the UF2 experience. Add mandatory authentication.</text>
+
+  <rect x="30" y="105" width="620" height="170" rx="15" class="panel"/>
+  <text x="56" y="143" class="section">1. Developer</text>
+  <g class="lock" fill="none" stroke="#7c3aed" stroke-width="1.7">
+    <path d="M388 133 V131 A5 5 0 0 1 398 131 V133"/>
+    <rect x="386" y="133" width="14" height="11" rx="2"/>
+    <path d="M393 137 V140" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <text x="624" y="141" text-anchor="end" class="small">Optional transit encryption</text>
+  <rect x="56" y="160" width="238" height="70" rx="9" fill="#2563eb"/>
+  <g transform="translate(-5 0)" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="81" y="182" width="26" height="26" rx="3"/>
+    <rect x="88" y="189" width="12" height="12" rx="1"/>
+    <path d="M87 177 V182 M94 177 V182 M101 177 V182 M87 208 V213 M94 208 V213 M101 208 V213 M76 188 H81 M76 195 H81 M76 202 H81 M107 188 H112 M107 195 H112 M107 202 H112"/>
+  </g>
+  <text x="123" y="189" class="white-title">Firmware<tspan class="wide"> image</tspan></text>
+  <text x="123" y="214" class="white-body">App<tspan class="wide">lication</tspan> binary</text>
+  <path d="M302 195 H366" class="flow"/>
+  <rect x="374" y="160" width="250" height="70" rx="9" fill="#7c3aed"/>
+  <g stroke="#ffffff" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M395 178 H412 L422 188 V210 H395 Z M412 178 V188 H422" fill="none"/>
+    <path d="M422 194 L432 198 V204 Q432 211 422 216 Q412 211 412 204 V198 Z" fill="#7c3aed"/>
+    <path d="M417 204 L421 208 L427 201" fill="none"/>
+  </g>
+  <text x="448" y="189" class="white-title">SUF2<tspan class="wide"> package</tspan></text>
+  <text x="448" y="214" class="white-body"><tspan class="wide">Signature required</tspan><tspan class="compact">Must be signed</tspan></text>
+  <text x="340" y="257" text-anchor="middle" class="small">Sign locally. No uploads.</text>
+
+  <path d="M340 275 V311" class="flow"/>
+
+  <rect x="30" y="320" width="620" height="170" rx="15" class="panel"/>
+  <text x="56" y="359" class="section">2. User</text>
+
+  <rect class="signed" x="56" y="375" width="238" height="70" rx="9" fill="#ede9fe" stroke="#c4b5fd"/>
+  <g class="file file-icon" stroke="#7c3aed" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M93 393 H110 L120 403 V425 H93 Z M110 393 V403 H120" fill="#ffffff"/>
+    <path d="M120 409 L130 413 V419 Q130 426 120 431 Q110 426 110 419 V413 Z" fill="#7c3aed"/>
+    <path d="M115 419 L119 423 L125 416" fill="none" stroke="#ffffff"/>
+  </g>
+  <text x="152" y="404" class="card-title file">app.suf2</text>
+  <text x="152" y="429" class="small file">Signed update</text>
+  <path d="M302 410 H366" class="flow"/>
+  <rect x="374" y="375" width="250" height="70" rx="9" fill="#0f766e"/>
+  <rect x="403" y="397" width="32" height="26" rx="3" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M403 412 H435 M409 418 H414" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <text x="455" y="404" class="white-title">SUF2BOOT</text>
+  <text x="455" y="429" class="white-body">USB <tspan class="wide">update </tspan>drive</text>
+  <text x="340" y="472" text-anchor="middle" class="small">Drag app.suf2 onto SUF2BOOT</text>
+
+  <path d="M340 490 V526" class="flow"/>
+
+  <rect x="30" y="535" width="620" height="290" rx="15" class="panel"/>
+  <text x="56" y="574" class="section">3. SUF2-aware device</text>
+  <rect class="receive" x="56" y="590" width="568" height="64" rx="9" fill="#ccfbf1" stroke="#5eead4"/>
+  <circle cx="78" cy="622" r="12" fill="#ffffff" stroke="#0f766e" stroke-width="2"/>
+  <text x="78" y="628" text-anchor="middle" style="font:700 16px Arial,sans-serif;fill:#0f766e">1</text>
+  <path class="receive-icon" d="M114 606 V624 M107 617 L114 624 L121 617 M104 629 H124 V638 H104 Z" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="145" y="616" class="card-title">Receive untrusted data</text>
+  <text x="145" y="641" class="small">Decrypt and authenticate encrypted blocks</text>
+  <rect class="signed" x="56" y="668" width="568" height="64" rx="9" fill="#f3e8ff" stroke="#c4b5fd"/>
+  <circle cx="78" cy="700" r="12" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
+  <text x="78" y="706" text-anchor="middle" style="font:700 16px Arial,sans-serif;fill:#7c3aed">2</text>
+  <path class="authorize-icon" d="M114 684 L126 688 V697 C126 706 121 711 114 715 C107 711 102 706 102 697 V688 Z M108 698 L112 702 L120 693" fill="none" stroke="#7c3aed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="145" y="694" class="card-title">Authorize update</text>
+  <text x="145" y="719" class="small">Check signature, policy, coverage and digests</text>
+  <rect class="boot" x="56" y="746" width="568" height="64" rx="9" fill="#f0fdf4" stroke="#86efac"/>
+  <circle cx="78" cy="778" r="12" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
+  <text x="78" y="784" text-anchor="middle" style="font:700 16px Arial,sans-serif;fill:#15803d">3</text>
+  <rect class="boot-icon" x="106" y="769" width="18" height="18" rx="3" fill="none" stroke="#15803d" stroke-width="2"/>
+  <path class="boot-icon" d="M109 766 V769 M115 766 V769 M121 766 V769 M109 787 V790 M115 787 V790 M121 787 V790 M103 772 H106 M103 778 H106 M103 784 H106 M124 772 H127 M124 778 H127 M124 784 H127 M113 773 L120 778 L113 783 Z" fill="none" stroke="#15803d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="145" y="772" class="card-title">Verify before every boot</text>
+  <text x="145" y="797" class="small">Recheck the installed image and manifest</text>
+
+  <path d="M620 862 V826" class="trust"/>
+  <rect class="boundary" x="30" y="862" width="620" height="140" rx="15" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="56" y="897" class="section">Platform trust boundary</text>
+  <text x="56" y="927" class="body">Vendors must protect bootloaders and recovery paths</text>
+  <text x="56" y="952" class="body">and provision trusted keys and policy.</text>
+  <text x="56" y="983" class="body" style="font-weight:700">Signatures cannot protect a replaceable bootloader.</text>
+</svg>

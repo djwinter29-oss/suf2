@@ -4,6 +4,9 @@ This guide covers the separate workflow for publishing the reusable
 `Suf2.Core` package. For routine tagged releases, see the
 [release guide](./releasing.md).
 
+[Routine publication](#publish) · [Initial setup](#set-up-a-nuget-account-and-trusted-publisher) ·
+[Local rehearsal](#optional-local-rehearsal) · [Troubleshooting](#if-publication-fails)
+
 ## How publication works
 
 ### Automatic release
@@ -71,19 +74,33 @@ publishing.
 
 1. Push the final release tag. Approve the `nuget` environment only after
    reviewing the tagged commit and the package results.
-2. Publication requires successful PR Check results for the exact workflow
-   commit, rechecked after approval. The publish job pushes the verified
+2. Publication requires successful PR Check results for the exact tagged
+   release commit, rechecked after approval. The publish job pushes the verified
    artifact from that run without rebuilding. It requests a short-lived
    NuGet key immediately before the push.
 3. Check the package listing and indexing status on NuGet.org, then install
-   the exact version into a fresh consumer. For example:
+   the exact version into a fresh consumer. In the example below, replace
+   `0.1.0` with the version being verified, without the tag's `v` prefix:
    `dotnet add package Suf2.Core --version 0.1.0`.
 
 NuGet publication is public. Versions cannot be overwritten, and unlisting
 does not make a version reusable. An existing version causes the workflow to
 fail rather than silently skip publication. Record the version, source commit
-and workflow result. Describe the draft profile and prototype limitations.
+and workflow result. Distinguish the stable format from the prototype library
+and describe its limitations.
 Publishing a package does not establish receiver conformance or product readiness.
+
+## If publication fails
+
+A successful GitHub release does not mean NuGet publication succeeded.
+Check the [publication run](https://github.com/djwinter29-oss/suf2/actions/workflows/publish-nuget.yml)
+and the [Suf2.Core listing](https://www.nuget.org/packages/Suf2.Core) for the
+tagged version. If the push succeeded, allow time for indexing and verify
+the published package before retrying anything. Do not push an existing
+version again. If the package needs correction, publish a new release version.
+
+If the push never occurred, resolve the reported failure before rerunning
+the failed jobs for the original release. Do not move the tag.
 
 ## Optional local rehearsal
 

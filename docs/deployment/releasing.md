@@ -14,7 +14,8 @@ demo firmware.
 
 ## Routine tagged release at a glance
 
-1. Merge the release changes to `main`, then wait for PR Check to pass on the
+1. Review [support and validation](../project/support-and-validation.md)
+   for the release, then merge the changes to `main` and wait for PR Check to pass on the
    resulting commit.
 2. Tag that commit `vMAJOR.MINOR.PATCH` (no leading zeroes or prerelease suffix).
 3. Watch the **Release** workflow. It waits for the latest
@@ -34,6 +35,12 @@ guides are linked above.
 PR Check does not enforce merge policy by itself. Before relying on it as a
 merge gate, verify that [`main` branch protection](#branch-protection) is
 configured and that its required checks match the current workflows.
+
+During release preparation, compare the implementation inventory, test
+records and known gaps in [support and validation](../project/support-and-validation.md)
+with the release candidate. Update changed claims and the review date before
+merging. Keep original test dates and revisions visible; reviewing an older
+record does not establish that the candidate passed the same checks.
 
 1. Merge the release changes into `main`, then wait for PR Check to pass on
    that commit.
@@ -107,9 +114,12 @@ license files their packages ship.
   [Rust board guide](../../firmware-rs/boards/README.md) for what has been run
   on hardware.
 
-**Checksums**
+#### Checksums
 
-- `SHA256SUMS-*.txt`: SHA-256 checksums for the other release assets.
+Download the matching `SHA256SUMS-*.txt` from the same release. Compare
+the SHA-256 digest of the downloaded file with the entry for its exact
+filename. Do not use a file if the digests differ. A matching checksum
+checks the download against the release listing, not the publisher's identity.
 
 Changes to the release workflow do not add assets to or republish an existing
 [GitHub release](https://github.com/djwinter29-oss/suf2/releases).
