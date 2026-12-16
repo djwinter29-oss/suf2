@@ -29,16 +29,7 @@ optional transit encryption. Use the host tools to create signed updates, or
 the library and guides to build the device-side receiver that checks them
 before they can run.
 
-```mermaid
-flowchart TB
-    vendor["Vendor<br/>Protect loader and recovery;<br/>provision keys and provide secure setup"]
-    developer["Developer<br/>Build, sign and optionally encrypt"]
-    user["User<br/>Enter update mode and copy app.suf2"]
-    device["Device<br/>Decrypt if needed; authenticate the update<br/>and verify installed bytes before boot"]
-    vendor -.->|Establish device trust| device
-    developer -->|Distribute app.suf2| user
-    user -->|Copy to SUF2BOOT| device
-```
+![SUF2 update flow from developer packaging through file transfer and device verification, with a separate vendor-owned platform trust boundary.](docs/diagrams/suf2-update-overview.svg)
 
 - **Trust is platform-owned:** the vendor must protect the loader and recovery
   path; SUF2 does not provision hardware secure boot. See the
