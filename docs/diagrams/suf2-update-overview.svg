@@ -8,9 +8,6 @@
     <marker id="trust-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#b45309"/>
     </marker>
-    <marker id="recheck-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-      <path d="M0 0 L10 5 L0 10 Z" fill="#15803d"/>
-    </marker>
     <style>
       .bg { fill: #f8fafc; }
       .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
@@ -19,8 +16,8 @@
       .section { font: 700 22px Arial,sans-serif; fill: #0f172a; }
       .card-title { font: 700 20px Arial,sans-serif; fill: #0f172a; }
       .body { font: 18px Arial,sans-serif; fill: #334155; }
-      .small { font: 17px Arial,sans-serif; fill: #475569; }
-      .badge-label { font: 14px Arial,sans-serif; fill: #475569; }
+      .small { font: 18px Arial,sans-serif; fill: #475569; }
+      .badge-label { font: 16px Arial,sans-serif; fill: #475569; }
       .white-title { font: 700 20px Arial,sans-serif; fill: #ffffff; }
       .white-body { font: 17px Arial,sans-serif; fill: #ffffff; }
       .flow { fill: none; stroke: #64748b; stroke-width: 2.5; marker-end: url(#arrow); }
@@ -45,29 +42,30 @@
 
   <path d="M340 275 V311" class="flow"/>
 
-  <rect x="30" y="320" width="620" height="155" rx="15" class="panel"/>
+  <rect x="30" y="320" width="620" height="170" rx="15" class="panel"/>
   <text x="56" y="359" class="section">2. User</text>
-  <rect x="56" y="374" width="280" height="58" rx="9" fill="#ede9fe" stroke="#c4b5fd"/>
-  <rect x="76" y="388" width="22" height="28" rx="2" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
-  <path d="M91 388 V395 H98" fill="none" stroke="#7c3aed" stroke-width="2"/>
-  <text x="190" y="398" text-anchor="middle" class="card-title">app.suf2</text>
-  <path d="M112 404 L120 407 V413 C120 418 117 421 112 423 C107 421 104 418 104 413 V407 Z" fill="none" stroke="#7c3aed" stroke-width="1.7"/>
-  <path d="M108 413 L111 416 L117 410" fill="none" stroke="#7c3aed" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="126" y="420" class="badge-label">Signed</text>
-  <path d="M186 410 V408 A5 5 0 0 1 196 408 V410" fill="none" stroke="#7c3aed" stroke-width="1.7"/>
-  <rect x="184" y="410" width="14" height="11" rx="2" fill="none" stroke="#7c3aed" stroke-width="1.7"/>
-  <circle cx="191" cy="414" r="1" fill="#7c3aed"/>
-  <path d="M191 415 V418" stroke="#7c3aed" stroke-width="1.5"/>
-  <text x="204" y="420" class="badge-label">Encryption optional</text>
-  <path d="M344 403 H384" class="flow"/>
-  <rect x="394" y="374" width="230" height="58" rx="9" fill="#0d9488"/>
-  <rect x="413" y="389" width="31" height="24" rx="3" fill="none" stroke="#ffffff" stroke-width="2"/>
-  <path d="M418 395 H439 M418 403 H439 M420 408 H437" fill="none" stroke="#ffffff" stroke-width="2"/>
-  <text x="520" y="399" text-anchor="middle" class="white-title">SUF2BOOT</text>
-  <text x="520" y="420" text-anchor="middle" class="white-body">USB update drive</text>
-  <text x="340" y="461" text-anchor="middle" class="small">Enter update mode; copy to a SUF2-aware receiver</text>
+  <path d="M459 348 V346 A5 5 0 0 1 469 346 V348" fill="none" stroke="#7c3aed" stroke-width="1.7"/>
+  <rect x="457" y="348" width="14" height="11" rx="2" fill="none" stroke="#7c3aed" stroke-width="1.7"/>
+  <path d="M464 352 V355" stroke="#7c3aed" stroke-width="2" stroke-linecap="round"/>
+  <text x="624" y="356" text-anchor="end" class="badge-label">Encryption optional</text>
 
-  <path d="M340 475 V541" class="flow"/>
+  <rect x="56" y="375" width="238" height="70" rx="9" fill="#ede9fe" stroke="#c4b5fd"/>
+  <g stroke="#7c3aed" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M93 393 H110 L120 403 V425 H93 Z M110 393 V403 H120" fill="#ffffff"/>
+    <path d="M120 409 L130 413 V419 Q130 426 120 431 Q110 426 110 419 V413 Z" fill="#7c3aed"/>
+    <path d="M115 419 L119 423 L125 416" fill="none" stroke="#ffffff"/>
+  </g>
+  <text x="152" y="404" class="card-title">app.suf2</text>
+  <text x="152" y="429" class="small">Signed update</text>
+  <path d="M302 410 H366" class="flow"/>
+  <rect x="374" y="375" width="250" height="70" rx="9" fill="#0f766e"/>
+  <rect x="403" y="397" width="32" height="26" rx="3" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <path d="M403 412 H435 M409 418 H414" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+  <text x="455" y="404" class="white-title">SUF2BOOT</text>
+  <text x="455" y="429" class="white-body">USB update drive</text>
+  <text x="340" y="472" text-anchor="middle" class="small">Drag and drop the .suf2 file onto SUF2BOOT</text>
+
+  <path d="M340 490 V541" class="flow"/>
 
   <rect x="30" y="550" width="620" height="265" rx="15" class="panel"/>
   <text x="56" y="589" class="section">3. SUF2-aware device</text>
@@ -76,22 +74,23 @@
   <text x="78" y="640" text-anchor="middle" style="font:700 16px Arial,sans-serif;fill:#0f766e">1</text>
   <path d="M114 618 V636 M107 629 L114 636 L121 629 M104 641 H124 V650 H104 Z" fill="none" stroke="#0f766e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="145" y="631" class="card-title">Receive untrusted data</text>
-  <text x="145" y="651" class="small">Decrypt and verify encrypted blocks when enabled</text>
+  <text x="145" y="651" class="small">If encrypted: decrypt and authenticate blocks</text>
   <rect x="56" y="680" width="568" height="52" rx="9" fill="#f3e8ff" stroke="#c4b5fd"/>
   <circle cx="78" cy="706" r="12" fill="#ffffff" stroke="#7c3aed" stroke-width="2"/>
   <text x="78" y="712" text-anchor="middle" style="font:700 16px Arial,sans-serif;fill:#7c3aed">2</text>
   <path d="M114 690 L126 694 V703 C126 712 121 717 114 721 C107 717 102 712 102 703 V694 Z" fill="none" stroke="#7c3aed" stroke-width="2"/>
   <path d="M108 704 L112 708 L120 699" fill="none" stroke="#7c3aed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="145" y="703" class="card-title">Authenticate update</text>
+  <text x="145" y="703" class="card-title">Authorize update</text>
   <text x="145" y="723" class="small">Check signature, target policy, coverage, and image digests</text>
   <rect x="56" y="752" width="568" height="52" rx="9" fill="#f0fdf4" stroke="#86efac"/>
   <circle cx="78" cy="778" r="12" fill="#ffffff" stroke="#15803d" stroke-width="2"/>
   <text x="78" y="784" text-anchor="middle" style="font:700 16px Arial,sans-serif;fill:#15803d">3</text>
-  <path d="M123 774 A11 11 0 1 1 106 770" fill="none" stroke="#15803d" stroke-width="2" stroke-linecap="round" marker-end="url(#recheck-arrow)"/>
+  <rect x="106" y="769" width="18" height="18" rx="3" fill="none" stroke="#15803d" stroke-width="2"/>
+  <path d="M109 766 V769 M115 766 V769 M121 766 V769 M109 787 V790 M115 787 V790 M121 787 V790 M103 772 H106 M103 778 H106 M103 784 H106 M124 772 H127 M124 778 H127 M124 784 H127 M113 773 L120 778 L113 783 Z" fill="none" stroke="#15803d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="145" y="775" class="card-title">Boot gate</text>
   <text x="145" y="796" class="small">Verify the installed image before every boot</text>
 
-  <path d="M565 850 V804" class="trust"/>
+  <path d="M620 850 V815" class="trust"/>
   <rect x="30" y="850" width="620" height="170" rx="15" fill="#fffbeb" stroke="#f59e0b" stroke-width="1.5"/>
   <text x="56" y="888" class="section">Platform trust boundary</text>
   <text x="56" y="921" class="body">The vendor must protect the loader and recovery path,</text>
